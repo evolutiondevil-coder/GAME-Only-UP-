@@ -1,0 +1,115 @@
+# Всяко качване в main прави ново издание в GitHub с готов APK.
+# Играта (Android) проверява последното издание при пускане и пита играча
+# дали да изтегли новата версия.
+#
+# Версия: <major.minor от package.json>.<номер на изпълнението>, например 1.1.7.
+# versionCode = 100 + номер на изпълнението (винаги расте).
+#
+# Нужна е една тайна (Settings → Secrets and variables → Actions):
+#   KEYSTORE_B64       ключът за подписване (keystore), кодиран в base64
+# По желание, ако ключът не е стандартният (пароли „android“, име „androiddebugkey“):
+#   KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
+# Ключът трябва да е същият, с който е подписано инсталираното приложение,
+# иначе Android отказва обновлението.
+name: Release APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'screens/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install
+        run: npm ci
+
+      - name: Test (every map can be climbed)
+        run: npm test
+
+      - name: Build the game
+        run: npm run build
+
+      - name: Version
+        id: ver
+        run: |
+          base=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
+          echo "name=$base.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'android' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'androiddebugkey' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'android' }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Missing the secret KEYSTORE_B64 (the signing key). See the top of this file."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/keystore.properties
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          VERSION_NAME: ${{ steps.ver.outputs.name }}
+          VERSION_CODE: ${{ steps.ver.outputs.code }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/TheClimbway-$VERSION_NAME.apk"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.ver.outputs.name }}
+        run: |
+          # "Какво ново": заглавията на промените от предишното издание насам
+          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          if [ -n "$prev" ]; then
+            git log --no-merges --format='• %s' "$prev..HEAD" | head -n 15 > notes.txt
+          fi
+          [ -s notes.txt ] || git log -1 --format='• %s' > notes.txt
+          if gh release view "v$V" > /dev/null 2>&1; then
+            gh release upload "v$V" "TheClimbway-$V.apk" --clobber
+          else
+            gh release create "v$V" "TheClimbway-$V.apk" --title "The Climbway $V" --notes-file notes.txt --target "$GITHUB_SHA"
+          fi
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" android/keystore.properties

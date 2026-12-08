@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.apk
+*.zip
+# работни снимки и прегледи
+shots/
+screens/
+river-preview.png
+# ключове за подписване: никога в хранилището
+*.jks
+*.keystore
+keystore.properties
+# (android/.gitignore пази и папките на сборката)
+signing/

@@ -1,0 +1,75 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Optional release signing: create android/keystore.properties with
+// storeFile, storePassword, keyAlias, keyPassword (never commit it).
+def keystorePropsFile = rootProject.file('keystore.properties')
+// the game's version (package.json in the project root)
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) keystoreProps.load(new FileInputStream(keystorePropsFile))
+
+android {
+    namespace 'com.neonspire.game'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.neonspire.game'
+        minSdk 26
+        targetSdk 36
+        // The release workflow on GitHub sets both (1.1.<build>, 100 + <build>);
+        // a local build takes the version from package.json and code 100.
+        versionCode((System.getenv('VERSION_CODE') ?: '100') as int)
+        versionName(System.getenv('VERSION_NAME') ?: appVersion)
+    }
+
+    signingConfigs {
+        if (keystorePropsFile.exists()) {
+            release {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // (no shrinking: the updater must work exactly as tested, and the app is small)
+            minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystorePropsFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+
+    lint {
+        // (the release build needs no network for lint: same result here and on GitHub)
+        checkReleaseBuilds false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.core:core:1.1.0'   // FileProvider (for the update installer)
+}
+
+// The game itself is the web build in ../../dist (run `npm run build` first).
+def webDist = file('../../dist')
+tasks.register('copyWebGame', Copy) {
+    from webDist
+    into file('src/main/assets/www')
+    doFirst {
+        if (!new File(webDist, 'game.js').exists()) {
+            throw new GradleException('Web build missing: run `npm run build` in the project root first.')
+        }
+    }
+}
+preBuild.dependsOn 'copyWebGame'

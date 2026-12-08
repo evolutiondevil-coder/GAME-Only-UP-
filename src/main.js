@@ -1,0 +1,1929 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+
+import { PHYS, RESPAWN_DROP, FALL_MSG_DROP, LEVEL_VERSION as TOWER_VERSION } from './config.js';
+import { generateLevel, updateDynamics, resetDynamics, ZONES, zoneIndexAt } from './level.js';
+import { createPlayer, placePlayer, stepPlayer, groundBelow, setBounds, setFields, setWind } from './physics.js';
+import { RealWorld } from './real/RealWorld.js';
+import { generateRiver, RIVER_ZONES } from './river/riverLevel.js';
+import { RiverWorld } from './river/RiverWorld.js';
+import { flowSpeed } from './river/water.js';
+import { PLAN as RIVER_PLAN } from './river/course.js';
+import { generateCity, CITY_ZONES } from './city/cityLevel.js';
+import { CS as CITY_CS } from './city/course.js';
+import { CityWorld } from './city/CityWorld.js';
+import { RealCityWorld } from './city/RealCityWorld.js';
+import { World } from './world.js';
+import { SKY as SKY_CFG, skyZoneAt } from './sky/skyConfig.js';
+import { generateSky } from './sky/skyLevel.js';
+import { updateSkyDynamics } from './sky/skyDynamics.js';
+import { SkyWorld } from './sky/SkyWorld.js';
+import { SkyAudio } from './sky/skyAudio.js';
+import { SkyWeather } from './sky/skyWeather.js';
+import { HEROES, heroIndex } from './characters.js';
+import { PlayerView } from './playerView.js';
+import { Fireworks } from './fireworks.js';
+import { CameraRig } from './cameraRig.js';
+import { Input } from './input.js';
+import { Sound } from './audio.js';
+import { t, setLang, getLang, applyI18n, setVariant } from './i18n.js';
+import * as baseStore from './storage.js';
+import { canUpdate, initUpdater, checkForUpdate, appVersion, updaterOpen, updaterBack } from './updater.js';
+import { defaultLayout, sanitizeLayout, applyLayout, LayoutEditor } from './layout.js';
+import { GhostRecorder, GhostView, encode, HZ as GHOST_HZ } from './ghost.js';
+import { Achievements, ACH } from './achievements.js';
+import {
+  POWERS, POWER, PK_VERSION, PK_RESPAWN, PK_RADIUS, emptyEffects, sanitizeEffects, grant, active, consume, tickEffects,
+  applyMods, worldRate, placePickups, PickupView, EffectsView, iconURL,
+} from './powerups.js';
+
+const $ = (id) => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const isApp = /NeonSpireApp/.test(navigator.userAgent);
+if (isTouch) document.body.classList.add('touch');
+
+// ---------------------------------------------------------------- settings
+const DEFAULTS = {
+  sens: 1, camDist: 4.2, invertY: false, quality: isTouch ? 'medium' : 'high',
+  sfx: true, music: true, vibrate: true, guide: true, lang: 'bg', mode: 'normal',
+  world: 'real', map: 'tower', hero: 'alex', autoCam: true,
+  ghost: true, splits: true, practiceSpeed: 1, contrast: false, bigText: false, vib: 0.6, seenHelp: false, cfgV: 3,
+  powerups: true, shake: true, autoUpdate: true,
+};
+const stored = baseStore.load('settings', {});
+const settings = Object.assign({}, DEFAULTS, stored);
+if (stored.vib === undefined && stored.vibrate === false) settings.vib = 0; // older setting: vibration off
+// older versions kept the camera farther back by default: bring it closer once
+if (!(stored.cfgV >= 2)) { if (!(stored.camDist < 6.4) || stored.camDist === undefined) settings.camDist = DEFAULTS.camDist; settings.cfgV = 2; }
+// the game starts in Bulgarian (earlier versions followed the phone's language)
+if (!(stored.cfgV >= 3)) { settings.lang = 'bg'; settings.cfgV = 3; }
+settings.camDist = Math.min(9.5, Math.max(2.2, +settings.camDist || DEFAULTS.camDist));
+settings.layout = sanitizeLayout(stored.layout);
+if (!['normal', 'hardcore', 'practice'].includes(settings.mode)) settings.mode = 'normal';
+if (![1, 0.75, 0.5].includes(+settings.practiceSpeed)) settings.practiceSpeed = 1;
+const saveSettings = () => baseStore.save('settings', settings);
+let booted = false;
+setLang(settings.lang);
+document.body.classList.toggle('big-text', !!settings.bigText);
+// three maps: the tower (climb up), the river (go upstream to the spring) and
+// the city (run over the rooftops to the Zenith tower). The tower and the
+// city come in two looks, neon and realistic; the river is realistic only.
+// (One earlier version had the city in neon only: a choice of it made then
+// keeps its neon look.)
+if (settings.map === 'city' && !settings.cityV) { settings.world = 'neon'; settings.cityV = 1; saveSettings(); }
+// The fourth map, the sky road (an Only Up climb through the sky), is realistic
+// only and lives in its own modules (src/sky): here it is only wired in.
+const MAP = ['river', 'city', 'sky'].includes(settings.map) ? settings.map : 'tower';
+const RIVER = MAP === 'river', CITY = MAP === 'city', SKY = MAP === 'sky';
+const ROUTE = RIVER || CITY;     // maps where progress is the distance along a route
+const WORLD = !RIVER && !SKY && settings.world === 'neon' ? 'neon' : 'real';
+document.body.classList.add('world-' + WORLD, 'map-' + MAP);
+setVariant(RIVER ? 'R' : CITY ? 'C' : SKY ? 'S' : '');
+if (!HEROES.some((h) => h.id === settings.hero)) settings.hero = 'alex';
+const zoneKey = (z) => (RIVER ? 'v' : CITY ? 'c' : SKY ? 's' : WORLD === 'real' ? 'r' : 'z') + (z + 1);
+const ZONE_TEXT = RIVER ? ['#c9ecff', '#d9f5b0', '#a8e2ff', '#e2f2a6', '#d6f6ff']
+  : SKY ? ['#eef5ff', '#ffe2a8', '#d4dce8', '#f4f7ff', '#c9d8ff'] : ['#ffe1a8', '#ffc764', '#ffad52', '#eef5ff', '#d8f1ff'];
+// (the sky road counts only the zones built so far: the finish is at the end of the last)
+const NZONES = SKY ? SKY_CFG.BUILT_ZONES : (RIVER ? RIVER_ZONES : CITY ? CITY_ZONES : ZONES).length;
+// the zones by height (the tower and the sky road)
+const ZLIST = SKY ? SKY_CFG.ZONES : ZONES;
+const zoneAtY = SKY ? skyZoneAt : zoneIndexAt;
+// runs, ghosts, save slots and records are kept apart for each map
+const PREFIX = RIVER ? 'river.' : CITY ? 'city.' : SKY ? 'sky.' : '';
+const store = PREFIX ? {
+  load: (k, d) => baseStore.load(PREFIX + k, d), save: (k, v) => baseStore.save(PREFIX + k, v), remove: (k) => baseStore.remove(PREFIX + k),
+} : baseStore;
+// a changed map (the river re-laid with bigger pads; all three made half as
+// long again): old saved runs and ghosts no longer fit it
+const LEVEL_VERSION = RIVER ? 4 : ROUTE ? 2 : SKY ? SKY_CFG.VERSION : TOWER_VERSION;   // river 4, city 2: half as long again
+
+const records = store.load('records', null) || { v: LEVEL_VERSION, height: { normal: 0, hardcore: 0 }, time: { normal: 0, hardcore: 0 } };
+records.splits = records.splits || { normal: null, hardcore: null };
+// best times and zone splits from before the map changed say nothing about
+// this one (the best height or distance stays: it was reached)
+if (records.v !== LEVEL_VERSION) {
+  records.time = { normal: 0, hardcore: 0 };
+  records.splits = { normal: null, hardcore: null };
+  records.v = LEVEL_VERSION;
+  store.save('records', records);
+}
+let recDirty = false;
+const saveRecords = () => { store.save('records', records); recDirty = false; };
+// practice runs never touch records, ghosts or progress achievements
+const isRecMode = (m) => m === 'normal' || m === 'hardcore';
+const hasCP = () => G.mode !== 'hardcore';
+
+// ---------------------------------------------------------------- renderer
+const canvas = $('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1500);
+
+let composer = null;
+function setupComposer() {
+  if (settings.quality !== 'high' || WORLD === 'real') {
+    if (composer) { composer.dispose(); composer = null; }
+    return;
+  }
+  if (composer) return;
+  // half-float only where the GPU can render to it; elsewhere plain 8-bit
+  const hf = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: hf ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: 4 });
+  composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = WORLD === 'real'
+    ? new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.5, 0.92)
+    : new UnrealBloomPass(new THREE.Vector2(256, 256), 0.48, 0.45, 0.78); // soft: thin lines must not bloom into flicker
+  // The bright-pass is where bloom starts. A single NaN or infinite pixel (some
+  // phone GPUs produce them) would be blurred into a flashing block across the
+  // screen, and one tiny very bright pixel into a pulsing blob: drop the first,
+  // cap the second.
+  const hp = bloom.materialHighPassFilter;
+  hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );',
+    'vec4 texel = texture2D( tDiffuse, vUv );\n\t\t\tif ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0.0 );\n\t\t\ttexel.rgb = min( texel.rgb, vec3( 2.0 ) );');
+  hp.needsUpdate = true;
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}
+function pixelRatio() {
+  const dpr = window.devicePixelRatio || 1;
+  if (settings.quality === 'low') return Math.min(dpr, 1);
+  if (settings.quality === 'medium') return Math.min(dpr, 1.5);
+  return Math.min(dpr, 2);
+}
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  if (booted) { relayout(); fitUI(); if (document.body.classList.contains('editing')) editor.render(); }
+  renderer.setPixelRatio(pixelRatio());
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = w / h < 1 ? 82 : 70;
+  camera.updateProjectionMatrix();
+  if (composer) { composer.setPixelRatio(pixelRatio()); composer.setSize(w, h); }
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+
+// ---------------------------------------------------------------- world
+const level = RIVER ? generateRiver() : CITY ? generateCity() : SKY ? generateSky() : generateLevel();
+const cols = level.colliders;
+const course = level.course || null;           // the centre line of the route (river, city)
+if (course) setBounds((p) => course.clampPlayer(p));
+setFields(level.fields || []);                 // the city's grav beams, the sky's thermals
+// progress: the height on the tower, the distance along the route elsewhere
+const SUMMIT = ROUTE ? level.routeLen : level.summitY;
+setupComposer();
+// the sky road's zone signs: the name of the zone and its height
+const signText = (z, top) => [t('s' + (z + 1)).toUpperCase(), `${Math.round(top)} m`];
+const world = SKY ? new SkyWorld(scene, level, renderer, { quality: settings.quality, signText })
+  : RIVER ? new RiverWorld(scene, level, renderer, { quality: settings.quality })
+  : CITY ? (WORLD === 'neon' ? new CityWorld(scene, level, renderer, { quality: settings.quality }) : new RealCityWorld(scene, level, renderer, { quality: settings.quality }))
+    : WORLD === 'real' ? new RealWorld(scene, level, renderer, { quality: settings.quality })
+      : new World(scene, level);
+world.postFX = !!composer;
+const realShadows = WORLD === 'real' && !SKY && settings.quality !== 'low';   // (the sky: cloud shadows only)
+const view = new PlayerView(scene, {
+  lights: WORLD === 'neon', blob: !realShadows, guideColor: WORLD === 'real' ? 0xffffff : 0x29f6ff, hero: settings.hero,
+});
+if (realShadows) view.holder.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+// power-up capsules along the climb and the effect visuals
+const pkSpots = placePickups(level);
+const pickups = new PickupView(scene, pkSpots);
+const fxView = new EffectsView(scene);
+// the finish: fireworks over the goal (glowing at night, bright colours by day)
+const fireworks = new Fireworks(scene, { additive: WORLD === 'neon' });
+const rig = new CameraRig(camera);
+// the river: the camera keeps out of the land, the rocks and the trees as they are drawn
+if (RIVER) {
+  rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t);
+  rig.seeFeet = true;
+}
+const sound = new Sound();
+const skyAudio = SKY ? new SkyAudio(sound, level) : null;
+// the sky road's weather: gusts, lightning on the rods, the fans of the airship
+// bases, the wind bands above the storm (all from the hazard clock, so it repeats)
+const weather = SKY ? new SkyWeather(level) : null;
+if (SKY) { world.weather = weather; setWind((p, dt) => weather.wind(p, dt, G.T)); }
+else setWind(null);
+const input = new Input({ layer: $('touch-layer'), joyBase: $('joy-base'), joyKnob: $('joy-knob'), jumpBtn: $('jump-btn'), canvas });
+const ctlEls = { jump: $('jump-btn'), pause: $('btn-pause'), pcp: $('pcp-btn'), joyBase: $('joy-base'), joyKnob: $('joy-knob') };
+const relayout = () => applyLayout(settings.layout, ctlEls, input);
+const GUIDE_COLOR = WORLD === 'real' ? 0xffffff : 0x29f6ff;
+function applyContrast() {
+  view.setContrast(settings.contrast, GUIDE_COLOR);
+  if (world.setContrast) world.setContrast(settings.contrast);
+}
+
+// ghost of the best climb
+const recorder = new GhostRecorder();
+const ghost = new GhostView(scene, WORLD === 'real' ? 0xbfe6ff : 0x29f6ff);
+const ghostKey = (m) => 'ghost.' + m;
+function loadGhost(m) {
+  const g = isRecMode(m) ? store.load(ghostKey(m), null) : null;
+  return g && g.v === LEVEL_VERSION && Array.isArray(g.data) ? g : null;
+}
+let ghostData = null;
+function useGhost() { ghostData = loadGhost(G.mode); ghost.set(ghostData); }
+// keep the current recording across app restarts (written when the game pauses)
+function persistRecording() {
+  if (!G.hasRun || !recorder.ok || !isRecMode(G.mode) || G.state === 'win') return;
+  store.save('ghostRec', { runId: G.runId, mode: G.mode, data: encode(recorder.d) });
+}
+// a run ends (finished or abandoned): does it make a better ghost?
+function offerGhost(finished) {
+  if (!G.hasRun || !recorder.ok || !isRecMode(G.mode) || recorder.count < GHOST_HZ * 5) return;
+  const old = loadGhost(G.mode);
+  const better = finished
+    ? !old || !old.finished || G.time < old.time
+    : !old || (!old.finished && G.runBest > old.maxY + 1);
+  if (!better) return;
+  store.save(ghostKey(G.mode), { v: LEVEL_VERSION, finished, time: G.time, maxY: G.runBest, hero: settings.hero, data: encode(recorder.d) });
+}
+
+// achievements
+let achQueue = [], achBusy = false, achShowing = null;
+// on the summit screen new achievements are listed in the panel instead of popping up over it
+function addWinAch(a) {
+  const box = $('win-ach');
+  if (box.querySelector(`[data-id="${a.id}"]`)) return;
+  box.insertAdjacentHTML('beforeend', `<span class="wa" data-id="${a.id}"><i>${a.icon}</i>${a[getLang()][0]}</span>`);
+  box.classList.add('on');
+}
+function showAch(a) {
+  if (G.state === 'win') { addWinAch(a); return; }
+  achQueue.push(a);
+  if (achBusy) return;
+  const next = () => {
+    const x = achQueue.shift();
+    if (!x) { achBusy = false; achShowing = null; return; }
+    achBusy = true; achShowing = x;
+    const el = $('ach-toast');
+    el.querySelector('i').textContent = x.icon;
+    el.querySelector('small').textContent = t('achUnlocked');
+    el.querySelector('b').textContent = x[getLang()][0];
+    el.classList.toggle('low', G.state !== 'playing');
+    el.classList.add('show');
+    sound.checkpoint();
+    vibrate([15, 50, 15]);
+    setTimeout(() => { el.classList.remove('show'); setTimeout(next, 450); }, achQueue.length ? 1700 : 2600);
+  };
+  next();
+}
+const ach = new Achievements(showAch);
+
+const player = createPlayer(0, 0, 0);
+const inp = { mx: 0, mz: 0, jumpPressed: false, jumpHeld: false };
+const prev = { x: 0, y: 0, z: 0 };
+
+const G = {
+  state: 'menu',      // menu | playing | paused | win
+  mode: settings.mode,
+  T: 0, acc: 0, time: 0, jumps: 0, falls: 0,
+  cp: 0, zone: 0, runBest: 0,
+  respawnT: -1, saveT: 0, hudT: 0, hintT: 0, menuT: 0,
+  hasRun: false,
+  moveYaw: 0, manualT: 9, stickWas: false, heroIdx: 0,
+  runId: 0, splits: [], pcp: null, cpsHit: 0, maxDrop: 0,
+  fx: emptyEffects(),  // active power-ups: timers (t) and one-shot charges (n)
+  pk: {},              // capsules taken: index -> run time when taken
+  safe: null,          // last spot stood on firmly (where the rescue bubble brings you back)
+  rescue: null,        // rescue bubble flight in progress
+  prog: 0,             // river, city: distance along the route of the last platform stood on
+  wet: 0,              // river: falls into the water this run
+  beamed: false,       // city: in a grav beam now
+};
+// moving platforms: the sky road adds its own (baskets under balloons, the
+// swing), set after the common ones in the same step
+function stepDyn(T, stable = 0) {
+  updateDynamics(level.dynamic, T, stable);
+  if (SKY) updateSkyDynamics(level.dynamic, T);
+}
+// the sky road: the lost weather probes found (kept for good, across runs)
+const probesFound = new Set(SKY ? (store.load('probes', []) || []).filter((i) => Number.isInteger(i)) : []);
+function syncProbes() { if (SKY) level.probes.forEach((p, i) => world.setProbeTaken(i, probesFound.has(i))); }
+syncProbes();
+function checkProbes() {
+  const px = player.x, py = player.y + 0.6, pz = player.z, R = SKY_CFG.PROBE_R;
+  level.probes.forEach((p, i) => {
+    if (probesFound.has(i) || Math.abs(p.y - py) > R + 0.6 || Math.hypot(p.x - px, p.y - py, p.z - pz) > R) return;
+    probesFound.add(i);
+    store.save('probes', [...probesFound]);
+    world.setProbeTaken(i, true);
+    skyAudio.probe();
+    vibrate(SKY_CFG.VIB.PROBE);
+    toast(`${t('probeFound')} ${probesFound.size}/${level.probes.length}`);
+    if (probesFound.size >= level.probes.length) ach.unlock('sk_probes');
+  });
+}
+// a light camera shake (the sky road: hard landings; switchable)
+let shakeK = 0;
+const addShake = (k) => { if (settings.shake) shakeK = Math.max(shakeK, k); };
+// the sky road's weather, once a step (in the run) or once a frame (behind the menu)
+function stepWeather(T, dt, p) {
+  weather.update(T, dt, p, camera.position.y);
+  weatherEvents(!!p);
+}
+// what the weather did: sound, flash, shake and vibration (only in the run)
+function weatherEvents(live) {
+  const cy = camera.position.y;
+  for (const e of weather.events) {
+    if (e.t === 'gustWarn') { if (live) skyAudio.gustWarn(); }
+    else if (e.t === 'gust') { if (live) { skyAudio.gust(); addShake(SKY_CFG.SHAKE.GUST); vibrate(SKY_CFG.VIB.GUST); } }
+    else if (e.t === 'thunder') { world.storm.farFlash(0.25 + 0.35 / (1 + e.d)); skyAudio.thunder(e.d, live ? 1 : 0.5); }
+    else if (e.t === 'rodWarn') {
+      const r = e.rod, d = Math.hypot(r.x - camera.position.x, r.y1 - cy, r.z - camera.position.z);
+      if (live && d < 45) skyAudio.crackle(1 - d / 50);
+    } else if (e.t === 'strike') {
+      world.storm.strike(e.i);
+      const r = e.rod, d = Math.hypot(r.x - camera.position.x, r.y1 - cy, r.z - camera.position.z);
+      skyAudio.thunder(Math.min(3, d / 40), live ? 1 : 0.5);
+      if (live) {
+        const k = e.hit ? 1 : Math.max(0, 1 - d / 60);
+        addShake(SKY_CFG.SHAKE.STRIKE * k);
+        if (k > 0.3) vibrate(SKY_CFG.VIB.STRIKE);
+      }
+    } else if (e.t === 'fanHit') { skyAudio.fanHit(); addShake(SKY_CFG.SHAKE.LAND); vibrate(SKY_CFG.VIB.FAN); }
+  }
+  weather.events.length = 0;
+}
+// the music of a zone: the city has its own, beat-locked pieces
+const pieceFor = (z) => (CITY ? 'c' : WORLD[0]) + z;
+
+// ---------------------------------------------------------------- map helpers
+// How far the hero has come: the height on the tower; on the river and in the
+// city the distance along the route of the last platform stood on.
+const progNow = () => (ROUTE ? G.prog : Math.max(0, player.y));
+function trackProg() {
+  const g = player.ground;
+  if (!ROUTE || !player.grounded || !g) return;
+  const i = level.stepOf.get(g.id);
+  if (i !== undefined) G.prog = level.path[i].R;
+}
+// the zone the hero is in now (on a route: of the platform last stood on)
+let zoneHere = 0;
+function zoneNow() {
+  if (!ROUTE) return zoneAtY(Math.max(0, player.y));
+  const g = player.ground;
+  if (player.grounded && g && g.kind !== 'ground' && g.zone !== undefined) zoneHere = g.zone;
+  return zoneHere;
+}
+// the river's water under the hero: falling in counts as a fall
+const waterLevel = (x, z) => course.Wd(course.project(x, z, course.hint).s);
+// the city: the streets far below are the drop
+const voidLevel = (x, z) => course.voidAt(x, z);
+// power-ups: never in Hardcore, and the player can switch them off for a clean climb
+const pwOn = () => settings.powerups !== false && G.mode !== 'hardcore';
+function onPowerupsToggle() {
+  if (!pwOn()) {
+    G.fx = emptyEffects(); G.rescue = null;
+    if (G.mode === 'normal') G.pcp = null;   // a pocket flag goes with them
+  }
+  syncFlag(); syncPointBtn(); updatePwHud();
+  pickups.setVisible(pwOn());
+  if (G.hasRun) saveRun();
+}
+// a taken capsule comes back after PK_RESPAWN seconds of run time
+function pkTaken(i) {
+  const t0 = G.pk[i];
+  if (t0 === undefined) return false;
+  if (G.time - t0 >= PK_RESPAWN || G.time < t0) { delete G.pk[i]; return false; }
+  return true;
+}
+// the dog and the cat always have the ledge grab: in every mode, with or without power-ups
+const innateGrab = () => HEROES[heroIndex(settings.hero)].skill === 'grab';
+// how tall the hero is (for the glider, the bubble and the arc)
+const heroTop = () => (view.rig.quad ? 0.62 : 1.75);
+
+// ---------------------------------------------------------------- helpers
+const fmtTime = (s) => {
+  s = Math.max(0, s);
+  const m = Math.floor(s / 60), r = Math.floor(s % 60);
+  const h = Math.floor(m / 60);
+  return h ? `${h}:${String(m % 60).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${m}:${String(r).padStart(2, '0')}`;
+};
+// vibration strength: longer pulses feel stronger on phone motors
+const vibrate = (p) => {
+  const k = settings.vib;
+  if (!(k > 0) || !navigator.vibrate) return;
+  const f = 0.35 + 1.3 * k;
+  const pat = Array.isArray(p) ? p.map((v, i) => (i % 2 ? v : Math.max(4, Math.round(v * f)))) : Math.max(4, Math.round(p * f));
+  try { navigator.vibrate(pat); } catch { /* ignore */ }
+};
+const copyPrev = () => { prev.x = player.x; prev.y = player.y; prev.z = player.z; };
+
+let toastTimer = 0;
+function toast(text, bad = false) {
+  const el = $('toast');
+  el.textContent = text;
+  el.classList.toggle('bad', bad);
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
+}
+let bannerTimer = 0;
+function zoneBanner(z, delta = null) {
+  const el = $('zone-banner');
+  const sp = el.querySelector('.zb-split');
+  sp.textContent = settings.splits && isRecMode(G.mode) && z > 0 ? `${fmtSplit(G.time)}${delta == null ? '' : '   ' + fmtDelta(delta)}` : '';
+  sp.className = 'zb-split ' + (delta == null ? '' : delta <= 0 ? 'good' : 'bad');
+  el.querySelector('.zb-small').textContent = `${t('zone')} ${z + 1}`;
+  const big = el.querySelector('.zb-big');
+  big.textContent = t(zoneKey(z));
+  const c = WORLD === 'real' ? ZONE_TEXT[z] : '#' + (CITY ? CITY_ZONES : ZONES)[z].color.toString(16).padStart(6, '0');
+  big.style.color = c;
+  big.style.textShadow = WORLD === 'real' ? '0 2px 14px rgba(0,0,0,0.6)' : `0 0 18px ${c}`;
+  el.classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function buildProgressTicks() {
+  const track = document.querySelector('#progress .track');
+  track.querySelectorAll('.tick').forEach((e) => e.remove());
+  level.checkpoints.forEach((cp, i) => {
+    if (i === 0 || cp.goal) return;
+    const d = document.createElement('div');
+    d.className = 'tick';
+    d.dataset.i = i;
+    d.style.bottom = ((ROUTE ? cp.dist : cp.y) / SUMMIT * 100) + '%';
+    track.appendChild(d);
+  });
+}
+
+// ---------------------------------------------------------------- run state
+function spawnAt(cpIndex) {
+  const cp = level.checkpoints[cpIndex];
+  const heading = Math.atan2(cp.nx - cp.x, cp.nz - cp.z);
+  placePlayer(player, cp.x, cp.y, cp.z, heading);
+  copyPrev();
+  rig.snap(cp.x, cp.y, cp.z, heading);
+}
+
+function snapshot() {
+  return {
+    v: LEVEL_VERSION, mode: G.mode, x: player.x, y: player.y, z: player.z,
+    vx: player.vx, vy: player.vy, vz: player.vz, facing: player.facing, camYaw: rig.yaw, camPitch: rig.pitch,
+    cp: G.cp, time: G.time, jumps: G.jumps, falls: G.falls, T: G.T, zone: G.zone, runBest: G.runBest,
+    date: Date.now(), hero: settings.hero, world: WORLD,
+    runId: G.runId, splits: G.splits, pcp: G.pcp, cpsHit: G.cpsHit,
+    fx: G.fx, pk: G.pk, pkv: PK_VERSION, safe: G.safe, prog: G.prog, wet: G.wet, map: MAP,
+  };
+}
+function saveRun() {
+  if (!G.hasRun || G.state === 'win') return;
+  store.save('run', snapshot());
+}
+function loadRun() {
+  const r = store.load('run', null);
+  return r && r.v === LEVEL_VERSION ? r : null;
+}
+// manual save slots
+const SLOTS = 3;
+const loadSlot = (i) => store.load('slot' + i, null);
+
+function newGame() {
+  offerGhost(false); // the run being abandoned may still be the best so far
+  G.mode = settings.mode;
+  G.T = 0; G.acc = 0; G.time = 0; G.jumps = 0; G.falls = 0; G.cp = 0; G.zone = 0; G.runBest = 0;
+  G.respawnT = -1; G.hasRun = true;
+  G.runId = Date.now(); G.splits = []; G.pcp = null; G.cpsHit = 0;
+  G.fx = emptyEffects(); G.pk = {}; G.safe = null; G.rescue = null;
+  G.prog = 0; G.wet = 0; zoneHere = 0; G.beamed = false;
+  recorder.reset(G.runId);
+  store.remove('ghostRec');
+  useGhost();
+  resetDynamics(level);
+  stepDyn(0);
+  spawnAt(0);
+  world.setCheckpointState(hasCP() ? 0 : -1);
+  startPlaying();
+  setTimeout(() => zoneBanner(0), 300);
+  showHint();
+  saveRun();
+}
+
+function continueGame(from) {
+  const r = from || loadRun();
+  if (!r) { newGame(); return; }
+  if (from && G.hasRun && G.runId !== r.runId) offerGhost(false);
+  G.mode = ['normal', 'hardcore', 'practice'].includes(r.mode) ? r.mode : 'normal';
+  G.T = r.T || 0; G.acc = 0; G.time = r.time; G.jumps = r.jumps; G.falls = r.falls;
+  G.cp = r.cp; G.zone = r.zone || 0; G.runBest = r.runBest || r.y; G.respawnT = -1; G.hasRun = true;
+  G.runId = r.runId || 0; G.splits = Array.isArray(r.splits) ? r.splits.slice() : []; G.pcp = r.pcp || null; G.cpsHit = r.cpsHit || 0;
+  G.fx = pwOn() ? sanitizeEffects(r.fx) : emptyEffects();
+  G.pk = r.pkv === PK_VERSION && r.pk && typeof r.pk === 'object' ? Object.assign({}, r.pk) : {};
+  G.safe = r.safe && typeof r.safe.y === 'number' ? r.safe : null; G.rescue = null;
+  G.prog = +r.prog || 0; G.wet = +r.wet || 0; zoneHere = G.zone;
+  if (G.mode === 'hardcore' || (G.mode === 'normal' && !pwOn())) G.pcp = null;
+  // pick the ghost recording of this run back up, if it was kept
+  const rec = store.load('ghostRec', null);
+  recorder.reset(G.runId);
+  if (rec && G.runId && rec.runId === G.runId && Array.isArray(rec.data)) {
+    let x = 0, y = 0, z = 0, f = 0;
+    for (let i = 0; i + 3 < rec.data.length; i += 4) {
+      x += rec.data[i]; y += rec.data[i + 1]; z += rec.data[i + 2]; f += rec.data[i + 3];
+      const g = ((f % 2) + 2) % 2;
+      recorder.d.push(x / 100, y / 100, z / 100, (f - g) / 200, g);
+    }
+    recorder.trim(G.time);
+    // a gap (the autosave was newer than the recording): fill it with the saved spot
+  } else recorder.ok = !G.runId ? false : G.time < 1; // no recording to continue
+  useGhost();
+  resetDynamics(level);
+  stepDyn(G.T);
+  placePlayer(player, r.x, r.y + 0.02, r.z, r.facing);
+  player.vx = r.vx || 0; player.vy = r.vy || 0; player.vz = r.vz || 0;
+  copyPrev();
+  rig.snap(r.x, r.y, r.z, r.facing);
+  if (typeof r.camYaw === 'number') rig.yaw = r.camYaw;
+  if (typeof r.camPitch === 'number') rig.pitch = r.camPitch;
+  world.setCheckpointState(hasCP() ? G.cp : -1);
+  startPlaying();
+  if (from) saveRun();
+}
+
+function startPlaying() {
+  stopCele();
+  G.state = 'playing';
+  G.moveYaw = rig.yaw;
+  sound.setPiece(pieceFor(zoneNow()));
+  showScreen(null);
+  $('hud').classList.remove('hidden');
+  const touchUI = isTouch || input.usedTouch;
+  $('jump-btn').classList.toggle('hidden', !touchUI);
+  $('btn-pause').classList.remove('hidden');
+  syncPointBtn();
+  syncFlag();
+  pickups.setVisible(pwOn());
+  updatePwHud();
+  relayout();
+  document.body.classList.add('playing');
+  document.body.classList.remove('paused');
+  input.releaseAll();
+  input.enabled = true;
+  sound.resume();
+  goFullscreen();
+}
+
+function pause() {
+  if (G.state !== 'playing') return;
+  G.state = 'paused';
+  document.body.classList.add('paused');
+  input.enabled = false;
+  input.releaseAll();
+  if (document.pointerLockElement) document.exitPointerLock();
+  $('btn-tocp').classList.toggle('hidden', !hasCP());
+  $('tocp-label').textContent = t(G.pcp ? 'toPoint' : 'toCheckpoint');
+  $('zone-pick').classList.toggle('hidden', G.mode !== 'practice');
+  $('pause-stats').innerHTML = `${t('time')} <b>${fmtTime(G.time)}</b> · ${t('jumps')} <b>${G.jumps}</b> · ${t('falls')} <b>${G.falls}</b>`
+    + (SKY ? ` · ${t('probes')} <b>${probesFound.size}/${level.probes.length}</b>` : '');
+  // the sky road is built zone by zone: only the zones there are can be jumped to
+  document.querySelectorAll('#zone-seg button').forEach((b) => b.classList.toggle('hidden', SKY && +b.dataset.z >= SKY_CFG.BUILT_ZONES));
+  showScreen('scr-pause');
+  sound.setWind(0);
+  saveRun();
+  if (recDirty) saveRecords();
+  persistRecording();
+  if (ach.dirty) ach.save();
+}
+function resume() {
+  if (G.state !== 'paused') return;
+  startPlaying();
+}
+
+function toMenu() {
+  saveRun();
+  if (recDirty) saveRecords();
+  persistRecording();
+  if (ach.dirty) ach.save();
+  ghost.hide();
+  stopCele();
+  G.state = 'menu';
+  sound.setPiece('menu');
+  if (!RIVER && !SKY) sound.setAmbience(0);
+  sound.beatLock(null);
+  input.enabled = false;
+  input.releaseAll();
+  if (document.pointerLockElement) document.exitPointerLock();
+  $('hud').classList.add('hidden');
+  $('jump-btn').classList.add('hidden');
+  $('btn-pause').classList.add('hidden');
+  $('pcp-btn').classList.add('hidden');
+  document.body.classList.remove('playing', 'paused');
+  sound.setWind(0);
+  refreshTitle();
+  showScreen('scr-title');
+}
+
+// the player's own point: the practice point or a pocket flag
+function syncFlag() { fxView.setFlag(G.mode !== 'hardcore' ? G.pcp : null); }
+function syncPointBtn() {
+  const touchUI = isTouch || input.usedTouch;
+  const show = G.state === 'playing' && touchUI && (G.mode === 'practice' || (G.mode === 'normal' && pwOn() && (G.fx.n.flag || 0) > 0));
+  $('pcp-btn').classList.toggle('hidden', !show);
+}
+function respawnPoint() {
+  if (G.pcp && G.mode !== 'hardcore') return G.pcp;
+  const c = level.checkpoints[G.cp];
+  return { x: c.x, y: c.y, z: c.z, facing: Math.atan2(c.nx - c.x, c.nz - c.z) };
+}
+function spawnAtPoint() {
+  G.rescue = null;
+  if (G.pcp && G.mode !== 'hardcore') {
+    const p = G.pcp;
+    placePlayer(player, p.x, p.y, p.z, p.facing);
+    copyPrev();
+    rig.snap(p.x, p.y, p.z, p.facing);
+  } else spawnAt(G.cp);
+}
+function respawn(water = false) {
+  G.respawnT = water ? 0.45 : 0.28;
+  $('fade').classList.add('on');
+  G.falls++;
+  toast(t(water ? 'splash' : 'fell'), true);
+  if (water) sound.splash(); else sound.fall();
+  vibrate(40);
+}
+// the river: in the water. The rescue bubble still saves you; otherwise back
+// to the last flag (or the start in Hardcore).
+function fellInWater(wl) {
+  world.splash(player.x, wl, player.z, 1.3);
+  if (pwOn() && (G.fx.n.bubble || 0) > 0 && G.safe) { startRescue(); return; }
+  G.wet++;
+  respawn(true);
+}
+
+function win() {
+  G.state = 'win';
+  $('win-ach').innerHTML = '';
+  $('win-ach').classList.remove('on');
+  if (achShowing) addWinAch(achShowing);
+  while (achQueue.length) addWinAch(achQueue.shift());
+  document.body.classList.add('paused');
+  input.enabled = false;
+  input.releaseAll();
+  if (document.pointerLockElement) document.exitPointerLock();
+  const rec = isRecMode(G.mode);
+  const prevBest = rec ? records.time[G.mode] : 0;
+  const isBest = rec && (!prevBest || G.time < prevBest);
+  const pbSplits = rec ? records.splits[G.mode] : null;
+  addSplit(NZONES - 1); // the finish
+  const beatGhost = rec && ghostData && ghostData.finished && G.time < ghostData.time;
+  if (rec) {
+    if (isBest) { records.time[G.mode] = G.time; records.splits[G.mode] = G.splits.slice(); }
+    records.height[G.mode] = Math.max(records.height[G.mode], SUMMIT);
+    saveRecords();
+    offerGhost(true);
+    if (RIVER) {
+      ach.unlock('rv_spring');
+      if (G.mode === 'hardcore') ach.unlock('rv_hard');
+      if (G.wet === 0) ach.unlock('rv_dry');
+      if (G.time < 30 * 60) ach.unlock('rv_fast');
+    } else if (CITY) {
+      ach.unlock('ct_top');
+      if (G.mode === 'hardcore') ach.unlock('ct_hard');
+      if (G.falls === 0) ach.unlock('ct_clean');
+      if (G.time < 22 * 60) ach.unlock('ct_fast');
+    } else if (SKY) ach.unlock('sk_top');
+    else {
+      ach.unlock('summit');
+      if (G.mode === 'hardcore') ach.unlock('hardcore');
+      if (G.falls === 0) ach.unlock('flawless');
+      if (G.time < 60 * 60) ach.unlock('sub15');   // (the ids are from when the tower was shorter)
+      if (G.time < 35 * 60) ach.unlock('sub8');
+    }
+    if (beatGhost) ach.unlock('ghost');
+    if (G.mode === 'normal' && G.cpsHit >= level.checkpoints.length - 2) ach.unlock('allcp');
+  }
+  ach.save();
+  store.remove('run');
+  store.remove('ghostRec');
+  G.hasRun = false;
+  ghost.hide();
+  $('win-newbest').classList.toggle('on', isBest);
+  $('win-ghost').classList.toggle('on', !!beatGhost);
+  $('win-stats').innerHTML = `${t('time')}: <b>${fmtTime(G.time)}</b><br>${t('jumps')}: <b>${G.jumps}</b> · ${t('falls')}: <b>${G.falls}</b><br>${t('mode')}: <b>${t(G.mode)}</b>`;
+  // split table: zone by zone against the best run before this one
+  const tb = $('win-splits');
+  tb.innerHTML = '';
+  if (rec && settings.splits) {
+    G.splits.forEach((v, i) => {
+      if (v == null) return;
+      const name = i < NZONES - 1 ? `${t('zone')} ${i + 2}` : t('finish');
+      const d = pbSplits && pbSplits[i] != null ? v - pbSplits[i] : null;
+      tb.insertAdjacentHTML('beforeend', `<span>${name}</span><span>${fmtSplit(v)}</span><span class="${d == null ? '' : d <= 0 ? 'good' : 'bad'}">${d == null ? '' : fmtDelta(d)}</span>`);
+    });
+  }
+  sound.win();
+  sound.setWind(0);
+  vibrate([30, 60, 30, 60, 80]);
+  startCele();
+}
+
+// ---------------------------------------------------------------- the finish
+// First the joy: the hero cheers and hops, fireworks go up over the goal and
+// the camera comes round to the front, looking up. Then (or at a tap) the
+// results.
+function startCele() {
+  player.vx = player.vz = 0;
+  copyPrev();
+  view.startCheer();
+  $('hud').classList.add('hidden');
+  $('btn-pause').classList.add('hidden');
+  $('pcp-btn').classList.add('hidden');
+  $('ach-toast').classList.remove('show');
+  // The camera stands on the far side of the hero from the middle of the goal
+  // (the flag and the fireworks behind the hero), or else in front; the
+  // first of a few directions with room for it. The hero turns to face it.
+  const g = level.goal, ox = player.x - g.x, oz = player.z - g.z;
+  const base = Math.hypot(ox, oz) > 1.2 ? Math.atan2(ox, oz) : player.facing;
+  const hy = player.y + (view.rig.lookH || 1.45), room = 4.6 * (view.rig.camScale || 1);
+  let yaw = base, best = -1;
+  for (const o of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, Math.PI]) {
+    const f = rig.clearance(player.x, hy, player.z, base + o, 0, cols);
+    if (f >= room) { yaw = base + o; break; }
+    if (f > best) { best = f; yaw = base + o; }
+  }
+  G.cele = { t: 0, dur: 5.2, yaw, d: rig.curDist, aim: 0, done: false, face: player.facing, faceT: yaw };
+  // the sky road: the hero rides the weather balloon up; the camera draws back to the curve of the Earth
+  if (SKY) Object.assign(G.cele, { dur: 10, lift: 0, v: 0 });
+  fireworks.show(player.x, player.y, player.z, { x: -Math.sin(yaw), z: -Math.cos(yaw) }, 4.8);
+  // the marker over the goal has done its work (it would only stand in the way)
+  if (world.goalGroup) world.goalGroup.visible = false;
+  $('cele').classList.add('on');
+}
+// the celebration gives way to the results
+function endCele(show) {
+  const C = G.cele;
+  if (!C || C.done) return;
+  C.done = true;
+  $('cele').classList.remove('on');
+  $('ach-toast').classList.remove('show');
+  if (!show) return;
+  showScreen('scr-win');
+  // (the tap that skipped must not land on a button of the results)
+  const w = $('scr-win');
+  w.style.pointerEvents = 'none';
+  setTimeout(() => { w.style.pointerEvents = ''; }, 400);
+}
+// leaving the finish for good: a new run or the menu
+function stopCele() {
+  endCele(false);
+  G.cele = null;
+  if (SKY) world.setFinale(0);
+  view.stopCheer();
+  fireworks.clear();
+  if (world.goalGroup) world.goalGroup.visible = true;
+}
+function skipCele() {
+  if (G.state === 'win' && G.cele && !G.cele.done && G.cele.t > 0.5) endCele(true);
+}
+window.addEventListener('pointerdown', skipCele, true);
+window.addEventListener('keydown', (e) => { if (e.code !== 'Escape') skipCele(); }, true);
+// the camera during the cheer: round to the front, a little lower, closer
+function celeCamera(dt) {
+  const C = G.cele, k = 1 - Math.exp(-dt * 2.2);
+  if (C.lift !== undefined && C.t > 2.2) {
+    // the balloon takes off: slowly round and back, a little from above
+    const k2 = 1 - Math.exp(-dt * 0.45);
+    C.yaw += dt * 0.1;
+    rig.yaw += Math.atan2(Math.sin(C.yaw - rig.yaw), Math.cos(C.yaw - rig.yaw)) * k2;
+    rig.pitch += (0.12 - rig.pitch) * k2;
+    C.d += (21 - C.d) * k2;
+    rig.dist = C.d;
+    return;
+  }
+  const d = Math.atan2(Math.sin(C.yaw - rig.yaw), Math.cos(C.yaw - rig.yaw));
+  rig.yaw += d * k;
+  rig.pitch += (-0.08 - rig.pitch) * k;
+  C.d += (Math.min(rig.dist, 4.4 * (view.rig.camScale || 1)) - C.d) * k;
+  rig.dist = C.d;
+}
+const fwSound = {
+  launch: () => sound.fwLaunch(),
+  burst: (x, y, z, big) => { sound.fwBoom(big); if (big) vibrate(25); },
+};
+
+// ---------------------------------------------------------------- splits
+const fmtSplit = (s) => { s = Math.floor(s * 10) / 10; const m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(1).padStart(4, '0')}`; };
+const fmtDelta = (d) => (d <= 0 ? '−' : '+') + (Math.abs(d) >= 60 ? fmtSplit(Math.abs(d)) : Math.abs(d).toFixed(1));
+let splitTimer = 0;
+// split i: entering zone i + 2 (i = 0..3), i = 4: the finish
+function addSplit(i) {
+  if (!isRecMode(G.mode)) return null;
+  for (let k = 0; k < i; k++) if (G.splits[k] == null) G.splits[k] = G.time; // zones passed in one go
+  if (G.splits[i] != null) return null;
+  G.splits[i] = G.time;
+  const pb = records.splits[G.mode];
+  const d = pb && pb[i] != null ? G.time - pb[i] : null;
+  if (settings.splits && i < NZONES - 1) {
+    const el = $('split-delta');
+    el.textContent = d == null ? fmtSplit(G.time) : fmtDelta(d);
+    el.className = 'show ' + (d == null ? '' : d <= 0 ? 'good' : 'bad');
+    clearTimeout(splitTimer);
+    splitTimer = setTimeout(() => { el.className = ''; }, 5000);
+  }
+  return d;
+}
+
+// ---------------------------------------------------------------- simulation
+function handleEvent(e) {
+  switch (e.t) {
+    case 'jump':
+      G.jumps++; sound.jump(); view.onJump(); ach.add('jumps'); break;
+    case 'jump2':
+      G.jumps++; sound.doubleJump(); view.onDoubleJump(player.x, player.y, player.z); vibrate(10); ach.add('jumps'); ach.add('doubles'); break;
+    case 'bounce':
+      sound.bounce(); view.onJump(); vibrate(18); ach.add('bounces'); break;
+    case 'boost':
+      sound.boost(); view.onJump(); vibrate([12, 30, 20]); if (G.mode !== 'practice') ach.unlock('ct_boost'); break;
+    case 'grab':
+      sound.grab(); vibrate(14); break;
+    case 'climb':
+      sound.climb(); break;
+    case 'climbed':
+      view.onLand(4); break;
+    case 'land': {
+      if (e.impact > 3) { sound.land(e.impact / 26); view.onLand(e.impact); }
+      if (e.impact > 16) vibrate(Math.min(60, e.impact * 2));
+      if (SKY && e.impact > 16) addShake(SKY_CFG.SHAKE.LAND * Math.min(1.4, e.impact / 24));
+      if (e.drop >= 30 && G.mode !== 'practice') ach.unlock('freefall');
+      if (e.drop > FALL_MSG_DROP && G.respawnT < 0) {
+        G.falls++;
+        toast(`${t('fell')} −${Math.round(e.drop)} m`, true);
+        sound.fall();
+      }
+      break;
+    }
+    case 'stand': {
+      const c = e.c;
+      if (c.kind === 'crumble' && c.crumbleT < 0) {
+        if (!active(G.fx, 'stable')) { c.crumbleT = G.T; sound.crumble(); vibrate(15); }
+      } else if (c.kind === 'sink' && c.crumbleT < 0) {
+        // lilies and mossy stones go down under you
+        if (!active(G.fx, 'stable')) { c.crumbleT = G.T; sound.sinkStep(); vibrate(10); }
+      }
+      else if (c.kind === 'checkpoint' && hasCP() && c.cp > G.cp) {
+        G.cp = c.cp;
+        G.cpsHit++;
+        // a new flag replaces the player's own point (a pocket flag only when it is not higher)
+        if (G.pcp && (G.mode === 'practice' || c.y + c.hy >= G.pcp.y - 0.5)) { G.pcp = null; syncFlag(); }
+        world.setCheckpointState(G.cp, true);
+        sound.checkpoint();
+        toast(t('checkpoint'));
+        vibrate([12, 40, 12]);
+        saveRun();
+      } else if (c.kind === 'goal' && G.state === 'playing') win();
+      break;
+    }
+  }
+}
+
+function physicsStep(dt) {
+  G.T += dt * worldRate(G.fx);
+  stepDyn(G.T, G.fx.t.stable || 0);
+  if (SKY && G.state === 'playing') stepWeather(G.T, dt, player);
+  applyMods(G.fx, player.mods, PHYS.AIR_JUMPS);
+  const hd = HEROES[heroIndex(settings.hero)];
+  if (hd.skill === 'grab') player.mods.grab = true;
+  const mv = hd.move;                     // the animals: a little slower and calmer to steer
+  player.mods.run = mv ? mv.run : 1; player.mods.acc = mv ? mv.acc : 1; player.mods.turn = mv ? mv.turn : 1;
+  player.mods.hangY = view.rig.quad ? 0.95 : 1.9;
+  if (G.rescue) { stepRescue(dt); return; }
+  const m = input.getMove();
+  const sy = Math.sin(G.moveYaw), cy = Math.cos(G.moveYaw);
+  const f = { x: -sy, z: -cy }, r = { x: cy, z: -sy };
+  inp.mx = f.x * m.y + r.x * m.x;
+  inp.mz = f.z * m.y + r.z * m.x;
+  inp.jumpHeld = input.jumpHeld;
+  if (input.jumpPressed) { inp.jumpPressed = true; input.jumpPressed = false; }
+  stepPlayer(player, inp, cols, dt);
+  if (SKY && G.respawnT < 0) { weather.hazards(player, G.T); weatherEvents(true); }
+  for (let i = 0; i < player.events.length; i++) handleEvent(player.events[i]);
+  if (G.state !== 'playing') return;
+  if (pwOn()) powerStep(dt);
+  if (G.rescue) return;
+
+  if (RIVER) {
+    // the water is the drop here (the route itself goes down at times)
+    if (G.respawnT < 0) {
+      const wl = waterLevel(player.x, player.z);
+      if (player.y < wl - 0.3) { fellInWater(wl); if (G.rescue) return; }
+    }
+  } else if (CITY) {
+    // the streets far below are the drop; with flags also a long way under the last one
+    if (G.respawnT < 0 && (player.y < voidLevel(player.x, player.z) || (hasCP() && player.y < respawnPoint().y - RESPAWN_DROP))) respawn();
+    if (player.lifting && !G.beamed) { G.beamed = true; sound.lift(); if (G.mode !== 'practice') ach.unlock('ct_lift'); }
+    else if (!player.lifting) G.beamed = false;
+  } else if (SKY) {
+    // under the sea of clouds there is nothing: back to the last flag (or the start)
+    if (G.respawnT < 0 && (player.y < SKY_CFG.VOID_Y || (hasCP() && player.y < respawnPoint().y - RESPAWN_DROP))) respawn();
+    // a thermal takes you up: a soft rush of air as you enter it
+    if (player.lifting && !G.beamed) { G.beamed = true; skyAudio.thermal(); }
+    else if (!player.lifting) G.beamed = false;
+    checkProbes();
+  } else if (hasCP() && G.respawnT < 0) {
+    if (player.y < respawnPoint().y - RESPAWN_DROP) respawn();
+  }
+  if (player.grounded) {
+    trackProg();
+    const z = zoneNow();
+    if (z > G.zone) {
+      G.zone = z;
+      const d = addSplit(z - 1);
+      zoneBanner(z, d);
+      sound.zone();
+      if (G.mode !== 'practice') {
+        if (CITY) { if (z === 3) ach.unlock('ct_club'); }
+        else if (SKY) { if (z === 1) ach.unlock('sk_harbor'); else if (z === 3) ach.unlock('sk_storm'); }
+        else if (!RIVER) ach.unlock('z' + (z + 1));
+        else if (z === 2) ach.unlock('rv_mill');
+        else if (z === 3) ach.unlock('rv_forest');
+      }
+    }
+    if (RIVER && player.ground && player.ground.behindFalls && G.mode !== 'practice') ach.unlock('rv_falls');
+    sound.setPiece(pieceFor(z));
+  }
+  const pg = progNow();
+  if (pg > G.runBest) {
+    G.runBest = pg;
+    if (G.mode !== 'practice') {
+      if (G.runBest >= 10) { if (!ROUTE && !SKY) ach.unlock('start'); ach.heroUsed(settings.hero); }
+      if (RIVER && G.runBest >= 25) ach.unlock('rv_start');
+      if (CITY && G.runBest >= 25) ach.unlock('ct_start');
+      if (!ROUTE && !SKY && G.runBest >= 50 && G.falls === 0) ach.unlock('clean50');
+    }
+  }
+}
+
+// ---------------------------------------------------------------- power-ups
+function powerStep(dt) {
+  // timers
+  const ended = tickEffects(G.fx, dt);
+  if (ended) { sound.powerEnd(); updatePwHud(); }
+  // remember the last firm footing for the rescue bubble
+  const g = player.ground;
+  if (player.grounded && g && !g.dynamic && g.kind !== 'bounce') {
+    const s = G.safe || (G.safe = { x: 0, y: 0, z: 0, facing: 0 });
+    s.x = player.x; s.y = player.y; s.z = player.z; s.facing = player.facing;
+  }
+  // capsules
+  const cy = player.y + 0.8, innate = innateGrab();
+  for (let i = 0; i < pkSpots.length; i++) {
+    const sp = pkSpots[i];
+    if (Math.abs(sp.y - cy) > 2.2 || (sp.type === 'grab' && innate)) continue;
+    const dx = sp.x - player.x, dy = sp.y - cy, dz = sp.z - player.z;
+    if (dx * dx + dy * dy + dz * dz > PK_RADIUS * PK_RADIUS || pkTaken(i)) continue;
+    if (!grant(G.fx, sp.type)) { if (!sp.full) { sp.full = true; toast(t('pwFull')); } continue; }
+    sp.full = false;
+    G.pk[i] = G.time;
+    // a fresh extra jump at once, even in mid-air
+    if (sp.type === 'triple' && !player.grounded) player.airJumps = Math.max(player.airJumps, 1) + 1;
+    fxView.popColor(sp.x, sp.y, sp.z, POWER[sp.type].color, 0.55);
+    sound.powerUp();
+    vibrate([8, 30, 14]);
+    pwToast(sp.type);
+    ach.add('pickups');
+    if (sp.type === 'flag') syncPointBtn();
+    updatePwHud();
+  }
+  // rescue bubble: a long fall below where you last stood carries you back there
+  // (on the river: just before you hit the water)
+  const falling = !player.grounded && !player.hang && G.respawnT < 0;
+  const deep = player.vy < -3 && player.y < (G.safe ? G.safe.y : 0) - 5;
+  const water = (RIVER && player.vy < -1 && player.y < waterLevel(player.x, player.z) + 0.25)
+    || (CITY && player.vy < -1 && player.y < voidLevel(player.x, player.z) + 2.5);
+  if ((G.fx.n.bubble || 0) > 0 && G.safe && falling && (deep || water)) startRescue();
+}
+function startRescue() {
+  consume(G.fx, 'bubble');
+  G.rescue = { t: 0, fx: player.x, fy: player.y, fz: player.z, to: { ...G.safe } };
+  player.vx = player.vy = player.vz = 0;
+  sound.bubble();
+  toast(t('rescued'));
+  vibrate([10, 40, 10]);
+  updatePwHud();
+}
+
+function stepRescue(dt) {
+  const R = G.rescue;
+  R.t += dt;
+  const u = Math.min(1, R.t / 1.35);
+  // caught, a short hover, then a float back along a gentle arc
+  const w = u < 0.2 ? 0 : (u - 0.2) / 0.8, e = w * w * (3 - 2 * w);
+  const hover = Math.min(1, u / 0.2);
+  player.x = R.fx + (R.to.x - R.fx) * e;
+  player.z = R.fz + (R.to.z - R.fz) * e;
+  player.y = R.fy + hover * 0.6 * (1 - e) + (R.to.y + 0.15 - R.fy) * e + Math.sin(e * Math.PI) * 1.6;
+  player.vx = player.vy = player.vz = 0;
+  player.grounded = false;
+  if (u >= 1) {
+    placePlayer(player, R.to.x, R.to.y + 0.05, R.to.z, R.to.facing);
+    G.rescue = null;
+    fxView.pop(player.x, player.y + heroTop() * 0.52, player.z, Math.max(0.7, heroTop() / 1.75));
+    sound.pop();
+  }
+}
+
+const pwEls = {};
+function pwEl(key, p, first) {
+  let el = pwEls[key];
+  if (el) return el;
+  el = document.createElement('div');
+  el.className = 'pw in' + (key === 'innate' ? ' innate' : '');
+  el.style.setProperty('--c', p.color);
+  el.innerHTML = `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17"/><circle class="fg" cx="20" cy="20" r="17"/></svg><img src="${iconURL(p.id)}" alt=""><span class="s"></span>`;
+  el.fg = el.querySelector('.fg'); el.sv = el.querySelector('.s');
+  if (first) $('pw-bar').prepend(el); else $('pw-bar').appendChild(el);
+  pwEls[key] = el;
+  return el;
+}
+function updatePwHud() {
+  const innate = innateGrab();
+  // the hero's own skill is always shown; capsule effects only while power-ups are on
+  const want = (id) => (id === 'innate' ? innate : pwOn() && active(G.fx, id) && !(innate && id === 'grab'));
+  for (const id in pwEls) if (!want(id)) { pwEls[id].remove(); delete pwEls[id]; }
+  if (innate) {
+    const el = pwEl('innate', POWER.grab, true);
+    el.fg.style.strokeDashoffset = '0';
+    el.sv.textContent = '∞';
+  }
+  if (!pwOn()) return;
+  for (const p of POWERS) {
+    if (!want(p.id)) continue;
+    const el = pwEl(p.id, p);
+    if (p.once) {
+      el.fg.style.strokeDashoffset = '0';
+      el.sv.textContent = '×' + G.fx.n[p.id];
+    } else {
+      const left = G.fx.t[p.id];
+      el.fg.style.strokeDashoffset = (106.8 * (1 - left / p.dur)).toFixed(1);
+      el.sv.textContent = Math.ceil(left);
+      el.classList.toggle('blink', left < 5);
+    }
+  }
+}
+
+let pwToastTimer = 0;
+function pwToast(id) {
+  const p = POWER[id], el = $('pw-toast');
+  el.style.setProperty('--c', p.color);
+  el.querySelector('img').src = iconURL(id);
+  el.querySelector('b').textContent = t('pw_' + id);
+  el.querySelector('small').textContent = t('pw_' + id + '_d');
+  el.classList.add('show');
+  clearTimeout(pwToastTimer);
+  pwToastTimer = setTimeout(() => el.classList.remove('show'), 3400);
+}
+
+function updateHud() {
+  const h = progNow();
+  $('h-val').textContent = Math.floor(h);
+  const recH = isRecMode(G.mode) ? records.height[G.mode] : 0;
+  const best = Math.max(recH, G.runBest);
+  if (isRecMode(G.mode) && G.runBest > recH) { records.height[G.mode] = G.runBest; recDirty = true; }
+  $('best-val').textContent = Math.floor(best);
+  $('zone-name').textContent = t(zoneKey(zoneNow()));
+  $('timer').textContent = fmtTime(G.time);
+  $('prog-fill').style.height = Math.min(100, h / SUMMIT * 100) + '%';
+  $('prog-marker').style.top = (100 - Math.min(100, h / SUMMIT * 100)) + '%';
+  $('prog-best').style.bottom = Math.min(100, best / SUMMIT * 100) + '%';
+  document.querySelectorAll('#progress .tick').forEach((el) => el.classList.toggle('on', hasCP() && +el.dataset.i <= G.cp));
+  // double-jump pips: first = ground jump available, second = air jump available
+  $('pip1').classList.toggle('on', player.grounded || player.coyote > 0);
+  $('pip2').classList.toggle('on', player.airJumps > 0);
+  const tri = player.mods.airJumps > 1 || player.airJumps > 1;
+  $('pip3').classList.toggle('hidden', !tri);
+  $('pip3').classList.toggle('on', player.airJumps > 1);
+  updatePwHud();
+  syncPointBtn();
+}
+
+function showHint() {
+  const el = $('hint');
+  el.textContent = (isTouch ? t('hintTouch') : t('hintDesk')) + (G.mode === 'practice' ? (isTouch ? ' · 📍 ' : ' · C ') + t('pointHint') : '');
+  el.classList.add('show');
+  G.hintT = 9;
+}
+
+// ---------------------------------------------------------------- camera
+// On touch screens the camera swings in behind the hero while it moves, so the
+// way ahead is always visible. While the hero stands still the player can look
+// around freely. The stick keeps the direction it had when pressed, so the
+// swinging camera never bends the run into a circle. With a mouse the camera
+// is fully manual.
+function autoCamera(dt, dYaw, c) {
+  const touchCam = c.src !== 'mouse' && (isTouch || input.usedTouch);
+  const stick = input.joyId !== null || input.getMove().x !== 0 || input.getMove().y !== 0;
+  if (!stick || !G.stickWas) G.moveYaw = rig.yaw; // re-sync when the stick is pressed / released
+  else G.moveYaw += dYaw;                          // manual turning still steers
+  G.stickWas = stick;
+  if (c.dx || c.dy) G.manualT = 0; else G.manualT += dt;
+  if (!touchCam || !settings.autoCam) { if (!stick) G.moveYaw = rig.yaw; return; }
+  if (input.camId !== null || G.manualT < 0.5) return;
+  const sp = Math.hypot(player.vx, player.vz);
+  if (sp < 1.2) return;
+  const target = Math.atan2(-player.vx, -player.vz);
+  let d = target - rig.yaw;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  // running towards the camera: leave it alone instead of spinning around
+  const w = 1 - Math.max(0, Math.min(1, (Math.abs(d) - 1.9) / 0.7));
+  const k = (1 - Math.exp(-dt * 2.6 * Math.min(1, sp / 5))) * w * (player.grounded ? 1 : 0.6);
+  rig.yaw += d * k;
+  rig.pitch += (0.3 - rig.pitch) * (1 - Math.exp(-dt * 1.2)) * w;
+}
+
+// the river's voice: a murmur by calm water, a rush by the rapids and the
+// falls, and now and then a bird in the trees
+let sndHint = -1, sndLX = 0, sndLZ = 0;
+function riverSound(dt, f) {
+  if (!sound.ctx) return;
+  // after a jump across the map the walk from the old sample could get stuck
+  if (Math.abs(f.x - sndLX) + Math.abs(f.z - sndLZ) > 6) sndHint = -1;
+  sndLX = f.x; sndLZ = f.z;
+  const pr = course.project(f.x, f.z, sndHint);
+  sndHint = pr.i;
+  const near = Math.max(0, Math.min(1, 1 - (f.y - course.W(pr.s) - 1.5) / 16));
+  const fast = Math.max(0, Math.min(1, (flowSpeed(pr.s) - 0.5) / 2));
+  const roar = Math.max(0, 1 - Math.abs(pr.s - RIVER_PLAN.FALL) / 75);
+  const on = G.state !== 'win' ? 1 : 0.4;
+  sound.setWater(on * near * (1 - fast * 0.6), on * Math.min(1, fast * near + roar * roar));
+  const birds = roar < 0.5 && (G.state === 'playing' || G.state === 'menu');
+  if (birds && Math.random() < dt * 0.22) sound.chirp();
+}
+
+// ---------------------------------------------------------------- main loop
+const focus = { x: 0, y: 0, z: 0 };
+const menuFocus = { x: 0, y: 0, z: 0 };
+let camHint = -1, camLX = 0, camLZ = 0;
+let last = performance.now();
+let menuAngle = 0.6;
+// the middle of the sky road's climb (the menu flies round it)
+const SKY_MID = { x: 0, z: 0 };
+if (SKY) {
+  const ids = level.path.map((s) => s.ids[0]);
+  for (const i of ids) { SKY_MID.x += cols[i].x / ids.length; SKY_MID.z += cols[i].z / ids.length; }
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = (now - last) / 1000;
+  last = now;
+  if (!(dt > 0)) dt = 0;
+  if (dt > 0.1) dt = 0.1;
+  const realDt = dt;
+  // practice can run the world slower
+  if (G.mode === 'practice' && G.state === 'playing') dt *= settings.practiceSpeed;
+
+  if (G.state === 'playing') {
+    const c = input.consumeCamera();
+    const base = c.src === 'mouse' ? 0.0024 : 0.0058;
+    const s = base * settings.sens;
+    const dYaw = -c.dx * s;
+    rig.rotate(dYaw, (settings.invertY ? -1 : 1) * c.dy * s);
+    autoCamera(dt, dYaw, c);
+
+    G.acc += dt;
+    let steps = 0;
+    while (G.acc >= PHYS.DT && steps < 12) {
+      copyPrev();
+      physicsStep(PHYS.DT);
+      G.acc -= PHYS.DT;
+      steps++;
+      if (G.state !== 'playing') break;
+    }
+    if (steps >= 12) G.acc = 0;
+    G.time += dt;
+
+    if (G.respawnT >= 0) {
+      G.respawnT -= realDt;
+      if (G.respawnT < 0) {
+        spawnAtPoint();
+        $('fade').classList.remove('on');
+      }
+    }
+    if (G.state === 'playing' && isRecMode(G.mode)) recorder.record(G.time, player);
+    sound.setWind(Math.max(0, Math.min(1, (-player.vy - 7) / 18)));
+
+    G.hudT -= dt;
+    if (G.hudT <= 0) { updateHud(); G.hudT = 0.1; }
+    G.saveT -= dt;
+    if (G.saveT <= 0 && player.grounded) { saveRun(); if (recDirty) saveRecords(); G.saveT = 4; }
+    if (G.hintT > 0) { G.hintT -= realDt; if (G.hintT <= 0) $('hint').classList.remove('show'); }
+  }
+
+  const a = G.state === 'playing' ? Math.min(1, G.acc / PHYS.DT) : 1;
+  const rx = prev.x + (player.x - prev.x) * a;
+  const ry = prev.y + (player.y - prev.y) * a + (G.cele && G.cele.lift ? G.cele.lift : 0);
+  const rz = prev.z + (player.z - prev.z) * a;
+
+  if (G.state === 'menu' && !G.heroView && RIVER) {
+    // attract mode: a slow flight up the river, low over the water
+    G.menuT += dt;
+    const s = -12 + (G.menuT * 3.2) % (RIVER_PLAN.FOREST - 20);   // the lake, the ford and the rapids
+    const sw = Math.sin(G.menuT * 0.07);
+    const p = course.toWorld(s, sw * 5), q = course.toWorld(s + 22, -sw * 3);
+    const w = course.maxW(s - 4, s + 30);
+    camera.position.set(p.x, Math.max(w + 3.2, course.W(s) + 3.2), p.z);
+    camera.lookAt(q.x, course.W(s + 22) + 1.2, q.z);
+    menuFocus.x = q.x; menuFocus.y = course.W(s + 22); menuFocus.z = q.z;
+  } else if (G.state === 'menu' && !G.heroView && CITY) {
+    // attract mode: a flight along the route, over the roofs and down the avenue
+    G.menuT += dt;
+    const s = -6 + (G.menuT * 4.2) % CITY_CS(600);
+    const sw = Math.sin(G.menuT * 0.08);
+    const top = (k) => course.Vd(k) + 4.5;
+    const p = course.toWorld(s, sw * 4), q = course.toWorld(s + 24, -sw * 3);
+    camera.position.set(p.x, Math.max(top(s), top(s + 12)) + 7, p.z);
+    camera.lookAt(q.x, top(s + 24) + 2.5, q.z);
+    menuFocus.x = q.x; menuFocus.y = top(s + 24); menuFocus.z = q.z;
+  } else if (G.state === 'menu' && !G.heroView && SKY) {
+    // attract mode: a slow flight round the climb, rising and sinking through the sky
+    menuAngle += dt * 0.045;
+    G.menuT += dt;
+    const camH = 14 + Math.sin(G.menuT * 0.04) * 12;
+    camera.position.set(SKY_MID.x + Math.cos(menuAngle) * 58, camH, SKY_MID.z + Math.sin(menuAngle) * 58);
+    camera.lookAt(SKY_MID.x, camH + 7, SKY_MID.z);
+    menuFocus.x = SKY_MID.x; menuFocus.y = camH; menuFocus.z = SKY_MID.z;
+  } else if (G.state === 'menu' && !G.heroView) {
+    // attract mode: slow orbit around the spire
+    menuAngle += dt * 0.06;
+    G.menuT += dt;
+    const camH = 16 + Math.sin(G.menuT * 0.05) * 6; // never down in the tree crowns
+    camera.position.set(Math.cos(menuAngle) * 40, camH, Math.sin(menuAngle) * 40);
+    camera.lookAt(0, camH + 10, 0);
+  } else {
+    // the animals are smaller: the camera comes closer and aims lower
+    rig.dist = settings.camDist * (view.rig.camScale || 1);
+    rig.lookH = view.rig.lookH || 1.45;
+    if (G.cele) celeCamera(dt);
+    if (RIVER) world.camSolid.hint = camHint;
+    rig.update(dt, rx, ry, rz, player.vy, cols);
+    // a light shake (hard landings on the sky road): the camera only moves, it does not turn
+    if (shakeK > 0.001) {
+      const w = world.time;
+      camera.position.x += Math.sin(w * 41) * shakeK; camera.position.y += Math.sin(w * 37 + 1.3) * shakeK * 0.7; camera.position.z += Math.sin(w * 29 + 2.1) * shakeK;
+      shakeK *= Math.exp(-SKY_CFG.SHAKE.DECAY * dt);
+    }
+  }
+  // (the camera's place on the route: looked for anew after a jump across the map)
+  if (ROUTE) {
+    const cp = camera.position;
+    if (Math.abs(cp.x - camLX) + Math.abs(cp.z - camLZ) > 6) camHint = -1;
+    camLX = cp.x; camLZ = cp.z;
+  }
+  // the river: keep the camera out of the water and the banks
+  if (RIVER && !(G.state === 'menu' && !G.heroView)) {
+    const cp = camera.position;
+    const pr = course.project(cp.x, cp.z, camHint);
+    camHint = pr.i;
+    // (the land as drawn; the rig has already kept the line of sight clear of it)
+    const floor = world.camSolid.floorAt(cp.x, cp.z, pr);
+    if (cp.y < floor) { cp.y = floor; camera.lookAt(rig.tx, rig.ty, rig.tz); }
+  }
+  // the city: keep the camera inside the street canyon, out of the buildings
+  if (CITY && !G.heroView && !(G.state === 'menu')) {
+    const cp = camera.position;
+    const pr = course.project(cp.x, cp.z, camHint);
+    camHint = pr.i;
+    const lim = course.lerp(course.cw, pr.s) + 1.6;
+    if (Math.abs(pr.d) > lim) {
+      const f = course.frame(pr.s), k = (Math.abs(pr.d) - lim) * Math.sign(pr.d);
+      cp.x += f.tz * k; cp.z -= f.tx * k;
+      camera.lookAt(rig.tx, rig.ty, rig.tz);
+    }
+  }
+  // the finish: look up a little, to the fireworks
+  if (G.cele && !G.heroView) {
+    const C = G.cele;
+    C.t += realDt;
+    if (!C.done && C.t >= C.dur) endCele(true);
+    if (C.lift !== undefined) {
+      // the weather balloon: a short pause, then up, ever faster (to 5 m/s)
+      if (C.t > 1.8) { C.v = Math.min(5, C.v + realDt * 1.3); C.lift = Math.min(400, C.lift + C.v * realDt); }
+      world.setFinale(C.lift);
+    }
+    C.aim += ((C.lift !== undefined && C.t > 2.2 ? 3 : 1.25 * (view.rig.camScale || 1)) - C.aim) * (1 - Math.exp(-dt * 1.5));
+    C.face += Math.atan2(Math.sin(C.faceT - C.face), Math.cos(C.faceT - C.face)) * (1 - Math.exp(-dt * 5));
+    camera.lookAt(rig.tx, rig.ty + C.aim, rig.tz);
+  }
+  fireworks.update(realDt, camera, renderer.domElement.height, fwSound);
+  if (G.heroView) {
+    // hero showcase: camera in front of the hero. Drag to turn the hero (it
+    // keeps spinning a little after you let go); left alone it turns slowly.
+    const hs = heroSpin;
+    if (!hs.drag) {
+      hs.idle += dt;
+      hs.yaw += hs.vel * dt;
+      hs.vel *= Math.exp(-dt * 3);
+      if (Math.abs(hs.vel) < 0.02) hs.vel = 0;
+      hs.yaw += Math.min(1, Math.max(0, (hs.idle - 2.5) / 1.5)) * 0.5 * dt;
+    }
+    view.turnYaw = hs.yaw;
+    const fx = Math.sin(G.heroYaw), fz = Math.cos(G.heroYaw);
+    const fh = view.rig.frameH || 1.75, hd = fh * 1.49; // a small animal fills the frame like a person
+    camera.position.set(rx + fx * hd, ry + fh * 0.66, rz + fz * hd);
+    camera.lookAt(rx, ry + fh * 0.29, rz);
+  }
+  // Near plane as far out as the view allows: depth precision depends on it,
+  // and with too little the far city and platforms flicker on phones.
+  const near = G.state === 'menu' && !G.heroView ? 1 : G.heroView ? 0.25 : Math.min(0.3, Math.max(0.1, rig.curDist * 0.055));
+  if (Math.abs(near - camera.near) > 0.004) { camera.near = near; camera.updateProjectionMatrix(); }
+
+  view.showGuide = settings.guide;
+  const vs = {
+    x: rx, y: ry, z: rz, facing: G.cele ? G.cele.face : player.facing, vx: player.vx, vy: player.vy, vz: player.vz, grounded: player.grounded,
+    hang: player.hang ? player.hang.phase : null, hangK: player.hang ? player.hang.k : 0, glide: player.gliding,
+  };
+  let gb = groundBelow(cols, rx, ry + 0.05, rz);
+  if (RIVER) gb = Math.max(gb, course.W(course.project(rx, rz, course.hint).s));
+  view.update(dt, vs, gb, world.time);
+  // power-up visuals
+  const inRun = G.state === 'playing' || G.state === 'paused';
+  fxView.update(dt, world.time, vs, inRun && player.gliding, heroTop(), inRun ? G.rescue : null);
+  const noGrabPk = innateGrab();
+  focus.x = rx; focus.y = ry; focus.z = rz;
+  pickups.update(dt, world.time, focus, (i) => !(noGrabPk && pkSpots[i].type === 'grab') && (G.state === 'menu' || !pkTaken(i)));
+  if (G.state === 'menu') { stepDyn(G.menuT); if (SKY) stepWeather(G.menuT, dt, null); } // the tower stays alive behind the menu
+  if (CITY) {
+    // the beat of the tiles, and the music locked to it while the clock runs at its own pace
+    world.beatT = G.state === 'menu' ? G.menuT : G.T;
+    const steady = G.state === 'playing' && !(G.mode === 'practice' && settings.practiceSpeed !== 1) && worldRate(G.fx) === 1;
+    sound.beatLock(steady ? G.T : null);
+  }
+  const attract = G.state === 'menu' && !G.heroView;
+  if (SKY) world.T = G.state === 'menu' ? G.menuT : G.T;
+  world.update(dt, camera, renderer.getPixelRatio(), (ROUTE || SKY) && attract ? menuFocus : focus);
+  if (RIVER) riverSound(dt, attract ? menuFocus : focus);
+  else if (SKY) {
+    // the wind grows with the height; ropes creak; the airship's engines hum
+    const f = attract ? menuFocus : focus;
+    const on = G.state === 'playing' ? 1 : G.state === 'menu' ? 0.5 : G.state === 'win' ? 0.6 : 0.3;
+    skyAudio.update(dt, f, on, G.state === 'playing' && player.grounded ? player.ground : null, world.airshipDist(f));
+  }
+  else if (G.state === 'playing') sound.setAmbience(CITY ? Math.max(0, ry - 18) : ry);
+  if ((G.state === 'playing' || G.state === 'paused') && settings.ghost && isRecMode(G.mode)) ghost.update(G.state === 'playing' ? dt : 0, G.time, world.time, rx, ry, rz);
+  else ghost.hide();
+
+  if (composer) composer.render(dt);
+  else renderer.render(scene, camera);
+}
+
+// ---------------------------------------------------------------- UI wiring
+let settingsReturn = 'scr-title';
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
+  $('screens').classList.toggle('on', !!id);
+  fitUI();
+}
+
+// Shrink the open menu until it fits the screen (short landscape phones,
+// large system fonts). Below 62% it scrolls instead of getting tiny.
+function fitUI() {
+  const scr = document.querySelector('.screen.on');
+  if (!scr) return;
+  const cs = getComputedStyle(scr);
+  const aw = scr.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const ah = scr.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  scr.querySelectorAll('.fit').forEach((el) => {
+    el.style.transform = ''; el.style.maxHeight = ''; el.classList.remove('scroll');
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    // the title screen may also grow a little on big screens (tablets, desktop)
+    let k = Math.min(el.classList.contains('grow') ? 1.3 : 1, aw / r.width, ah / r.height);
+    if (k < 0.62) { k = 0.62; el.style.maxHeight = (ah / k) + 'px'; el.classList.add('scroll'); }
+    if (Math.abs(k - 1) > 0.001) el.style.transform = `scale(${k})`;
+  });
+}
+
+// the best distance on a map (the map now in play keeps its records in memory)
+function mapBest(map) {
+  const r = map === MAP ? records : baseStore.load(map === 'tower' ? 'records' : map + '.records', null);
+  const h = r && r.height;
+  return h ? Math.floor(Math.max(+h.normal || 0, +h.hardcore || 0)) : 0;
+}
+function refreshTitle() {
+  const L = getLang();
+  const heroName = HEROES[heroIndex(settings.hero)].name[L] || '';
+  $('hero-name').textContent = heroName;
+  // the three maps as picture cards; the tower and the city show the look they
+  // will have (neon or real), the river is real only
+  const look = settings.world === 'neon' ? 'neon' : 'real';
+  document.querySelectorAll('#world-seg .mcard').forEach((c) => {
+    const v = c.dataset.v, on = v === MAP;
+    c.classList.toggle('on', on);
+    c.querySelector('.mc-pick').setAttribute('aria-pressed', String(on));
+    const img = c.querySelector('.mc-img');
+    const src = `img/maps/${v === 'river' || v === 'sky' ? v : v + '-' + (on ? WORLD : look)}.webp`;
+    if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+    c.querySelectorAll('.mc-style button').forEach((b) => {
+      const sel = b.dataset.v === (on ? WORLD : look);
+      b.classList.toggle('on', sel);
+      b.setAttribute('aria-pressed', String(sel));
+    });
+    const best = mapBest(v);
+    c.querySelector('.mc-sub').textContent = best > 0 ? `${t('best')} ${best} m` : t('map' + v[0].toUpperCase() + v.slice(1) + 'Sub');
+  });
+  const r = loadRun();
+  const m = settings.mode;
+  // one obvious main action: continue the climb if there is one, otherwise play
+  $('btn-continue').classList.toggle('hidden', !r);
+  $('play-row').classList.toggle('two', !!r);
+  $('new-ic').setAttribute('href', r ? '#i-plus' : '#i-play');
+  $('new-label').textContent = t(r ? 'newGame' : 'play');
+  $('new-info').textContent = r ? t('fromStart') : `${t(m)} · ${heroName}`;
+  if (r) $('continue-info').textContent = `${Math.floor(Math.max(0, ROUTE ? +r.prog || 0 : r.y))} m · ${t(r.mode)}`;
+  document.querySelectorAll('#mode-seg button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.mode === m);
+    b.setAttribute('aria-pressed', String(b.dataset.mode === m));
+  });
+  $('mode-desc').textContent = t(m === 'normal' ? 'normalDesc' : m === 'hardcore' ? 'hardcoreDesc' : 'practiceDesc');
+  $('ach-count').textContent = `${ach.count()}/${ACH.length}`;
+  $('btn-help').classList.toggle('dot', !settings.seenHelp);
+  for (const [id, k] of [['btn-hero', 'heroT'], ['btn-load', 'loadT'], ['btn-ach', 'achT'], ['btn-help', 'helpT'], ['btn-settings', 'setT']]) {
+    $(id).title = t(k); $(id).setAttribute('aria-label', id === 'btn-hero' ? `${t(k)}: ${heroName}` : t(k));
+  }
+  fitUI();
+}
+
+// ---------------------------------------------------------------- how to play
+let helpReturn = 'scr-title';
+function openHelp(from = 'scr-title') {
+  helpReturn = from;
+  const touch = isTouch || input.usedTouch;
+  const items = [
+    ['joy', 'hMoveT', touch ? 'hMoveTouch' : 'hMoveDesk'],
+    ['swipe', 'hCamT', touch ? 'hCamTouch' : 'hCamDesk'],
+    ['jump', 'hJumpT', touch ? 'hJumpTouch' : 'hJumpDesk'],
+    ['flag', 'hFlagT', 'hFlagD'],
+    ['spring', 'hPlatT', 'hPlatD'],
+    ...(SKY ? [['bolt', 'hWeatherT', 'hWeatherD']] : []),
+    ['goal', 'hGoalT', 'hGoalD'],
+    ['pin', 'hPracT', 'hPracD'],
+    ['save', 'hSaveT', 'hSaveD'],
+  ];
+  $('help-list').innerHTML = items.map(([ic, h, d]) =>
+    `<div class="help-item"><svg class="ic"><use href="#i-${ic}"/></svg><b>${t(h)}</b><span>${t(d)}</span></div>`).join('') +
+    `<div class="help-item pw-head"><svg class="ic"><use href="#i-bolt"/></svg><b>${t('hPwT')}</b><span>${t('hPwD')}</span></div>` +
+    POWERS.map((p) => `<div class="help-item"><img class="ic" src="${iconURL(p.id)}" alt=""><b>${t('pw_' + p.id)}</b><span>${t('pw_' + p.id + '_d')}</span></div>`).join('');
+  $('help-list').scrollTop = 0;
+  if (!settings.seenHelp) { settings.seenHelp = true; saveSettings(); }
+  showScreen('scr-help');
+}
+function closeHelp() {
+  if (helpReturn === 'scr-title') refreshTitle();
+  showScreen(helpReturn);
+}
+
+// confirmation before throwing a climb away
+let confirmReturn = 'scr-title';
+function askRestart(from) {
+  confirmReturn = from;
+  $('confirm-text').textContent = t(from === 'scr-pause' ? 'confirmPause' : 'confirmRestart');
+  showScreen('scr-confirm');
+}
+
+// ---------------------------------------------------------------- settings tabs
+let settingsTab = 'game';
+function showTab(tab) {
+  settingsTab = tab;
+  document.querySelectorAll('#set-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  document.querySelectorAll('#scr-settings .settings').forEach((d) => d.classList.toggle('on', d.dataset.tab === tab));
+  fitUI();
+}
+
+// ---------------------------------------------------------------- achievements screen
+function openAch() {
+  const L = getLang();
+  const list = $('ach-list');
+  list.innerHTML = '';
+  for (const a of ACH) {
+    const done = ach.has(a.id);
+    const el = document.createElement('div');
+    el.className = 'ach' + (done ? ' done' : '');
+    let bar = '';
+    if (a.goal && !done) bar = `<div class="bar"><u style="width:${Math.min(100, ach.value(a) / a.goal * 100)}%"></u></div>`;
+    const prog = a.goal && !done ? ` (${Math.min(a.goal, ach.value(a))}/${a.goal})` : '';
+    el.innerHTML = `<i>${a.icon}</i><b>${a[L][0]}</b><span>${a[L][1]}${prog}</span>${bar}`;
+    list.appendChild(el);
+  }
+  $('ach-total').textContent = `${ach.count()} / ${ACH.length}`;
+  showScreen('scr-ach');
+}
+
+// ---------------------------------------------------------------- controls editor
+let layoutReturn = 'scr-settings';
+const editor = new LayoutEditor($('scr-layout'), { t });
+function openLayout() {
+  layoutReturn = 'scr-settings';
+  document.body.classList.add('editing');
+  editor.open(settings.layout);
+  showScreen('scr-layout');
+  editor.render();
+}
+function closeLayout(save) {
+  if (save) { settings.layout = sanitizeLayout(editor.L); saveSettings(); }
+  document.body.classList.remove('editing');
+  relayout();
+  showScreen(layoutReturn);
+}
+
+// ---------------------------------------------------------------- practice point
+function placePoint() {
+  if (G.state !== 'playing' || G.mode === 'hardcore') return;
+  const pocket = G.mode !== 'practice';            // normal mode: spends a pocket flag
+  if (pocket && !((G.fx.n.flag || 0) > 0)) return;
+  const g = player.ground;
+  if (!player.grounded || !g || g.dynamic || g.kind === 'crumble') { toast(t('pointBad'), true); vibrate(25); return; }
+  G.pcp = { x: player.x, y: player.y, z: player.z, facing: player.facing };
+  syncFlag();
+  if (pocket) { consume(G.fx, 'flag'); syncPointBtn(); updatePwHud(); toast(t('flagSet')); } else {
+    ach.add('points');
+    toast(t('pointSet'));
+  }
+  sound.checkpoint();
+  vibrate([10, 30, 10]);
+  saveRun();
+}
+function goZone(z) {
+  // practice: jump straight to the first flag of a zone
+  let i = z === 0 ? 0 : level.checkpoints.findIndex((c) => !c.goal && (ROUTE ? c.zone >= z : c.y >= ZLIST[z].y0 - 0.5));
+  if (i < 0) i = level.checkpoints.length - 2;
+  const cp = level.checkpoints[i];
+  G.cp = i; G.pcp = null; G.zone = ROUTE ? cp.zone : zoneAtY(cp.y + 0.5);
+  if (ROUTE) { zoneHere = cp.zone; G.prog = cp.dist; }
+  world.setCheckpointState(G.cp);
+  spawnAt(i);
+  resume();
+}
+
+function showValues() {
+  $('v-sens').textContent = '×' + (+settings.sens).toFixed(2);
+  $('v-dist').textContent = (+settings.camDist).toFixed(1) + ' m';
+  $('v-vib').textContent = settings.vib > 0 ? Math.round(settings.vib * 100) + '%' : t('off');
+}
+function syncSettingsUI() {
+  $('set-sens').value = settings.sens;
+  $('set-dist').value = settings.camDist;
+  showValues();
+  $('set-invert').checked = settings.invertY;
+  $('set-autocam').checked = settings.autoCam;
+  $('set-guide').checked = settings.guide;
+  $('set-sfx').checked = settings.sfx;
+  $('set-music').checked = settings.music;
+  $('set-vib').value = settings.vib;
+  $('set-ghost').checked = settings.ghost;
+  $('set-powerups').checked = settings.powerups !== false;
+  $('set-splits').checked = settings.splits;
+  $('set-contrast').checked = settings.contrast;
+  $('set-bigtext').checked = settings.bigText;
+  $('set-shake').checked = settings.shake !== false;
+  $('set-autoupd').checked = settings.autoUpdate !== false;
+  $('v-appver').textContent = canUpdate ? `${t('version')} ${appVersion()}` : '';
+  document.querySelectorAll('#set-pspeed button').forEach((b) => b.classList.toggle('on', +b.dataset.v === +settings.practiceSpeed));
+  showTab(settingsTab);
+  document.querySelectorAll('#set-quality button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.quality));
+  document.querySelectorAll('#set-lang button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.lang));
+}
+
+function bindUI() {
+  // new versions from GitHub: only in the Android app; asked in a menu, never mid-climb
+  document.querySelectorAll('.upd-only').forEach((el) => el.classList.toggle('hidden', !canUpdate));
+  initUpdater({
+    canAsk: () => $('boot').classList.contains('gone') && !$('scr-layout').classList.contains('on')
+      && (G.state === 'menu' || G.state === 'paused' || (G.state === 'win' && !(G.cele && !G.cele.done))),
+    toast: (text) => toast(text),
+  });
+  const click = (id, fn) => $(id).addEventListener('click', (e) => { e.preventDefault(); sound.resume(); sound.click(); fn(); });
+  click('btn-continue', () => continueGame());
+  click('btn-new', () => { if (loadRun()) askRestart('scr-title'); else newGame(); });
+  click('btn-yes', () => { store.remove('run'); newGame(); });
+  click('btn-no', () => { if (confirmReturn === 'scr-title') refreshTitle(); showScreen(confirmReturn); });
+  click('btn-help', () => openHelp('scr-title'));
+  click('btn-help-back', () => closeHelp());
+  click('btn-settings', () => { settingsReturn = 'scr-title'; syncSettingsUI(); showScreen('scr-settings'); });
+  click('btn-psettings', () => { settingsReturn = 'scr-pause'; syncSettingsUI(); showScreen('scr-settings'); });
+  click('btn-sback', () => { if (settingsReturn === 'scr-title') refreshTitle(); showScreen(settingsReturn); });
+  click('btn-resume', () => resume());
+  click('btn-tocp', () => { spawnAtPoint(); resume(); });
+  click('btn-ach', () => openAch());
+  click('btn-ach-back', () => { refreshTitle(); showScreen('scr-title'); });
+  click('btn-layout', () => openLayout());
+  click('lay-done', () => closeLayout(true));
+  click('lay-reset', () => editor.reset());
+  document.querySelectorAll('#set-tabs button').forEach((b) => b.addEventListener('click', () => { sound.click(); showTab(b.dataset.tab); }));
+  document.querySelectorAll('#zone-seg button').forEach((b) => b.addEventListener('click', () => { sound.resume(); sound.click(); goZone(+b.dataset.z); }));
+  document.querySelectorAll('#set-pspeed button').forEach((b) => b.addEventListener('click', () => {
+    sound.click(); settings.practiceSpeed = +b.dataset.v; saveSettings(); syncSettingsUI();
+  }));
+  // practice point button: react on touch down
+  const pcp = $('pcp-btn');
+  pcp.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); pcp.classList.add('down'); placePoint(); }, { passive: false });
+  pcp.addEventListener('touchend', (e) => { e.preventDefault(); pcp.classList.remove('down'); }, { passive: false });
+  pcp.addEventListener('mousedown', (e) => { e.preventDefault(); placePoint(); });
+  window.addEventListener('keydown', (e) => { if (e.code === 'KeyC' && G.state === 'playing') placePoint(); });
+  click('btn-restart', () => askRestart('scr-pause'));
+  click('btn-menu', () => toMenu());
+  click('btn-again', () => { store.remove('run'); newGame(); });
+  click('btn-wmenu', () => toMenu());
+  click('btn-load', () => openSlots('load'));
+  click('btn-save', () => openSlots('save'));
+  click('btn-slots-back', () => closeSlots());
+  click('btn-hero', () => openHeroes());
+  click('hero-prev', () => showHero(G.heroIdx - 1));
+  click('hero-next', () => showHero(G.heroIdx + 1));
+  click('hero-pick', () => { settings.hero = HEROES[G.heroIdx].id; saveSettings(); closeHeroes(); });
+  click('hero-back', () => { view.setHero(settings.hero); shadowHero(); closeHeroes(); });
+  // a map card picks the map; its neon / real switch picks the map in that look.
+  // The choice is saved at once (and kept after the app is closed), then the
+  // game loads the new world.
+  const pickMap = (map, look) => {
+    sound.resume(); sound.click();
+    const world = look || settings.world;
+    const same = map === MAP && (map === 'river' || map === 'sky' || (world === 'neon' ? 'neon' : 'real') === WORLD);
+    if (same) return;
+    settings.map = map; settings.world = world; settings.cityV = 1;
+    saveSettings(); reloadGame();
+  };
+  document.querySelectorAll('#world-seg .mcard').forEach((c) => {
+    c.querySelector('.mc-pick').addEventListener('click', () => pickMap(c.dataset.v));
+    c.querySelectorAll('.mc-style button').forEach((b) => b.addEventListener('click', () => pickMap(c.dataset.v, b.dataset.v)));
+  });
+  $('btn-pause').addEventListener('click', (e) => { e.preventDefault(); pause(); });
+  $('btn-pause').addEventListener('touchstart', (e) => { e.stopPropagation(); }, { passive: true });
+
+  document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener('click', () => {
+    sound.resume(); sound.click();
+    settings.mode = b.dataset.mode; saveSettings(); refreshTitle();
+  }));
+  document.querySelectorAll('#set-quality button').forEach((b) => b.addEventListener('click', () => {
+    sound.click();
+    if (settings.quality === b.dataset.v) return;
+    settings.quality = b.dataset.v; saveSettings();
+    if (WORLD === 'real') { reloadGame(); return; }
+    setupComposer(); resize(); syncSettingsUI();
+  }));
+  document.querySelectorAll('#set-lang button').forEach((b) => b.addEventListener('click', () => {
+    sound.click();
+    settings.lang = b.dataset.v; saveSettings(); setLang(settings.lang); applyI18n(); syncSettingsUI(); refreshTitle(); fitUI();
+    if (world.refreshSigns) world.refreshSigns();
+  }));
+  $('set-sens').addEventListener('input', (e) => { settings.sens = +e.target.value; saveSettings(); showValues(); });
+  $('set-dist').addEventListener('input', (e) => { settings.camDist = +e.target.value; saveSettings(); showValues(); });
+  const tog = (id, key, after) => $(id).addEventListener('change', (e) => { settings[key] = e.target.checked; saveSettings(); if (after) after(); });
+  tog('set-invert', 'invertY');
+  tog('set-autocam', 'autoCam');
+  tog('set-guide', 'guide');
+  tog('set-sfx', 'sfx', () => sound.setSfx(settings.sfx));
+  tog('set-music', 'music', () => sound.setMusic(settings.music));
+  tog('set-ghost', 'ghost');
+  tog('set-powerups', 'powerups', onPowerupsToggle);
+  tog('set-splits', 'splits');
+  tog('set-contrast', 'contrast', applyContrast);
+  tog('set-bigtext', 'bigText', () => { document.body.classList.toggle('big-text', settings.bigText); fitUI(); });
+  tog('set-shake', 'shake', () => { if (!settings.shake) shakeK = 0; });
+  tog('set-autoupd', 'autoUpdate');
+  $('btn-upd-check').addEventListener('click', () => checkForUpdate(true));
+  $('set-vib').addEventListener('input', (e) => { settings.vib = +e.target.value; saveSettings(); showValues(); });
+  $('set-vib').addEventListener('change', () => vibrate(40)); // feel the new strength
+
+  input.onPause = () => {
+    if (G.state === 'playing') pause();
+    else if (G.state === 'paused') {
+      if ($('scr-layout').classList.contains('on')) closeLayout(true);
+      else if (onPauseSubScreen()) showScreen('scr-pause'); else resume();
+    }
+  };
+  input.onAnyInput = () => sound.resume();
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); sound.suspend(); }
+    else if (sound.ctx) sound.resume();   // the menu's music comes back too
+  });
+  window.addEventListener('pagehide', () => { saveRun(); persistRecording(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); });
+  // the mouse leaving pointer lock pauses (desktop)
+  document.addEventListener('pointerlockchange', () => {
+    if (!document.pointerLockElement && G.state === 'playing' && !isTouch && input.mouseLocked) pause();
+    input.mouseLocked = !!document.pointerLockElement;
+  });
+  // stop long-press menus and pinch zoom
+  window.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+}
+
+// ---------------------------------------------------------------- save slots
+let slotMode = 'load';
+const fmtDate = (ms) => {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+function openSlots(mode) {
+  slotMode = mode;
+  $('slots-title').textContent = t(mode === 'save' ? 'saveTitle' : 'loadTitle');
+  const box = $('slots');
+  box.innerHTML = '';
+  for (let i = 1; i <= SLOTS; i++) {
+    const r = loadSlot(i);
+    const ok = r && r.v === LEVEL_VERSION;
+    const el = document.createElement('div');
+    el.className = 'slot' + (r ? '' : ' empty') + (mode === 'load' && !ok ? ' disabled' : '');
+    const hero = r && HEROES[heroIndex(r.hero)] ? HEROES[heroIndex(r.hero)].name[getLang()] : '';
+    const info = r
+      ? `${Math.floor(Math.max(0, ROUTE ? +r.prog || 0 : r.y))} m · ${t(zoneKey(ROUTE ? r.zone || 0 : zoneAtY(Math.max(0, r.y))))} · ${t(r.mode)} · ${fmtTime(r.time)}<br>${hero} · ${fmtDate(r.date || 0)}${ok ? '' : ' · ' + t('oldSave')}`
+      : t('empty');
+    el.innerHTML = `<div><b>${t('slot')} ${i}</b><span>${info}</span></div>`;
+    if (r && mode === 'load') {
+      const del = document.createElement('button');
+      del.className = 'del'; del.textContent = '✕'; del.setAttribute('aria-label', 'Delete');
+      del.addEventListener('click', (e) => { e.stopPropagation(); sound.click(); store.remove('slot' + i); openSlots(slotMode); });
+      el.appendChild(del);
+      el.classList.remove('disabled');
+      if (!ok) el.querySelector('div').style.opacity = '0.4';
+    }
+    el.addEventListener('click', () => {
+      sound.resume(); sound.click();
+      if (mode === 'save') {
+        store.save('slot' + i, snapshot());
+        toast(`${t('saved')} ${i}`);
+        openSlots('save');
+      } else if (ok) {
+        continueGame(r);
+      }
+    });
+    box.appendChild(el);
+  }
+  showScreen('scr-slots');
+}
+function closeSlots() {
+  if (G.state === 'paused') showScreen('scr-pause');
+  else { refreshTitle(); showScreen('scr-title'); }
+}
+
+// ---------------------------------------------------------------- hero select
+function shadowHero() {
+  if (realShadows) view.holder.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+}
+function showHero(i) {
+  G.heroIdx = (i + HEROES.length) % HEROES.length;
+  const h = HEROES[G.heroIdx];
+  view.setHero(h.id);
+  shadowHero();
+  const L = getLang();
+  $('hero-count').textContent = `${G.heroIdx + 1} / ${HEROES.length}`;
+  $('hero-title').textContent = h.name[L];
+  $('hero-desc').textContent = h.desc[L];
+  const sk = $('hero-skill');
+  sk.classList.toggle('hidden', !h.skill);
+  if (h.skill) { sk.querySelector('img').src = iconURL(h.skill); sk.querySelector('span').textContent = t('skill_' + h.skill); }
+  $('hero-pick').classList.toggle('chosen', h.id === settings.hero);
+}
+const heroSpin = { yaw: 0, vel: 0, idle: 0, drag: null, lx: 0, lt: 0 };
+function bindHeroDrag() {
+  const el = $('scr-heroes');
+  el.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button') || heroSpin.drag != null) return;
+    heroSpin.drag = e.pointerId; heroSpin.lx = e.clientX; heroSpin.lt = performance.now(); heroSpin.vel = 0;
+    try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    $('hero-hint').classList.add('gone');
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== heroSpin.drag) return;
+    const now = performance.now(), dx = e.clientX - heroSpin.lx;
+    const turn = dx * (6.5 / Math.max(320, innerWidth)); // a full screen width is about one turn
+    heroSpin.yaw += turn;
+    const dtm = Math.max(8, now - heroSpin.lt) / 1000;
+    heroSpin.vel = heroSpin.vel * 0.5 + (turn / dtm) * 0.5;
+    heroSpin.lx = e.clientX; heroSpin.lt = now;
+  });
+  const up = (e) => {
+    if (e.pointerId !== heroSpin.drag) return;
+    heroSpin.drag = null; heroSpin.idle = 0;
+    if (performance.now() - heroSpin.lt > 90) heroSpin.vel = 0; // held still before letting go
+    heroSpin.vel = Math.max(-9, Math.min(9, heroSpin.vel));
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
+function openHeroes() {
+  G.heroView = true;
+  G.heroYaw = player.facing;
+  view.turntable = true;
+  Object.assign(heroSpin, { yaw: player.facing, vel: 0, idle: 0, drag: null });
+  view.turnYaw = heroSpin.yaw;
+  $('hero-hint').querySelector('span').textContent = t(isTouch ? 'heroDrag' : 'heroDragDesk');
+  $('hero-hint').classList.remove('gone');
+  showHero(heroIndex(settings.hero));
+  showScreen('scr-heroes');
+}
+function closeHeroes() {
+  G.heroView = false;
+  view.turntable = false;
+  refreshTitle();
+  showScreen('scr-title');
+}
+
+function reloadGame() {
+  saveRun();
+  $('boot').classList.remove('gone', 'ready');
+  $('boot-msg').classList.add('dots');
+  setTimeout(() => location.reload(), 60);
+}
+
+function goFullscreen() {
+  if (isApp || !isTouch) return;
+  const el = document.documentElement;
+  if (!document.fullscreenElement && el.requestFullscreen) {
+    el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+    }).catch(() => {});
+  }
+}
+
+const onPauseSubScreen = () => ['scr-settings', 'scr-slots', 'scr-confirm'].some((id) => $(id).classList.contains('on'));
+// Android hardware back button (called from the native wrapper).
+window.__androidBack = () => {
+  if (updaterOpen()) { updaterBack(); return 'handled'; }
+  if ($('scr-layout').classList.contains('on')) { closeLayout(true); return 'handled'; }
+  if (G.state === 'playing') { pause(); return 'handled'; }
+  if (G.state === 'paused') {
+    if (onPauseSubScreen()) showScreen('scr-pause'); else resume();
+    return 'handled';
+  }
+  if ($('scr-heroes').classList.contains('on')) { view.setHero(settings.hero); shadowHero(); closeHeroes(); return 'handled'; }
+  if ($('scr-slots').classList.contains('on')) { closeSlots(); return 'handled'; }
+  if ($('scr-ach').classList.contains('on')) { refreshTitle(); showScreen('scr-title'); return 'handled'; }
+  if ($('scr-help').classList.contains('on')) { closeHelp(); return 'handled'; }
+  if ($('scr-settings').classList.contains('on') || $('scr-confirm').classList.contains('on')) {
+    refreshTitle(); showScreen('scr-title'); return 'handled';
+  }
+  if (G.state === 'win') { toMenu(); return 'handled'; }
+  return 'exit';
+};
+window.__appPause = () => { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); sound.suspend(); };
+window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); };
+
+// Test hook, only with ?debug in the URL (used by the automated browser tests).
+if (/[?&]debug\b/.test(location.search)) {
+  window.__ns = { step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, get composer() { return composer; } };
+}
+
+// ---------------------------------------------------------------- boot
+function boot() {
+  applyI18n();
+  sound.setSfx(settings.sfx);
+  sound.musicOn = settings.music;
+  sound.setPiece('menu');
+  resize();
+  buildProgressTicks();
+  bindUI();
+  bindHeroDrag();
+  relayout();
+  applyContrast();
+  booted = true;
+  refreshTitle();
+  // show the robot at its saved spot (or the start) behind the menu
+  const r = loadRun();
+  if (r) { placePlayer(player, r.x, r.y, r.z, r.facing); stepDyn(r.T || 0); }
+  else { spawnAt(0); stepDyn(0); }
+  copyPrev();
+  requestAnimationFrame((n) => { last = n; frame(n); });
+  // The loading screen goes only when the menu is really ready:
+  // - its font is in (the text does not jump as the font swaps in);
+  // - every material of the world has its shader built, so nothing stutters
+  //   later when a new part of the world comes into view;
+  // - the world has then been drawn a few times.
+  // It stays 0.5 s more, and on fast devices at least 2 s in all, so the logo
+  // and the maker's name can be read. (At most about 4.5 s after this point.)
+  const fontsIn = document.fonts && document.fonts.load
+    ? Promise.all(['Кулата', 'Tower'].map((txt) => document.fonts.load('800 16px "Exo 2"', txt))).catch(() => {})
+    : Promise.resolve();
+  const warm = new Promise((done) => requestAnimationFrame(() => {
+    try { renderer.compileAsync(scene, camera).then(done, done); } catch { done(); }
+  }));
+  const drawn = warm.then(() => new Promise((done) => { let n = 0; const tick = () => (++n >= 4 ? done() : requestAnimationFrame(tick)); requestAnimationFrame(tick); }));
+  const cap = new Promise((done) => setTimeout(done, 4000));
+  Promise.race([Promise.all([fontsIn, drawn]), cap]).then(() => {
+    const shownAt = window.__bootShownAt || 0;
+    const hold = Math.max(500, shownAt + 2000 - performance.now());
+    // (barely see-through while it waits: the browser then draws the menu and
+    // the world under it already, and the fade does not start with a stall)
+    $('boot').classList.add('ready');
+    setTimeout(() => { fitUI(); $('boot').classList.add('gone'); }, hold);
+    // the Android app: a new version on GitHub? (asked in a menu, never mid-climb)
+    if (canUpdate && settings.autoUpdate !== false) setTimeout(() => checkForUpdate(false), hold + 2500);
+  });
+  // a font that comes in later still gets the menu fitted to the screen again
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => fitUI());
+}
+
+try {
+  boot();
+} catch (err) {
+  console.error(err);
+  $('boot').textContent = 'WebGL error: ' + err.message;
+}

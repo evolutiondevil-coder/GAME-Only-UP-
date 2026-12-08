@@ -1,0 +1,83 @@
+// Achievements: reachable goals with a pop-up when one is unlocked. Lifetime
+// counters (jumps, double jumps, bounces, practice points, heroes used) are
+// kept with them in storage.
+import * as store from './storage.js';
+
+export const ACH = [
+  { id: 'start', icon: '👟', bg: ['Първи стъпки', 'Изкачи се до 10 m.'], en: ['First steps', 'Climb to 10 m.'] },
+  { id: 'z2', icon: '🏗️', bg: ['Нагоре', 'Стигни до зона 2.'], en: ['Going up', 'Reach zone 2.'] },
+  { id: 'z3', icon: '🏙️', bg: ['Високо', 'Стигни до зона 3.'], en: ['High above', 'Reach zone 3.'] },
+  { id: 'z4', icon: '☁️', bg: ['Над облаците', 'Стигни до зона 4.'], en: ['Above the clouds', 'Reach zone 4.'] },
+  { id: 'z5', icon: '❄️', bg: ['Последната зона', 'Стигни до зона 5.'], en: ['The last zone', 'Reach zone 5.'] },
+  { id: 'summit', icon: '🏆', bg: ['Върхът', 'Изкачи кулата до върха.'], en: ['The summit', 'Climb the tower to the top.'] },
+  { id: 'hardcore', icon: '💀', bg: ['Без мрежа', 'Стигни до върха в режим „Хардкор“.'], en: ['No safety net', 'Reach the top in Hardcore.'] },
+  { id: 'clean50', icon: '🦶', bg: ['Твърди крака', 'Стигни до 50 m, без да паднеш нито веднъж.'], en: ['Steady feet', 'Reach 50 m without a single fall.'] },
+  { id: 'flawless', icon: '💎', bg: ['Безупречно', 'Стигни до върха, без да паднеш.'], en: ['Flawless', 'Reach the top without falling.'] },
+  { id: 'sub15', icon: '⏱️', bg: ['Бърз катерач', 'Стигни до върха на кулата за по-малко от 60 минути.'], en: ['Quick climber', 'Reach the top of the tower in under 60 minutes.'] },
+  { id: 'sub8', icon: '⚡', bg: ['Светкавица', 'Стигни до върха на кулата за по-малко от 35 минути.'], en: ['Lightning', 'Reach the top of the tower in under 35 minutes.'] },
+  { id: 'ghost', icon: '👻', bg: ['Надбягай себе си', 'Стигни до целта по-бързо от призрака си.'], en: ['Outrun yourself', 'Reach the goal faster than your ghost.'] },
+  { id: 'allcp', icon: '🚩', bg: ['Всички знамена', 'Вдигни всички знамена по пътя в едно изкачване.'], en: ['Every flag', 'Raise every flag on the way in one climb.'] },
+  { id: 'freefall', icon: '🪂', bg: ['Свободно падане', 'Пропадни 30 m наведнъж.'], en: ['Free fall', 'Fall 30 m in one go.'] },
+  { id: 'doubles', icon: '🌀', bg: ['Двоен майстор', 'Направи 200 двойни скока.'], en: ['Double master', 'Do 200 double jumps.'], goal: 200, stat: 'doubles' },
+  { id: 'jumps', icon: '🦘', bg: ['Хиляда скока', 'Скочи 1000 пъти.'], en: ['A thousand jumps', 'Jump 1000 times.'], goal: 1000, stat: 'jumps' },
+  { id: 'bounce', icon: '🟢', bg: ['Батут', 'Отскочи 25 пъти от пружиниращи платформи.'], en: ['Trampoline', 'Bounce 25 times off bounce pads.'], goal: 25, stat: 'bounces' },
+  { id: 'heroes', icon: '👥', bg: ['Целият отбор', 'Изкачи се 10 m с всеки от 8-те героя.'], en: ['The whole team', 'Climb 10 m with each of the 8 heroes.'], goal: 8, stat: 'heroes' },
+  { id: 'collector', icon: '✨', bg: ['Колекционер', 'Събери 20 бонуса.'], en: ['Collector', 'Pick up 20 power-ups.'], goal: 20, stat: 'pickups' },
+  { id: 'practice', icon: '📍', bg: ['Упорит', 'Постави 10 свои точки в режим „Тренировка“.'], en: ['Persistent', 'Place 10 of your own points in Practice.'], goal: 10, stat: 'points' },
+  // the river map
+  { id: 'rv_start', icon: '🛶', bg: ['На вода', 'Измини 25 m по реката.'], en: ['Afloat', 'Travel 25 m along the river.'] },
+  { id: 'rv_mill', icon: '⚙️', bg: ['Воденичарят', 'Мини над бента с воденичното колело.'], en: ['The miller', 'Ride the water wheel over the weir.'] },
+  { id: 'rv_forest', icon: '🌲', bg: ['Горски пътеки', 'Стигни до наводнената гора.'], en: ['Forest paths', 'Reach the flooded forest.'] },
+  { id: 'rv_falls', icon: '💦', bg: ['Зад водопада', 'Мини зад падащата вода.'], en: ['Behind the falls', 'Walk behind the falling water.'] },
+  { id: 'rv_spring', icon: '🏞️', bg: ['Изворът', 'Стигни до извора на реката.'], en: ['The spring', 'Reach the spring of the river.'] },
+  { id: 'rv_dry', icon: '🥾', bg: ['Сухи крака', 'Стигни до извора, без да паднеш във водата.'], en: ['Dry feet', 'Reach the spring without falling into the water.'] },
+  { id: 'rv_fast', icon: '🐟', bg: ['Като пъстърва', 'Стигни до извора за по-малко от 30 минути.'], en: ['Like a trout', 'Reach the spring in under 30 minutes.'] },
+  { id: 'rv_hard', icon: '🌊', bg: ['Срещу течението', 'Стигни до извора в режим „Хардкор“.'], en: ['Against the current', 'Reach the spring in Hardcore.'] },
+  // the neon city
+  { id: 'ct_start', icon: '🌃', bg: ['Над покривите', 'Пробягай 25 m в неоновия град.'], en: ['Over the roofs', 'Run 25 m in the neon city.'] },
+  { id: 'ct_boost', icon: '🚀', bg: ['Изстрелян', 'Полети с ускорител.'], en: ['Launched', 'Fly off a booster.'] },
+  { id: 'ct_lift', icon: '🛸', bg: ['Грав-лъч', 'Издигни се с гравитационен лъч.'], en: ['Beamed up', 'Ride a grav beam up.'] },
+  { id: 'ct_club', icon: '🎧', bg: ['В ритъма', 'Стигни до клубния квартал.'], en: ['On the beat', 'Reach the club district.'] },
+  { id: 'ct_top', icon: '🌆', bg: ['Зенит', 'Стигни до покрива на кулата Зенит.'], en: ['Zenith', 'Reach the roof of the Zenith tower.'] },
+  { id: 'ct_clean', icon: '🧤', bg: ['Сигурни стъпки', 'Стигни до покрива на Зенит, без да паднеш.'], en: ['Sure-footed', 'Reach the roof of Zenith without falling.'] },
+  { id: 'ct_fast', icon: '🏍️', bg: ['Нощен куриер', 'Стигни до покрива на Зенит за по-малко от 22 минути.'], en: ['Night courier', 'Reach the roof of Zenith in under 22 minutes.'] },
+  { id: 'ct_hard', icon: '🌌', bg: ['Нощен хардкор', 'Стигни до покрива на Зенит в режим „Хардкор“.'], en: ['Night hardcore', 'Reach the roof of Zenith in Hardcore.'] },
+  // the sky road
+  { id: 'sk_harbor', icon: '🎈', bg: ['Въздушният пристан', 'Стигни до въздушния пристан на Небесния път (200 m).'], en: ['The air harbour', 'Reach the air harbour on the Sky Road (200 m).'] },
+  { id: 'sk_storm', icon: '⛈️', bg: ['През бурята', 'Излез над буреносния фронт (600 m).'], en: ['Through the storm', 'Climb out above the storm front (600 m).'] },
+  { id: 'sk_top', icon: '🌍', bg: ['Ръбът на небето', 'Стигни до метеорологичния балон на 1000 m.'], en: ['Edge of the sky', 'Reach the weather balloon at 1000 m.'] },
+  { id: 'sk_probes', icon: '📡', bg: ['Ловец на сонди', 'Намери всички изгубени метеорологични сонди.'], en: ['Probe hunter', 'Find all the lost weather probes.'] },
+];
+
+export class Achievements {
+  constructor(onUnlock) {
+    const s = store.load('ach', null) || {};
+    this.done = s.done || {};
+    this.stats = Object.assign({ jumps: 0, doubles: 0, bounces: 0, points: 0, heroes: [] }, s.stats || {});
+    if (!Array.isArray(this.stats.heroes)) this.stats.heroes = [];
+    this.onUnlock = onUnlock;
+    this.dirty = false;
+  }
+  save() { store.save('ach', { done: this.done, stats: this.stats }); this.dirty = false; }
+  has(id) { return !!this.done[id]; }
+  count() { return Object.keys(this.done).filter((k) => ACH.some((a) => a.id === k)).length; }
+  unlock(id) {
+    if (this.done[id] || !ACH.some((a) => a.id === id)) return;
+    this.done[id] = Date.now();
+    this.save();
+    if (this.onUnlock) this.onUnlock(ACH.find((a) => a.id === id));
+  }
+  value(a) { const v = this.stats[a.stat]; return Array.isArray(v) ? v.length : v || 0; }
+  add(stat, n = 1) {
+    this.stats[stat] = (this.stats[stat] || 0) + n;
+    this.dirty = true;
+    for (const a of ACH) if (a.stat === stat && this.value(a) >= a.goal) this.unlock(a.id);
+  }
+  heroUsed(id) {
+    if (this.stats.heroes.includes(id)) return;
+    this.stats.heroes.push(id);
+    this.dirty = true;
+    const a = ACH.find((x) => x.id === 'heroes');
+    if (this.value(a) >= a.goal) this.unlock('heroes');
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "the-climbway",
+  "version": "1.1.0",
+  "description": "The Climbway - 3D climbing and jumping game",
+  "main": "src/main.js",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/reach.mjs && node test/reach.mjs --run=0.88 --acc=0.75 && node test/reach.mjs --map=river && node test/reach.mjs --map=river --run=0.88 --acc=0.75 && node test/reach.mjs --map=city && node test/reach.mjs --map=city --run=0.88 --acc=0.75 && node test/reach.mjs --map=sky && node test/reach.mjs --map=sky --run=0.88 --acc=0.75"
+  },
+  "keywords": [],
+  "author": "Borislav Vartigorov",
+  "license": "ISC",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "private": true
+}

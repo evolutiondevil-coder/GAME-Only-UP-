@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0216">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>The Climbway</title>
+<link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preload" href="img/logo.webp" as="image">
+<link rel="preload" href="img/creator.svg" as="image">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M8 5.6v12.8a1 1 0 0 0 1.53.85l10.2-6.4a1 1 0 0 0 0-1.7L9.53 4.75A1 1 0 0 0 8 5.6z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4.5h11l-2.2 4 2.2 4h-11"/></symbol>
+  <symbol id="i-skull" viewBox="0 0 24 24"><path d="M12 3a8 8 0 0 0-8 8c0 2.5 1.2 4.3 3 5.4V20h10v-3.6c1.8-1.1 3-2.9 3-5.4a8 8 0 0 0-8-8z"/><circle cx="9" cy="11.5" r="1.7"/><circle cx="15" cy="11.5" r="1.7"/><path d="M10.5 20v-2.2M13.5 20v-2.2"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.6-7-12a7 7 0 0 1 14 0c0 5.4-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 8.5c2.2-1.6 4-1.6 6 0s3.8 1.6 6 0 3.8-1.6 6 0M3 13.5c2.2-1.6 4-1.6 6 0s3.8 1.6 6 0 3.8-1.6 6 0M3 18.5c2.2-1.6 4-1.6 6 0s3.8 1.6 6 0 3.8-1.6 6 0"/></symbol>
+  <symbol id="i-city" viewBox="0 0 24 24"><path d="M3 21h18M5 21V9.5l5-2V21M10 21V4l9 3v14M13.2 9.5h2.6M13.2 13h2.6M13.2 16.5h2.6M7 12.5h1M7 16h1"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12z"/></symbol>
+  <symbol id="i-tower" viewBox="0 0 24 24"><path d="M12 2v3M9.5 21l1-13.5h3l1 13.5M8 21h8M10.5 11.5h3M10.2 15.5h3.6"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3.8"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 21h8M12 16.5V21M7 4h10v5a5 5 0 0 1-10 0zM7 6H4.5v1A3 3 0 0 0 7 10M17 6h2.5v1A3 3 0 0 1 17 10"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.6M12 16.8v.2"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM8 3v5h7V3M8 21v-6h8v6"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></symbol>
+  <symbol id="i-joy" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.2"/><path d="M12 5v1.5M12 17.5V19M5 12h1.5M17.5 12H19"/></symbol>
+  <symbol id="i-swipe" viewBox="0 0 24 24"><path d="M3.5 12h17M7 8.5L3.5 12 7 15.5M17 8.5l3.5 3.5-3.5 3.5"/></symbol>
+  <symbol id="i-jump" viewBox="0 0 24 24"><path d="M12 3.5l6.5 7.5h-4v9h-5v-9h-4z"/></symbol>
+  <symbol id="i-spring" viewBox="0 0 24 24"><path d="M4 21h16M7 18h10M9 18l6-2-6-2 6-2-6-2M12 7V2.5M9.5 5L12 2.5 14.5 5"/></symbol>
+  <symbol id="i-goal" viewBox="0 0 24 24"><path d="M2.5 20.5l7-11.5 4 6.5 2.5-3.5 5.5 8.5zM9.5 9V3.5l4.5 1.6-4.5 1.6"/></symbol>
+  <symbol id="i-ghost" viewBox="0 0 24 24"><path d="M5 21V11a7 7 0 0 1 14 0v10l-2.4-1.8-2.3 1.8-2.3-1.8-2.3 1.8-2.3-1.8z"/><circle cx="9.5" cy="11" r="1"/><circle cx="14.5" cy="11" r="1"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/></symbol>
+</defs></svg>
+<canvas id="game"></canvas>
+<div id="vignette"></div>
+<div id="touch-layer"></div>
+
+<div id="hud" class="hidden">
+  <div class="hud-tl">
+    <div class="height"><span id="h-val">0</span><small>m</small></div>
+    <div class="sub"><span id="zone-name"></span> · <span data-i18n="best"></span> <span id="best-val">0</span> m</div>
+    <div id="pw-bar"></div>
+  </div>
+  <div id="pw-toast"><img alt=""><div><b></b><small></small></div></div>
+  <div class="hud-tr">
+    <div class="timer-box"><div id="timer">0:00</div><div id="split-delta"></div></div>
+  </div>
+  <div id="progress"><div class="track"><div class="fill" id="prog-fill"></div><div class="best" id="prog-best"></div><div class="marker" id="prog-marker"></div></div></div>
+  <div id="toast"></div>
+  <div id="zone-banner"><div class="zb-small"></div><div class="zb-big"></div><div class="zb-split"></div></div>
+  <div id="hint"></div>
+</div>
+
+<div id="cele"><b data-i18n="celeTitle"></b><small data-i18n="celeSkip"></small></div>
+<div id="ach-toast"><i>🏆</i><div><small></small><b></b></div></div>
+<div id="joy-base"></div>
+<div id="joy-knob"></div>
+<button id="jump-btn" class="hidden" aria-label="Jump">
+  <svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 4l7 8h-4.5v7h-5v-7H5z"/></svg>
+  <span class="pips"><i id="pip1"></i><i id="pip2"></i><i id="pip3" class="hidden"></i></span>
+</button>
+<button id="btn-pause" class="icon-btn ctl hidden" aria-label="Pause">
+  <svg viewBox="0 0 24 24" width="22" height="22"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+</button>
+<button id="pcp-btn" class="ctl hidden" aria-label="Point">
+  <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+</button>
+
+<div id="screens" class="on">
+  <section id="scr-title" class="screen on">
+   <div class="tmenu fit grow">
+    <header class="tm-top">
+      <div class="tm-brand">
+        <img class="tm-emblem" src="img/logo.webp" alt="" width="128" height="128">
+        <h1 class="tm-logo">THE CLIMBWAY</h1>
+        <div class="creator"><img src="img/creator.svg" alt="" width="44" height="44"><span><small>A GAME BY</small><b>BORISLAV VARTIGOROV</b></span></div>
+      </div>
+      <span class="tm-sp"></span>
+      <button class="chip hero-chip" id="btn-hero"><span class="av"><svg class="ic"><use href="#i-user"/></svg></span><span class="cl"><small data-i18n="heroT"></small><b id="hero-name"></b></span></button>
+      <button class="chip sq" id="btn-load"><svg class="ic"><use href="#i-folder"/></svg></button>
+      <button class="chip" id="btn-ach"><svg class="ic gold"><use href="#i-trophy"/></svg><span id="ach-count"></span></button>
+      <button class="chip sq" id="btn-help"><svg class="ic"><use href="#i-help"/></svg></button>
+      <button class="chip sq" id="btn-settings"><svg class="ic"><use href="#i-sliders"/></svg></button>
+    </header>
+    <div class="map-cards" id="world-seg">
+      <div class="mcard" data-v="tower">
+        <button class="mc-pick" data-v="tower"><img class="mc-img" alt="" width="560" height="280"><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapTower"></b><small class="mc-sub"></small></span></button>
+        <div class="mc-style" role="group"><button data-v="neon"><svg class="ic"><use href="#i-bolt"/></svg><span data-i18n="styleNeon"></span></button><button data-v="real"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="styleReal"></span></button></div>
+      </div>
+      <div class="mcard" data-v="city">
+        <button class="mc-pick" data-v="city"><img class="mc-img" alt="" width="560" height="280"><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapCity"></b><small class="mc-sub"></small></span></button>
+        <div class="mc-style" role="group"><button data-v="neon"><svg class="ic"><use href="#i-bolt"/></svg><span data-i18n="styleNeon"></span></button><button data-v="real"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="styleReal"></span></button></div>
+      </div>
+      <div class="mcard" data-v="river">
+        <button class="mc-pick" data-v="river"><img class="mc-img" src="img/maps/river.webp" alt="" width="560" height="280"><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapRiver"></b><small class="mc-sub"></small></span></button>
+        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
+      </div>
+      <div class="mcard" data-v="sky">
+        <button class="mc-pick" data-v="sky"><img class="mc-img" src="img/maps/sky.webp" alt="" width="560" height="280"><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapSky"></b><small class="mc-sub"></small></span></button>
+        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
+      </div>
+    </div>
+    <div class="tm-bottom">
+      <div class="tm-mode">
+        <div class="mode-seg" id="mode-seg">
+          <button data-mode="normal"><svg class="ic"><use href="#i-flag"/></svg><span data-i18n="normal"></span></button>
+          <button data-mode="hardcore"><svg class="ic"><use href="#i-skull"/></svg><span data-i18n="hardcore"></span></button>
+          <button data-mode="practice"><svg class="ic"><use href="#i-pin"/></svg><span data-i18n="practice"></span></button>
+        </div>
+        <div class="mode-desc" id="mode-desc"></div>
+      </div>
+      <div class="play-col" id="play-row">
+        <button class="play-btn" id="btn-continue"><svg class="ic"><use href="#i-play"/></svg><span class="bl"><b data-i18n="continue"></b><small id="continue-info"></small></span></button>
+        <button class="play-btn" id="btn-new"><svg class="ic"><use id="new-ic" href="#i-play"/></svg><span class="bl"><b id="new-label"></b><small id="new-info"></small></span></button>
+      </div>
+    </div>
+   </div>
+  </section>
+
+  <section id="scr-pause" class="screen">
+    <div class="panel fit pause-panel">
+      <h2 data-i18n="paused"></h2>
+      <div class="stats" id="pause-stats"></div>
+      <button class="btn primary big" id="btn-resume"><svg class="ic"><use href="#i-play"/></svg><b data-i18n="resume"></b></button>
+      <button class="btn" id="btn-tocp"><svg class="ic"><use href="#i-flag"/></svg><span id="tocp-label"></span></button>
+      <div class="zone-pick" id="zone-pick"><span data-i18n="goZone"></span><div class="seg small" id="zone-seg">
+        <button data-z="0">1</button><button data-z="1">2</button><button data-z="2">3</button><button data-z="3">4</button><button data-z="4">5</button>
+      </div></div>
+      <div class="tiles four">
+        <button class="tile" id="btn-save"><svg class="ic"><use href="#i-save"/></svg><span data-i18n="saveT"></span></button>
+        <button class="tile" id="btn-psettings"><svg class="ic"><use href="#i-sliders"/></svg><span data-i18n="setT"></span></button>
+        <button class="tile" id="btn-restart"><svg class="ic"><use href="#i-restart"/></svg><span data-i18n="restartT"></span></button>
+        <button class="tile" id="btn-menu"><svg class="ic"><use href="#i-home"/></svg><span data-i18n="menuT"></span></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="scr-settings" class="screen">
+    <div class="panel wide fit">
+      <div class="set-head">
+        <h2 data-i18n="settings"></h2>
+        <div class="seg tabs" id="set-tabs">
+          <button data-tab="game" data-i18n="tabGame"></button>
+          <button data-tab="controls" data-i18n="tabControls"></button>
+          <button data-tab="av" data-i18n="tabAV"></button>
+          <button data-tab="access" data-i18n="tabAccess"></button>
+        </div>
+      </div>
+      <div class="settings" data-tab="game">
+        <div class="set"><span data-i18n="language"></span>
+          <div class="seg small" id="set-lang"><button data-v="bg">БГ</button><button data-v="en">EN</button></div>
+        </div>
+        <label class="set tog"><span data-i18n="powerups"></span><input type="checkbox" id="set-powerups"><i></i></label>
+        <label class="set tog"><span data-i18n="ghost"></span><input type="checkbox" id="set-ghost"><i></i></label>
+        <label class="set tog"><span data-i18n="splits"></span><input type="checkbox" id="set-splits"><i></i></label>
+        <div class="set"><span data-i18n="practiceSpeed"></span>
+          <div class="seg small" id="set-pspeed"><button data-v="1">100%</button><button data-v="0.75">75%</button><button data-v="0.5">50%</button></div>
+        </div>
+        <label class="set tog upd-only hidden"><span data-i18n="autoUpdate"></span><input type="checkbox" id="set-autoupd"><i></i></label>
+        <button class="btn upd-only hidden" id="btn-upd-check"><span data-i18n="checkNow"></span><small id="v-appver"></small></button>
+      </div>
+      <div class="settings" data-tab="controls">
+        <label class="set"><span class="set-l"><span data-i18n="sensitivity"></span><em id="v-sens"></em></span><input type="range" id="set-sens" min="0.4" max="2.2" step="0.05"></label>
+        <label class="set"><span class="set-l"><span data-i18n="camDist"></span><em id="v-dist"></em></span><input type="range" id="set-dist" min="2.2" max="9.5" step="0.1"><span class="range-ends"><span data-i18n="near"></span><span data-i18n="far"></span></span></label>
+        <label class="set tog"><span data-i18n="autoCam"></span><input type="checkbox" id="set-autocam"><i></i></label>
+        <label class="set tog"><span data-i18n="invertY"></span><input type="checkbox" id="set-invert"><i></i></label>
+        <button class="btn span2" id="btn-layout" data-i18n="layoutBtn"></button>
+      </div>
+      <div class="settings" data-tab="av">
+        <div class="set"><span data-i18n="quality"></span>
+          <div class="seg small" id="set-quality">
+            <button data-v="low" data-i18n="low"></button><button data-v="medium" data-i18n="medium"></button><button data-v="high" data-i18n="high"></button>
+          </div>
+        </div>
+        <label class="set tog"><span data-i18n="sound"></span><input type="checkbox" id="set-sfx"><i></i></label>
+        <label class="set tog"><span data-i18n="music"></span><input type="checkbox" id="set-music"><i></i></label>
+      </div>
+      <div class="settings" data-tab="access">
+        <label class="set tog"><span data-i18n="guide"></span><input type="checkbox" id="set-guide"><i></i></label>
+        <label class="set tog"><span data-i18n="contrast"></span><input type="checkbox" id="set-contrast"><i></i></label>
+        <label class="set tog"><span data-i18n="bigText"></span><input type="checkbox" id="set-bigtext"><i></i></label>
+        <label class="set"><span class="set-l"><span data-i18n="vibStrength"></span><em id="v-vib"></em></span><input type="range" id="set-vib" min="0" max="1" step="0.05"></label>
+        <label class="set tog"><span data-i18n="camShake"></span><input type="checkbox" id="set-shake"><i></i></label>
+      </div>
+      <button class="btn primary" id="btn-sback"><svg class="ic"><use href="#i-check"/></svg><span data-i18n="done"></span></button>
+    </div>
+  </section>
+
+  <section id="scr-win" class="screen">
+    <div class="panel fit">
+      <h2 class="win" data-i18n="win"></h2>
+      <div class="newbest" id="win-newbest" data-i18n="newBest"></div>
+      <div class="stats big" id="win-stats"></div>
+      <div class="ghost-beat" id="win-ghost" data-i18n="ghostBeat"></div>
+      <div class="win-ach" id="win-ach"></div>
+      <div class="split-table" id="win-splits"></div>
+      <div class="row2"><button class="btn primary" id="btn-again"><svg class="ic"><use href="#i-restart"/></svg><span data-i18n="again"></span></button>
+      <button class="btn ghost" id="btn-wmenu"><svg class="ic"><use href="#i-home"/></svg><span data-i18n="menu"></span></button></div>
+    </div>
+  </section>
+
+  <section id="scr-slots" class="screen">
+    <div class="panel fit">
+      <h2 id="slots-title"></h2>
+      <div class="slots" id="slots"></div>
+      <button class="btn primary" id="btn-slots-back" data-i18n="back"></button>
+    </div>
+  </section>
+
+  <section id="scr-heroes" class="screen">
+    <div class="hero-hint" id="hero-hint"><svg class="ic"><use href="#i-rotate"/></svg><span data-i18n="heroDrag"></span></div>
+    <div class="hero-bar">
+      <button class="btn arrow" id="hero-prev" aria-label="Previous">◀</button>
+      <div class="hero-info">
+        <div class="hero-count" id="hero-count"></div>
+        <div class="hero-title" id="hero-title"></div>
+        <div class="hero-desc" id="hero-desc"></div>
+        <div class="hero-skill hidden" id="hero-skill"><img alt=""><span></span></div>
+      </div>
+      <button class="btn arrow" id="hero-next" aria-label="Next">▶</button>
+    </div>
+    <div class="hero-actions">
+      <button class="btn ghost" id="hero-back" data-i18n="back"></button>
+      <button class="btn primary" id="hero-pick" data-i18n="choose"></button>
+    </div>
+  </section>
+
+  <section id="scr-ach" class="screen">
+    <div class="panel wide ach-panel">
+      <h2><span data-i18n="achievements"></span> <small id="ach-total"></small></h2>
+      <div class="ach-list" id="ach-list"></div>
+      <button class="btn primary" id="btn-ach-back" data-i18n="back"></button>
+    </div>
+  </section>
+
+  <section id="scr-layout" class="screen">
+    <div class="lay-zone" id="lay-zone"></div>
+    <div class="lay-item" data-k="joy"><div class="lay-joy"><i></i></div><span data-i18n="ctlJoy"></span></div>
+    <div class="lay-item" data-k="jump"><div class="lay-btn round"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 4l7 8h-4.5v7h-5v-7H5z"/></svg></div><span data-i18n="ctlJump"></span></div>
+    <div class="lay-item" data-k="pause"><div class="lay-btn sq"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></div><span data-i18n="ctlPause"></span></div>
+    <div class="lay-item" data-k="pcp"><div class="lay-btn round"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></div><span data-i18n="ctlPoint"></span></div>
+    <div class="lay-panel" id="lay-panel">
+      <div class="lay-head">
+        <div><b data-i18n="layTitle"></b> · <span id="lay-sel"></span><div class="lay-hint" id="lay-hint"></div></div>
+        <button class="btn ghost" id="lay-reset" data-i18n="layReset"></button>
+        <button class="btn primary" id="lay-done" data-i18n="layDone"></button>
+      </div>
+      <div class="lay-grid">
+        <label class="set"><span><span data-i18n="laySize"></span> · <em id="lay-size-v"></em></span><input type="range" id="lay-size" min="0.6" max="1.7" step="0.05"></label>
+        <label class="set"><span data-i18n="layOpacity"></span><input type="range" id="lay-op" min="0.2" max="1" step="0.05"></label>
+        <div class="set joy-only"><span data-i18n="layJoyMode"></span>
+          <div class="seg small" id="lay-joymode"><button data-v="float" data-i18n="floating"></button><button data-v="fixed" data-i18n="fixed"></button></div>
+        </div>
+        <label class="set joy-only"><span data-i18n="layZoneW"></span><input type="range" id="lay-zonew" min="0.25" max="0.6" step="0.01"></label>
+        <label class="set joy-only"><span data-i18n="layZoneH"></span><input type="range" id="lay-zoneh" min="0.35" max="1" step="0.01"></label>
+      </div>
+    </div>
+  </section>
+
+  <section id="scr-help" class="screen">
+    <div class="panel wide help-panel">
+      <h2 data-i18n="helpTitle"></h2>
+      <div class="help-list" id="help-list"></div>
+      <div class="help-foot"><div class="creator"><img src="img/creator.svg" alt="" width="40" height="40"><span><small>A GAME BY</small><b>BORISLAV VARTIGOROV</b></span></div>
+      <button class="btn primary" id="btn-help-back" data-i18n="gotIt"></button></div>
+    </div>
+  </section>
+
+  <section id="scr-confirm" class="screen">
+    <div class="panel fit">
+      <p class="confirm" id="confirm-text"></p>
+      <div class="row2">
+        <button class="btn primary" id="btn-yes" data-i18n="yes"></button>
+        <button class="btn ghost" id="btn-no" data-i18n="no"></button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- new version from GitHub (only in the Android app): the game asks before downloading -->
+<div id="upd" role="dialog" aria-modal="true" aria-labelledby="upd-title">
+  <div class="panel">
+    <h2 id="upd-title"></h2>
+    <p class="confirm" id="upd-text"></p>
+    <div id="upd-notes"></div>
+    <div id="upd-bar"><i></i></div>
+    <div class="row2" id="upd-btns">
+      <button class="btn primary" id="upd-yes"></button>
+      <button class="btn ghost" id="upd-no"></button>
+    </div>
+    <button class="upd-skip hidden" id="upd-skip"></button>
+  </div>
+</div>
+<div id="fade"></div>
+<div id="rotate"><svg viewBox="0 0 24 24" width="64" height="64"><rect x="7" y="2" width="10" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><div data-i18n="rotate"></div></div>
+<div id="boot"><img class="emblem" src="img/logo.webp" alt="" width="168" height="168"><span>THE CLIMBWAY</span><small id="boot-msg" class="dots"><i></i><i></i><i></i></small><div class="boot-credit"><img src="img/creator.svg" alt="" width="52" height="52"><div><small>A GAME BY</small><b>BORISLAV</b><b>VARTIGOROV</b></div></div></div>
+<script src="start.js"></script>
+</body>
+</html>
