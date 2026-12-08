@@ -1,0 +1,1010 @@
+// Multiplayer: playing the same map with friends in one room.
+//
+// - Wi-Fi (the Android app): one phone opens a room, the others on the same
+//   network find it (or type its number) and join. No server, no accounts.
+// - Online: the same room through a relay server, with a 4-digit room code
+//   (the server comes later: ONLINE_URL; tests use ?relay=ws://...).
+//
+// The room's host chooses the map (theirs), the mode and the power-ups, and
+// starts a run: everyone starts together after a countdown on the room's
+// shared clock, so the moving platforms move the same for all. Each game
+// sends where its hero is 12 times a second; the others are drawn between
+// those snapshots (remotes.js).
+//
+// The modes:
+//   race   - first to the top; live standings, then the results.
+//   coop   - one team: flags are shared, a friend's head is a springboard, a
+//            friend standing above catches your hand, and some flags are lift
+//            pads that fly everyone on them to the next flag when two or more
+//            stand on them together. The team is done when all are at the top.
+//   battle - a race where every other capsule is an attack: wind, ice, fog or
+//            weight hits the players ahead of you; a shield stops one hit.
+// A friend's ghost can be shared in the room and raced later alone.
+import * as THREE from 'three';
+import { Session } from './net/session.js';
+import { WsTransport, LanTransport, lan, onLan } from './net/transports.js';
+import { Remotes, F, colorOf } from './remotes.js';
+import { MAX_PLAYERS } from './net/room.js';
+import { HEROES } from '../characters.js';
+import { POWER, grant, consume, PK_RADIUS } from '../powerups.js';
+import { PHYS } from '../config.js';
+import { encode } from '../ghost.js';
+
+/** the online relay (phase 2); empty: online play is "coming soon" */
+export const ONLINE_URL = '';
+const LAN_PORT = 47827;
+const SNAP_HZ = 12;
+const COUNTDOWN = 5000;          // ms from "start" to "go"
+const ATK_CYCLE = ['gust', 'ice', 'shield', 'fog', 'heavy'];
+const ATK_RESPAWN = 25;          // s: an attack capsule comes back (for you) after this
+const LIFT_HOLD = 1.2;           // s: two on a lift pad together for this long and up it goes
+const LIFT_FLY = 2.4;            // s: the flight to the next flag
+const MAPS = ['tower', 'city', 'river', 'sky'];
+const MODES = ['race', 'coop', 'battle'];
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const cm = (v) => Math.round(v * 100);
+const relayParam = () => { const m = /[?&]relay=([^&]+)/.exec(location.search); return m ? decodeURIComponent(m[1]) : ''; };
+const onlineBase = () => relayParam() || ONLINE_URL;
+const hasWorlds = (map) => map === 'tower' || map === 'city';
+
+function sget(k) { try { return JSON.parse(sessionStorage.getItem(k) || 'null'); } catch { return null; } }
+function sset(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } }
+
+export class MP {
+  /** @param {object} api what the game lends multiplayer (see main.js) */
+  constructor(api) {
+    this.api = api;
+    this.ses = null;
+    this.kind = '';            // 'lan' | 'ws'
+    this.how = null;
+    this.code = '';            // what the others type to join
+    this.room = null;          // the host's room state
+    this.run = null;           // the run now played (or last played)
+    this.inRun = false;
+    this.lastRunId = 0;
+    this.myFin = null;
+    this.ps = new Map();       // id -> what the others do in the run { r, pg, cp, pad, fin, fl, ts, hits }
+    this.jumps = 0; this.djumps = 0;
+    this.snapT = 0; this.boardT = 0; this.resT = 0;
+    this.drive = null;         // a lift flight or a friend's pull: { kind, t, dur, from, to }
+    this.cool = { boost: 0, catch: 0 };
+    this.pad = -1; this.padT = 0;
+    this.atkTaken = {};
+    this.retry = null;
+    this.tab = lan ? 'lan' : 'net';
+    this.rooms = [];
+    this.offRooms = null;
+    this.feedEls = [];
+    this.remotes = new Remotes(api.scene, api.cols, { shadows: api.realShadows, tags: $('mp-tags') });
+    this.atkView = null; this.atkSpots = null;
+    this.lifts = null;
+    this.bind();
+  }
+
+  // ------------------------------------------------------------------ helpers
+  get G() { return this.api.G; }
+  get me() { return this.ses ? this.ses.id : 0; }
+  get isHost() { return !!(this.ses && this.ses.isHost); }
+  get connected() { return !!(this.ses && this.ses.state === 'in'); }
+  now() { return this.ses ? this.ses.now() : performance.now(); }
+  t(k) { return this.api.t(k); }
+  myName() {
+    const n = (this.api.settings.mpName || '').trim();
+    if (n) return n.slice(0, 16);
+    const h = HEROES.find((x) => x.id === this.api.settings.hero) || HEROES[0];
+    return h.name[this.api.getLang()] || 'Player';
+  }
+  tok() {
+    let k = sget('mpTok');
+    if (!k) { k = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); sset('mpTok', k); }
+    return k;
+  }
+  nameOf(id) { const p = this.ses && this.ses.players.get(id); return p ? p.name : '?'; }
+  /** the players now in this run (that we have heard from in it), and me */
+  runIds() {
+    const ids = [this.me];
+    if (!this.run) return ids;
+    for (const [id, s] of this.ps) if (id !== this.me && s.r === this.run.id && this.ses.players.has(id)) ids.push(id);
+    return ids;
+  }
+  /** (the run's time on the shared clock, seconds; negative in the countdown) */
+  runTime() { return this.run ? (this.now() - this.run.at) / 1000 : 0; }
+  frozen() { return this.inRun && this.now() < this.run.at; }
+
+  // ------------------------------------------------------------------ connecting
+  /** after a page reload (a new map for the room): back into the room */
+  resume() {
+    const s = sget('mp');
+    if (!s || !s.kind) return false;
+    if (s.kind === 'lan' && !lan) { sset('mp', null); return false; }
+    this.connect(s.kind, s.how, s.code);
+    this.openLobby();
+    return true;
+  }
+
+  connect(kind, how, code) {
+    this.drop(false);
+    this.open(kind, how, code);
+    this.renderLobby();
+  }
+
+  /** a new connection to the room (also after a drop: the same seat, by the key) */
+  open(kind, how, code) {
+    const tr = kind === 'lan' ? new LanTransport(how) : new WsTransport(how.url);
+    const ses = new Session(tr, { name: this.myName(), hero: this.api.settings.hero, tok: this.tok() });
+    this.ses = ses; this.kind = kind; this.how = how; this.code = code || '';
+    sset('mp', { kind, how, code: this.code });
+    ses.on('welcome', () => this.onWelcome());
+    ses.on('players', () => this.onPlayers());
+    ses.on('room', (r) => this.onRoom(r));
+    ses.on('host', () => { if (this.isHost) { this.feed(this.t('mpYouHost')); this.fixRoom(); } });
+    ses.on('lost', (why) => this.onLost(why));
+    ses.on('refused', (why) => this.fail(why === 'full' ? 'mpFull' : 'mpOld'));
+    ses.on('leave', (m) => { this.remotes.drop(m.id); this.ps.delete(m.id); this.checkTeam(); });
+    ses.on('s', (m) => this.onSnap(m));
+    ses.on('fin', (m) => this.onFin(m));
+    ses.on('cp', (m) => this.onCp(m));
+    ses.on('lift', (m) => this.onLift(m));
+    ses.on('help', (m) => this.onHelp(m));
+    ses.on('atk', (m) => this.onAtk(m));
+    ses.on('blk', (m) => { if (m.to === this.me || m.to === undefined) this.feed(`🛡️ ${esc(this.nameOf(m.from))} ${this.t('mpBlocked')}`); });
+    ses.on('ghost', (m) => this.onGhost(m));
+    ses.on('left', (m) => { const s = this.ps.get(m.from); if (s && this.run && m.r === this.run.id) { s.r = 0; this.checkTeam(); } });
+    ses.start();
+  }
+
+  /** the connection was lost: try again, keeping the seat and the run */
+  reconnect() {
+    const old = this.ses;
+    if (!old) return;
+    old.handlers.clear(); old.closing = true; old.stopPings();
+    // (not close(): that would say bye and give the seat away; a Wi-Fi player's app is already disconnected)
+    try { if (old.tr.drop) old.tr.drop(); else old.tr.close(); } catch { /* gone */ }
+    this.open(this.kind, this.how, this.code);
+    this.renderLobby();
+  }
+
+  /** leave the room (bye = the seat is freed at once) */
+  drop(toTitle = true) {
+    clearTimeout(this.retry); this.retry = null;
+    if (this.inRun) this.endRun();
+    if (this.ses) { const s = this.ses; this.ses = null; s.handlers.clear(); s.close(); }
+    sset('mp', null);
+    this.room = null; this.run = null; this.lastRunId = 0; this.code = '';
+    this.ps.clear();
+    this.remotes.clear();
+    if (toTitle) this.api.toTitle();
+  }
+
+  onWelcome() {
+    clearTimeout(this.retry); this.retry = null;
+    this.lostAt = 0;
+    // the Wi-Fi host: the room's number from the port the app really got
+    if (this.kind === 'lan' && this.how && this.how.host) {
+      try { const i = JSON.parse(lan.info()) || {}; if (i.ip) { this.code = this.lanCode(i.ip, i.port); sset('mp', { kind: this.kind, how: this.how, code: this.code }); } } catch { /* old app */ }
+    }
+    if (this.isHost && !this.ses.room) this.fixRoom();
+    this.renderLobby();
+  }
+
+  /** the room's state as the host wants it: their map, and a mode */
+  fixRoom() {
+    if (!this.isHost) return;
+    const r = this.ses.room || {};
+    const want = {
+      map: this.api.MAP, world: this.api.WORLD,
+      mode: MODES.includes(r.mode) ? r.mode : (MODES.includes(this.api.settings.mpMode) ? this.api.settings.mpMode : 'race'),
+      pw: r.pw !== false,
+      run: r.map === this.api.MAP && r.world === this.api.WORLD ? r.run || null : null,
+    };
+    if (r.map !== want.map || r.world !== want.world || r.mode !== want.mode || r.pw !== want.pw || !('run' in r)) this.ses.setRoom(want);
+  }
+
+  setRoom(patch) {
+    if (!this.isHost) return;
+    const r = this.ses.room || {};
+    this.ses.setRoom({ map: r.map, world: r.world, mode: r.mode, pw: r.pw, run: r.run || null, ...patch });
+  }
+
+  onPlayers() {
+    const ses = this.ses;
+    for (const p of ses.players.values()) if (p.id !== ses.id) this.remotes.ensure({ id: p.id, name: p.name, hero: HEROES.some((h) => h.id === p.hero) ? p.hero : 'alex' });
+    for (const id of [...this.remotes.map.keys()]) if (!ses.players.has(id)) this.remotes.drop(id);
+    this.renderLobby();
+    this.renderResults();
+  }
+
+  onRoom(r) {
+    if (!r || typeof r !== 'object') return;
+    this.room = r;
+    const map = MAPS.includes(r.map) ? r.map : null;
+    const world = r.world === 'neon' ? 'neon' : 'real';
+    if (map && (map !== this.api.MAP || (hasWorlds(map) && world !== this.api.WORLD))) {
+      if (this.isHost) { this.fixRoom(); return; }
+      // the room plays another map: load it, then come back into the room
+      if (this.inRun) this.endRun();
+      // (the same reload again so soon: this game cannot play that map; no endless reloads)
+      const last = sget('mpLoad');
+      if (last && last.map === map && last.world === world && Date.now() - last.at < 15000) { sset('mpLoad', null); this.fail('mpOld'); return; }
+      sset('mpLoad', { map, world, at: Date.now() });
+      this.api.loadMap(map, world);
+      return;
+    }
+    const run = r.run;
+    if (run && Number.isFinite(run.id) && Number.isFinite(run.at) && run.id !== this.lastRunId) {
+      this.lastRunId = run.id;
+      const fresh = this.now() < run.at + 3000;
+      // a new run: everyone in the lobby or on the results goes (and a runner of an old run too)
+      if (fresh || this.inRun || this.onScreen('scr-mpres')) this.beginRun(run);
+    }
+    this.renderLobby();
+  }
+
+  onLost(why) {
+    if (!this.ses) return;
+    if (!this.lostAt) this.lostAt = performance.now();
+    this.renderLobby();
+    // the host's own phone: nothing to come back to
+    if (this.kind === 'lan' && this.how && this.how.host) { this.fail('mpClosed'); return; }
+    if (performance.now() - this.lostAt > 20000 || why === 'port') { this.fail(this.kind === 'lan' ? 'mpClosed' : 'mpNet'); return; }
+    this.feed(this.t('mpReconnect'));
+    clearTimeout(this.retry);
+    this.retry = setTimeout(() => { if (this.ses) this.reconnect(); }, why === 'join' ? 3000 : 1500);
+  }
+
+  fail(key) {
+    this.api.toast(this.t(key), true);
+    const inRoom = this.onScreen('scr-mp') || this.onScreen('scr-mpres') || this.inRun;
+    this.drop(false);
+    if (inRoom) this.openLobby();
+  }
+
+  // ------------------------------------------------------------------ the lobby
+  onScreen(id) { const el = $(id); return !!el && el.classList.contains('on'); }
+
+  openLobby() {
+    this.api.showScreen('scr-mp');
+    if (!this.ses) this.showTab(this.tab);
+    this.renderLobby();
+  }
+
+  showTab(tab) {
+    this.tab = tab;
+    document.querySelectorAll('#mp-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    document.querySelectorAll('#mp-connect .mp-tab').forEach((d) => d.classList.toggle('on', d.dataset.tab === tab));
+    this.discover(tab === 'lan' && !this.ses && this.onScreen('scr-mp'));
+    this.api.fitUI();
+  }
+
+  /** looking for rooms on this Wi-Fi (the Android app) */
+  discover(on) {
+    if (!lan) return;
+    if (on && !this.offRooms) {
+      this.rooms = [];
+      this.offRooms = onLan((ev) => {
+        if (ev.e === 'rooms') { this.rooms = Array.isArray(ev.list) ? ev.list : []; this.renderRooms(); }
+        else if (ev.e === 'err' && ev.code === 'discover') this.renderRooms();
+      });
+      try { lan.discover(true); } catch { /* old app */ }
+      this.renderRooms();
+    } else if (!on && this.offRooms) {
+      this.offRooms(); this.offRooms = null;
+      try { lan.discover(false); } catch { /* old app */ }
+    }
+  }
+
+  renderRooms() {
+    const box = $('mp-rooms');
+    if (!box) return;
+    const mapName = (m) => this.t('map' + (MAPS.includes(m) ? m[0].toUpperCase() + m.slice(1) : 'Tower'));
+    box.innerHTML = this.rooms.length
+      ? this.rooms.map((r, i) => `<button class="mp-room" data-i="${i}"><svg class="ic"><use href="#i-users"/></svg><span><b>${esc(r.name || '?')}</b><small>${esc(mapName(r.map))} · ${esc(r.ip)}</small></span></button>`).join('')
+      : `<div class="mp-searching"><i></i>${this.t('mpSearching')}</div>`;
+    box.querySelectorAll('.mp-room').forEach((b) => b.addEventListener('click', () => {
+      const r = this.rooms[+b.dataset.i];
+      if (r) { this.click(); this.joinLan(r.ip, r.port); }
+    }));
+  }
+
+  hostLan() {
+    if (!lan) return;
+    let info = {};
+    try { info = JSON.parse(lan.info()) || {}; } catch { /* old app */ }
+    if (!info.ip) { this.api.toast(this.t('mpNoWifi'), true); return; }
+    this.discover(false);
+    const code = this.lanCode(info.ip, LAN_PORT);
+    this.connect('lan', { host: { name: this.myName(), map: this.api.MAP } }, code);
+  }
+
+  /** a room's number: the end of the host's address (the rest is the same Wi-Fi) */
+  lanCode(ip, port) {
+    const p = String(ip).split('.');
+    return p[3] + (port && port !== LAN_PORT ? ':' + port : '');
+  }
+
+  joinLan(ip, port) {
+    this.discover(false);
+    this.connect('lan', { join: { ip, port: port || LAN_PORT } }, this.lanCode(ip, port));
+  }
+
+  /** "23", "1.23", "192.168.1.23", with ":port" if it is not the usual one */
+  joinLanCode(text) {
+    let s = String(text || '').trim().replace(/,/g, '.');
+    let port = LAN_PORT;
+    const pm = /:(\d{2,5})$/.exec(s);
+    if (pm) { port = +pm[1]; s = s.slice(0, pm.index); }
+    const parts = s.split('.').filter((x) => x !== '');
+    if (!parts.length || parts.length > 4 || parts.some((x) => !/^\d{1,3}$/.test(x) || +x > 255)) { this.api.toast(this.t('mpBadCode'), true); return; }
+    let ip = parts.join('.');
+    if (parts.length < 4) {
+      let info = {};
+      try { info = JSON.parse(lan.info()) || {}; } catch { /* old app */ }
+      if (!info.ip) { this.api.toast(this.t('mpNoWifi'), true); return; }
+      const mine = info.ip.split('.');
+      ip = mine.slice(0, 4 - parts.length).concat(parts).join('.');
+    }
+    this.joinLan(ip, port);
+  }
+
+  hostNet() {
+    const base = onlineBase();
+    if (!base) return;
+    const code = String(1000 + Math.floor(Math.random() * 9000));
+    this.connect('ws', { url: `${base.replace(/\/$/, '')}/r/${code}` }, code);
+  }
+
+  joinNet(text) {
+    const base = onlineBase();
+    const code = String(text || '').replace(/\D/g, '');
+    if (!base) return;
+    if (code.length !== 4) { this.api.toast(this.t('mpBadCode'), true); return; }
+    this.connect('ws', { url: `${base.replace(/\/$/, '')}/r/${code}` }, code);
+  }
+
+  renderLobby() {
+    const scr = $('scr-mp');
+    if (!scr) return;
+    const ses = this.ses, inRoom = !!ses;
+    $('mp-connect').classList.toggle('hidden', inRoom);
+    $('mp-room').classList.toggle('hidden', !inRoom);
+    if (!inRoom) {
+      $('mp-name').value = this.api.settings.mpName || '';
+      $('mp-name').placeholder = this.myName();
+      const app = !!lan, base = onlineBase();
+      $('mp-lan-note').textContent = this.t(app ? 'mpLanNote' : 'mpLanApp');
+      $('mp-lan-tools').classList.toggle('hidden', !app);
+      $('mp-net-note').textContent = this.t(base ? 'mpNetNote' : 'mpNetSoon');
+      $('mp-net-tools').classList.toggle('hidden', !base);
+      $('mp-lan-code').placeholder = this.t('mpCodePh');
+      $('mp-net-code').placeholder = this.t('mpCodeNetPh');
+      this.api.fitUI();
+      return;
+    }
+    const st = ses.state;
+    const status = st === 'in' ? '' : st === 'connecting' ? this.t('mpConnecting') : this.t('mpReconnect');
+    $('mp-status').textContent = status;
+    $('mp-status').classList.toggle('hidden', !status);
+    $('mp-code').textContent = this.code || '—';
+    $('mp-code-kind').textContent = this.t(this.kind === 'lan' ? 'mpCodeLan' : 'mpCodeNet');
+    let ipHint = '';
+    if (this.kind === 'lan' && this.how) {
+      if (this.how.join) ipHint = this.how.join.ip;
+      else { try { ipHint = (JSON.parse(lan.info()) || {}).ip || ''; } catch { /* old app */ } }
+    }
+    $('mp-code-ip').textContent = ipHint;
+    // the players
+    const list = [...ses.players.values()].sort((a, b) => a.id - b.id);
+    $('mp-count').textContent = `${list.length}/${MAX_PLAYERS}`;
+    $('mp-players').innerHTML = list.map((p) => {
+      const h = HEROES.find((x) => x.id === p.hero) || HEROES[0];
+      const s = this.ps.get(p.id);
+      const runNow = this.room && this.room.run && s && s.r === this.room.run.id;
+      const tags = [
+        p.id === ses.host ? `<em class="host">${this.t('mpHost')}</em>` : '',
+        p.id === ses.id ? `<em>${this.t('mpYou')}</em>` : '',
+        !p.on ? `<em class="off">${this.t('mpAway')}</em>` : runNow && s.fin == null ? `<em class="run">${this.t('mpInRun')}</em>` : '',
+      ].join('');
+      return `<div class="mp-p${p.on ? '' : ' off'}" style="--c:${colorOf(p.id)}"><i></i><span><b>${esc(p.name)}</b><small>${esc(h.name[this.api.getLang()] || '')}</small></span>${tags}</div>`;
+    }).join('') + (list.length < 2 ? `<div class="mp-p wait"><span><small>${this.t('mpWaitFriends')}</small></span></div>` : '');
+    // the room's settings (only the host changes them)
+    const r = this.room || {};
+    const host = this.isHost;
+    const mode = MODES.includes(r.mode) ? r.mode : 'race';
+    document.querySelectorAll('#mp-mode button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.v === mode);
+      b.disabled = !host;
+    });
+    $('mp-mode-desc').textContent = this.t('mpDesc_' + mode);
+    $('mp-pw').checked = r.pw !== false;
+    $('mp-pw').disabled = !host || mode === 'battle';
+    $('mp-pw-row').classList.toggle('dis', !host || mode === 'battle');
+    const mapKey = MAPS.includes(r.map) ? r.map : this.api.MAP;
+    $('mp-map').textContent = this.t('map' + mapKey[0].toUpperCase() + mapKey.slice(1)) + (hasWorlds(mapKey) ? ' · ' + this.t(r.world === 'neon' ? 'styleNeon' : 'styleReal') : '');
+    $('mp-map').classList.toggle('hidden', host);
+    $('mp-maps').classList.toggle('hidden', !host);
+    document.querySelectorAll('#mp-maps [data-map]').forEach((b) => b.classList.toggle('on', b.dataset.map === this.api.MAP && (!hasWorlds(b.dataset.map) || (b.dataset.look || 'real') === this.api.WORLD)));
+    const run = r.run;
+    const s = run && this.ps.get(this.me);
+    const going = !!run && this.now() < run.at + 2 * 3600e3 && this.lastRunId === run.id && !this.inRun && !(s && s.fin != null && this.run && this.run.id === run.id);
+    $('mp-start').classList.toggle('hidden', !host);
+    $('mp-start').disabled = st !== 'in';
+    $('mp-joinrun').classList.toggle('hidden', !going);
+    $('mp-wait').classList.toggle('hidden', host || going);
+    $('mp-wait').textContent = this.t('mpWaitHost');
+    this.api.fitUI();
+  }
+
+  /** the host: everyone into a new run (it starts after the countdown) */
+  startNew() {
+    if (!this.isHost || !this.connected) return;
+    const r = this.room || {};
+    const id = (Date.now() % 2e9) + Math.floor(Math.random() * 1000);
+    this.setRoom({ run: { id, at: Math.round(this.now() + COUNTDOWN), mode: MODES.includes(r.mode) ? r.mode : 'race', pw: r.mode === 'battle' ? true : r.pw !== false } });
+  }
+
+  /** share my best ghost of this map with the room */
+  sendGhost() {
+    const g = this.api.loadGhost();
+    if (!g || !Array.isArray(g.data) || !g.finished) { this.api.toast(this.t('mpNoGhost'), true); return; }
+    this.ses.send({ t: 'ghost', g: { v: g.v, time: g.time, finished: true, maxY: g.maxY, hero: g.hero, data: g.data, name: this.myName() } });
+    this.api.toast(this.t('mpGhostSent'));
+  }
+
+  onGhost(m) {
+    const g = m.g;
+    if (!g || !Array.isArray(g.data) || g.data.length < 40 || !Number.isFinite(g.time) || g.v !== this.api.levelVersion) return;
+    const name = String(g.name || this.nameOf(m.from)).slice(0, 16);
+    const list = (this.api.store.load('fghosts', []) || []).filter((x) => x && (x.name !== name || x.time < g.time));
+    if (list.some((x) => x.name === name)) return;   // theirs was already faster
+    list.unshift({ v: g.v, time: g.time, finished: true, maxY: +g.maxY || 0, hero: HEROES.some((h) => h.id === g.hero) ? g.hero : 'alex', data: g.data, name, date: Date.now() });
+    this.api.store.save('fghosts', list.slice(0, 5));
+    this.feed(`👻 ${this.t('mpGhostGot')} ${esc(name)}`);
+  }
+
+  // ------------------------------------------------------------------ the run
+  beginRun(run) {
+    if (!MODES.includes(run.mode)) run.mode = 'race';
+    if (this.inRun) this.endRun(true);
+    this.run = run; this.inRun = true; this.myFin = null;
+    this.jumps = 0; this.djumps = 0; this.snapT = 0;
+    this.drive = null; this.cool.boost = this.cool.catch = 0; this.pad = -1; this.padT = 0;
+    this.atkTaken = {}; this.hits = 0; this.fogT = 0; this.teamDone = false;
+    for (const s of this.ps.values()) { s.fin = null; s.pg = 0; s.pad = -1; if (s.r !== run.id) s.r = 0; }
+    this.ps.set(this.me, { r: run.id, pg: 0, cp: 0, pad: -1, fin: null, fl: 0, ts: 0 });
+    this.remotes.reset();
+    // where I start: side by side with the others, where there is ground
+    const ids = [...this.ses.players.keys()].sort((a, b) => a - b);
+    const slot = Math.max(0, ids.indexOf(this.me)), n = Math.max(1, ids.length);
+    this.slotOffset = (slot - (n - 1) / 2) * 1.1;
+    this.api.startRun(run, this.slotOffset);
+    this.setupMode();
+    $('mp-hud').classList.add('on');
+    $('mp-countdown').className = '';
+    this.lastCount = null;
+    this.renderBoard();
+  }
+
+  /** out of the run (to the lobby); quiet: a new run follows at once */
+  endRun(quiet = false) {
+    if (!this.inRun) return;
+    this.inRun = false;
+    if (this.ses && this.run && this.myFin == null) this.ses.send({ t: 'left', r: this.run.id });
+    this.drive = null;
+    this.teardownMode();
+    $('mp-hud').classList.remove('on');
+    $('mp-fog').classList.remove('on');
+    $('mp-countdown').className = '';
+    if (!quiet) this.api.leaveRun();
+  }
+
+  /** from the pause menu: leave the run, stay in the room */
+  quitRun() { this.endRun(); this.openLobby(); }
+
+  setupMode() {
+    const mode = this.run.mode;
+    // battle: every other capsule (and the ones that would bend the shared clock) is an attack
+    if (mode === 'battle') {
+      if (!this.atkView) {
+        const spots = this.api.pkSpots;
+        this.atkSpots = [];
+        spots.forEach((s, i) => {
+          if (i % 2 === 1 || s.type === 'slow' || s.type === 'stable') {
+            this.atkSpots.push({ ...s, i, type: ATK_CYCLE[this.atkSpots.length % ATK_CYCLE.length] });
+          }
+        });
+        this.atkSet = new Set(this.atkSpots.map((s) => s.i));
+        this.atkView = this.api.makePickups(this.atkSpots);
+      }
+      this.atkView.setVisible(true);
+    } else if (this.atkView) this.atkView.setVisible(false);
+    // co-op: lift pads on every other flag (never the last one before the top)
+    if (mode === 'coop') this.buildLifts();
+  }
+
+  teardownMode() {
+    if (this.atkView) this.atkView.setVisible(false);
+    if (this.lifts) {
+      for (const l of this.lifts) { this.api.scene.remove(l.g); l.g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
+      this.lifts = null;
+    }
+  }
+
+  /** does multiplayer take this (normal) capsule away? */
+  hidesSpot(i) {
+    if (!this.inRun) return false;
+    const sp = this.api.pkSpots[i];
+    if (sp.type === 'slow' || sp.type === 'stable') return true;   // they would bend the shared clock
+    return this.run.mode === 'battle' && !!this.atkSet && this.atkSet.has(i);
+  }
+
+  liftable(i) {
+    const n = this.api.level.checkpoints.length;
+    return i >= 1 && i % 2 === 1 && i + 1 < n - 1;
+  }
+
+  buildLifts() {
+    this.lifts = [];
+    const cps = this.api.level.checkpoints;
+    const ringGeo = () => new THREE.TorusGeometry(1.25, 0.07, 8, 48);
+    for (let i = 0; i < cps.length; i++) {
+      if (!this.liftable(i)) continue;
+      const c = cps[i];
+      const g = new THREE.Group();
+      g.position.set(c.x, c.y + (c.hy || 0) + 0.06, c.z);
+      const ring = new THREE.Mesh(ringGeo(), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.85, depthWrite: false }));
+      ring.rotation.x = Math.PI / 2;
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 5, 24, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+      beam.position.y = 2.5;
+      g.add(ring, beam);
+      this.api.scene.add(g);
+      this.lifts.push({ i, g, ring, beam });
+    }
+  }
+
+  // ------------------------------------------------------------------ hooks from the game
+  jumped(double) { if (double) this.djumps++; else this.jumps++; }
+
+  /** the player's movement, after the power-ups and the hero's own feel */
+  mods(m) {
+    const fx = this.G.fx;
+    if ((fx.t.iced || 0) > 0) { m.acc *= 0.2; m.run *= 0.92; }
+  }
+
+  /** a lift flight or a friend's pull moves the hero (true: it did this step) */
+  driveStep(dt) {
+    const d = this.drive;
+    if (!d) return false;
+    const p = this.api.player;
+    d.t += dt;
+    const u = Math.min(1, d.t / d.dur), e = u * u * (3 - 2 * u);
+    p.x = d.from.x + (d.to.x - d.from.x) * e;
+    p.z = d.from.z + (d.to.z - d.from.z) * e;
+    p.y = d.from.y + (d.to.y - d.from.y) * e + Math.sin(u * Math.PI) * d.arc;
+    p.vx = p.vy = p.vz = 0;
+    p.grounded = false;
+    if (d.face !== undefined) p.facing = d.face;
+    if (u >= 1) {
+      this.drive = null;
+      this.api.place(d.to.x, d.to.y + 0.05, d.to.z, p.facing);
+      if (d.kind === 'lift') this.api.sound.bounce();
+    }
+    return true;
+  }
+
+  /** after each physics step: co-op help, lift pads, attack capsules */
+  step(dt) {
+    if (!this.inRun || this.myFin != null) return;
+    const G = this.G, p = this.api.player;
+    this.cool.boost -= dt; this.cool.catch -= dt;
+    if (G.respawnT >= 0 || this.drive) return;
+    const mode = this.run.mode;
+    if (mode === 'coop') this.coopStep(dt, p);
+    if (mode === 'battle') this.battleStep(p);
+  }
+
+  coopStep(dt, p) {
+    const G = this.G;
+    // a friend's head is a springboard
+    if (!p.grounded && p.vy < -1 && this.cool.boost <= 0) {
+      for (const e of this.remotes.map.values()) {
+        const s = e.cur;
+        if (!s || !e.visible || !this.fresh(e.id)) continue;
+        const top = s.y + (e.view.rig.quad ? 0.62 : 1.75);
+        if (p.y < top - 0.3 || p.y > top + 0.35 || Math.hypot(p.x - s.x, p.z - s.z) > 0.6) continue;
+        p.vy = PHYS.JUMP_V * 1.3 * (p.mods.jump || 1);
+        p.y = Math.max(p.y, top);
+        p.airJumps = p.mods.airJumps;
+        this.cool.boost = 0.5;
+        this.api.sound.bounce(); this.api.vibrate(18);
+        this.ses.send({ t: 'help', to: e.id, k: 'boost' });
+        this.jumped(false);
+        break;
+      }
+    }
+    // falling past a friend who stands above: they catch your hand
+    if (!p.grounded && !p.hang && this.cool.catch <= 0) {
+      for (const e of this.remotes.map.values()) {
+        const s = e.cur;
+        if (!s || !e.visible || !s.grounded || !this.fresh(e.id)) continue;
+        const dy = s.y - p.y, dh = Math.hypot(p.x - s.x, p.z - s.z);
+        if (dh > 1.2 || dy < 0.4 || dy > 2.6 || p.vy > 0) continue;
+        // (only a climber who was trying to get up there: not one who jumps or walks down past them)
+        if (p.airPeak > s.y + 1 || p.vx * (s.x - p.x) + p.vz * (s.z - p.z) < -0.5) continue;
+        this.cool.catch = 1.5;
+        const ang = Math.atan2(p.x - s.x, p.z - s.z);
+        const to = { x: s.x + Math.sin(ang) * 0.45, y: s.y, z: s.z + Math.cos(ang) * 0.45 };
+        this.drive = { kind: 'pull', t: 0, dur: 0.32, from: { x: p.x, y: p.y, z: p.z }, to, arc: 0.4 };
+        this.api.sound.grab(); this.api.vibrate([10, 30, 10]);
+        this.ses.send({ t: 'help', to: e.id, k: 'catch' });
+        this.feed(`🤝 ${esc(e.name)} ${this.t('mpCaughtYou')}`);
+        break;
+      }
+    }
+    // lift pads: two or more on one together, and up they go
+    const g = p.ground;
+    this.pad = p.grounded && g && g.kind === 'checkpoint' && this.liftable(g.cp) ? g.cp : -1;
+    if (this.pad >= 0) {
+      let others = 0;
+      for (const [id, s] of this.ps) if (id !== this.me && s.r === this.run.id && s.pad === this.pad && this.fresh(id)) others++;
+      if (others > 0) {
+        this.padT += dt;
+        if (this.padT >= LIFT_HOLD) { const i = this.pad; this.launch(i); this.ses.send({ t: 'lift', i, r: this.run.id }); }
+      } else this.padT = 0;
+    } else this.padT = 0;
+  }
+
+  /** a lift pad: fly to the next flag */
+  launch(i) {
+    const p = this.api.player, cps = this.api.level.checkpoints;
+    const c = cps[i + 1];
+    if (!this.liftable(i) || !c || this.drive) return;
+    this.padT = 0; this.pad = -1;
+    const off = this.slotOffset || 0;
+    const head = Math.atan2(c.nx - c.x, c.nz - c.z);
+    const to = { x: c.x + Math.cos(head) * off, y: c.y + (c.hy || 0), z: c.z - Math.sin(head) * off };
+    const dist = Math.hypot(to.x - p.x, to.y - p.y, to.z - p.z);
+    this.drive = { kind: 'lift', t: 0, dur: Math.min(3.2, LIFT_FLY + dist / 60), from: { x: p.x, y: p.y, z: p.z }, to, arc: Math.max(4, dist * 0.25), face: head };
+    this.api.sound.boost(); this.api.vibrate([12, 40, 20]);
+    this.feed(`🛗 ${this.t('mpLift')}`);
+  }
+
+  battleStep(p) {
+    if (!this.atkSpots) return;
+    const G = this.G, cy = p.y + 0.8;
+    for (const sp of this.atkSpots) {
+      if (Math.abs(sp.y - cy) > 2.2) continue;
+      const dx = sp.x - p.x, dy = sp.y - cy, dz = sp.z - p.z;
+      if (dx * dx + dy * dy + dz * dz > PK_RADIUS * PK_RADIUS || this.atkGone(sp.i)) continue;
+      if (sp.type === 'shield') {
+        if (!grant(G.fx, 'shield')) { if (!sp.full) { sp.full = true; this.api.toast(this.t('pwFull')); } continue; }
+        sp.full = false;
+        this.atkTaken[sp.i] = G.time;
+        this.api.picked(sp, 'shield');
+        continue;
+      }
+      this.atkTaken[sp.i] = G.time;
+      this.api.picked(sp, sp.type);
+      this.fire(sp.type);
+    }
+  }
+
+  atkGone(i) {
+    const t0 = this.atkTaken[i];
+    if (t0 === undefined) return false;
+    if (this.G.time - t0 >= ATK_RESPAWN || this.G.time < t0) { delete this.atkTaken[i]; return false; }
+    return true;
+  }
+
+  /** an attack: at the players ahead of me (or, if I lead, at all the others) */
+  fire(k) {
+    const mine = this.api.progNow();
+    const live = this.runIds().filter((id) => id !== this.me && this.ps.get(id).fin == null);
+    let tg = live.filter((id) => this.ps.get(id).pg > mine + 0.5);
+    if (!tg.length) tg = live;
+    if (!tg.length) { this.feed(this.t('mpNoTarget')); return; }
+    this.ses.send({ t: 'atk', k, tg, r: this.run.id });
+    this.hits += tg.length;
+    this.api.ach.add('mphits', tg.length);
+    this.feed(`${POWER[k].emoji} → ${tg.map((id) => esc(this.nameOf(id))).join(', ')}`);
+  }
+
+  onAtk(m) {
+    if (!this.inRun || !this.run || m.r !== this.run.id || this.myFin != null || this.frozen()) return;
+    if (!Array.isArray(m.tg) || !m.tg.includes(this.me) || !POWER[m.k] || !POWER[m.k].atk) return;
+    const G = this.G, p = this.api.player, who = esc(this.nameOf(m.from));
+    if (consume(G.fx, 'shield')) {
+      this.ses.send({ t: 'blk', to: m.from });
+      this.api.toast(`🛡️ ${this.t('mpShieldSaved')}`);
+      this.api.updatePwHud();
+      return;
+    }
+    const k = m.k;
+    if (k === 'gust') {
+      // blown off your feet: sideways and up, the stick can only nudge it
+      const a = Math.random() * Math.PI * 2;
+      p.vx += Math.sin(a) * 7.5; p.vz += Math.cos(a) * 7.5;
+      p.vy = Math.max(p.vy, 7);
+      p.grounded = false; p.ground = null; p.boost = 0.5;
+      p.hang = null;
+      this.api.sound.boost();
+    } else if (k === 'ice') { grant(G.fx, 'iced'); this.api.sound.crumble(); }
+    else if (k === 'heavy') { grant(G.fx, 'heavied'); this.api.sound.land(0.6); }
+    else if (k === 'fog') { grant(G.fx, 'fogged'); this.api.sound.powerEnd(); }
+    this.api.vibrate([30, 40, 30]);
+    this.api.hitToast(k, who);
+    this.api.updatePwHud();
+  }
+
+  onHelp(m) {
+    if (m.to !== this.me) return;
+    const who = esc(this.nameOf(m.from));
+    if (m.k === 'boost') this.feed(`⬆️ ${who} ${this.t('mpUsedHead')}`);
+    else if (m.k === 'catch') { this.feed(`🤝 ${this.t('mpYouCaught')} ${who}`); this.api.ach.add('mpcatch'); }
+  }
+
+  onCheckpoint(i) {
+    if (!this.inRun) return;
+    const s = this.ps.get(this.me);
+    if (s) s.cp = i;
+    if (this.run.mode === 'coop') this.ses.send({ t: 'cp', i, r: this.run.id });
+  }
+
+  onCp(m) {
+    if (!this.inRun || m.r !== this.run.id || this.run.mode !== 'coop' || this.myFin != null) return;
+    if (Number.isInteger(m.i) && m.i > this.G.cp && m.i < this.api.level.checkpoints.length - 1) {
+      this.api.setCheckpoint(m.i);
+      this.feed(`🚩 ${esc(this.nameOf(m.from))} ${this.t('mpFlagUp')}`);
+    }
+  }
+
+  onLift(m) {
+    if (!this.inRun || m.r !== this.run.id || this.myFin != null) return;
+    // the others on the same pad fly too
+    if (Number.isInteger(m.i) && this.liftable(m.i) && this.pad === m.i && !this.drive) this.launch(m.i);
+  }
+
+  /** the top: my run is over (the others may still be climbing) */
+  onGoal() {
+    if (!this.inRun || this.myFin != null) return;
+    const G = this.G;
+    this.myFin = G.time;
+    const me = this.ps.get(this.me);
+    if (me) me.fin = this.myFin;
+    this.ses.send({ t: 'fin', r: this.run.id, time: this.myFin });
+    const ids = this.runIds();
+    const others = ids.length - 1;
+    if (others > 0) this.api.ach.unlock('mp_play');
+    const place = 1 + ids.filter((id) => id !== this.me && this.ps.get(id).fin != null && this.ps.get(id).fin <= this.myFin).length;
+    if (this.run.mode !== 'coop' && place === 1 && others > 0) this.api.ach.unlock('mp_win');
+    // a race: my climb as a ghost for the others to race later
+    if (this.run.mode === 'race') {
+      const rec = this.api.recorder;
+      if (rec.ok && rec.count > 50) {
+        this.ses.send({ t: 'ghost', g: { v: this.api.levelVersion, time: this.myFin, finished: true, maxY: this.api.progNow(), hero: this.api.settings.hero, data: encode(rec.d), name: this.myName() } });
+      }
+    }
+    this.checkTeam();
+    this.api.finishRun(this.run.mode === 'coop' ? this.t('mpTeamUp') : place === 1 ? this.t('mpFirst') : `${this.t('ord' + Math.min(4, place))} ${this.t('mpPlace')}`);
+  }
+
+  onFin(m) {
+    const s = this.ps.get(m.from);
+    if (!s || !this.run || m.r !== this.run.id || !Number.isFinite(m.time)) return;
+    s.fin = m.time; s.r = this.run.id;
+    if (this.inRun || this.onScreen('scr-mpres')) {
+      const ids = this.runIds();
+      const place = ids.filter((id) => this.ps.get(id).fin != null && this.ps.get(id).fin <= m.time).length;
+      this.feed(`🏁 ${esc(this.nameOf(m.from))} ${this.run.mode === 'coop' ? this.t('mpAtTop') : `· ${this.t('ord' + Math.min(4, place))} ${this.t('mpPlace')}`}`);
+    }
+    this.checkTeam();
+    this.renderResults();
+  }
+
+  /** co-op: the whole team at the top? */
+  checkTeam() {
+    if (!this.run || this.run.mode !== 'coop' || this.teamDone || this.myFin == null) return;
+    const ids = this.runIds();
+    if (ids.every((id) => this.ps.get(id).fin != null)) {
+      this.teamDone = true;
+      if (ids.length > 1) this.api.ach.unlock('mp_team');
+      this.feed(`🫂 ${this.t('mpTeamDone')}`);
+      this.renderResults();
+    }
+  }
+
+  /** a snapshot from a friend */
+  onSnap(m) {
+    const id = m.from;
+    if (!Number.isInteger(id) || !Array.isArray(m.d) || m.d.length < 7 || !Number.isFinite(m.ts)) return;
+    let s = this.ps.get(id);
+    if (!s) { s = { r: 0, pg: 0, cp: 0, pad: -1, fin: null, fl: 0, ts: 0 }; this.ps.set(id, s); }
+    const same = !!(this.run && m.r === this.run.id);
+    if (s.r !== m.r && same) { s.fin = null; }
+    s.r = m.r; s.pg = +m.pg || 0; s.cp = m.cp | 0; s.pad = Number.isInteger(m.pad) ? m.pad : -1; s.fl = m.fl | 0; s.ts = m.ts; s.seen = performance.now();
+    if (!same || !this.inRun) return;
+    const d = m.d;
+    this.remotes.push(id, {
+      ts: m.ts, x: d[0] / 100, y: d[1] / 100, z: d[2] / 100, f: d[3] / 100, vx: d[4] / 100, vy: d[5] / 100, vz: d[6] / 100,
+      fl: s.fl, hk: (m.hk | 0) / 100, j: m.j | 0, dj: m.dj | 0, pg: s.pg,
+    });
+  }
+
+  fresh(id) { const s = this.ps.get(id); return !!s && performance.now() - (s.seen || 0) < 1500; }
+
+  // ------------------------------------------------------------------ every frame
+  update(dt, camera) {
+    const show = this.inRun && this.G.state !== 'menu';
+    this.remotes.update(dt, this.now(), this.api.worldTime(), camera, innerWidth, innerHeight, show);
+    if (!this.ses) return;
+    if (!this.inRun) return;
+    const G = this.G, p = this.api.player;
+    // the countdown
+    const left = this.run.at - this.now();
+    const cd = $('mp-countdown');
+    if (left > -900) {
+      const n = left > 0 ? Math.ceil(left / 1000) : 0;
+      const shown = n > 3 ? 4 : n;   // (before 3: the mode's name, once)
+      if (shown !== this.lastCount) {
+        this.lastCount = shown;
+        let cls;
+        if (n > 3) { cd.textContent = this.t('mpGo_' + this.run.mode); cls = 'mode'; }
+        else if (n > 0) { cd.textContent = String(n); cls = 'n'; this.api.sound.click(); }
+        else {
+          cd.textContent = this.t('mpGo'); cls = 'go';
+          this.api.sound.checkpoint(); this.api.vibrate(30); this.api.zoneBanner();
+          if (this.ses.players.size >= 2) this.api.ach.unlock('mp_play');
+        }
+        cd.className = '';
+        void cd.offsetWidth;   // (the animation again for each number)
+        cd.className = 'on ' + cls;
+      }
+    } else if (cd.className) cd.className = '';
+    // my snapshot, 12 times a second
+    this.snapT -= dt;
+    if (this.snapT <= 0 && this.connected) {
+      this.snapT += 1 / SNAP_HZ;
+      if (this.snapT < 0) this.snapT = 0;
+      const fin = this.myFin != null;
+      const fl = (p.grounded ? F.GROUND : 0) | (p.hang ? F.HANG | (p.hang.phase === 'climb' ? F.CLIMB : 0) : 0)
+        | (p.gliding ? F.GLIDE : 0) | (fin ? F.FIN : 0) | (G.respawnT >= 0 && !fin ? F.HIDE : 0);
+      const pg = Math.floor(this.api.progNow());
+      const me = this.ps.get(this.me);
+      if (me) me.pg = pg;
+      this.ses.send({
+        t: 's', ts: Math.round(this.now()), r: this.run.id,
+        d: [cm(p.x), cm(p.y), cm(p.z), Math.round(p.facing * 100), cm(p.vx), cm(p.vy), cm(p.vz)],
+        fl, hk: p.hang ? Math.round((p.hang.k || 0) * 100) : 0, j: this.jumps, dj: this.djumps, pg, cp: G.cp, pad: this.pad,
+      });
+    }
+    // battle capsules and lift pads
+    if (this.atkView && this.run.mode === 'battle') {
+      this.atkView.update(dt, this.api.worldTime(), p, (i) => !this.atkGone(i));
+    }
+    if (this.lifts) {
+      const w = this.api.worldTime();
+      for (const l of this.lifts) {
+        let on = 0;
+        for (const [id, s] of this.ps) if (s.r === this.run.id && s.pad === l.i && (id === this.me ? this.pad === l.i : this.fresh(id))) on++;
+        const k = on >= 2 ? 1 : on === 1 ? 0.55 : 0.25;
+        l.ring.material.opacity = 0.45 + 0.5 * k * (0.75 + 0.25 * Math.sin(w * 6));
+        l.beam.material.opacity = 0.06 + 0.22 * k;
+        l.ring.scale.setScalar(1 + (on >= 2 ? 0.08 * Math.sin(w * 10) : 0));
+      }
+    }
+    // fog: a hit clouds your view for a while
+    const fog = (G.fx.t.fogged || 0) > 0;
+    $('mp-fog').classList.toggle('on', fog);
+    // the standings, 4 times a second
+    this.boardT -= dt;
+    if (this.boardT <= 0) { this.boardT = 0.25; this.renderBoard(); }
+    this.resT -= dt;
+    if (this.resT <= 0 && this.onScreen('scr-mpres')) { this.resT = 0.5; this.renderResults(); }
+  }
+
+  /** everyone in the run, best first: those at the top by time, then by how far */
+  standings() {
+    const ids = this.runIds();
+    return ids.map((id) => ({ id, ...this.ps.get(id), name: id === this.me ? this.myName() : this.nameOf(id) }))
+      .sort((a, b) => (a.fin != null && b.fin != null ? a.fin - b.fin : a.fin != null ? -1 : b.fin != null ? 1 : b.pg - a.pg));
+  }
+
+  renderBoard() {
+    if (!this.inRun) return;
+    const rows = this.standings();
+    const fmt = this.api.fmtTime;
+    const coop = this.run.mode === 'coop';
+    $('mp-board').innerHTML = rows.map((r, k) => `<div class="${r.id === this.me ? 'me' : ''}" style="--c:${colorOf(r.id)}"><u>${coop ? '' : k + 1}</u><i></i><span>${esc(r.name)}</span><b>${r.fin != null ? (coop ? '✔' : fmt(r.fin)) : r.pg + ' m'}</b></div>`).join('');
+    // the others on the progress bar
+    const track = document.querySelector('#progress .track');
+    if (track) {
+      const want = new Set();
+      for (const r of rows) {
+        if (r.id === this.me) continue;
+        want.add(r.id);
+        let el = track.querySelector(`.mp-dot[data-id="${r.id}"]`);
+        if (!el) { el = document.createElement('i'); el.className = 'mp-dot'; el.dataset.id = r.id; el.style.setProperty('--c', colorOf(r.id)); track.appendChild(el); }
+        el.style.bottom = Math.min(100, (r.fin != null ? this.api.SUMMIT : r.pg) / this.api.SUMMIT * 100) + '%';
+      }
+      track.querySelectorAll('.mp-dot').forEach((el) => { if (!want.has(+el.dataset.id)) el.remove(); });
+    }
+  }
+
+  clearDots() { document.querySelectorAll('#progress .mp-dot').forEach((el) => el.remove()); }
+
+  renderResults() {
+    if (!this.run || !this.onScreen('scr-mpres')) return;
+    const rows = this.standings();
+    const fmt = this.api.fmtTime;
+    const coop = this.run.mode === 'coop';
+    const done = rows.filter((r) => r.fin != null).length;
+    $('mpres-title').textContent = coop ? this.t(this.teamDone ? 'mpTeamDone' : 'mpTeamWait') : this.t('mpResults');
+    $('mpres-sub').textContent = `${this.t('mpMode_' + this.run.mode)} · ${done}/${rows.length} ${this.t('mpAtTopN')}`;
+    $('mpres-list').innerHTML = rows.map((r, k) => {
+      const place = r.fin != null && !coop ? `<u>${k + 1}</u>` : '<u></u>';
+      const val = r.fin != null ? fmt(r.fin) : `${r.pg} m · ${this.t('mpStillClimbing')}`;
+      return `<div class="mp-r${r.id === this.me ? ' me' : ''}${r.fin != null ? ' fin' : ''}" style="--c:${colorOf(r.id)}">${place}<i></i><span>${esc(r.name)}</span><b>${val}</b></div>`;
+    }).join('');
+    $('mpres-again').classList.toggle('hidden', !this.isHost);
+    this.api.fitUI();
+  }
+
+  // ------------------------------------------------------------------ messages on screen
+  feed(html) {
+    const box = $('mp-feed');
+    if (!box) return;
+    const el = document.createElement('div');
+    el.innerHTML = html;
+    box.appendChild(el);
+    while (box.children.length > 4) box.firstChild.remove();
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, 4200);
+  }
+
+  click() { this.api.sound.resume(); this.api.sound.click(); }
+
+  // ------------------------------------------------------------------ the screens' buttons
+  bind() {
+    const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', (e) => { e.preventDefault(); this.click(); fn(); }); };
+    on('mp-back', () => { this.discover(false); this.api.toTitle(); });
+    on('mp-host', () => this.hostLan());
+    on('mp-lan-join', () => this.joinLanCode($('mp-lan-code').value));
+    on('mp-net-host', () => this.hostNet());
+    on('mp-net-join', () => this.joinNet($('mp-net-code').value));
+    on('mp-leave', () => this.drop(true));
+    on('mp-start', () => this.startNew());
+    on('mp-joinrun', () => { const r = this.room && this.room.run; if (r) this.beginRun(r); });
+    on('mp-ghost', () => this.sendGhost());
+    document.querySelectorAll('#mp-maps [data-map]').forEach((b) => b.addEventListener('click', () => {
+      if (!this.isHost || b.classList.contains('on')) return;
+      this.click();
+      // the host loads the new map; back in the room, the others follow
+      this.api.loadMap(b.dataset.map, b.dataset.look || this.api.settings.world);
+    }));
+    on('mpres-again', () => this.startNew());
+    on('mpres-lobby', () => { this.endRun(); this.openLobby(); });
+    document.querySelectorAll('#mp-tabs button').forEach((b) => b.addEventListener('click', () => { this.click(); this.showTab(b.dataset.tab); }));
+    document.querySelectorAll('#mp-mode button').forEach((b) => b.addEventListener('click', () => {
+      if (!this.isHost) return;
+      this.click();
+      this.api.settings.mpMode = b.dataset.v; this.api.saveSettings();
+      this.setRoom({ mode: b.dataset.v });
+    }));
+    const pw = $('mp-pw');
+    if (pw) pw.addEventListener('change', () => { if (this.isHost) this.setRoom({ pw: pw.checked }); else pw.checked = !pw.checked; });
+    const name = $('mp-name');
+    if (name) name.addEventListener('change', () => { this.api.settings.mpName = name.value.trim().slice(0, 16); this.api.saveSettings(); name.placeholder = this.myName(); });
+    for (const id of ['mp-lan-code', 'mp-net-code']) {
+      const el = $(id);
+      if (el) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $(id === 'mp-lan-code' ? 'mp-lan-join' : 'mp-net-join').click(); } });
+    }
+  }
+
+  /** the Android back button on a multiplayer screen */
+  back() {
+    if (this.onScreen('scr-mpres')) { this.endRun(); this.openLobby(); return true; }
+    if (this.onScreen('scr-mp')) { if (this.ses) this.drop(true); else { this.discover(false); this.api.toTitle(); } return true; }
+    return false;
+  }
+}

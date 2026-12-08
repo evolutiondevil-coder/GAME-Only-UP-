@@ -30,6 +30,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private WebViewAssetLoader loader;
     private Updater updater;
+    private Lan lan;
 
     /**
      * The game's saved data, kept in the app's own preferences as well as in
@@ -77,6 +78,9 @@ public class MainActivity extends Activity {
         // new versions from the game's GitHub releases (the game asks the player first)
         updater = new Updater(this, web);
         web.addJavascriptInterface(updater, "AndroidUpdater");
+        // multiplayer over Wi-Fi: one phone hosts the room, the others join it
+        lan = new Lan(this, web);
+        web.addJavascriptInterface(lan, "AndroidLan");
 
         loader = new WebViewAssetLoader.Builder()
                 .setDomain(HOST)
@@ -169,6 +173,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (lan != null) lan.shutdown();
         if (web != null) {
             web.stopLoading();
             web.destroy();

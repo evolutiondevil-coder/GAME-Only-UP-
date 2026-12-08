@@ -22,8 +22,22 @@ export const POWERS = [
   { id: 'slow', cat: 'safe', dur: 15, color: '#b18cff', emoji: '⏳' },
   { id: 'flag', cat: 'safe', once: true, max: 3, color: '#ff5a5a', emoji: '🚩' },
   { id: 'moon', cat: 'other', dur: 20, color: '#dfe6ff', emoji: '🌙' },
+  // multiplayer battle (src/mp): capsules that hit the other players at once,
+  // and the shield that stops one hit; never placed in a normal climb
+  { id: 'gust', atk: true, color: '#8fe3ff', emoji: '🌪️' },
+  { id: 'ice', atk: true, color: '#6fcfff', emoji: '❄️' },
+  { id: 'fog', atk: true, color: '#a597ff', emoji: '🌫️' },
+  { id: 'heavy', atk: true, color: '#d2a46c', emoji: '🪨' },
+  { id: 'shield', atk: true, once: true, max: 1, color: '#ffe066', emoji: '🛡️' },
+  // ...and what a hit does to you (shown with a timer like any power-up)
+  { id: 'iced', hit: true, dur: 6, color: '#6fcfff', emoji: '🧊' },
+  { id: 'heavied', hit: true, dur: 7, color: '#d2a46c', emoji: '🪨' },
+  { id: 'fogged', hit: true, dur: 5, color: '#a597ff', emoji: '🌫️' },
 ];
 export const POWER = Object.fromEntries(POWERS.map((p) => [p.id, p]));
+/** the capsules of a normal climb (and of the help screen) */
+export const CLIMB_POWERS = POWERS.filter((p) => !p.atk && !p.hit);
+export const ATTACKS = POWERS.filter((p) => p.atk && p.id !== 'shield').map((p) => p.id);
 
 // ---- effect state (lives in the run state, saved with it) --------------------
 export function emptyEffects() { return { t: {}, n: {} }; }
@@ -76,7 +90,7 @@ export function tickEffects(fx, dt) {
 // Player movement modifiers for the active effects (they stack).
 export function applyMods(fx, m, airJumpsBase) {
   const sup = (fx.t.super || 0) > 0, moon = (fx.t.moon || 0) > 0;
-  m.jump = (sup ? 1.183 : 1) * (moon ? 0.8 : 1);   // super: ~40% higher; moon: softer kick...
+  m.jump = (sup ? 1.183 : 1) * (moon ? 0.8 : 1) * ((fx.t.heavied || 0) > 0 ? 0.87 : 1);   // super: ~40% higher; moon: softer kick (a battle's weight: lower)...
   m.grav = moon ? 0.45 : 1;                          // ...in much lower gravity
   m.fall = moon ? 0.45 : 1;
   m.airJumps = airJumpsBase + ((fx.t.triple || 0) > 0 ? 1 : 0);
@@ -104,7 +118,7 @@ export function placePickups(level) {
   let bag = [];
   const nextType = () => {
     if (!bag.length) {
-      bag = POWERS.map((p) => p.id);
+      bag = CLIMB_POWERS.map((p) => p.id);
       for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
     }
     return bag.pop();

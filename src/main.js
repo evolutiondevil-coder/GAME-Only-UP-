@@ -35,8 +35,9 @@ import { canUpdate, initUpdater, checkForUpdate, appVersion, updaterOpen, update
 import { defaultLayout, sanitizeLayout, applyLayout, LayoutEditor } from './layout.js';
 import { GhostRecorder, GhostView, encode, HZ as GHOST_HZ } from './ghost.js';
 import { Achievements, ACH } from './achievements.js';
+import { MP } from './mp/mp.js';
 import {
-  POWERS, POWER, PK_VERSION, PK_RESPAWN, PK_RADIUS, emptyEffects, sanitizeEffects, grant, active, consume, tickEffects,
+  POWERS, POWER, CLIMB_POWERS, PK_VERSION, PK_RESPAWN, PK_RADIUS, emptyEffects, sanitizeEffects, grant, active, consume, tickEffects,
   applyMods, worldRate, placePickups, PickupView, EffectsView, iconURL,
 } from './powerups.js';
 
@@ -51,7 +52,7 @@ const DEFAULTS = {
   sfx: true, music: true, vibrate: true, guide: true, lang: 'bg', mode: 'normal',
   world: 'real', map: 'tower', hero: 'alex', autoCam: true,
   ghost: true, splits: true, practiceSpeed: 1, contrast: false, bigText: false, vib: 0.6, seenHelp: false, cfgV: 3,
-  powerups: true, shake: true, autoUpdate: true,
+  powerups: true, shake: true, autoUpdate: true, mpName: '', mpMode: 'race', ghostPick: 'me',
 };
 const stored = baseStore.load('settings', {});
 const settings = Object.assign({}, DEFAULTS, stored);
@@ -228,7 +229,13 @@ function loadGhost(m) {
   return g && g.v === LEVEL_VERSION && Array.isArray(g.data) ? g : null;
 }
 let ghostData = null;
-function useGhost() { ghostData = loadGhost(G.mode); ghost.set(ghostData); }
+// the ghost to race: your own best, or a friend's that came in a multiplayer room
+const friendGhosts = () => (store.load('fghosts', []) || []).filter((g) => g && g.v === LEVEL_VERSION && Array.isArray(g.data) && typeof g.name === 'string');
+function useGhost() {
+  const fg = settings.ghostPick !== 'me' && isRecMode(G.mode) ? friendGhosts().find((g) => g.name === settings.ghostPick) : null;
+  ghostData = fg || loadGhost(G.mode);
+  ghost.set(ghostData);
+}
 // keep the current recording across app restarts (written when the game pauses)
 function persistRecording() {
   if (!G.hasRun || !recorder.ok || !isRecMode(G.mode) || G.state === 'win') return;
@@ -377,7 +384,7 @@ const waterLevel = (x, z) => course.Wd(course.project(x, z, course.hint).s);
 // the city: the streets far below are the drop
 const voidLevel = (x, z) => course.voidAt(x, z);
 // power-ups: never in Hardcore, and the player can switch them off for a clean climb
-const pwOn = () => settings.powerups !== false && G.mode !== 'hardcore';
+const pwOn = () => (G.mp ? G.mp.run.pw !== false : settings.powerups !== false && G.mode !== 'hardcore');
 function onPowerupsToggle() {
   if (!pwOn()) {
     G.fx = emptyEffects(); G.rescue = null;
@@ -580,6 +587,12 @@ function pause() {
   $('btn-tocp').classList.toggle('hidden', !hasCP());
   $('tocp-label').textContent = t(G.pcp ? 'toPoint' : 'toCheckpoint');
   $('zone-pick').classList.toggle('hidden', G.mode !== 'practice');
+  // multiplayer: no saving or restarting; "menu" goes back to the room
+  const inMp = !!G.mp;
+  $('btn-save').classList.toggle('hidden', inMp);
+  $('btn-restart').classList.toggle('hidden', inMp);
+  $('pause-tiles').classList.toggle('two', inMp);
+  $('menu-label').textContent = t(inMp ? 'mpLobbyT' : 'menuT');
   $('pause-stats').innerHTML = `${t('time')} <b>${fmtTime(G.time)}</b> · ${t('jumps')} <b>${G.jumps}</b> · ${t('falls')} <b>${G.falls}</b>`
     + (SKY ? ` · ${t('probes')} <b>${probesFound.size}/${level.probes.length}</b>` : '');
   // the sky road is built zone by zone: only the zones there are can be jumped to
@@ -624,7 +637,7 @@ function toMenu() {
 function syncFlag() { fxView.setFlag(G.mode !== 'hardcore' ? G.pcp : null); }
 function syncPointBtn() {
   const touchUI = isTouch || input.usedTouch;
-  const show = G.state === 'playing' && touchUI && (G.mode === 'practice' || (G.mode === 'normal' && pwOn() && (G.fx.n.flag || 0) > 0));
+  const show = G.state === 'playing' && touchUI && (G.mode === 'practice' || ((G.mode === 'normal' || G.mode === 'mp') && pwOn() && (G.fx.n.flag || 0) > 0));
   $('pcp-btn').classList.toggle('hidden', !show);
 }
 function respawnPoint() {
@@ -722,7 +735,109 @@ function win() {
   sound.win();
   sound.setWind(0);
   vibrate([30, 60, 30, 60, 80]);
+  $('cele').querySelector('b').textContent = t('celeTitle');
   startCele();
+}
+
+// ---------------------------------------------------------------- multiplayer runs
+// A run in a multiplayer room (src/mp/mp.js): everyone from the start, timed
+// by the room's clock. Your own climb stays saved for later, apart from it.
+function startMpRun(run, off) {
+  stopCele();
+  ghost.hide();
+  if (G.hasRun) saveRun();
+  G.mp = mp;
+  G.mode = 'mp';
+  G.T = 0; G.acc = 0; G.time = 0; G.jumps = 0; G.falls = 0; G.cp = 0; G.zone = 0; G.runBest = 0;
+  G.respawnT = -1; G.hasRun = false;
+  G.runId = run.id; G.splits = []; G.pcp = null; G.cpsHit = 0;
+  G.fx = emptyEffects(); G.pk = {}; G.safe = null; G.rescue = null;
+  G.prog = 0; G.wet = 0; zoneHere = 0; G.beamed = false;
+  recorder.reset(G.runId);
+  ghostData = null; ghost.set(null);
+  resetDynamics(level);
+  stepDyn(0);
+  spawnAt(0);
+  // side by side with the others, where there is ground
+  if (off) {
+    const cp = level.checkpoints[0], h = Math.atan2(cp.nx - cp.x, cp.nz - cp.z);
+    const x = cp.x + Math.cos(h) * off, z = cp.z - Math.sin(h) * off;
+    if (Math.abs(groundBelow(cols, x, cp.y + 0.5, z) - cp.y) < 0.3) { placePlayer(player, x, cp.y, z, h); copyPrev(); rig.snap(x, cp.y, z, h); }
+  }
+  $('fade').classList.remove('on');
+  world.setCheckpointState(0);
+  startPlaying();
+  showHint();
+}
+// out of the multiplayer run (back to the room's lobby)
+function leaveMpRun() {
+  G.mp = null;
+  stopCele();
+  ghost.hide();
+  G.state = 'menu';
+  G.mode = settings.mode;
+  G.fx = emptyEffects(); G.rescue = null; G.pcp = null; G.respawnT = -1;
+  syncFlag();
+  sound.setPiece('menu');
+  if (!RIVER && !SKY) sound.setAmbience(0);
+  sound.beatLock(null);
+  sound.setWind(0);
+  input.enabled = false;
+  input.releaseAll();
+  if (document.pointerLockElement) document.exitPointerLock();
+  for (const id of ['hud', 'jump-btn', 'btn-pause', 'pcp-btn']) $(id).classList.add('hidden');
+  $('fade').classList.remove('on');
+  document.body.classList.remove('playing', 'paused');
+  mp.clearDots();
+  // the hero behind the lobby: your own climb, or the start
+  const r = loadRun();
+  if (r) placePlayer(player, r.x, r.y, r.z, r.facing); else spawnAt(0);
+  copyPrev();
+}
+// at the top in a multiplayer run: the cheer, then the room's results
+function mpFinish(label) {
+  G.state = 'win';
+  document.body.classList.add('paused');
+  input.enabled = false;
+  input.releaseAll();
+  if (document.pointerLockElement) document.exitPointerLock();
+  ghost.hide();
+  if (ach.dirty) ach.save();
+  sound.win();
+  sound.setWind(0);
+  vibrate([30, 60, 30, 60, 80]);
+  $('cele').querySelector('b').textContent = label;
+  startCele();
+}
+// co-op: a friend raised a flag higher up: it is yours too
+function mpCheckpoint(i) {
+  G.cp = i;
+  G.pcp = null;
+  syncFlag();
+  world.setCheckpointState(i, true);
+  sound.checkpoint();
+  vibrate([12, 40, 12]);
+}
+// an attack capsule or a shield taken (battle)
+function mpPicked(sp, type) {
+  fxView.popColor(sp.x, sp.y, sp.z, POWER[type].color, 0.55);
+  sound.powerUp();
+  vibrate([8, 30, 14]);
+  pwToast(type);
+  ach.add('pickups');
+  updatePwHud();
+}
+// hit by a friend's attack
+function mpHitToast(k, who) {
+  const icon = { gust: 'gust', ice: 'iced', heavy: 'heavied', fog: 'fogged' }[k] || k;
+  const el = $('pw-toast');
+  el.style.setProperty('--c', POWER[icon].color);
+  el.querySelector('img').src = iconURL(icon);
+  el.querySelector('b').textContent = `${who}: ${t('pw_' + k)}`;
+  el.querySelector('small').textContent = t('hit_' + k);
+  el.classList.add('show');
+  clearTimeout(pwToastTimer);
+  pwToastTimer = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
 // ---------------------------------------------------------------- the finish
@@ -765,9 +880,10 @@ function endCele(show) {
   $('cele').classList.remove('on');
   $('ach-toast').classList.remove('show');
   if (!show) return;
-  showScreen('scr-win');
+  showScreen(G.mp ? 'scr-mpres' : 'scr-win');
+  if (G.mp) G.mp.renderResults();
   // (the tap that skipped must not land on a button of the results)
-  const w = $('scr-win');
+  const w = $(G.mp ? 'scr-mpres' : 'scr-win');
   w.style.pointerEvents = 'none';
   setTimeout(() => { w.style.pointerEvents = ''; }, 400);
 }
@@ -835,13 +951,13 @@ function addSplit(i) {
 function handleEvent(e) {
   switch (e.t) {
     case 'jump':
-      G.jumps++; sound.jump(); view.onJump(); ach.add('jumps'); break;
+      G.jumps++; sound.jump(); view.onJump(); ach.add('jumps'); if (G.mp) G.mp.jumped(false); break;
     case 'jump2':
-      G.jumps++; sound.doubleJump(); view.onDoubleJump(player.x, player.y, player.z); vibrate(10); ach.add('jumps'); ach.add('doubles'); break;
+      G.jumps++; sound.doubleJump(); view.onDoubleJump(player.x, player.y, player.z); vibrate(10); ach.add('jumps'); ach.add('doubles'); if (G.mp) G.mp.jumped(true); break;
     case 'bounce':
-      sound.bounce(); view.onJump(); vibrate(18); ach.add('bounces'); break;
+      sound.bounce(); view.onJump(); vibrate(18); ach.add('bounces'); if (G.mp) G.mp.jumped(false); break;
     case 'boost':
-      sound.boost(); view.onJump(); vibrate([12, 30, 20]); if (G.mode !== 'practice') ach.unlock('ct_boost'); break;
+      sound.boost(); view.onJump(); vibrate([12, 30, 20]); if (G.mode !== 'practice') ach.unlock('ct_boost'); if (G.mp) G.mp.jumped(false); break;
     case 'grab':
       sound.grab(); vibrate(14); break;
     case 'climb':
@@ -878,7 +994,8 @@ function handleEvent(e) {
         toast(t('checkpoint'));
         vibrate([12, 40, 12]);
         saveRun();
-      } else if (c.kind === 'goal' && G.state === 'playing') win();
+        if (G.mp) G.mp.onCheckpoint(G.cp);
+      } else if (c.kind === 'goal' && G.state === 'playing') { if (G.mp) G.mp.onGoal(); else win(); }
       break;
     }
   }
@@ -894,7 +1011,9 @@ function physicsStep(dt) {
   const mv = hd.move;                     // the animals: a little slower and calmer to steer
   player.mods.run = mv ? mv.run : 1; player.mods.acc = mv ? mv.acc : 1; player.mods.turn = mv ? mv.turn : 1;
   player.mods.hangY = view.rig.quad ? 0.95 : 1.9;
+  if (G.mp) G.mp.mods(player.mods);
   if (G.rescue) { stepRescue(dt); return; }
+  if (G.mp && G.mp.driveStep(dt)) return;   // a lift pad's flight, a friend's hand
   const m = input.getMove();
   const sy = Math.sin(G.moveYaw), cy = Math.cos(G.moveYaw);
   const f = { x: -sy, z: -cy }, r = { x: cy, z: -sy };
@@ -907,6 +1026,7 @@ function physicsStep(dt) {
   for (let i = 0; i < player.events.length; i++) handleEvent(player.events[i]);
   if (G.state !== 'playing') return;
   if (pwOn()) powerStep(dt);
+  if (G.mp) G.mp.step(dt);
   if (G.rescue) return;
 
   if (RIVER) {
@@ -976,7 +1096,7 @@ function powerStep(dt) {
   const cy = player.y + 0.8, innate = innateGrab();
   for (let i = 0; i < pkSpots.length; i++) {
     const sp = pkSpots[i];
-    if (Math.abs(sp.y - cy) > 2.2 || (sp.type === 'grab' && innate)) continue;
+    if (Math.abs(sp.y - cy) > 2.2 || (sp.type === 'grab' && innate) || (G.mp && G.mp.hidesSpot(i))) continue;
     const dx = sp.x - player.x, dy = sp.y - cy, dz = sp.z - player.z;
     if (dx * dx + dy * dy + dz * dz > PK_RADIUS * PK_RADIUS || pkTaken(i)) continue;
     if (!grant(G.fx, sp.type)) { if (!sp.full) { sp.full = true; toast(t('pwFull')); } continue; }
@@ -1188,6 +1308,7 @@ function frame(now) {
     autoCamera(dt, dYaw, c);
 
     G.acc += dt;
+    if (G.mp && G.mp.frozen()) G.acc = 0;   // the countdown: everyone waits at the start
     let steps = 0;
     while (G.acc >= PHYS.DT && steps < 12) {
       copyPrev();
@@ -1197,7 +1318,12 @@ function frame(now) {
       if (G.state !== 'playing') break;
     }
     if (steps >= 12) G.acc = 0;
-    G.time += dt;
+    if (G.mp) {
+      // multiplayer: the run's clock is the room's; the moving platforms follow it
+      G.time = Math.max(0, G.mp.runTime());
+      const d = G.time - G.T;
+      if (Math.abs(d) > 0.5) G.T = G.time; else G.T += d * Math.min(1, dt * 3);
+    } else G.time += dt;
 
     if (G.respawnT >= 0) {
       G.respawnT -= realDt;
@@ -1206,7 +1332,7 @@ function frame(now) {
         $('fade').classList.remove('on');
       }
     }
-    if (G.state === 'playing' && isRecMode(G.mode)) recorder.record(G.time, player);
+    if (G.state === 'playing' && (isRecMode(G.mode) || (G.mp && G.mp.run.mode === 'race'))) recorder.record(G.time, player);
     sound.setWind(Math.max(0, Math.min(1, (-player.vy - 7) / 18)));
 
     G.hudT -= dt;
@@ -1347,7 +1473,7 @@ function frame(now) {
   fxView.update(dt, world.time, vs, inRun && player.gliding, heroTop(), inRun ? G.rescue : null);
   const noGrabPk = innateGrab();
   focus.x = rx; focus.y = ry; focus.z = rz;
-  pickups.update(dt, world.time, focus, (i) => !(noGrabPk && pkSpots[i].type === 'grab') && (G.state === 'menu' || !pkTaken(i)));
+  pickups.update(dt, world.time, focus, (i) => !(noGrabPk && pkSpots[i].type === 'grab') && !(G.mp && G.mp.hidesSpot(i)) && (G.state === 'menu' || !pkTaken(i)));
   if (G.state === 'menu') { stepDyn(G.menuT); if (SKY) stepWeather(G.menuT, dt, null); } // the tower stays alive behind the menu
   if (CITY) {
     // the beat of the tiles, and the music locked to it while the clock runs at its own pace
@@ -1368,6 +1494,8 @@ function frame(now) {
   else if (G.state === 'playing') sound.setAmbience(CITY ? Math.max(0, ry - 18) : ry);
   if ((G.state === 'playing' || G.state === 'paused') && settings.ghost && isRecMode(G.mode)) ghost.update(G.state === 'playing' ? dt : 0, G.time, world.time, rx, ry, rz);
   else ghost.hide();
+
+  mp.update(realDt, camera);
 
   if (composer) composer.render(dt);
   else renderer.render(scene, camera);
@@ -1444,7 +1572,7 @@ function refreshTitle() {
   $('mode-desc').textContent = t(m === 'normal' ? 'normalDesc' : m === 'hardcore' ? 'hardcoreDesc' : 'practiceDesc');
   $('ach-count').textContent = `${ach.count()}/${ACH.length}`;
   $('btn-help').classList.toggle('dot', !settings.seenHelp);
-  for (const [id, k] of [['btn-hero', 'heroT'], ['btn-load', 'loadT'], ['btn-ach', 'achT'], ['btn-help', 'helpT'], ['btn-settings', 'setT']]) {
+  for (const [id, k] of [['btn-hero', 'heroT'], ['btn-mp', 'mpChipT'], ['btn-load', 'loadT'], ['btn-ach', 'achT'], ['btn-help', 'helpT'], ['btn-settings', 'setT']]) {
     $(id).title = t(k); $(id).setAttribute('aria-label', id === 'btn-hero' ? `${t(k)}: ${heroName}` : t(k));
   }
   fitUI();
@@ -1469,7 +1597,7 @@ function openHelp(from = 'scr-title') {
   $('help-list').innerHTML = items.map(([ic, h, d]) =>
     `<div class="help-item"><svg class="ic"><use href="#i-${ic}"/></svg><b>${t(h)}</b><span>${t(d)}</span></div>`).join('') +
     `<div class="help-item pw-head"><svg class="ic"><use href="#i-bolt"/></svg><b>${t('hPwT')}</b><span>${t('hPwD')}</span></div>` +
-    POWERS.map((p) => `<div class="help-item"><img class="ic" src="${iconURL(p.id)}" alt=""><b>${t('pw_' + p.id)}</b><span>${t('pw_' + p.id + '_d')}</span></div>`).join('');
+    CLIMB_POWERS.map((p) => `<div class="help-item"><img class="ic" src="${iconURL(p.id)}" alt=""><b>${t('pw_' + p.id)}</b><span>${t('pw_' + p.id + '_d')}</span></div>`).join('');
   $('help-list').scrollTop = 0;
   if (!settings.seenHelp) { settings.seenHelp = true; saveSettings(); }
   showScreen('scr-help');
@@ -1583,6 +1711,12 @@ function syncSettingsUI() {
   $('set-bigtext').checked = settings.bigText;
   $('set-shake').checked = settings.shake !== false;
   $('set-autoupd').checked = settings.autoUpdate !== false;
+  // a friend's ghost to race (from a multiplayer room, on this map)
+  const fg = friendGhosts();
+  $('set-fghost-row').classList.toggle('hidden', !fg.length);
+  const pick = fg.some((g) => g.name === settings.ghostPick) ? settings.ghostPick : 'me';
+  $('set-fghost').innerHTML = [`<button data-v="me" class="${pick === 'me' ? 'on' : ''}">${t('ghostMine')}</button>`]
+    .concat(fg.map((g) => `<button data-v="${encodeURIComponent(g.name)}" class="${pick === g.name ? 'on' : ''}">${g.name.replace(/[&<>"']/g, '')} · ${fmtTime(g.time)}</button>`)).join('');
   $('v-appver').textContent = canUpdate ? `${t('version')} ${appVersion()}` : '';
   document.querySelectorAll('#set-pspeed button').forEach((b) => b.classList.toggle('on', +b.dataset.v === +settings.practiceSpeed));
   showTab(settingsTab);
@@ -1627,7 +1761,8 @@ function bindUI() {
   pcp.addEventListener('mousedown', (e) => { e.preventDefault(); placePoint(); });
   window.addEventListener('keydown', (e) => { if (e.code === 'KeyC' && G.state === 'playing') placePoint(); });
   click('btn-restart', () => askRestart('scr-pause'));
-  click('btn-menu', () => toMenu());
+  click('btn-menu', () => { if (G.mp) G.mp.quitRun(); else toMenu(); });
+  click('btn-mp', () => mp.openLobby());
   click('btn-again', () => { store.remove('run'); newGame(); });
   click('btn-wmenu', () => toMenu());
   click('btn-load', () => openSlots('load'));
@@ -1688,6 +1823,13 @@ function bindUI() {
   tog('set-shake', 'shake', () => { if (!settings.shake) shakeK = 0; });
   tog('set-autoupd', 'autoUpdate');
   $('btn-upd-check').addEventListener('click', () => checkForUpdate(true));
+  $('set-fghost').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    sound.click();
+    settings.ghostPick = decodeURIComponent(b.dataset.v); saveSettings(); syncSettingsUI();
+    if (G.hasRun) useGhost();
+  });
   $('set-vib').addEventListener('input', (e) => { settings.vib = +e.target.value; saveSettings(); showValues(); });
   $('set-vib').addEventListener('change', () => vibrate(40)); // feel the new strength
 
@@ -1854,6 +1996,8 @@ window.__androidBack = () => {
     if (onPauseSubScreen()) showScreen('scr-pause'); else resume();
     return 'handled';
   }
+  if (G.state === 'win' && G.mp && G.cele && !G.cele.done) { endCele(true); return 'handled'; }
+  if (mp.back()) return 'handled';
   if ($('scr-heroes').classList.contains('on')) { view.setHero(settings.hero); shadowHero(); closeHeroes(); return 'handled'; }
   if ($('scr-slots').classList.contains('on')) { closeSlots(); return 'handled'; }
   if ($('scr-ach').classList.contains('on')) { refreshTitle(); showScreen('scr-title'); return 'handled'; }
@@ -1864,12 +2008,31 @@ window.__androidBack = () => {
   if (G.state === 'win') { toMenu(); return 'handled'; }
   return 'exit';
 };
+// ---------------------------------------------------------------- multiplayer
+const mp = new MP({
+  MAP, WORLD, level, cols, scene, player, G, settings, saveSettings, store, sound, ach, recorder, pkSpots, realShadows,
+  SUMMIT, levelVersion: LEVEL_VERSION, t, getLang, toast, vibrate, fmtTime, showScreen, fitUI, progNow, updatePwHud,
+  worldTime: () => world.time,
+  zoneBanner: () => zoneBanner(0),
+  makePickups: (spots) => new PickupView(scene, spots),
+  loadGhost: () => loadGhost('normal') || loadGhost('hardcore'),
+  startRun: startMpRun, leaveRun: leaveMpRun, finishRun: mpFinish, setCheckpoint: mpCheckpoint, picked: mpPicked, hitToast: mpHitToast,
+  place: (x, y, z, f) => { placePlayer(player, x, y, z, f); },
+  toTitle: () => { refreshTitle(); showScreen('scr-title'); },
+  // the room plays another map: load it (back in the room after the reload)
+  loadMap: (map, look) => {
+    settings.map = map;
+    if (map === 'tower' || map === 'city') { settings.world = look === 'neon' ? 'neon' : 'real'; settings.cityV = 1; }
+    saveSettings(); reloadGame();
+  },
+});
+
 window.__appPause = () => { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); sound.suspend(); };
 window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); };
 
 // Test hook, only with ?debug in the URL (used by the automated browser tests).
 if (/[?&]debug\b/.test(location.search)) {
-  window.__ns = { step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, get composer() { return composer; } };
+  window.__ns = { mp, groundAt: (x, y, z) => groundBelow(cols, x, y, z), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, get composer() { return composer; } };
 }
 
 // ---------------------------------------------------------------- boot
@@ -1886,6 +2049,8 @@ function boot() {
   applyContrast();
   booted = true;
   refreshTitle();
+  // back into a multiplayer room after the page was reloaded for its map
+  mp.resume();
   // show the robot at its saved spot (or the start) behind the menu
   const r = loadRun();
   if (r) { placePlayer(player, r.x, r.y, r.z, r.facing); stepDyn(r.T || 0); }

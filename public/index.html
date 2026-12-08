@@ -40,6 +40,9 @@
   <symbol id="i-spring" viewBox="0 0 24 24"><path d="M4 21h16M7 18h10M9 18l6-2-6-2 6-2-6-2M12 7V2.5M9.5 5L12 2.5 14.5 5"/></symbol>
   <symbol id="i-goal" viewBox="0 0 24 24"><path d="M2.5 20.5l7-11.5 4 6.5 2.5-3.5 5.5 8.5zM9.5 9V3.5l4.5 1.6-4.5 1.6"/></symbol>
   <symbol id="i-ghost" viewBox="0 0 24 24"><path d="M5 21V11a7 7 0 0 1 14 0v10l-2.4-1.8-2.3 1.8-2.3-1.8-2.3 1.8-2.3-1.8z"/><circle cx="9.5" cy="11" r="1"/><circle cx="14.5" cy="11" r="1"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.9a3.4 3.4 0 0 1 0 6.3M18.2 14.2A6.5 6.5 0 0 1 21.5 20"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.8 12.6a9 9 0 0 1 12.4 0M9.1 16.1a4.2 4.2 0 0 1 5.8 0"/><circle cx="12" cy="19.3" r="0.9" fill="currentColor"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></symbol>
   <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/></symbol>
 </defs></svg>
 <canvas id="game"></canvas>
@@ -60,7 +63,12 @@
   <div id="toast"></div>
   <div id="zone-banner"><div class="zb-small"></div><div class="zb-big"></div><div class="zb-split"></div></div>
   <div id="hint"></div>
+  <div id="mp-hud"><div id="mp-board"></div><div id="mp-feed"></div></div>
 </div>
+<!-- multiplayer: the others' name tags, a hit of fog, the countdown -->
+<div id="mp-tags"></div>
+<div id="mp-fog"></div>
+<div id="mp-countdown"></div>
 
 <div id="cele"><b data-i18n="celeTitle"></b><small data-i18n="celeSkip"></small></div>
 <div id="ach-toast"><i>🏆</i><div><small></small><b></b></div></div>
@@ -87,6 +95,7 @@
         <div class="creator"><img src="img/creator.svg" alt="" width="44" height="44"><span><small>A GAME BY</small><b>BORISLAV VARTIGOROV</b></span></div>
       </div>
       <span class="tm-sp"></span>
+      <button class="chip mp-chip" id="btn-mp"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="mpChip"></span></button>
       <button class="chip hero-chip" id="btn-hero"><span class="av"><svg class="ic"><use href="#i-user"/></svg></span><span class="cl"><small data-i18n="heroT"></small><b id="hero-name"></b></span></button>
       <button class="chip sq" id="btn-load"><svg class="ic"><use href="#i-folder"/></svg></button>
       <button class="chip" id="btn-ach"><svg class="ic gold"><use href="#i-trophy"/></svg><span id="ach-count"></span></button>
@@ -137,11 +146,11 @@
       <div class="zone-pick" id="zone-pick"><span data-i18n="goZone"></span><div class="seg small" id="zone-seg">
         <button data-z="0">1</button><button data-z="1">2</button><button data-z="2">3</button><button data-z="3">4</button><button data-z="4">5</button>
       </div></div>
-      <div class="tiles four">
+      <div class="tiles four" id="pause-tiles">
         <button class="tile" id="btn-save"><svg class="ic"><use href="#i-save"/></svg><span data-i18n="saveT"></span></button>
         <button class="tile" id="btn-psettings"><svg class="ic"><use href="#i-sliders"/></svg><span data-i18n="setT"></span></button>
         <button class="tile" id="btn-restart"><svg class="ic"><use href="#i-restart"/></svg><span data-i18n="restartT"></span></button>
-        <button class="tile" id="btn-menu"><svg class="ic"><use href="#i-home"/></svg><span data-i18n="menuT"></span></button>
+        <button class="tile" id="btn-menu"><svg class="ic"><use href="#i-home"/></svg><span id="menu-label" data-i18n="menuT"></span></button>
       </div>
     </div>
   </section>
@@ -167,6 +176,7 @@
         <div class="set"><span data-i18n="practiceSpeed"></span>
           <div class="seg small" id="set-pspeed"><button data-v="1">100%</button><button data-v="0.75">75%</button><button data-v="0.5">50%</button></div>
         </div>
+        <div class="set span2 hidden" id="set-fghost-row"><span data-i18n="ghostRace"></span><div class="seg small fghost" id="set-fghost"></div></div>
         <label class="set tog upd-only hidden"><span data-i18n="autoUpdate"></span><input type="checkbox" id="set-autoupd"><i></i></label>
         <button class="btn upd-only hidden" id="btn-upd-check"><span data-i18n="checkNow"></span><small id="v-appver"></small></button>
       </div>
@@ -274,6 +284,77 @@
       <div class="help-list" id="help-list"></div>
       <div class="help-foot"><div class="creator"><img src="img/creator.svg" alt="" width="40" height="40"><span><small>A GAME BY</small><b>BORISLAV VARTIGOROV</b></span></div>
       <button class="btn primary" id="btn-help-back" data-i18n="gotIt"></button></div>
+    </div>
+  </section>
+
+  <!-- multiplayer: find or open a room, then the room itself -->
+  <section id="scr-mp" class="screen">
+    <div class="panel wide fit mp-panel">
+      <div class="mp-head"><svg class="ic"><use href="#i-users"/></svg><h2 data-i18n="mpTitle"></h2><span class="mp-status hidden" id="mp-status"></span></div>
+      <div id="mp-connect" class="mp-connect">
+        <label class="set mp-name-row"><span data-i18n="mpName"></span><input id="mp-name" maxlength="16" autocomplete="off" spellcheck="false" enterkeyhint="done"></label>
+        <div class="seg tabs" id="mp-tabs">
+          <button data-tab="lan"><svg class="ic"><use href="#i-wifi"/></svg><span data-i18n="mpWifi"></span></button>
+          <button data-tab="net"><svg class="ic"><use href="#i-globe"/></svg><span data-i18n="mpOnline"></span></button>
+        </div>
+        <div class="mp-tab" data-tab="lan">
+          <p class="mp-note" id="mp-lan-note"></p>
+          <div class="mp-tools" id="mp-lan-tools">
+            <button class="btn primary" id="mp-host"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="mpCreate"></span></button>
+            <div class="mp-rooms" id="mp-rooms"></div>
+            <div class="mp-code-in"><input id="mp-lan-code" inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="go"><button class="btn" id="mp-lan-join"><span data-i18n="mpJoin"></span></button></div>
+          </div>
+        </div>
+        <div class="mp-tab" data-tab="net">
+          <p class="mp-note" id="mp-net-note"></p>
+          <div class="mp-tools" id="mp-net-tools">
+            <button class="btn primary" id="mp-net-host"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="mpCreate"></span></button>
+            <div class="mp-code-in"><input id="mp-net-code" inputmode="numeric" maxlength="4" autocomplete="off" enterkeyhint="go"><button class="btn" id="mp-net-join"><span data-i18n="mpJoin"></span></button></div>
+          </div>
+        </div>
+        <button class="btn ghost" id="mp-back"><span data-i18n="back"></span></button>
+      </div>
+      <div id="mp-room" class="mp-roomview hidden">
+        <div class="mp-col">
+          <div class="mp-codebox"><small id="mp-code-kind"></small><b id="mp-code"></b><span id="mp-code-ip"></span></div>
+          <div class="mp-plhead"><span data-i18n="mpPlayers"></span><em id="mp-count"></em></div>
+          <div class="mp-players" id="mp-players"></div>
+        </div>
+        <div class="mp-col">
+          <div class="seg mp-mode" id="mp-mode">
+            <button data-v="race"><i>🏁</i><span data-i18n="mpMode_race"></span></button>
+            <button data-v="coop"><i>🤝</i><span data-i18n="mpMode_coop"></span></button>
+            <button data-v="battle"><i>⚡</i><span data-i18n="mpMode_battle"></span></button>
+          </div>
+          <div class="mp-desc" id="mp-mode-desc"></div>
+          <div class="set mp-maprow"><span data-i18n="mapH"></span><b id="mp-map"></b>
+            <div class="mp-maps" id="mp-maps">
+              <button data-map="tower" data-look="neon"><b data-i18n="mapTower"></b><small data-i18n="styleNeon"></small></button>
+              <button data-map="city" data-look="neon"><b data-i18n="mapCity"></b><small data-i18n="styleNeon"></small></button>
+              <button data-map="river"><b data-i18n="mapRiver"></b><small data-i18n="styleReal"></small></button>
+              <button data-map="tower" data-look="real"><b data-i18n="mapTower"></b><small data-i18n="styleReal"></small></button>
+              <button data-map="city" data-look="real"><b data-i18n="mapCity"></b><small data-i18n="styleReal"></small></button>
+              <button data-map="sky"><b data-i18n="mapSky"></b><small data-i18n="styleReal"></small></button>
+            </div>
+          </div>
+          <label class="set tog" id="mp-pw-row"><span data-i18n="powerups"></span><input type="checkbox" id="mp-pw"><i></i></label>
+          <button class="btn primary big" id="mp-start"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="mpStart"></span></button>
+          <button class="btn primary big hidden" id="mp-joinrun"><svg class="ic"><use href="#i-play"/></svg><span data-i18n="mpJoinRun"></span></button>
+          <p class="mp-wait" id="mp-wait"></p>
+          <div class="mp-btns"><button class="btn" id="mp-ghost"><svg class="ic"><use href="#i-ghost"/></svg><span data-i18n="mpSendGhost"></span></button>
+          <button class="btn ghost" id="mp-leave"><svg class="ic"><use href="#i-home"/></svg><span data-i18n="mpLeave"></span></button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="scr-mpres" class="screen">
+    <div class="panel fit mpres-panel">
+      <h2 id="mpres-title"></h2>
+      <div class="mpres-sub" id="mpres-sub"></div>
+      <div class="mpres-list" id="mpres-list"></div>
+      <div class="mp-btns"><button class="btn primary" id="mpres-again"><svg class="ic"><use href="#i-restart"/></svg><span data-i18n="mpAgain"></span></button>
+      <button class="btn ghost" id="mpres-lobby"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="mpLobbyT"></span></button></div>
     </div>
   </section>
 

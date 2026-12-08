@@ -47,6 +47,12 @@ export const ACH = [
   { id: 'sk_storm', icon: '⛈️', bg: ['През бурята', 'Излез над буреносния фронт (600 m).'], en: ['Through the storm', 'Climb out above the storm front (600 m).'] },
   { id: 'sk_top', icon: '🌍', bg: ['Ръбът на небето', 'Стигни до метеорологичния балон на 1000 m.'], en: ['Edge of the sky', 'Reach the weather balloon at 1000 m.'] },
   { id: 'sk_probes', icon: '📡', bg: ['Ловец на сонди', 'Намери всички изгубени метеорологични сонди.'], en: ['Probe hunter', 'Find all the lost weather probes.'] },
+  // multiplayer
+  { id: 'mp_play', icon: '🤝', bg: ['Не си сам', 'Изиграй игра в мултиплеър с поне един приятел.'], en: ['Not alone', 'Play a multiplayer run with at least one friend.'] },
+  { id: 'mp_win', icon: '🥇', bg: ['Пръв на върха', 'Спечели състезание срещу приятели.'], en: ['First to the top', 'Win a race against friends.'] },
+  { id: 'mp_team', icon: '🫂', bg: ['Отборна работа', 'Стигнете целият отбор до върха в режим „Заедно“.'], en: ['Teamwork', 'Get the whole team to the top in Together mode.'] },
+  { id: 'mp_catch', icon: '✋', bg: ['Подай ръка', 'Хвани приятел за ръката 5 пъти.'], en: ['A helping hand', 'Catch a friend’s hand 5 times.'], goal: 5, stat: 'mpcatch' },
+  { id: 'mp_hits', icon: '🎯', bg: ['Точен мерник', 'Удари приятели с атаки 15 пъти.'], en: ['Sharp aim', 'Hit friends with attacks 15 times.'], goal: 15, stat: 'mphits' },
 ];
 
 export class Achievements {

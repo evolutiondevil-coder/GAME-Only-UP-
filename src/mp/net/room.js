@@ -1,0 +1,143 @@
+// One multiplayer room: the relay between the players' games.
+//
+// The same rules run in three places: the test relay (tools/relay.mjs), the
+// online server, and (written again in Java, LanRelay.java) on the phone that
+// hosts a Wi-Fi room. The relay knows nothing about the game: it gives every
+// player a seat number, passes their messages on to the others, keeps the
+// host's latest room state for players who come in later, and tells the time.
+//
+// Messages are JSON objects with a type in `t`:
+//   from a player:  hello {v, name, hero, tok}   take a seat (tok: the player's own
+//                                                 random key; with it the seat is kept
+//                                                 through a page reload or a short drop)
+//                   ping {c}                      -> pong {c, s: the relay's clock in ms}
+//                   room {...}                    the host's room state (kept, passed on)
+//                   bye                           leave the room
+//                   anything else                 passed on to the others (or only to
+//                                                 seat `to`), with `from` added
+//   from the relay: welcome {id, host, players, room, s}
+//                   join {p}  away {id}  leave {id}  host {id}
+//                   full  old {v}
+export const PROTO = 1;
+export const MAX_PLAYERS = 4;
+export const GRACE_MS = 20000;   // a dropped player keeps the seat this long
+
+const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+
+export class Room {
+  /**
+   * @param {{now?: () => number, max?: number, grace?: number}} [o]
+   */
+  constructor(o = {}) {
+    this.now = o.now || (() => Date.now());
+    this.max = o.max || MAX_PLAYERS;
+    this.grace = o.grace || GRACE_MS;
+    this.seats = new Map();   // id -> { id, tok, name, hero, conn, awayAt }
+    this.host = 0;
+    this.state = null;
+    this.nextId = 1;
+    this.conns = 0;           // connections open now (some may not have said hello yet)
+  }
+
+  /** nobody seated and nobody connected: the room can go */
+  get empty() { return this.seats.size === 0 && this.conns === 0; }
+
+  /** a connection: { send(obj), close() }; `seat` is set here */
+  open(conn) { conn.seat = null; conn.open = true; this.conns++; }
+
+  /** a message from a connection (already parsed) */
+  message(conn, m) {
+    if (!m || typeof m !== 'object' || typeof m.t !== 'string') return;
+    if (m.t === 'hello') { this.hello(conn, m); return; }
+    const seat = conn.seat;
+    if (!seat || seat.conn !== conn) return;
+    switch (m.t) {
+      case 'ping':
+        conn.send({ t: 'pong', c: m.c, s: this.now() });
+        return;
+      case 'bye':
+        this.free(seat);
+        conn.seat = null;
+        conn.close();
+        return;
+      case 'room': {
+        if (seat.id !== this.host) return;
+        const s = { ...m };
+        delete s.from; delete s.to;
+        this.state = s;
+        this.others(seat, { ...s, from: seat.id });
+        return;
+      }
+      case 'welcome': case 'join': case 'away': case 'leave': case 'host': case 'pong': case 'full': case 'old':
+        return;   // the relay's own words: never from a player
+      default: {
+        const out = { ...m, from: seat.id };
+        if (Number.isInteger(m.to)) {
+          delete out.to;
+          const s = this.seats.get(m.to);
+          if (s && s.conn) s.conn.send(out);
+        } else this.others(seat, out);
+      }
+    }
+  }
+
+  hello(conn, m) {
+    if (m.v !== PROTO) { conn.send({ t: 'old', v: PROTO }); conn.close(); return; }
+    const tok = str(m.tok, 40);
+    let seat = null;
+    if (tok) for (const s of this.seats.values()) if (s.tok === tok) { seat = s; break; }
+    if (!seat) {
+      if (this.seats.size >= this.max) { conn.send({ t: 'full' }); conn.close(); return; }
+      seat = { id: this.nextId++, tok, name: '', hero: '', conn: null, awayAt: 0 };
+      this.seats.set(seat.id, seat);
+      if (!this.host) this.host = seat.id;
+    }
+    // the same player again (a reload, or a new connection after a drop)
+    if (seat.conn && seat.conn !== conn) { const old = seat.conn; old.seat = null; old.close(); }
+    if (conn.seat && conn.seat !== seat) this.free(conn.seat);
+    seat.conn = conn; seat.awayAt = 0;
+    seat.name = str(m.name, 16) || 'Player ' + seat.id;
+    seat.hero = str(m.hero, 12);
+    conn.seat = seat;
+    conn.send({ t: 'welcome', id: seat.id, host: this.host, players: this.list(), room: this.state, s: this.now() });
+    this.others(seat, { t: 'join', p: this.info(seat) });
+  }
+
+  /** the connection is gone (the seat waits for the player to come back) */
+  close(conn) {
+    if (conn.open) { conn.open = false; this.conns--; }
+    const seat = conn.seat;
+    conn.seat = null;
+    if (!seat || seat.conn !== conn) return;
+    seat.conn = null;
+    seat.awayAt = this.now();
+    this.others(seat, { t: 'away', id: seat.id });
+  }
+
+  /** frees the seats of players who did not come back in time (call every second or so) */
+  tick() {
+    const now = this.now();
+    for (const s of [...this.seats.values()]) if (!s.conn && now - s.awayAt > this.grace) this.free(s);
+  }
+
+  free(seat) {
+    if (!this.seats.delete(seat.id)) return;
+    this.others(seat, { t: 'leave', id: seat.id });
+    if (seat.id === this.host) {
+      // the longest-seated player who is still here takes over
+      let next = 0;
+      for (const s of this.seats.values()) if (s.conn && (!next || s.id < next)) next = s.id;
+      if (!next) for (const s of this.seats.values()) if (!next || s.id < next) next = s.id;
+      this.host = next;
+      if (next) this.others(null, { t: 'host', id: next });
+    }
+    if (!this.seats.size) { this.state = null; this.host = 0; }
+  }
+
+  info(s) { return { id: s.id, name: s.name, hero: s.hero, on: !!s.conn }; }
+  list() { return [...this.seats.values()].map((s) => this.info(s)); }
+
+  others(from, m) {
+    for (const s of this.seats.values()) if (s !== from && s.conn) s.conn.send(m);
+  }
+}
