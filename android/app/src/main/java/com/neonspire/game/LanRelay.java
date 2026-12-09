@@ -132,7 +132,7 @@ final class LanRelay {
                     others(seat, m.toString());
                     return;
                 }
-                case "welcome": case "join": case "away": case "leave": case "host": case "pong": case "full": case "old":
+                case "welcome": case "join": case "away": case "leave": case "host": case "pong": case "full": case "old": case "taken": case "none":
                     return;   // the relay's own words: never from a player
                 default: {
                     m.put("from", seat.id);
@@ -161,6 +161,10 @@ final class LanRelay {
             Seat seat = null;
             if (!tok.isEmpty()) for (Seat s : seats.values()) if (s.tok.equals(tok)) { seat = s; break; }
             if (seat == null) {
+                // (a new room never lands in someone else's, a wrong number finds nobody)
+                String want = m.optString("want", "");
+                if (want.equals("new") && !seats.isEmpty()) { c.send("{\"t\":\"taken\"}"); c.close(); return; }
+                if (want.equals("join") && seats.isEmpty()) { c.send("{\"t\":\"none\"}"); c.close(); return; }
                 if (seats.size() >= MAX) {
                     c.send("{\"t\":\"full\"}");
                     c.close();

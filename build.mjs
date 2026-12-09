@@ -13,5 +13,8 @@ await esbuild.build({
   target: ['chrome90', 'safari15'],
   outfile: `${out}/game.js`,
   legalComments: 'none',
+  // the online room server (server/worker.mjs): its wss:// address, given by the
+  // release workflow after it deploys the server; without it online play waits
+  define: { __RELAY__: JSON.stringify(process.env.RELAY_URL || '') },
   logLevel: 'info',
 });

@@ -7,6 +7,9 @@
 #
 # Нужна е една тайна (Settings → Secrets and variables → Actions):
 #   KEYSTORE_B64       ключът за подписване (keystore), кодиран в base64
+# За онлайн игра (по желание):
+#   CLOUDFLARE_API_TOKEN   токен от Cloudflare (шаблон „Edit Cloudflare Workers“);
+#                          с него сървърът на стаите се качва при всяко издание
 # По желание, ако ключът не е стандартният (пароли „android“, име „androiddebugkey“):
 #   KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
 # Ключът трябва да е същият, с който е подписано инсталираното приложение,
@@ -59,7 +62,54 @@ jobs:
       - name: Test (every map can be climbed)
         run: npm test
 
+      # Онлайн игра: сървърът на стаите (server/) се качва в Cloudflare и адресът
+      # му влиза в играта. Без тайната CLOUDFLARE_API_TOKEN онлайн играта чака.
+      - name: Online room server (Cloudflare)
+        id: relay
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FALLBACK: ${{ vars.RELAY_URL }}
+        run: |
+          set +e -u   # (every failure is handled here: the release never stops for this step)
+          url="$FALLBACK"
+          finish() { echo "url=$url" >> "$GITHUB_OUTPUT"; echo "Online room server: ${url:-none}"; exit 0; }
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::No CLOUDFLARE_API_TOKEN secret: online play stays off in this build."
+            finish
+          fi
+          api() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" "$@"; }
+          A=https://api.cloudflare.com/client/v4
+          if [ -z "$ACCOUNT" ]; then ACCOUNT=$(api "$A/accounts" | jq -r '.result[0].id // empty'); fi
+          if [ -z "$ACCOUNT" ]; then
+            echo "::warning::The Cloudflare token sees no account (check its permissions). Online play stays as it was."
+            finish
+          fi
+          # the account's *.workers.dev name (a new account may not have one yet)
+          sub=$(api "$A/accounts/$ACCOUNT/workers/subdomain" | jq -r '.result.subdomain // empty')
+          for i in 1 2 3 4 5; do
+            [ -n "$sub" ] && break
+            try="climbway-$(head -c 600 /dev/urandom | tr -dc 'a-z0-9' | head -c 6)"
+            sub=$(api -X PUT "$A/accounts/$ACCOUNT/workers/subdomain" -d "{\"subdomain\":\"$try\"}" | jq -r '.result.subdomain // empty')
+          done
+          if [ -z "$sub" ]; then
+            echo "::warning::Could not get a workers.dev name for the account. Online play stays as it was."
+            finish
+          fi
+          if WRANGLER_SEND_METRICS=false CLOUDFLARE_ACCOUNT_ID="$ACCOUNT" npx --yes wrangler@4 deploy -c server/wrangler.toml; then
+            url="wss://climbway-rooms.$sub.workers.dev"
+            for i in $(seq 1 12); do
+              curl -fsS "https://climbway-rooms.$sub.workers.dev/health" && break
+              sleep 10
+            done || true
+          else
+            echo "::warning::The room server did not deploy. Online play stays as it was."
+          fi
+          finish
+
       - name: Build the game
+        env:
+          RELAY_URL: ${{ steps.relay.outputs.url }}
         run: npm run build
 
       - name: Version

@@ -299,6 +299,8 @@ const G = {
   fx: emptyEffects(),  // active power-ups: timers (t) and one-shot charges (n)
   pk: {},              // capsules taken: index -> run time when taken
   safe: null,          // last spot stood on firmly (where the rescue bubble brings you back)
+  low: null,           // the paraglider: how low a glide took you on purpose (the fall back
+                       // to the flag counts from there, not from the flag; null: from the flag)
   rescue: null,        // rescue bubble flight in progress
   prog: 0,             // river, city: distance along the route of the last platform stood on
   wet: 0,              // river: falls into the water this run
@@ -478,7 +480,7 @@ function snapshot() {
     cp: G.cp, time: G.time, jumps: G.jumps, falls: G.falls, T: G.T, zone: G.zone, runBest: G.runBest,
     date: Date.now(), hero: settings.hero, world: WORLD,
     runId: G.runId, splits: G.splits, pcp: G.pcp, cpsHit: G.cpsHit,
-    fx: G.fx, pk: G.pk, pkv: PK_VERSION, safe: G.safe, prog: G.prog, wet: G.wet, map: MAP,
+    fx: G.fx, pk: G.pk, pkv: PK_VERSION, safe: G.safe, low: G.low, prog: G.prog, wet: G.wet, map: MAP,
   };
 }
 function saveRun() {
@@ -499,7 +501,7 @@ function newGame() {
   G.T = 0; G.acc = 0; G.time = 0; G.jumps = 0; G.falls = 0; G.cp = 0; G.zone = 0; G.runBest = 0;
   G.respawnT = -1; G.hasRun = true;
   G.runId = Date.now(); G.splits = []; G.pcp = null; G.cpsHit = 0;
-  G.fx = emptyEffects(); G.pk = {}; G.safe = null; G.rescue = null;
+  G.fx = emptyEffects(); G.pk = {}; G.safe = null; G.rescue = null; G.low = null;
   G.prog = 0; G.wet = 0; zoneHere = 0; G.beamed = false;
   recorder.reset(G.runId);
   store.remove('ghostRec');
@@ -525,6 +527,7 @@ function continueGame(from) {
   G.fx = pwOn() ? sanitizeEffects(r.fx) : emptyEffects();
   G.pk = r.pkv === PK_VERSION && r.pk && typeof r.pk === 'object' ? Object.assign({}, r.pk) : {};
   G.safe = r.safe && typeof r.safe.y === 'number' ? r.safe : null; G.rescue = null;
+  G.low = Number.isFinite(r.low) ? r.low : null;
   G.prog = +r.prog || 0; G.wet = +r.wet || 0; zoneHere = G.zone;
   if (G.mode === 'hardcore' || (G.mode === 'normal' && !pwOn())) G.pcp = null;
   // pick the ghost recording of this run back up, if it was kept
@@ -646,7 +649,7 @@ function respawnPoint() {
   return { x: c.x, y: c.y, z: c.z, facing: Math.atan2(c.nx - c.x, c.nz - c.z) };
 }
 function spawnAtPoint() {
-  G.rescue = null;
+  G.rescue = null; G.low = null;
   if (G.pcp && G.mode !== 'hardcore') {
     const p = G.pcp;
     placePlayer(player, p.x, p.y, p.z, p.facing);
@@ -751,7 +754,7 @@ function startMpRun(run, off) {
   G.T = 0; G.acc = 0; G.time = 0; G.jumps = 0; G.falls = 0; G.cp = 0; G.zone = 0; G.runBest = 0;
   G.respawnT = -1; G.hasRun = false;
   G.runId = run.id; G.splits = []; G.pcp = null; G.cpsHit = 0;
-  G.fx = emptyEffects(); G.pk = {}; G.safe = null; G.rescue = null;
+  G.fx = emptyEffects(); G.pk = {}; G.safe = null; G.rescue = null; G.low = null;
   G.prog = 0; G.wet = 0; zoneHere = 0; G.beamed = false;
   recorder.reset(G.runId);
   ghostData = null; ghost.set(null);
@@ -985,7 +988,7 @@ function handleEvent(e) {
         if (!active(G.fx, 'stable')) { c.crumbleT = G.T; sound.sinkStep(); vibrate(10); }
       }
       else if (c.kind === 'checkpoint' && hasCP() && c.cp > G.cp) {
-        G.cp = c.cp;
+        G.cp = c.cp; G.low = null;
         G.cpsHit++;
         // a new flag replaces the player's own point (a pocket flag only when it is not higher)
         if (G.pcp && (G.mode === 'practice' || c.y + c.hy >= G.pcp.y - 0.5)) { G.pcp = null; syncFlag(); }
@@ -1029,6 +1032,7 @@ function physicsStep(dt) {
   if (G.mp) G.mp.step(dt);
   if (G.rescue) return;
 
+  trackLow();
   if (RIVER) {
     // the water is the drop here (the route itself goes down at times)
     if (G.respawnT < 0) {
@@ -1037,18 +1041,18 @@ function physicsStep(dt) {
     }
   } else if (CITY) {
     // the streets far below are the drop; with flags also a long way under the last one
-    if (G.respawnT < 0 && (player.y < voidLevel(player.x, player.z) || (hasCP() && player.y < respawnPoint().y - RESPAWN_DROP))) respawn();
+    if (G.respawnT < 0 && (player.y < voidLevel(player.x, player.z) || (hasCP() && fellTooFar()))) respawn();
     if (player.lifting && !G.beamed) { G.beamed = true; sound.lift(); if (G.mode !== 'practice') ach.unlock('ct_lift'); }
     else if (!player.lifting) G.beamed = false;
   } else if (SKY) {
     // under the sea of clouds there is nothing: back to the last flag (or the start)
-    if (G.respawnT < 0 && (player.y < SKY_CFG.VOID_Y || (hasCP() && player.y < respawnPoint().y - RESPAWN_DROP))) respawn();
+    if (G.respawnT < 0 && (player.y < SKY_CFG.VOID_Y || (hasCP() && fellTooFar()))) respawn();
     // a thermal takes you up: a soft rush of air as you enter it
     if (player.lifting && !G.beamed) { G.beamed = true; skyAudio.thermal(); }
     else if (!player.lifting) G.beamed = false;
     checkProbes();
   } else if (hasCP() && G.respawnT < 0) {
-    if (player.y < respawnPoint().y - RESPAWN_DROP) respawn();
+    if (fellTooFar()) respawn();
   }
   if (player.grounded) {
     trackProg();
@@ -1079,6 +1083,22 @@ function physicsStep(dt) {
       if (!ROUTE && !SKY && G.runBest >= 50 && G.falls === 0) ach.unlock('clean50');
     }
   }
+}
+
+// The paraglider: a glide down is on purpose, so it never sends you back to the
+// flag. While you glide, and from where the glide ends (and wherever you then
+// stand), the fall that does counts from there instead of from the flag. The
+// world's own floor (water, streets, the void under the clouds) still does.
+function trackLow() {
+  if (!hasCP()) return;
+  const ref = respawnPoint().y;
+  if (player.gliding) { if (player.y < ref) G.low = G.low == null ? player.y : Math.min(G.low, player.y); }
+  else if (G.low != null && player.grounded) G.low = player.y >= ref - 1 ? null : player.y;
+}
+function fellTooFar() {
+  if (player.gliding) return false;
+  const ref = respawnPoint().y;
+  return player.y < (G.low != null ? Math.min(G.low, ref) : ref) - RESPAWN_DROP;
 }
 
 // ---------------------------------------------------------------- power-ups
@@ -1114,8 +1134,9 @@ function powerStep(dt) {
   }
   // rescue bubble: a long fall below where you last stood carries you back there
   // (on the river: just before you hit the water)
-  const falling = !player.grounded && !player.hang && G.respawnT < 0;
-  const deep = player.vy < -3 && player.y < (G.safe ? G.safe.y : 0) - 5;
+  // (not while gliding down on purpose, nor just after: from where the glide ended)
+  const falling = !player.grounded && !player.hang && !player.gliding && G.respawnT < 0;
+  const deep = player.vy < -3 && player.y < Math.min(G.safe ? G.safe.y : 0, G.low != null ? G.low : Infinity) - 5;
   const water = (RIVER && player.vy < -1 && player.y < waterLevel(player.x, player.z) + 0.25)
     || (CITY && player.vy < -1 && player.y < voidLevel(player.x, player.z) + 2.5);
   if ((G.fx.n.bubble || 0) > 0 && G.safe && falling && (deep || water)) startRescue();
@@ -2032,7 +2053,7 @@ window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); 
 
 // Test hook, only with ?debug in the URL (used by the automated browser tests).
 if (/[?&]debug\b/.test(location.search)) {
-  window.__ns = { mp, groundAt: (x, y, z) => groundBelow(cols, x, y, z), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, get composer() { return composer; } };
+  window.__ns = { mp, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, get composer() { return composer; } };
 }
 
 // ---------------------------------------------------------------- boot

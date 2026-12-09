@@ -7,9 +7,12 @@
 // host's latest room state for players who come in later, and tells the time.
 //
 // Messages are JSON objects with a type in `t`:
-//   from a player:  hello {v, name, hero, tok}   take a seat (tok: the player's own
+//   from a player:  hello {v, name, hero, tok, want}
+//                                                 take a seat (tok: the player's own
 //                                                 random key; with it the seat is kept
-//                                                 through a page reload or a short drop)
+//                                                 through a page reload or a short drop;
+//                                                 want 'new': only into an empty room,
+//                                                 want 'join': only into a room with players)
 //                   ping {c}                      -> pong {c, s: the relay's clock in ms}
 //                   room {...}                    the host's room state (kept, passed on)
 //                   bye                           leave the room
@@ -17,7 +20,8 @@
 //                                                 seat `to`), with `from` added
 //   from the relay: welcome {id, host, players, room, s}
 //                   join {p}  away {id}  leave {id}  host {id}
-//                   full  old {v}
+//                   full  old {v}  taken (want 'new', the room has players)
+//                   none (want 'join', nobody in the room)
 export const PROTO = 1;
 export const MAX_PLAYERS = 4;
 export const GRACE_MS = 20000;   // a dropped player keeps the seat this long
@@ -68,7 +72,7 @@ export class Room {
         this.others(seat, { ...s, from: seat.id });
         return;
       }
-      case 'welcome': case 'join': case 'away': case 'leave': case 'host': case 'pong': case 'full': case 'old':
+      case 'welcome': case 'join': case 'away': case 'leave': case 'host': case 'pong': case 'full': case 'old': case 'taken': case 'none':
         return;   // the relay's own words: never from a player
       default: {
         const out = { ...m, from: seat.id };
@@ -87,6 +91,9 @@ export class Room {
     let seat = null;
     if (tok) for (const s of this.seats.values()) if (s.tok === tok) { seat = s; break; }
     if (!seat) {
+      // (online room codes: a new room never lands in someone else's, a wrong code finds nobody)
+      if (m.want === 'new' && this.seats.size > 0) { conn.send({ t: 'taken' }); conn.close(); return; }
+      if (m.want === 'join' && this.seats.size === 0) { conn.send({ t: 'none' }); conn.close(); return; }
       if (this.seats.size >= this.max) { conn.send({ t: 'full' }); conn.close(); return; }
       seat = { id: this.nextId++, tok, name: '', hero: '', conn: null, awayAt: 0 };
       this.seats.set(seat.id, seat);

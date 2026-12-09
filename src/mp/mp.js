@@ -2,8 +2,9 @@
 //
 // - Wi-Fi (the Android app): one phone opens a room, the others on the same
 //   network find it (or type its number) and join. No server, no accounts.
-// - Online: the same room through a relay server, with a 4-digit room code
-//   (the server comes later: ONLINE_URL; tests use ?relay=ws://...).
+// - Online: the same room through the room server (server/worker.mjs on
+//   Cloudflare), with a 4-digit room code. Its address comes with the build
+//   (RELAY_URL; tests use ?relay=ws://...).
 //
 // The room's host chooses the map (theirs), the mode and the power-ups, and
 // starts a run: everyone starts together after a countdown on the room's
@@ -30,8 +31,9 @@ import { POWER, grant, consume, PK_RADIUS } from '../powerups.js';
 import { PHYS } from '../config.js';
 import { encode } from '../ghost.js';
 
-/** the online relay (phase 2); empty: online play is "coming soon" */
-export const ONLINE_URL = '';
+/** the online room server, from the build (empty: online play is "coming soon") */
+// eslint-disable-next-line no-undef
+export const ONLINE_URL = typeof __RELAY__ === 'string' ? __RELAY__ : '';
 const LAN_PORT = 47827;
 const SNAP_HZ = 12;
 const COUNTDOWN = 5000;          // ms from "start" to "go"
@@ -73,6 +75,7 @@ export class MP {
     this.pad = -1; this.padT = 0;
     this.atkTaken = {};
     this.retry = null;
+    this.tries = 0;
     this.tab = lan ? 'lan' : 'net';
     this.rooms = [];
     this.offRooms = null;
@@ -133,7 +136,8 @@ export class MP {
   /** a new connection to the room (also after a drop: the same seat, by the key) */
   open(kind, how, code) {
     const tr = kind === 'lan' ? new LanTransport(how) : new WsTransport(how.url);
-    const ses = new Session(tr, { name: this.myName(), hero: this.api.settings.hero, tok: this.tok() });
+    // (online: a new room only on a free code, a code to join only where someone is)
+    const ses = new Session(tr, { name: this.myName(), hero: this.api.settings.hero, tok: this.tok(), want: how && how.want });
     this.ses = ses; this.kind = kind; this.how = how; this.code = code || '';
     sset('mp', { kind, how, code: this.code });
     ses.on('welcome', () => this.onWelcome());
@@ -141,7 +145,11 @@ export class MP {
     ses.on('room', (r) => this.onRoom(r));
     ses.on('host', () => { if (this.isHost) { this.feed(this.t('mpYouHost')); this.fixRoom(); } });
     ses.on('lost', (why) => this.onLost(why));
-    ses.on('refused', (why) => this.fail(why === 'full' ? 'mpFull' : 'mpOld'));
+    ses.on('refused', (why) => {
+      // that code is in use: another one
+      if (why === 'taken' && this.kind === 'ws' && ++this.tries < 8) { this.hostNet(true); return; }
+      this.fail(why === 'full' ? 'mpFull' : why === 'none' ? 'mpNoRoom' : why === 'old' ? 'mpOld' : 'mpNet');
+    });
     ses.on('leave', (m) => { this.remotes.drop(m.id); this.ps.delete(m.id); this.checkTeam(); });
     ses.on('s', (m) => this.onSnap(m));
     ses.on('fin', (m) => this.onFin(m));
@@ -181,6 +189,8 @@ export class MP {
   onWelcome() {
     clearTimeout(this.retry); this.retry = null;
     this.lostAt = 0;
+    // in the room: coming back later (a drop, a new map) is to the same seat
+    if (this.how && this.how.want) { delete this.how.want; sset('mp', { kind: this.kind, how: this.how, code: this.code }); }
     // the Wi-Fi host: the room's number from the port the app really got
     if (this.kind === 'lan' && this.how && this.how.host) {
       try { const i = JSON.parse(lan.info()) || {}; if (i.ip) { this.code = this.lanCode(i.ip, i.port); sset('mp', { kind: this.kind, how: this.how, code: this.code }); } } catch { /* old app */ }
@@ -348,11 +358,12 @@ export class MP {
     this.joinLan(ip, port);
   }
 
-  hostNet() {
+  hostNet(again = false) {
     const base = onlineBase();
     if (!base) return;
+    if (!again) this.tries = 0;
     const code = String(1000 + Math.floor(Math.random() * 9000));
-    this.connect('ws', { url: `${base.replace(/\/$/, '')}/r/${code}` }, code);
+    this.connect('ws', { url: `${base.replace(/\/$/, '')}/r/${code}`, want: 'new' }, code);
   }
 
   joinNet(text) {
@@ -360,7 +371,7 @@ export class MP {
     const code = String(text || '').replace(/\D/g, '');
     if (!base) return;
     if (code.length !== 4) { this.api.toast(this.t('mpBadCode'), true); return; }
-    this.connect('ws', { url: `${base.replace(/\/$/, '')}/r/${code}` }, code);
+    this.connect('ws', { url: `${base.replace(/\/$/, '')}/r/${code}`, want: 'join' }, code);
   }
 
   renderLobby() {
@@ -625,7 +636,7 @@ export class MP {
       }
     }
     // falling past a friend who stands above: they catch your hand
-    if (!p.grounded && !p.hang && this.cool.catch <= 0) {
+    if (!p.grounded && !p.hang && !p.gliding && this.cool.catch <= 0) {
       for (const e of this.remotes.map.values()) {
         const s = e.cur;
         if (!s || !e.visible || !s.grounded || !this.fresh(e.id)) continue;

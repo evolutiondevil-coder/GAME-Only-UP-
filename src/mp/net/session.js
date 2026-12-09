@@ -10,7 +10,7 @@ import { PROTO } from './room.js';
 export class Session {
   /**
    * @param {object} transport see transports.js
-   * @param {{name: string, hero: string, tok: string}} me
+   * @param {{name: string, hero: string, tok: string, want?: 'new'|'join'}} me
    */
   constructor(transport, me) {
     this.tr = transport;
@@ -43,7 +43,9 @@ export class Session {
     const tr = this.tr;
     tr.onopen = () => {
       this.lastHeard = performance.now();
-      tr.send({ t: 'hello', v: PROTO, name: this.me.name, hero: this.me.hero, tok: this.me.tok });
+      const hi = { t: 'hello', v: PROTO, name: this.me.name, hero: this.me.hero, tok: this.me.tok };
+      if (this.me.want) hi.want = this.me.want;
+      tr.send(hi);
     };
     tr.onmessage = (m) => this.handle(m);
     tr.onclose = (why) => {
@@ -59,6 +61,7 @@ export class Session {
     this.lastHeard = performance.now();
     switch (m.t) {
       case 'welcome':
+        this.me.want = undefined;   // (in now: a new connection later is the same seat again)
         this.id = m.id; this.host = m.host;
         this.players = new Map((m.players || []).map((p) => [p.id, p]));
         this.room = m.room || null;
@@ -75,7 +78,7 @@ export class Session {
       case 'host': this.host = m.id; this.emit('players'); this.emit('host', m); break;
       case 'pong': this.clock(m); break;
       case 'room': this.room = m; this.emit('room', m); break;
-      case 'full': case 'old': this.closing = true; this.state = 'closed'; this.emit('refused', m.t); break;
+      case 'full': case 'old': case 'taken': case 'none': this.closing = true; this.state = 'closed'; this.emit('refused', m.t); break;
       default:
         if (Number.isInteger(m.from)) {
           const p = this.players.get(m.from);

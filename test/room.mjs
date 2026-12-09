@@ -2,7 +2,9 @@
 //   node test/room.mjs            the JavaScript relay (in memory)
 //   node test/room.mjs tcp:PORT   the Java relay of the Wi-Fi host (LanRelay.java),
 //                                 one JSON message per line over TCP
-// Both must behave the same.
+//   node test/room.mjs ws://HOST  the online server (server/worker.mjs, e.g. under
+//                                 `wrangler dev`): each check in its own room code
+// All must behave the same.
 import net from 'node:net';
 import { Room, PROTO } from '../src/mp/net/room.js';
 
@@ -40,7 +42,22 @@ function tcpClient(port) {
   });
 }
 
-const client = () => (target.startsWith('tcp:') ? tcpClient(+target.slice(4)) : memClient());
+let code = 1000;   // (online: a new room code for each check)
+async function wsClient(base) {
+  const { WebSocket } = await import('ws');
+  return new Promise((ok, bad) => {
+    const c = { msgs: [], closed: false };
+    const ws = new WebSocket(`${base.replace(/\/$/, '')}/r/${code}`);
+    ws.on('open', () => ok(c));
+    ws.on('message', (d) => c.msgs.push(JSON.parse(d.toString())));
+    ws.on('close', () => { c.closed = true; });
+    ws.on('error', (e) => { c.closed = true; bad(e); });
+    c.send = (m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
+    c.drop = () => ws.terminate();
+  });
+}
+const remote = target.startsWith('tcp:') || target.startsWith('ws');
+const client = () => (target.startsWith('tcp:') ? tcpClient(+target.slice(4)) : target.startsWith('ws') ? wsClient(target) : memClient());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(c, pred, what, ms = 3000) {
   const t0 = Date.now();
@@ -57,7 +74,8 @@ async function none(c, pred, what, ms = 150) {
 }
 let fails = 0;
 async function check(name, fn) {
-  if (!target.startsWith('tcp:')) { clock = 1000; room = new Room({ now: () => clock, max: 4, grace: 20000 }); }
+  if (!remote) { clock = 1000; room = new Room({ now: () => clock, max: 4, grace: 20000 }); }
+  code = 1000 + Math.floor(Math.random() * 9000);
   try { await fn(); console.log('ok  ', name); } catch (e) { fails++; console.log('FAIL', name, '-', e.message); }
 }
 const hello = (c, name, tok) => c.send({ t: 'hello', v: PROTO, name, hero: 'alex', tok });
@@ -183,7 +201,26 @@ await check('a full room and an old game are refused', async () => {
   await sleep(50);
 });
 
-if (!target.startsWith('tcp:')) {
+await check('want new: only an empty room; want join: only a room with players', async () => {
+  const x = await client();
+  x.send({ t: 'hello', v: PROTO, name: 'X', hero: 'alex', tok: tok('x'), want: 'join' });
+  await waitFor(x, (m) => m.t === 'none', 'none (nobody in the room)');
+  const a = await client();
+  a.send({ t: 'hello', v: PROTO, name: 'A', hero: 'alex', tok: tok('a'), want: 'new' });
+  const wa = await waitFor(a, (m) => m.t === 'welcome', 'welcome a (a new room)');
+  const b = await client();
+  b.send({ t: 'hello', v: PROTO, name: 'B', hero: 'alex', tok: tok('b'), want: 'new' });
+  await waitFor(b, (m) => m.t === 'taken', 'taken (the room has a player)');
+  const c = await client();
+  c.send({ t: 'hello', v: PROTO, name: 'C', hero: 'alex', tok: tok('c'), want: 'join' });
+  const wc = await waitFor(c, (m) => m.t === 'welcome', 'welcome c (join)');
+  if (wc.host !== wa.id || wc.players.length !== 2) throw new Error('welcome c ' + JSON.stringify(wc));
+  await none(a, (m) => m.t === 'join' && m.p.name !== 'C', 'X or B seated');
+  a.send({ t: 'bye' }); c.send({ t: 'bye' });
+  await sleep(50);
+});
+
+if (!remote) {
   await check('a room with a connection that has not said hello yet is not empty', async () => {
     const a = await client();
     if (room.empty) throw new Error('empty with a connection open');

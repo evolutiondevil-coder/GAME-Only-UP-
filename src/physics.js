@@ -335,6 +335,8 @@ export function stepPlayer(p, inp, cols, dt) {
 
   if (!p.grounded && p.y > p.airPeak) p.airPeak = p.y;
   if (p.grounded) p.airPeak = p.y;
+  // (a glide is no fall: a drop counts from where the glide ended)
+  if (p.gliding && !p.grounded) p.airPeak = p.y;
 
   if (m.grab && !p.grounded && p.vy <= 0.5 && p.grabCool <= 0) tryGrab(p, inp, cols);
 
