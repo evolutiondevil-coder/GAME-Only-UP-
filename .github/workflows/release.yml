@@ -22,6 +22,7 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'screens/**'
+      - '.github/workflows/check-online.yml'
   workflow_dispatch:
 
 permissions:
@@ -69,7 +70,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          FALLBACK: ${{ vars.RELAY_URL }}
+          # (the address it has had since the first deploy: kept if a deploy ever fails)
+          FALLBACK: ${{ vars.RELAY_URL || 'wss://climbway-rooms.climbway-3913mv.workers.dev' }}
         run: |
           set +e -u   # (every failure is handled here: the release never stops for this step)
           url="$FALLBACK"

@@ -1,0 +1,26 @@
+# Проверка на онлайн сървъра на стаите: същите правила на стаята (test/room.mjs)
+# през истинския сървър в Cloudflare. Пуска се на ръка: Actions → Check online rooms.
+name: Check online rooms
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      RELAY: ${{ vars.RELAY_URL || 'wss://climbway-rooms.climbway-3913mv.workers.dev' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: The server answers
+        run: |
+          health="${RELAY/wss:/https:}/health"
+          for i in $(seq 1 30); do curl -fsS "$health" && exit 0; sleep 20; done
+          exit 1
+      - name: The room rules, through the server
+        run: node test/room.mjs "$RELAY"
