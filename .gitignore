@@ -12,3 +12,5 @@ river-preview.png
 keystore.properties
 # (android/.gitignore пази и папките на сборката)
 signing/
+# работните файлове на локалния сървър (wrangler dev)
+.wrangler/
