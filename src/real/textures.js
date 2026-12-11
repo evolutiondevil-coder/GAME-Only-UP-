@@ -3,6 +3,12 @@
 // roughness, metalness and a "paint mask". The baker renders three maps per
 // material (albedo+mask, tangent-space normal from the height, ORM) into
 // tileable, mip-mapped render targets.
+//
+// One small program per material (only its own function in it), and the
+// normal map made from a baked height map by one shared program. (It used to be
+// one program with every material, five times over for the normals: on Windows
+// the browser turns shaders into DirectX ones, and that one took minutes to
+// build, freezing the whole browser on the loading screen.)
 import * as THREE from 'three';
 
 export const MAT = {
@@ -44,13 +50,12 @@ varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
 
-const FS = /* glsl */`
+// the materials' functions (S name(vec2 uv)) and what they share; each material
+// gets a program of its own made from these (see matShader)
+const LIB = /* glsl */`
 precision highp float;
 varying vec2 vUv;
-uniform int uMat;
 uniform int uOut;
-uniform float uSize;
-uniform float uBump;
 
 float h21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
 vec2 h22(vec2 p) { float n = h21(p); return vec2(n, h21(p + n + 17.17)); }
@@ -447,89 +452,104 @@ S dirt(vec2 uv) {
   return s;
 }
 
-S sampleMat(vec2 uv) {
-  uv = fract(uv);
-  if (uMat == 0) return concrete(uv);
-  if (uMat == 1) return wood(uv);
-  if (uMat == 2) return painted(uv);
-  if (uMat == 3) return corrugated(uv);
-  if (uMat == 4) return diamond(uv);
-  if (uMat == 5) return brick(uv);
-  if (uMat == 6) return stone(uv);
-  if (uMat == 7) return marble(uv);
-  if (uMat == 8) return ice(uv);
-  if (uMat == 9) return snow(uv);
-  if (uMat == 10) return asphalt(uv);
-  if (uMat == 11) return pavers(uv);
-  if (uMat == 12) return rubber(uv);
-  if (uMat == 13) return hazard(uv);
-  if (uMat == 14) return glassFacade(uv);
-  if (uMat == 15) return brickFacade(uv);
-  if (uMat == 17) return grass(uv);
-  if (uMat == 18) return rock(uv);
-  if (uMat == 19) return bark(uv);
-  if (uMat == 20) return rings(uv);
-  if (uMat == 21) return dirt(uv);
-  return panelFacade(uv);
-}
+`;
 
+// the functions of the library by name, and the ones a material calls
+const FN = {};
+for (const m of LIB.matchAll(/^S (\w+)\(vec2 uv\) \{[\s\S]*?^\}$/gm)) FN[m[1]] = m[0];
+const HEAD = LIB.slice(0, LIB.indexOf('\nS concrete(vec2 uv) {'));
+const DEPS = { brickFacade: ['brick'], panelFacade: ['concrete'] };
+
+// a material's program: 0 albedo + paint mask, 1 height (packed in two bytes), 2 ORM
+function matShader(name) {
+  const fns = [...(DEPS[name] || []), name].map((n) => FN[n]).join('\n\n');
+  return HEAD + '\n' + fns + `
 void main() {
-  vec2 uv = vUv;
-  S s = sampleMat(uv);
-  float dither = (h21(gl_FragCoord.xy) - 0.5) / 255.0;
+  S s = ${name}(fract(vUv));
   if (uOut == 0) {
+    float dither = (h21(gl_FragCoord.xy) - 0.5) / 255.0;
     gl_FragColor = vec4(clamp(s.a + dither, 0.0, 1.0), s.k);
   } else if (uOut == 1) {
-    float e = 1.0 / uSize;
-    float hR = sampleMat(uv + vec2(e, 0.0)).h, hL = sampleMat(uv - vec2(e, 0.0)).h;
-    float hU = sampleMat(uv + vec2(0.0, e)).h, hD = sampleMat(uv - vec2(0.0, e)).h;
-    vec3 n = normalize(vec3((hL - hR) * uBump, (hD - hU) * uBump, 1.0));
-    gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);
+    // height -1..2 in 16 bits: high byte, low byte
+    float hn = clamp((s.h + 1.0) / 3.0, 0.0, 1.0) * 255.0;
+    gl_FragColor = vec4(floor(hn) / 255.0, fract(hn), 0.0, 1.0);
   } else {
     gl_FragColor = vec4(1.0, clamp(s.r, 0.03, 1.0), clamp(s.m, 0.0, 1.0), 1.0);
   }
+}
+`;
+}
+// the normal map from the height map (its four neighbour texels, wrapping round)
+const NORMAL_FS = /* glsl */`
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uH;
+uniform float uSize;
+uniform float uBump;
+float hAt(vec2 uv) { vec4 t = texture2D(uH, uv); return (t.r + t.g / 255.0) * 3.0 - 1.0; }
+void main() {
+  float e = 1.0 / uSize;
+  float hR = hAt(vUv + vec2(e, 0.0)), hL = hAt(vUv - vec2(e, 0.0));
+  float hU = hAt(vUv + vec2(0.0, e)), hD = hAt(vUv - vec2(0.0, e));
+  vec3 n = normalize(vec3((hL - hR) * uBump, (hD - hU) * uBump, 1.0));
+  gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);
 }
 `;
 
 export function bakeTextures(renderer, size = 512, names = null) {
   const scene = new THREE.Scene();
   const cam = new THREE.Camera();
-  const mat = new THREE.ShaderMaterial({
-    vertexShader: VS, fragmentShader: FS,
-    uniforms: { uMat: { value: 0 }, uOut: { value: 0 }, uSize: { value: size }, uBump: { value: 2 } },
-    depthTest: false, depthWrite: false,
-  });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   quad.frustumCulled = false;
   scene.add(quad);
+  const normalMat = new THREE.ShaderMaterial({
+    vertexShader: VS, fragmentShader: NORMAL_FS,
+    uniforms: { uH: { value: null }, uSize: { value: size }, uBump: { value: 2 } },
+    depthTest: false, depthWrite: false,
+  });
+  // the height map of the material being baked (exact texels: no filtering)
+  const heightRT = new THREE.WebGLRenderTarget(size, size, {
+    generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+    wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false,
+  });
+  heightRT.texture.colorSpace = THREE.NoColorSpace;
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const prevTarget = renderer.getRenderTarget();
   const prevTone = renderer.toneMapping;
   renderer.toneMapping = THREE.NoToneMapping;
+  const target = () => {
+    const rt = new THREE.WebGLRenderTarget(size, size, {
+      generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
+      wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false,
+    });
+    rt.texture.anisotropy = aniso;
+    rt.texture.colorSpace = THREE.NoColorSpace;
+    return rt;
+  };
+  const draw = (mat, rt) => { quad.material = mat; renderer.setRenderTarget(rt); renderer.render(scene, cam); };
   const sets = {};
-  for (const [name, id] of Object.entries(MAT)) {
+  for (const name of Object.keys(MAT)) {
     if (names && !names.includes(name) && name !== 'painted') continue;
     const info = MAT_INFO[name];
-    const maps = [];
-    for (let out = 0; out < 3; out++) {
-      const rt = new THREE.WebGLRenderTarget(size, size, {
-        generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
-        wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false,
-      });
-      rt.texture.anisotropy = aniso;
-      rt.texture.colorSpace = THREE.NoColorSpace;
-      mat.uniforms.uMat.value = id;
-      mat.uniforms.uOut.value = out;
-      mat.uniforms.uBump.value = info.bump * size / 512;
-      renderer.setRenderTarget(rt);
-      renderer.render(scene, cam);
-      maps.push(rt);
-    }
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: VS, fragmentShader: matShader(name),
+      uniforms: { uOut: { value: 0 } },
+      depthTest: false, depthWrite: false,
+    });
+    const maps = [target(), target(), target()];
+    mat.uniforms.uOut.value = 0; draw(mat, maps[0]);
+    mat.uniforms.uOut.value = 2; draw(mat, maps[2]);
+    mat.uniforms.uOut.value = 1; draw(mat, heightRT);
+    normalMat.uniforms.uH.value = heightRT.texture;
+    normalMat.uniforms.uBump.value = info.bump * size / 512;
+    draw(normalMat, maps[1]);
+    mat.dispose();
     sets[name] = { map: maps[0].texture, normalMap: maps[1].texture, ormMap: maps[2].texture, tile: info.tile, targets: maps };
   }
   renderer.setRenderTarget(prevTarget);
   renderer.toneMapping = prevTone;
-  mat.dispose();
+  normalMat.dispose();
+  heightRT.dispose();
   quad.geometry.dispose();
   return sets;
 }
