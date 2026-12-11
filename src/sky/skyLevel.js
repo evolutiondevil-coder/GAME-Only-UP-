@@ -7,7 +7,7 @@
 // gap е празното място между ръбовете на две платформи, rise — с колко е по-висока следващата.
 import { PAT } from '../config.js';
 import { SKY } from './skyConfig.js';
-import { Course, D2R, ropeBridge, basketSpiral, boundOf, envelopeOf } from './skyCourse.js';
+import { Course, D2R, ropeBridge, basketSpiral, boundOf, envelopeOf, walkableBridges } from './skyCourse.js';
 import { buildUpper, buildFinale, airshipObstacles } from './skyPieces.js';
 
 export { envelopeOf };
@@ -272,6 +272,7 @@ export function generateSky(opts = {}) {
   const tut = zone1(K);
   const g = buildUpper(K, tut.c, tut.dir);
   const goal = buildFinale(K, g);
+  walkableBridges(K);
   // всяко знаме знае накъде е следващата платформа (за посоката след връщане)
   for (let i = 0; i < K.path.length; i++) {
     const s = K.path[i];

@@ -5,7 +5,7 @@
 // tower. Built from a fixed seed, like the tower, so every player gets the
 // same river and saved runs stay valid.
 import { mulberry32 } from '../rng.js';
-import { PAT, TAU } from '../config.js';
+import { PAT, TAU, PHYS } from '../config.js';
 import { collider, extentAlong, boundOf, cursorOf } from '../level.js';
 import { Course, PLAN, RS, smooth } from './course.js';
 
@@ -98,6 +98,29 @@ function buildRiver(seed) {
   let prevSpecial = false, afterBounce = false, count = 0, cpNext = 0;
   const ignore = new Set();   // tree trunks / the pillar the current spiral clings to
 
+  // A climb that must not be skipped (the big tree): while `guard` is set, no
+  // new platform may be within one jump of it, a double jump and a drop
+  // included (from a low shelf of the tree straight onto the route after it).
+  let guard = null;
+  const H1 = PHYS.JUMP_V ** 2 / (2 * PHYS.GRAVITY), H2 = PHYS.AIR_JUMP_V ** 2 / (2 * PHYS.GRAVITY);
+  const jumpReach = (drop) => {
+    if (drop < -(H1 + H2)) return -Infinity;
+    const T = (PHYS.JUMP_V + PHYS.AIR_JUMP_V) / PHYS.GRAVITY + Math.sqrt(2 * (H1 + H2 + drop) / (PHYS.GRAVITY * PHYS.FALL_G));
+    return PHYS.RUN * PHYS.AIR_RUN * T + PHYS.RADIUS;
+  };
+  const skipsGuard = (p) => {
+    const ends = p.kind === 'mover' ? [[p.ax, p.az], [p.bx, p.bz]] : [[p.x, p.z]];
+    const pt = p.y + p.hy;
+    for (const g of guard) {
+      const reach = jumpReach(g.y + g.hy - pt) + 0.6;
+      if (reach < 0) continue;
+      for (const [x, z] of ends) {
+        const dx = x - g.x, dz = z - g.z, D = Math.hypot(dx, dz) || 1e-6;
+        if (D - extentAlong(g, dx / D, dz / D) - extentAlong(p, -dx / D, -dz / D) < reach) return true;
+      }
+    }
+    return false;
+  };
   const conflicts = (parts) => {
     for (const p of parts) {
       const b = bound(p);
@@ -108,6 +131,7 @@ function buildRiver(seed) {
         const dx = b.x - o.x, dz = b.z - o.z, rq = b.r + o.r + 0.5;
         if (dx * dx + dz * dz < rq * rq) return true;
       }
+      if (guard && skipsGuard(p)) return true;
     }
     return false;
   };
@@ -499,7 +523,7 @@ function buildRiver(seed) {
       case 'mush': r = rr(0.95, 1.05); rc = coreR + 0.75; break;
       case 'checkpoint': r = opts.r || 2.4; rc = coreR + r * 0.6; break;
       case 'branch': shape = 'box'; hz = rr(1.0, 1.35); rc = coreR + hz - 0.25; break;
-      case 'ledge': shape = 'box'; hx = 0.78; hz = opts.topFn ? rr(1.0, 1.2) : rr(1.0, 1.5); rc = coreR + 0.5; break;
+      case 'ledge': shape = 'box'; hx = 0.9; hz = opts.topFn ? rr(1.0, 1.2) : rr(1.0, 1.5); rc = coreR + 0.6; break;
       default: throw new Error('spiral type ' + type);
     }
     const a0 = Math.atan2(cur.z - cz, cur.x - cx);
@@ -580,8 +604,10 @@ function buildRiver(seed) {
       }
       let type = afterBounce || prevSpecial ? 'shelf' : pick(types);
       if (plan && type === 'branch') type = 'shelf';
-      const lowEnough = cur.top < toTop - 7 && (!av || H > 27);
-      if (bounceLeft > 0 && n > 3 && !afterBounce && lowEnough && rnd() < 0.18) { type = 'mush'; bounceLeft--; }
+      // (a mushroom throws you up about 4 m: with a way out planned at the
+      // top, only while that plan has not begun)
+      const lowEnough = cur.top < toTop - 7 && (!av || H > 23);
+      if (bounceLeft > 0 && n > 3 && !afterBounce && lowEnough && rnd() < 0.3) { type = 'mush'; bounceLeft--; }
       let placed = null;
       const rz = opts.riseR || [0.55, 0.9];
       for (let attempt = 0; attempt < 14 && !placed; attempt++) {
@@ -630,10 +656,14 @@ function buildRiver(seed) {
     const tc = course.toWorld(TREE_S, td);
     const W = course.Wd(TREE_S);
     const TR = 2.6;
+    const g0 = Math.max(0, path.length - 6);
     approach(tc.x, tc.z, TR + 1.5, 3, 1.4, { types: [['stump', 1]] });
     bigTree = addTree(tc.x, tc.z, TR, W - 2, W + 16, 'giant');
     const dirSign = rnd() < 0.5 ? 1 : -1;
     spiral(tc.x, tc.z, TR, bigTree.id, W + 10.5, 3, { dirSign, types: [['shelf', 3], ['branch', 3]] });
+    // the way to the tree and every step up it: the route after the tree house keeps out of their reach
+    const guarded = [];
+    for (let i = g0; i < path.length; i++) for (const id of path[i].ids) guarded.push(cols[id]);
     // the tree house deck: a flag
     ignore.add(bigTree.id);
     const c = spiralFlag(tc.x, tc.z, TR, bigTree.id, dirSign, 3);
@@ -654,48 +684,68 @@ function buildRiver(seed) {
     const dk = d2[0];
     tree2 = addTree(dk.x + bx * 2.9, dk.z + bz * 2.9, 1.3, course.Wd(sOf(dk.x, dk.z)) - 2, endTop + 9, 'tall');
     void e;
+    // down from the second tree on its own side of the river, well away from
+    // the big one (it used to come back past its foot: a jump from the lowest
+    // shelves skipped the whole climb)
+    const pd = course.project(dk.x, dk.z), lim = course.halfW(pd.s) - 5;
+    steer = { s: pd.s + 6, d: Math.max(-lim, Math.min(lim, pd.d)) };
+    guard = guarded;
+    flowTo(TREE_S + 22, { types: [['stump', 4], ['trunk', 3], ['lily', 1], ['stone', 1]] });
+    steer = null;
+    guard = null;
   }
   flowTo(P.POOL - 1, { types: [['stump', 4], ['trunk', 3], ['mush', 1], ['lily', 1], ['stone', 1]] });
 
   // ------------------------------------------------------------ zone 5: the pool, behind the falls, up the pillar
   const WP = course.Wd(P.FALL - 2), WT = course.Wd(P.FALL + P.RECESS + 1);
-  const LINE_S = P.FALL + 2.55;   // the line behind the falling water, close to the rock
-  steer = { s: P.FALL - 4, d: -11 };
+  const LINE_S = P.FALL + 2.45;   // the line behind the falling water, close to the rock
+  steer = { s: P.FALL - 4, d: -12.5 };
   flowTo(P.FALL - 16, { noMove: true });
   steer = null;
   {
-    const l0 = course.toWorld(LINE_S, -10.6);
-    approach(l0.x, l0.z, 0.7, 4, 1.7, { types: [['wet', 1], ['stone', 1]] });
-    // ledges behind the curtain of water, from one side to the other
+    // The way in comes round the side of the curtain and then runs along the
+    // line behind it, so the camera follows from inside the hollow (from the
+    // pool side it looked at the ledges through the falling water). The outer
+    // ledges stand clear of the edges of the curtain (|d| < 7.4), the inner
+    // ones well behind it; all of them deep and pale enough to see at once.
     const fr = course.frame(LINE_S);
-    const nx = -fr.tz, nz = fr.tx;
-    let first = true;
-    while (course.project(cur.x, cur.z).d < 10.2) {
-      const pr = course.project(cur.x, cur.z);
-      const goal = course.toWorld(LINE_S, pr.d + 3.5);
-      let dir = { x: goal.x - cur.x, z: goal.z - cur.z };
-      const l = Math.hypot(dir.x, dir.z); dir = { x: dir.x / l, z: dir.z / l };
-      if (first) { const t = course.toWorld(LINE_S, -9.6); const dl = Math.hypot(t.x - cur.x, t.z - cur.z); dir = { x: (t.x - cur.x) / dl, z: (t.z - cur.z) / dl }; }
-      first = false;
-      const top = WP + rr(1.1, 2.3);
+    const nx = -fr.tz, nz = fr.tx, yaw = Math.atan2(nx, nz);
+    const bed = WP - 1.6;
+    const stoneAt = (d, r, top) => {
+      const p = course.toWorld(LINE_S - 0.35, d);
+      return collider({ shape: 'cyl', r, hy: (top - bed) / 2, x: p.x, y: (top + bed) / 2, z: p.z, zone: 4, slip: false, wl: WP });
+    };
+    const e0 = course.toWorld(LINE_S - 0.35, -12.8);
+    approach(e0.x, e0.z, 1.0, 4, 1.5, { types: [['wet', 1], ['stone', 1]] });
+    {
+      const c = stoneAt(-12.8, 1.0, Math.max(WP + 1.1, Math.min(cur.top + 0.8, WP + 1.9)));
+      if (conflicts([c])) throw new Error('falls: no room for the first stone');
+      commit([c], 'stone', cursorOf(c));
+    }
+    // two ledges clear of the edges of the curtain (|d| < 7.4), three behind it
+    for (const d0 of [-9.4, -4.6, 0, 4.6, 9.4]) {
       let ok = false;
-      for (let attempt = 0; attempt < 12 && !ok; attempt++) {
-        const g = rr(0.9, 1.5);
-        const hx = rr(0.6, 0.72), hz = rr(1.0, 1.45);
-        const e0 = extentAlong(cur, dir.x, dir.z);
-        const yaw = Math.atan2(nx, nz);
-        const probe = { shape: 'box', hx, hz, yaw };
-        const d = e0 + g + extentAlong(probe, dir.x, dir.z);
-        const x = cur.x + dir.x * d, z = cur.z + dir.z * d;
-        const p2 = course.project(x, z);
-        const xs = course.toWorld(LINE_S, p2.d);   // stay on the line
-        const c = collider({ shape: 'box', hx, hz, hy: 0.3, x: xs.x, y: Math.min(top, cur.top + 0.9) - 0.3, z: xs.z, yaw, zone: 4, slip: false, wl: WP });
+      for (let attempt = 0; attempt < 16 && !ok; attempt++) {
+        const hx = rr(0.8, 0.9), hz = rr(1.4, 1.5);
+        const p = course.toWorld(LINE_S, d0 + (rnd() - 0.5) * 0.3);
+        const top = Math.min(WP + rr(1.2, 2.1), cur.top + 0.7);
+        const c = collider({ shape: 'box', hx, hz, hy: 0.3, x: p.x, y: top - 0.3, z: p.z, yaw, zone: 4, slip: false, wl: WP });
         c.behindFalls = true;
+        // one comfortable jump from the last one
+        const dx = c.x - cur.x, dz = c.z - cur.z, D = Math.hypot(dx, dz);
+        const gap = D - extentAlong(cur, dx / D, dz / D) - extentAlong(c, -dx / D, -dz / D), rise = top - cur.top;
+        if (gap < 0.7 || gap > Math.min(2.1, 2.45 - 0.55 * Math.max(0, rise))) continue;
         if (conflicts([c])) continue;
         commit([c], 'ledge', cursorOf(c));
         ok = true;
       }
       if (!ok) throw new Error('falls ledges');
+    }
+    // and out the other side the same way
+    {
+      const c = stoneAt(12.8, 1.0, Math.min(cur.top + 0.6, WP + 2.2));
+      if (conflicts([c])) throw new Error('falls: no room for the last stone');
+      commit([c], 'stone', cursorOf(c));
     }
   }
   // the rock pillar beside the falls
@@ -718,7 +768,7 @@ function buildRiver(seed) {
     // round and round up the rock, with a flag half way up
     const land0 = course.toWorld(P.FALL + 8, 2.2);
     spiral(PC.x, PC.z, PR, pillar.id, pillarTop, 4, {
-      dirSign, types: [['ledge', 4], ['shelf', 3]], bounces: 2, cpAt: WP + 15, riseR: [0.7, 0.95],
+      dirSign, types: [['ledge', 4], ['shelf', 3]], bounces: 2, cpAt: WP + 15, riseR: [0.78, 1.0],
       avoid: { angle: Math.atan2(land0.z - PC.z, land0.x - PC.x), width: 0.75, above: pillarTop - 3.1 },
     });
     // onto the top of the pillar

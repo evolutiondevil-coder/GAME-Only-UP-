@@ -62,7 +62,7 @@ export function collider(o) {
     kind: 'static', type: '', solid: true, dynamic: false, zone: 0, color: 0xffffff,
     pattern: PAT.NORMAL, alpha: 1, warn: 0, br: 0, cp: -1,
     period: 0, phase: 0, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0,
-    omega: 0, baseYaw: 0, baseY: 0, crumbleT: -1, onTime: 0, bnd: null, render: true,
+    omega: 0, baseYaw: 0, baseY: 0, crumbleT: -1, onTime: 0, bnd: null, render: true, stepUp: 0,
   }, o);
   c.br = c.shape === 'cyl' ? c.r : Math.hypot(c.hx, c.hz);
   c.px = c.x; c.py = c.y; c.pz = c.z; c.pyaw = c.yaw;

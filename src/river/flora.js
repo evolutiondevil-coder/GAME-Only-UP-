@@ -202,7 +202,8 @@ export function buildFlora(scene, world) {
       if ((zi === 2 || zi === 4) && rnd() < 0.18) {
         const r = 0.6 + rnd() * 1.2;
         const p = at(C.lerp(C.cw, s) - hw + r * 1.25 + 0.4 + rnd() * 2.5);
-        if (clear(p.x, p.z, r + 0.5)) {
+        // (not on a sheer cliff, as under the falls: there it hangs in the air)
+        if (clear(p.x, p.z, r + 0.5) && steep(p.x, p.z) < 0.9) {
           const h = heightAt(p.x, p.z);
           let low = h;
           for (let k = 0; k < 8; k++) low = Math.min(low, heightAt(p.x + Math.cos(k * TAU / 8) * r * 1.2, p.z + Math.sin(k * TAU / 8) * r * 1.2));

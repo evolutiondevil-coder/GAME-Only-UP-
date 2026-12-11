@@ -327,8 +327,8 @@ export class RiverWorld extends RealWorld {
     const C = level.course, P = PLAN, F = level.features.falls, pl = level.features.pillar;
     const fixed = [];
     // the pillar beside the falls
-    const pg = boulder(pl.r * 0.98, pl.top, pl.bottom - 2, 4.2, { rough: 0.08, bulge: 0.06, seg: 44, foot: 0.25 });
-    fixed.push({ g: pg.translate(pl.x, 0, pl.z), m: 'rock::9a948a' });
+    const pg = boulder(pl.r * 0.98, pl.top, pl.bottom - 2, 4.2, { rough: 0.08, bulge: 0.06, seg: 44, foot: 0.25, wrap: true });
+    fixed.push({ g: pg.translate(pl.x, 0, pl.z), m: 'rock::b4ad9e' });
 
     // the overhang the river pours over: a slab of rock over the hollow
     const WT = F.waterTop, WP = F.waterPool, half = F.hollow + 0.6;
@@ -344,7 +344,9 @@ export class RiverWorld extends RealWorld {
       const pz = plateau(s, d);
       const k = smooth(8.2, 10.5, a);
       const p = C.toWorld(s, d);
-      return terrain.clamp(p.x, p.z, ch + (Math.max(ch, pz) - ch) * k);
+      // (kept under the rope bridge over the lip, but never pulled down
+      // below its own underside: the stones far below carve the land, not this)
+      return Math.max(botAt(s, d) + 0.3, terrain.clamp(p.x, p.z, ch + (Math.max(ch, pz) - ch) * k));
     };
     const botAt = (s, d) => WT - 4.2 + (vnoise(s * 0.7, d * 0.5) - 0.5) * 0.9;
     this.fallsRock = { s0, s1, half, topAt, botAt };

@@ -22,7 +22,8 @@
 //                   join {p}  away {id}  leave {id}  host {id}
 //                   full  old {v}  taken (want 'new', the room has players)
 //                   none (want 'join', nobody in the room)
-export const PROTO = 1;
+// (2: the river was laid out anew after 1.2.7: older games would race on another map)
+export const PROTO = 2;
 export const MAX_PLAYERS = 4;
 export const GRACE_MS = 20000;   // a dropped player keeps the seat this long
 

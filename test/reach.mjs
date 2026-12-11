@@ -133,6 +133,38 @@ for (const path of runs) for (let i = 0; i + 1 < path.length; i++) {
     console.log(`FAIL step ${i}: ${path[i].type} -> ${path[i + 1].type} at y=${top.toFixed(1)}${where} rise=${(to.y + to.hy - top).toFixed(2)} centerDist=${gap.toFixed(2)} endY=${p.y.toFixed(2)} ground=${p.ground ? p.ground.kind + '#' + p.ground.id : '-'}`);
   }
 }
+// the sky's rope bridges: you walk up them, no jump needed (stairs that stop
+// you on the last planks were a bug)
+let walked = 0;
+for (const b of level.bridges || []) {
+  freeze();
+  const from = cols[b.from], to = cols[b.to];
+  const pts = [...b.planks.map((id) => cols[id]), to];
+  const ux = pts[0].x - from.x, uz = pts[0].z - from.z, ul = Math.hypot(ux, uz);
+  const sx = pts[0].x - ux / ul * 1.4, sz = pts[0].z - uz / ul * 1.4;
+  const p = createPlayer(sx, from.y + from.hy, sz);
+  placePlayer(p, sx, from.y + from.hy, sz);
+  const inp = { mx: 0, mz: 0, jumpPressed: false, jumpHeld: false };
+  let k = 0, t = 0, ok = false;
+  while (t < 20) {
+    const w = pts[k];
+    let dx = w.x - p.x, dz = w.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.35 && k < pts.length - 1) { k++; continue; }
+    inp.mx = dx / (d || 1); inp.mz = dz / (d || 1);
+    stepPlayer(p, inp, cols, PHYS.DT);
+    t += PHYS.DT;
+    if (p.events.some((e) => e.t === 'jump')) break;
+    if (p.grounded && p.ground === to) { ok = true; break; }
+    if (p.y < from.y + from.hy - 2) break;
+  }
+  walked++;
+  if (!ok) {
+    fails++;
+    console.log(`FAIL bridge #${b.from} -> #${b.to}: stuck at plank ${k}/${pts.length - 1} y=${p.y.toFixed(2)} ground=${p.ground ? p.ground.type + '#' + p.ground.id : '-'}`);
+  }
+}
+if (walked) console.log(`rope bridges walked without a jump: ${walked}`);
 setBounds(null);
 setFields([]);
 console.log(`tested ${tested}, skipped ${skipped} (rotating bars), failures ${fails}${allowDouble ? ' (double jump allowed)' : ' (single jump only)'}`);

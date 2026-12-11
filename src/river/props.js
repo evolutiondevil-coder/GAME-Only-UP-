@@ -54,7 +54,27 @@ export function boulder(r, top, bottom, seed, o = {}) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
+  if (o.wrap) return wrapUV(g.toNonIndexed(), r, o.tile || [3.2, 3.2]);
   return projectUV(g.toNonIndexed(), o.tile || [3.2, 3.2], hash(seed, 3), hash(seed, 4));
+}
+
+// UVs that go round a tall rock (the pillar): projected on the box planes the
+// texture stretches into rings where the side turns between them
+function wrapUV(g, r, tile) {
+  const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
+  const a = [0, 0, 0];
+  for (let t = 0; t < p.count; t += 3) {
+    const flat = Math.abs(n.getY(t)) + Math.abs(n.getY(t + 1)) + Math.abs(n.getY(t + 2)) > 2.1;
+    for (let k = 0; k < 3; k++) a[k] = Math.atan2(p.getZ(t + k), p.getX(t + k));
+    if (Math.max(a[0], a[1], a[2]) - Math.min(a[0], a[1], a[2]) > Math.PI) for (let k = 0; k < 3; k++) if (a[k] < 0) a[k] += TAU;
+    for (let k = 0; k < 3; k++) {
+      const i = t + k;
+      if (flat) { uv[i * 2] = p.getX(i) / tile[0]; uv[i * 2 + 1] = p.getZ(i) / tile[1]; }
+      else { uv[i * 2] = a[k] * r / tile[0]; uv[i * 2 + 1] = p.getY(i) / tile[1]; }
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
 }
 
 // A rounded block of rock (a slab, a ledge): a box with every vertex pushed by noise.
@@ -218,7 +238,7 @@ export function riverParts(ctx) {
         break;
       case 'ledge':
         // rock ledges on the pillar and behind the falls
-        P(place(rockBlock(c.hx * 2 + 0.05, Math.max(0.5, H), c.hz * 2 + 0.05, seed, 0.06), 0, top - Math.max(0.5, H) / 2, 0), c.behindFalls ? 'rock::7c8484:0.5' : 'rock::9a948a');
+        P(place(rockBlock(c.hx * 2 + 0.05, Math.max(0.5, H), c.hz * 2 + 0.05, seed, 0.06), 0, top - Math.max(0.5, H) / 2, 0), c.behindFalls ? 'rock::c4bcaa:0.42' : 'rock::9a948a');
         break;
       case 'post': {
         P(place(cylinder(c.r, H - 0.06, 0.03, lib.tile('bark'), 14, hash(c.id, 1), hash(c.id, 2), false), 0, -0.03, 0), 'bark::a08e78');

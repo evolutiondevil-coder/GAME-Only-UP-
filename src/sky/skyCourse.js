@@ -136,7 +136,7 @@ export class Course {
         const sep = sepXZ(a, b);
         if (L[1] > H[0] + 0.01) {
           if (sep < 0.02) errs.push(`overlap #${a.id}(${a.type}) #${b.id}(${b.type}) sep=${sep.toFixed(2)}`);
-        } else if (H[0] - L[1] < HEADROOM && sep < 0.25) {
+        } else if (H[0] - L[1] < HEADROOM && sep < 0.25 && !(hi.stepUp && H[1] - L[1] <= hi.stepUp)) {   // (стъпало, на което се стъпва: не е таван)
           errs.push(`headroom #${lo.id}(${lo.type}) under #${hi.id}(${hi.type}) gap=${(H[0] - L[1]).toFixed(2)} sep=${sep.toFixed(2)}`);
         }
         if (quick && errs.length) return errs;
@@ -297,6 +297,25 @@ export function ropeBridge(K, from, dir, n, rise, endR, endType, endOpts = {}) {
   const end = K.add({ type: endType, shape: 'cyl', r: endR, x: from.x + ux * L, z: from.z + uz * L, top: top0 + rise, ...(endOpts.end || {}) });
   K.bridges.push({ from: from.id, to: end.id, planks: planks.map((p) => p.id), dir, n });
   return { planks, end };
+}
+
+// По въжените мостове се върви, без да се скача: всяка дъска е най-много M над
+// предишната (провисването свършва в равна рампа към площадката в края), а
+// дъските и площадката в края се изкачват сами с малко по-високо стъпало.
+// Прави се, след като трасето е готово, за да не се мести нищо друго по картата.
+export function walkableBridges(K) {
+  for (const b of K.bridges) {
+    const from = K.cols[b.from], to = K.cols[b.to], planks = b.planks.map((id) => K.cols[id]);
+    const top0 = from.y + from.hy, end = to.y + to.hy, n = planks.length;
+    const M = Math.max(0.26, (end - top0) / (n + 1) + 0.01), stepUp = Math.max(0.4, M + 0.1);
+    for (let i = n - 1, up = end; i >= 0; i--) {
+      const c = planks[i], top = Math.max(c.y + c.hy, up - M);
+      c.y = c.ay = c.baseY = top - c.hy;
+      c.stepUp = stepUp;
+      up = top;
+    }
+    to.stepUp = Math.max(to.stepUp || 0, stepUp);
+  }
 }
 
 // стълба от кошници по дъга около въже от товарен балон.

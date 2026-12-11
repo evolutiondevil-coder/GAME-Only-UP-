@@ -151,7 +151,7 @@ function resolveHorizontal(p, cols) {
       const c = cols[i];
       if (!c.solid) continue;
       const top = c.y + c.hy, bot = c.y - c.hy;
-      if (p.y >= top - PHYS.STEP) continue;   // walkable / climbable from here
+      if (p.y >= top - (c.stepUp || PHYS.STEP)) continue;   // walkable / climbable from here (stepUp: a stair or a bridge)
       if (p.y + H <= bot) continue;           // we are completely below it
       const dx = p.x - c.x, dz = p.z - c.z, br = c.br + R;
       if (dx * dx + dz * dz > br * br) continue;
@@ -176,7 +176,7 @@ function resolveVertical(p, cols, prevY) {
     if (!c.solid) continue;
     const top = c.y + c.hy, bot = c.y - c.hy;
     if (p.vy <= 0) {
-      if (prevY >= top - PHYS.STEP && p.y <= top && top > landTop) {
+      if (prevY >= top - (c.stepUp || PHYS.STEP) && p.y <= top && top > landTop) {
         const dx = p.x - c.x, dz = p.z - c.z, br = c.br + SR;
         if (dx * dx + dz * dz <= br * br && footprintHit(c, p.x, p.z, SR)) { land = c; landTop = top; }
       }

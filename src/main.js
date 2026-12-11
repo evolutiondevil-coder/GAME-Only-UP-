@@ -99,7 +99,7 @@ const store = PREFIX ? {
 } : baseStore;
 // a changed map (the river re-laid with bigger pads; all three made half as
 // long again): old saved runs and ghosts no longer fit it
-const LEVEL_VERSION = RIVER ? 4 : ROUTE ? 2 : SKY ? SKY_CFG.VERSION : TOWER_VERSION;   // river 4, city 2: half as long again
+const LEVEL_VERSION = RIVER ? 5 : ROUTE ? 2 : SKY ? SKY_CFG.VERSION : TOWER_VERSION;   // river 4, city 2: half as long again; river 5: the tree, the falls and the pillar re-laid
 
 const records = store.load('records', null) || { v: LEVEL_VERSION, height: { normal: 0, hardcore: 0 }, time: { normal: 0, hardcore: 0 } };
 records.splits = records.splits || { normal: null, hardcore: null };
