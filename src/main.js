@@ -59,6 +59,8 @@ const DEFAULTS = {
   world: 'real', map: 'tower', hero: 'alex', autoCam: true,
   ghost: true, splits: true, practiceSpeed: 1, contrast: false, bigText: false, vib: 0.6, seenHelp: false, cfgV: 3,
   powerups: true, shake: true, autoUpdate: true, mpName: '', mpMode: 'race', ghostPick: 'me',
+  // the title menu: large on phones and tablets, compact (all five maps in a row) on computers
+  menuSize: isTouch ? 'big' : 'compact',
 };
 const stored = baseStore.load('settings', {});
 const settings = Object.assign({}, DEFAULTS, stored);
@@ -75,6 +77,8 @@ const saveSettings = () => baseStore.save('settings', settings);
 let booted = false;
 setLang(settings.lang);
 document.body.classList.toggle('big-text', !!settings.bigText);
+if (settings.menuSize !== 'compact') settings.menuSize = 'big';
+document.body.classList.toggle('menu-big', settings.menuSize === 'big');
 // three maps: the tower (climb up), the river (go upstream to the spring) and
 // the city (run over the rooftops to the Zenith tower). The tower and the
 // city come in two looks, neon and realistic; the river is realistic only.
@@ -168,7 +172,7 @@ function pixelRatio() {
 }
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  if (booted) { relayout(); fitUI(); if (document.body.classList.contains('editing')) editor.render(); }
+  if (booted) { relayout(); fitUI(); mapEdges(); if (document.body.classList.contains('editing')) editor.render(); }
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -1634,6 +1638,24 @@ function showScreen(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
   $('screens').classList.toggle('on', !!id);
   fitUI();
+  if (id === 'scr-title') showPickedMap(false);
+}
+
+// the large menu shows 3½ maps and scrolls sideways: bring the chosen one into view
+function showPickedMap(smooth) {
+  const row = $('world-seg'), c = row.querySelector('.mcard.on');
+  if (c && row.scrollWidth > row.clientWidth + 1) {
+    const pad = 6, a = c.offsetLeft - pad, b = c.offsetLeft + c.offsetWidth + pad - row.clientWidth;
+    const x = a < row.scrollLeft ? a : b > row.scrollLeft ? b : null;
+    if (x !== null) row.scrollTo({ left: x, behavior: smooth ? 'smooth' : 'auto' });
+  }
+  mapEdges();
+}
+// fade the edge of the map row that has more maps past it
+function mapEdges() {
+  const row = $('world-seg'), end = row.scrollWidth - row.clientWidth;
+  row.classList.toggle('more-l', end > 1 && row.scrollLeft > 2);
+  row.classList.toggle('more-r', end > 1 && row.scrollLeft < end - 2);
 }
 
 // Shrink the open menu until it fits the screen (short landscape phones,
@@ -1854,6 +1876,7 @@ function syncSettingsUI() {
   showTab(settingsTab);
   document.querySelectorAll('#set-quality button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.quality));
   document.querySelectorAll('#set-lang button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.lang));
+  document.querySelectorAll('#set-menusize button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.menuSize));
 }
 
 function bindUI() {
@@ -1916,6 +1939,7 @@ function bindUI() {
     settings.map = map; settings.world = world; settings.cityV = 1;
     saveSettings(); reloadGame();
   };
+  $('world-seg').addEventListener('scroll', mapEdges, { passive: true });
   document.querySelectorAll('#world-seg .mcard').forEach((c) => {
     c.querySelector('.mc-pick').addEventListener('click', () => pickMap(c.dataset.v));
     c.querySelectorAll('.mc-style button').forEach((b) => b.addEventListener('click', () => pickMap(c.dataset.v, b.dataset.v)));
@@ -1933,6 +1957,12 @@ function bindUI() {
     settings.quality = b.dataset.v; saveSettings();
     if (WORLD === 'real') { reloadGame(); return; }
     setupComposer(); resize(); syncSettingsUI();
+  }));
+  document.querySelectorAll('#set-menusize button').forEach((b) => b.addEventListener('click', () => {
+    sound.click();
+    settings.menuSize = b.dataset.v; saveSettings();
+    document.body.classList.toggle('menu-big', settings.menuSize === 'big');
+    syncSettingsUI(); fitUI(); mapEdges();
   }));
   document.querySelectorAll('#set-lang button').forEach((b) => b.addEventListener('click', () => {
     sound.click();
@@ -2183,6 +2213,7 @@ function boot() {
   applyContrast();
   booted = true;
   refreshTitle();
+  showPickedMap(false);
   // back into a multiplayer room after the page was reloaded for its map
   mp.resume();
   // show the robot at its saved spot (or the start) behind the menu

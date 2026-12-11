@@ -562,6 +562,42 @@ body.world-real .tm-mode { box-shadow: 0 4px 16px rgba(40, 30, 10, 0.12); }
 .play-col.two #btn-new b { font-size: 14px; font-weight: 800; letter-spacing: 0.5px; }
 .play-col.two #btn-new small { font-size: 14px; font-weight: 600; }
 .tmenu button:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+/* the large menu (on phones and tablets unless Settings > Display & sound > Menu
+   says compact): a narrower menu, so the screen shows it bigger. The name and
+   the maker sit on two lines, and the maps scroll sideways, 3½ in view. */
+@media (orientation: landscape) {
+  body.menu-big .tmenu { width: 760px; gap: 10px; }
+  body.menu-big .tm-top { gap: 6px; }
+  body.menu-big .tm-top .chip:not(.sq) { padding: 0 10px; }
+  body.menu-big .tm-top .hero-chip { padding: 0 11px 0 5px; }
+  body.menu-big.world-real .tm-brand { padding-right: 10px; }
+  body.menu-big .tm-logo { font-size: 22px; letter-spacing: 1.2px; }
+  body.menu-big .tm-brand { display: grid; grid-template-columns: auto auto; column-gap: 10px; row-gap: 4px; align-items: center; }
+  body.menu-big .tm-emblem { grid-row: span 2; }
+  body.menu-big .tm-logo { align-self: end; }
+  body.menu-big .tm-top .creator { grid-column: 2; align-self: start; margin: 0; padding: 0; border: 0; }
+  body.menu-big .tm-top .creator img { display: none; }
+  body.menu-big .tm-top .creator span { flex-direction: row; align-items: baseline; gap: 5px; white-space: nowrap; }
+  body.menu-big .tm-top .creator small { font-size: 8px; letter-spacing: 1.2px; }
+  body.menu-big .tm-top .creator b { font-size: 9.5px; letter-spacing: 0.6px; }
+  body.menu-big .map-cards { position: relative; display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 6px 0 6px 6px; margin: -6px 0 -6px -6px;
+    scroll-snap-type: x proximity; scroll-padding: 0 6px; overscroll-behavior-x: contain; scrollbar-width: none; }
+  body.menu-big .map-cards::-webkit-scrollbar { display: none; }
+  body.menu-big .map-cards::after { content: ""; flex: 0 0 1px; }
+  /* more maps past the edge: that edge fades out */
+  body.menu-big .map-cards.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
+  body.menu-big .map-cards.more-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 44px); mask-image: linear-gradient(90deg, transparent, #000 44px); }
+  body.menu-big .map-cards.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 44px, #000 calc(100% - 44px), transparent); }
+  body.menu-big .mcard { flex: 0 0 210px; height: 160px; scroll-snap-align: start; }
+  body.menu-big .mc-img { height: 90px; }
+  body.menu-big .mc-style, body.menu-big .mc-only { top: 50px; }
+  /* (the row clips a tall shadow: only the ring) */
+  body.menu-big .mcard.on .mc-pick { box-shadow: 0 0 0 4px var(--ring), 0 2px 5px rgba(0, 0, 0, 0.16); }
+  body.menu-big .mc-txt b { font-size: 18px; }
+  body.menu-big .mc-txt small { font-size: 13px; }
+  body.menu-big .play-col { width: 270px; }
+}
 /* phones held upright (web only: the app turns to landscape): the maps as a list */
 @media (orientation: portrait) {
   .tmenu { width: 400px; gap: 10px; }
