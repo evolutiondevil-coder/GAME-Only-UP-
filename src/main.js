@@ -1674,7 +1674,9 @@ function refreshTitle() {
     c.classList.toggle('on', on);
     c.querySelector('.mc-pick').setAttribute('aria-pressed', String(on));
     const img = c.querySelector('.mc-img');
-    const src = `img/maps/${v === 'river' || v === 'sky' || v === 'house' ? v : v + '-' + (on ? WORLD : look)}.webp`;
+    const path = `img/maps/${v === 'river' || v === 'sky' || v === 'house' ? v : v + '-' + (on ? WORLD : look)}.webp`;
+    // (the one-file game for the browser carries its pictures inside: tools/single.mjs)
+    const src = (window.__ASSETS && window.__ASSETS[path]) || path;
     if (img.getAttribute('src') !== src) img.setAttribute('src', src);
     c.querySelectorAll('.mc-style button').forEach((b) => {
       const sel = b.dataset.v === (on ? WORLD : look);

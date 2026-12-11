@@ -1,6 +1,8 @@
 node_modules/
 dist/
 *.apk
+# the one-file game for the browser (npm run single): made for each release
+TheClimbway*.html
 *.zip
 # работни снимки и прегледи
 shots/
