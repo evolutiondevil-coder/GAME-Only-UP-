@@ -4,9 +4,55 @@
 // screen, with its pictures, has been put on the screen.
 (function () {
   var started = false;
+  var en = false;
+  try { en = JSON.parse(localStorage.getItem('neonspire.settings') || '{}').lang === 'en'; } catch (e) { /* no storage */ }
+  // Something stopped the game before its menu: say what on the loading screen
+  // (instead of the logo staying there for ever), with what the player can do.
+  var failed = false;
+  window.__bootFail = function (msg, hint) {
+    var boot = document.getElementById('boot');
+    if (failed || !boot || boot.classList.contains('gone')) return;
+    failed = true;
+    var dots = document.getElementById('boot-msg');
+    if (dots) dots.style.display = 'none';
+    var box = document.createElement('div');
+    box.className = 'boot-err';
+    var b = document.createElement('b');
+    b.textContent = en ? 'The game could not start' : 'Играта не можа да тръгне';
+    var p = document.createElement('p');
+    p.textContent = hint || (en ? 'Reload the page. If it happens again, try Chrome, Edge or Firefox.' : 'Презареди страницата. Ако пак стане, опитай с Chrome, Edge или Firefox.');
+    var c = document.createElement('code');
+    c.textContent = String(msg || '').slice(0, 300);
+    box.appendChild(b); box.appendChild(p); if (msg) box.appendChild(c);
+    boot.appendChild(box);
+  };
+  var noGL = en
+    ? 'This browser gives no 3D graphics (WebGL 2). Turn on "Use graphics acceleration when available" in the browser\'s settings (System), restart the browser and open the game again. Or try another browser (Chrome, Edge, Firefox).'
+    : 'Браузърът не дава 3D графика (WebGL 2). Включи „Използване на графично ускорение, когато е налице“ в настройките на браузъра (Система), рестартирай браузъра и отвори играта пак. Или опитай с друг браузър (Chrome, Edge, Firefox).';
+  window.__bootNoGL = noGL;
+  // errors until the menu is up
+  window.addEventListener('error', function (e) {
+    var m = (e.error && e.error.message) || e.message || '';
+    window.__bootFail(m, /webgl/i.test(m) ? noGL : null);
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason; window.__bootFail((r && r.message) || String(r));
+  });
+  // the game needs WebGL 2: without it, say so at once
+  function hasGL() {
+    try {
+      var c = document.createElement('canvas');
+      var g = c.getContext('webgl2');
+      if (!g) return false;
+      var lose = g.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+      return true;
+    } catch (e) { return false; }
+  }
   function load() {
     if (started) return;
     started = true;
+    if (!hasGL()) { window.__bootFail('', noGL); return; }
     window.__bootShownAt = performance.now();
     var s = document.createElement('script');
     s.src = 'game.js';

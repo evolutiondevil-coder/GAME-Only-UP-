@@ -53,7 +53,8 @@ if (isTouch) document.body.classList.add('touch');
 
 // ---------------------------------------------------------------- settings
 const DEFAULTS = {
-  sens: 1, camDist: 4.2, invertY: false, quality: isTouch ? 'medium' : 'high',
+  // (medium on computers too: high is heavy for a weak graphics card; it is one tap away in the settings)
+  sens: 1, camDist: 4.2, invertY: false, quality: 'medium',
   sfx: true, music: true, vibrate: true, guide: true, lang: 'bg', mode: 'normal',
   world: 'real', map: 'tower', hero: 'alex', autoCam: true,
   ghost: true, splits: true, practiceSpeed: 1, contrast: false, bigText: false, vib: 0.6, seenHelp: false, cfgV: 3,
@@ -2189,7 +2190,16 @@ function boot() {
   if (r) { placePlayer(player, r.x, r.y, r.z, r.facing); stepDyn(r.T || 0); }
   else { spawnAt(0); stepDyn(0); }
   copyPrev();
-  requestAnimationFrame((n) => { last = n; frame(n); });
+  // The shaders are built before the first frame, in the background where the
+  // browser can (KHR_parallel_shader_compile): drawing first would build them
+  // all at once on the page's own thread, and on some computers (Windows) that
+  // freezes the browser for a long time. At most 12 s: then it draws anyway.
+  let looping = false;
+  const startLoop = () => { if (looping) return; looping = true; requestAnimationFrame((n) => { last = n; frame(n); }); };
+  const warm = new Promise((done) => {
+    try { renderer.compileAsync(scene, camera).then(done, done); } catch { done(); }
+    setTimeout(done, 12000);
+  }).then(startLoop);
   // The loading screen goes only when the menu is really ready:
   // - its font is in (the text does not jump as the font swaps in);
   // - every material of the world has its shader built, so nothing stutters
@@ -2200,11 +2210,8 @@ function boot() {
   const fontsIn = document.fonts && document.fonts.load
     ? Promise.all(['Кулата', 'Tower'].map((txt) => document.fonts.load('800 16px "Exo 2"', txt))).catch(() => {})
     : Promise.resolve();
-  const warm = new Promise((done) => requestAnimationFrame(() => {
-    try { renderer.compileAsync(scene, camera).then(done, done); } catch { done(); }
-  }));
   const drawn = warm.then(() => new Promise((done) => { let n = 0; const tick = () => (++n >= 4 ? done() : requestAnimationFrame(tick)); requestAnimationFrame(tick); }));
-  const cap = new Promise((done) => setTimeout(done, 4000));
+  const cap = warm.then(() => new Promise((done) => setTimeout(done, 4000)));
   Promise.race([Promise.all([fontsIn, drawn]), cap]).then(() => {
     const shownAt = window.__bootShownAt || 0;
     const hold = Math.max(500, shownAt + 2000 - performance.now());
@@ -2223,5 +2230,6 @@ try {
   boot();
 } catch (err) {
   console.error(err);
-  $('boot').textContent = 'WebGL error: ' + err.message;
+  if (window.__bootFail) window.__bootFail(err.message, /webgl/i.test(err.message) ? window.__bootNoGL : null);
+  else $('boot').textContent = 'WebGL error: ' + err.message;
 }
