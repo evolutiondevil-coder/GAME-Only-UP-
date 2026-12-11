@@ -462,7 +462,7 @@ body.world-real #scr-title {
   --chip: rgba(255, 252, 246, 0.94); --chip-edge: rgba(28, 31, 46, 0.1); --pane: rgba(255, 252, 246, 0.94); --pane-edge: rgba(28, 31, 46, 0.08); --well: rgba(28, 31, 46, 0.07);
   --sel: #1c1f2e; --sel-ink: #fff; --go: #c2410c; --go-ink: #fff; --go-shadow: 0 6px 18px rgba(124, 45, 18, 0.32); --gold: #b45309; --lift: 0 8px 22px rgba(40, 30, 10, 0.22);
   background: linear-gradient(180deg, rgba(250, 246, 238, 0.62), rgba(250, 246, 238, 0.12) 42%, rgba(250, 246, 238, 0.5)); }
-.tmenu { width: 875px; display: flex; flex-direction: column; gap: 12px; }
+.tmenu { width: 915px; display: flex; flex-direction: column; gap: 12px; }
 .tmenu button { font-family: inherit; color: var(--ink); cursor: pointer; }
 /* top bar: the name and the maker on the left, hero / saves / trophies / help / settings on the right */
 .tm-top { display: flex; align-items: center; gap: 8px; min-height: 46px; }
@@ -501,7 +501,7 @@ body.world-real .hero-chip .av { background: linear-gradient(135deg, #14b8a6, #0
   box-shadow: 0 0 8px #ff4fd8; animation: pulse 1.6s infinite; }
 body.world-real .chip.dot::after { background: #c2410c; box-shadow: none; }
 /* the maps */
-.map-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.map-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
 .mcard { position: relative; height: 186px; }
 .mc-pick { position: absolute; inset: 0; width: 100%; display: flex; flex-direction: column; padding: 0; overflow: hidden; border-radius: 18px;
   border: 3px solid var(--edge); background: var(--card); text-align: left; transition: transform .08s, border-color .15s, box-shadow .15s; }
@@ -509,19 +509,19 @@ body.world-real .chip.dot::after { background: #c2410c; box-shadow: none; }
 .mc-img { display: block; width: 100%; height: 112px; flex: none; object-fit: cover; background: var(--well); }
 .mcard:not(.on) .mc-img { filter: saturate(0.85) brightness(0.88); }
 .mc-txt { flex: 1; display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 4px 10px 6px 12px; line-height: 1.15; }
-.mc-txt b { font-size: 19px; font-weight: 800; letter-spacing: 0.2px; }
+.mc-txt b { font-size: 17px; font-weight: 800; letter-spacing: 0.2px; line-height: 1.05; }
 .mc-txt small { font-size: 12.5px; font-weight: 600; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mcard.on .mc-pick { border-color: var(--acc); box-shadow: 0 0 0 4px var(--ring), var(--lift); }
 .mc-check { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; display: none; place-items: center;
   background: var(--acc); color: var(--acc-ink); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
 .mcard.on .mc-check { display: grid; }
 .mc-check .ic { width: 16px; height: 16px; stroke-width: 3; }
-/* the look of the map: neon or real (the river and the sky road have only the
-   real one). Four cards side by side: the switch sits on the picture. */
+/* the look of the map: neon or real (the river, the sky road and the house have only the
+   real one). Five cards side by side: the switch sits on the picture. */
 .mc-style, .mc-only { position: absolute; left: 8px; top: 70px; display: flex; align-items: center; border-radius: 10px; background: var(--card);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
 .mc-style { gap: 2px; padding: 3px; }
-.mc-style button { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent;
+.mc-style button { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent;
   font-size: 12px; font-weight: 600; transition: background .15s; }
 .mc-style button .ic { width: 13px; height: 13px; }
 .mc-style button.on { font-weight: 800; }
@@ -657,7 +657,7 @@ body.world-real .tm-mode { box-shadow: 0 4px 16px rgba(40, 30, 10, 0.12); }
 .mp-desc { font-size: 12px; line-height: 1.35; opacity: 0.8; min-height: 3.9em; padding: 0 4px; }
 .mp-maprow { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .mp-maprow > b { font-size: 13px; color: var(--cyan); }
-.mp-maps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 100%; }
+.mp-maps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: 100%; }
 .mp-maps button { display: flex; flex-direction: column; align-items: center; padding: 4px 2px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.04); cursor: pointer; line-height: 1.1; }
 .mp-maps button b { font-size: 12px; } .mp-maps button small { font-size: 10px; opacity: 0.7; }

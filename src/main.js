@@ -23,6 +23,11 @@ import { updateSkyDynamics } from './sky/skyDynamics.js';
 import { SkyWorld } from './sky/SkyWorld.js';
 import { SkyAudio } from './sky/skyAudio.js';
 import { SkyWeather } from './sky/skyWeather.js';
+import { HOUSE as HOUSE_CFG, houseZoneAt, roofIn, roofOut } from './house/houseConfig.js';
+import { generateHouse } from './house/houseLevel.js';
+import { HouseWorld } from './house/HouseWorld.js';
+import { HouseAudio } from './house/houseAudio.js';
+import { makeHouseWind } from './house/houseWind.js';
 import { HEROES, heroIndex } from './characters.js';
 import { PlayerView } from './playerView.js';
 import { Fireworks } from './fireworks.js';
@@ -77,29 +82,32 @@ document.body.classList.toggle('big-text', !!settings.bigText);
 if (settings.map === 'city' && !settings.cityV) { settings.world = 'neon'; settings.cityV = 1; saveSettings(); }
 // The fourth map, the sky road (an Only Up climb through the sky), is realistic
 // only and lives in its own modules (src/sky): here it is only wired in.
-const MAP = ['river', 'city', 'sky'].includes(settings.map) ? settings.map : 'tower';
-const RIVER = MAP === 'river', CITY = MAP === 'city', SKY = MAP === 'sky';
+// The fifth, the giant's house (a tiny hero climbs from the kitchen floor to the
+// aerial on the chimney), is realistic only too and lives in src/house.
+const MAP = ['river', 'city', 'sky', 'house'].includes(settings.map) ? settings.map : 'tower';
+const RIVER = MAP === 'river', CITY = MAP === 'city', SKY = MAP === 'sky', HOUSE = MAP === 'house';
 const ROUTE = RIVER || CITY;     // maps where progress is the distance along a route
-const WORLD = !RIVER && !SKY && settings.world === 'neon' ? 'neon' : 'real';
+const WORLD = !RIVER && !SKY && !HOUSE && settings.world === 'neon' ? 'neon' : 'real';
 document.body.classList.add('world-' + WORLD, 'map-' + MAP);
-setVariant(RIVER ? 'R' : CITY ? 'C' : SKY ? 'S' : '');
+setVariant(RIVER ? 'R' : CITY ? 'C' : SKY ? 'S' : HOUSE ? 'H' : '');
 if (!HEROES.some((h) => h.id === settings.hero)) settings.hero = 'alex';
-const zoneKey = (z) => (RIVER ? 'v' : CITY ? 'c' : SKY ? 's' : WORLD === 'real' ? 'r' : 'z') + (z + 1);
+const zoneKey = (z) => (RIVER ? 'v' : CITY ? 'c' : SKY ? 's' : HOUSE ? 'h' : WORLD === 'real' ? 'r' : 'z') + (z + 1);
 const ZONE_TEXT = RIVER ? ['#c9ecff', '#d9f5b0', '#a8e2ff', '#e2f2a6', '#d6f6ff']
-  : SKY ? ['#eef5ff', '#ffe2a8', '#d4dce8', '#f4f7ff', '#c9d8ff'] : ['#ffe1a8', '#ffc764', '#ffad52', '#eef5ff', '#d8f1ff'];
+  : SKY ? ['#eef5ff', '#ffe2a8', '#d4dce8', '#f4f7ff', '#c9d8ff']
+    : HOUSE ? ['#ffe9c4', '#ffcf9a', '#cfe4ff', '#f0d8b0', '#dcefff'] : ['#ffe1a8', '#ffc764', '#ffad52', '#eef5ff', '#d8f1ff'];
 // (the sky road counts only the zones built so far: the finish is at the end of the last)
-const NZONES = SKY ? SKY_CFG.BUILT_ZONES : (RIVER ? RIVER_ZONES : CITY ? CITY_ZONES : ZONES).length;
+const NZONES = SKY ? SKY_CFG.BUILT_ZONES : HOUSE ? HOUSE_CFG.ZONES.length : (RIVER ? RIVER_ZONES : CITY ? CITY_ZONES : ZONES).length;
 // the zones by height (the tower and the sky road)
-const ZLIST = SKY ? SKY_CFG.ZONES : ZONES;
-const zoneAtY = SKY ? skyZoneAt : zoneIndexAt;
+const ZLIST = SKY ? SKY_CFG.ZONES : HOUSE ? HOUSE_CFG.ZONES : ZONES;
+const zoneAtY = SKY ? skyZoneAt : HOUSE ? houseZoneAt : zoneIndexAt;
 // runs, ghosts, save slots and records are kept apart for each map
-const PREFIX = RIVER ? 'river.' : CITY ? 'city.' : SKY ? 'sky.' : '';
+const PREFIX = RIVER ? 'river.' : CITY ? 'city.' : SKY ? 'sky.' : HOUSE ? 'house.' : '';
 const store = PREFIX ? {
   load: (k, d) => baseStore.load(PREFIX + k, d), save: (k, v) => baseStore.save(PREFIX + k, v), remove: (k) => baseStore.remove(PREFIX + k),
 } : baseStore;
 // a changed map (the river re-laid with bigger pads; all three made half as
 // long again): old saved runs and ghosts no longer fit it
-const LEVEL_VERSION = RIVER ? 5 : ROUTE ? 2 : SKY ? SKY_CFG.VERSION : TOWER_VERSION;   // river 4, city 2: half as long again; river 5: the tree, the falls and the pillar re-laid
+const LEVEL_VERSION = RIVER ? 5 : ROUTE ? 2 : SKY ? SKY_CFG.VERSION : HOUSE ? HOUSE_CFG.VERSION : TOWER_VERSION;   // river 4, city 2: half as long again; river 5: the tree, the falls and the pillar re-laid
 
 const records = store.load('records', null) || { v: LEVEL_VERSION, height: { normal: 0, hardcore: 0 }, time: { normal: 0, hardcore: 0 } };
 records.splits = records.splits || { normal: null, hardcore: null };
@@ -171,10 +179,12 @@ window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 
 // ---------------------------------------------------------------- world
-const level = RIVER ? generateRiver() : CITY ? generateCity() : SKY ? generateSky() : generateLevel();
+const level = RIVER ? generateRiver() : CITY ? generateCity() : SKY ? generateSky() : HOUSE ? generateHouse() : generateLevel();
 const cols = level.colliders;
 const course = level.course || null;           // the centre line of the route (river, city)
 if (course) setBounds((p) => course.clampPlayer(p));
+// the giant's house: the roof is the attic's ceiling (it has no collider: it slopes)
+else if (HOUSE) setBounds(houseBounds);
 setFields(level.fields || []);                 // the city's grav beams, the sky's thermals
 // progress: the height on the tower, the distance along the route elsewhere
 const SUMMIT = ROUTE ? level.routeLen : level.summitY;
@@ -182,6 +192,7 @@ setupComposer();
 // the sky road's zone signs: the name of the zone and its height
 const signText = (z, top) => [t('s' + (z + 1)).toUpperCase(), `${Math.round(top)} m`];
 const world = SKY ? new SkyWorld(scene, level, renderer, { quality: settings.quality, signText })
+  : HOUSE ? new HouseWorld(scene, level, renderer, { quality: settings.quality })
   : RIVER ? new RiverWorld(scene, level, renderer, { quality: settings.quality })
   : CITY ? (WORLD === 'neon' ? new CityWorld(scene, level, renderer, { quality: settings.quality }) : new RealCityWorld(scene, level, renderer, { quality: settings.quality }))
     : WORLD === 'real' ? new RealWorld(scene, level, renderer, { quality: settings.quality })
@@ -204,12 +215,16 @@ if (RIVER) {
   rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t);
   rig.seeFeet = true;
 }
+// the house: the camera stays on the hero's side of the roof
+if (HOUSE) rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t);
 const sound = new Sound();
 const skyAudio = SKY ? new SkyAudio(sound, level) : null;
+const houseAudio = HOUSE ? new HouseAudio(sound, level) : null;
 // the sky road's weather: gusts, lightning on the rods, the fans of the airship
 // bases, the wind bands above the storm (all from the hazard clock, so it repeats)
 const weather = SKY ? new SkyWeather(level) : null;
 if (SKY) { world.weather = weather; setWind((p, dt) => weather.wind(p, dt, G.T)); }
+else if (HOUSE) setWind(makeHouseWind(level));       // the fans beside the way
 else setWind(null);
 const input = new Input({ layer: $('touch-layer'), joyBase: $('joy-base'), joyKnob: $('joy-knob'), jumpBtn: $('jump-btn'), canvas });
 const ctlEls = { jump: $('jump-btn'), pause: $('btn-pause'), pcp: $('pcp-btn'), emo: $('emo-btn'), joyBase: $('joy-base'), joyKnob: $('joy-knob') };
@@ -310,7 +325,7 @@ const G = {
 // swing), set after the common ones in the same step
 function stepDyn(T, stable = 0) {
   updateDynamics(level.dynamic, T, stable);
-  if (SKY) updateSkyDynamics(level.dynamic, T);
+  if (SKY || HOUSE) updateSkyDynamics(level.dynamic, T);   // (the house's pendulums swing the same way)
 }
 // the sky road: the lost weather probes found (kept for good, across runs)
 const probesFound = new Set(SKY ? (store.load('probes', []) || []).filter((i) => Number.isInteger(i)) : []);
@@ -621,7 +636,7 @@ function toMenu() {
   stopCele();
   G.state = 'menu';
   sound.setPiece('menu');
-  if (!RIVER && !SKY) sound.setAmbience(0);
+  if (!RIVER && !SKY && !HOUSE) sound.setAmbience(0);
   sound.beatLock(null);
   input.enabled = false;
   input.releaseAll();
@@ -717,7 +732,10 @@ function win() {
       if (G.falls === 0) ach.unlock('ct_clean');
       if (G.time < 22 * 60) ach.unlock('ct_fast');
     } else if (SKY) ach.unlock('sk_top');
-    else {
+    else if (HOUSE) {
+      ach.unlock('hs_top');
+      if (G.falls === 0) ach.unlock('hs_clean');
+    } else {
       ach.unlock('summit');
       if (G.mode === 'hardcore') ach.unlock('hardcore');
       if (G.falls === 0) ach.unlock('flawless');
@@ -790,7 +808,7 @@ function leaveMpRun() {
   G.fx = emptyEffects(); G.rescue = null; G.pcp = null; G.respawnT = -1;
   syncFlag();
   sound.setPiece('menu');
-  if (!RIVER && !SKY) sound.setAmbience(0);
+  if (!RIVER && !SKY && !HOUSE) sound.setAmbience(0);
   sound.beatLock(null);
   sound.setWind(0);
   input.enabled = false;
@@ -1081,6 +1099,12 @@ function physicsStep(dt) {
     if (G.respawnT < 0 && (player.y < voidLevel(player.x, player.z) || (hasCP() && fellTooFar()))) respawn();
     if (player.lifting && !G.beamed) { G.beamed = true; sound.lift(); if (G.mode !== 'practice') ach.unlock('ct_lift'); }
     else if (!player.lifting) G.beamed = false;
+  } else if (HOUSE) {
+    // off the house or onto the roof (too steep to stand on): back to the last flag (or the start)
+    if (G.respawnT < 0 && (offHouse(player) || (hasCP() && fellTooFar()))) respawn();
+    // the warm air from a vent takes you up
+    if (player.lifting && !G.beamed) { G.beamed = true; sound.lift(); }
+    else if (!player.lifting) G.beamed = false;
   } else if (SKY) {
     // under the sea of clouds there is nothing: back to the last flag (or the start)
     if (G.respawnT < 0 && (player.y < SKY_CFG.VOID_Y || (hasCP() && fellTooFar()))) respawn();
@@ -1102,6 +1126,7 @@ function physicsStep(dt) {
       if (G.mode !== 'practice') {
         if (CITY) { if (z === 3) ach.unlock('ct_club'); }
         else if (SKY) { if (z === 1) ach.unlock('sk_harbor'); else if (z === 3) ach.unlock('sk_storm'); }
+        else if (HOUSE) { if (z === 1) ach.unlock('hs_living'); else if (z === 3) ach.unlock('hs_attic'); }
         else if (!RIVER) ach.unlock('z' + (z + 1));
         else if (z === 2) ach.unlock('rv_mill');
         else if (z === 3) ach.unlock('rv_forest');
@@ -1114,10 +1139,10 @@ function physicsStep(dt) {
   if (pg > G.runBest) {
     G.runBest = pg;
     if (G.mode !== 'practice') {
-      if (G.runBest >= 10) { if (!ROUTE && !SKY) ach.unlock('start'); ach.heroUsed(settings.hero); }
+      if (G.runBest >= 10) { if (!ROUTE && !SKY && !HOUSE) ach.unlock('start'); ach.heroUsed(settings.hero); }
       if (RIVER && G.runBest >= 25) ach.unlock('rv_start');
       if (CITY && G.runBest >= 25) ach.unlock('ct_start');
-      if (!ROUTE && !SKY && G.runBest >= 50 && G.falls === 0) ach.unlock('clean50');
+      if (!ROUTE && !SKY && !HOUSE && G.runBest >= 50 && G.falls === 0) ach.unlock('clean50');
     }
   }
 }
@@ -1131,6 +1156,27 @@ function trackLow() {
   const ref = respawnPoint().y;
   if (player.gliding) { if (player.y < ref) G.low = G.low == null ? player.y : Math.min(G.low, player.y); }
   else if (G.low != null && player.grounded) G.low = player.y >= ref - 1 ? null : player.y;
+}
+// the giant's house: off it (out past the walls below the eaves), or down on
+// the roof from above (it slopes: nothing stands on it)
+// (the skylight the warm air takes you out through is a hole in the roof)
+const skylights = HOUSE ? level.vents.filter((v) => v.roof) : [];
+const inSkylight = (p) => skylights.some((v) => Math.abs(p.x - v.x) < v.half && Math.abs(p.z - v.z) < v.half);
+function offHouse(p) {
+  const H = HOUSE_CFG.HALF, W = HOUSE_CFG.WALL;
+  const ax = Math.abs(p.x), az = Math.abs(p.z);
+  if ((ax > H + W || az > H + W) && p.y < HOUSE_CFG.KNEE - 6) return true;
+  return ax < H + W + 1 && az < H + W + 6 && p.y < roofOut(az) + 0.05 && p.y > roofIn(az) + 0.3 && !inSkylight(p);
+}
+// the attic's ceiling is the roof: the head stops under it; and the world's edge
+function houseBounds(p) {
+  const H = HOUSE_CFG.HALF;
+  if (Math.abs(p.x) < H && Math.abs(p.z) < H && p.y > HOUSE_CFG.KNEE - 12) {
+    const top = roofIn(Math.abs(p.z)) - PHYS.HEIGHT - 0.05;
+    if (p.y > top && p.y < top + 1.6 && !inSkylight(p)) { p.y = top; if (p.vy > 0) p.vy = 0; }
+  }
+  const rr = Math.hypot(p.x, p.z);
+  if (rr > PHYS.WORLD_R) { p.x *= PHYS.WORLD_R / rr; p.z *= PHYS.WORLD_R / rr; }
 }
 function fellTooFar() {
   if (player.gliding || (G.mp && G.mp.held())) return false;   // (hanging on the rope under a friend: held)
@@ -1433,6 +1479,14 @@ function frame(now) {
     camera.position.set(SKY_MID.x + Math.cos(menuAngle) * 58, camH, SKY_MID.z + Math.sin(menuAngle) * 58);
     camera.lookAt(SKY_MID.x, camH + 7, SKY_MID.z);
     menuFocus.x = SKY_MID.x; menuFocus.y = camH; menuFocus.z = SKY_MID.z;
+  } else if (G.state === 'menu' && !G.heroView && HOUSE) {
+    // attract mode: a slow turn round the kitchen, low over the floor, looking up the climb
+    menuAngle += dt * 0.05;
+    G.menuT += dt;
+    const camH = 9 + Math.sin(G.menuT * 0.05) * 5;
+    camera.position.set(Math.cos(menuAngle) * 52, camH, Math.sin(menuAngle) * 52);
+    camera.lookAt(0, camH + 14, 0);
+    menuFocus.x = 0; menuFocus.y = camH; menuFocus.z = 0;
   } else if (G.state === 'menu' && !G.heroView) {
     // attract mode: slow orbit around the spire
     menuAngle += dt * 0.06;
@@ -1550,13 +1604,18 @@ function frame(now) {
   }
   const attract = G.state === 'menu' && !G.heroView;
   if (SKY) world.T = G.state === 'menu' ? G.menuT : G.T;
-  world.update(dt, camera, renderer.getPixelRatio(), (ROUTE || SKY) && attract ? menuFocus : focus);
+  world.update(dt, camera, renderer.getPixelRatio(), (ROUTE || SKY || HOUSE) && attract ? menuFocus : focus);
   if (RIVER) riverSound(dt, attract ? menuFocus : focus);
   else if (SKY) {
     // the wind grows with the height; ropes creak; the airship's engines hum
     const f = attract ? menuFocus : focus;
     const on = G.state === 'playing' ? 1 : G.state === 'menu' ? 0.5 : G.state === 'win' ? 0.6 : 0.3;
     skyAudio.update(dt, f, on, G.state === 'playing' && player.grounded ? player.ground : null, world.airshipDist(f));
+  }
+  else if (HOUSE) {
+    // the fridge, the clock, a fan as you pass it, the warm air, the wind on the roof
+    const on = G.state === 'playing' ? 1 : G.state === 'menu' ? 0.5 : G.state === 'win' ? 0.6 : 0.3;
+    houseAudio.update(dt, attract ? menuFocus : focus, on);
   }
   else if (G.state === 'playing') sound.setAmbience(CITY ? Math.max(0, ry - 18) : ry);
   if ((G.state === 'playing' || G.state === 'paused') && settings.ghost && isRecMode(G.mode)) ghost.update(G.state === 'playing' ? dt : 0, G.time, world.time, rx, ry, rz);
@@ -1588,8 +1647,10 @@ function fitUI() {
     el.style.transform = ''; el.style.maxHeight = ''; el.classList.remove('scroll');
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
+    // a row that runs past the box (a long label, big system fonts) counts too
+    const w = Math.max(r.width, el.scrollWidth);
     // the title screen may also grow a little on big screens (tablets, desktop)
-    let k = Math.min(el.classList.contains('grow') ? 1.3 : 1, aw / r.width, ah / r.height);
+    let k = Math.min(el.classList.contains('grow') ? 1.3 : 1, aw / w, ah / r.height);
     if (k < 0.62) { k = 0.62; el.style.maxHeight = (ah / k) + 'px'; el.classList.add('scroll'); }
     if (Math.abs(k - 1) > 0.001) el.style.transform = `scale(${k})`;
   });
@@ -1613,7 +1674,7 @@ function refreshTitle() {
     c.classList.toggle('on', on);
     c.querySelector('.mc-pick').setAttribute('aria-pressed', String(on));
     const img = c.querySelector('.mc-img');
-    const src = `img/maps/${v === 'river' || v === 'sky' ? v : v + '-' + (on ? WORLD : look)}.webp`;
+    const src = `img/maps/${v === 'river' || v === 'sky' || v === 'house' ? v : v + '-' + (on ? WORLD : look)}.webp`;
     if (img.getAttribute('src') !== src) img.setAttribute('src', src);
     c.querySelectorAll('.mc-style button').forEach((b) => {
       const sel = b.dataset.v === (on ? WORLD : look);
@@ -1657,6 +1718,7 @@ function openHelp(from = 'scr-title') {
     ['flag', 'hFlagT', 'hFlagD'],
     ['spring', 'hPlatT', 'hPlatD'],
     ...(SKY ? [['bolt', 'hWeatherT', 'hWeatherD']] : []),
+    ...(HOUSE ? [['bolt', 'hHouseT', 'hHouseD']] : []),
     ['goal', 'hGoalT', 'hGoalD'],
     ['pin', 'hPracT', 'hPracD'],
     ['save', 'hSaveT', 'hSaveD'],
@@ -1846,7 +1908,7 @@ function bindUI() {
   const pickMap = (map, look) => {
     sound.resume(); sound.click();
     const world = look || settings.world;
-    const same = map === MAP && (map === 'river' || map === 'sky' || (world === 'neon' ? 'neon' : 'real') === WORLD);
+    const same = map === MAP && (map === 'river' || map === 'sky' || map === 'house' || (world === 'neon' ? 'neon' : 'real') === WORLD);
     if (same) return;
     settings.map = map; settings.world = world; settings.cityV = 1;
     saveSettings(); reloadGame();

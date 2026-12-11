@@ -128,6 +128,11 @@ export function placePickups(level) {
       if (c === own || c.kind === 'ground') continue;
       const b = c.bnd || { x: c.x, z: c.z, r: c.br, y0: c.y - c.hy, y1: c.y + c.hy };
       if (y + r < b.y0 || y - r > b.y1 - 2.4 + 0.6) continue;   // bnd.y1 includes the level's headroom
+      if (b.rect) {   // (big furniture: a rectangle)
+        const qx = Math.max(0, Math.abs(x - b.x) - b.rect[0]), qz = Math.max(0, Math.abs(z - b.z) - b.rect[1]);
+        if (qx * qx + qz * qz < r * r) return false;
+        continue;
+      }
       if (Math.hypot(x - b.x, z - b.z) < b.r + r) return false;
     }
     return true;

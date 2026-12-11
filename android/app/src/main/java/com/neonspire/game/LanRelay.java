@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit;
  * No Android classes here (only org.json): test/lanrelay runs it on a plain JVM.
  */
 final class LanRelay {
-    static final int PROTO = 3;   // the same as PROTO in src/mp/net/room.js
+    static final int PROTO = 4;   // the same as PROTO in src/mp/net/room.js
     static final int MAX = 4;
     static final long GRACE_MS = 20000;
     static final int MAX_LINE = 2 * 1024 * 1024;   // a shared ghost can be large

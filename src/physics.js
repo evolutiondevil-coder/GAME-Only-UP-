@@ -261,7 +261,8 @@ export function stepPlayer(p, inp, cols, dt) {
     : mag < 0.01 ? PHYS.DEC_AIR
       // pulling against the motion brakes hard; once stopped, normal air control takes over
       : inp.mx * p.vx + inp.mz * p.vz < 0 ? PHYS.AIR_BRAKE : PHYS.ACC_AIR;
-  const run = PHYS.RUN * (m.run || 1);
+  // honey and slime (the giant's house): you walk slowly on them
+  const run = PHYS.RUN * (m.run || 1) * (p.grounded && p.ground && p.ground.sticky ? p.ground.sticky : 1);
   if (p.boost > 0) {
     // flying off a booster: the arc is fixed, the stick can only nudge it
     p.boost -= dt;

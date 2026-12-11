@@ -47,6 +47,11 @@ export const ACH = [
   { id: 'sk_storm', icon: '⛈️', bg: ['През бурята', 'Излез над буреносния фронт (600 m).'], en: ['Through the storm', 'Climb out above the storm front (600 m).'] },
   { id: 'sk_top', icon: '🌍', bg: ['Ръбът на небето', 'Стигни до метеорологичния балон на 1000 m.'], en: ['Edge of the sky', 'Reach the weather balloon at 1000 m.'] },
   { id: 'sk_probes', icon: '📡', bg: ['Ловец на сонди', 'Намери всички изгубени метеорологични сонди.'], en: ['Probe hunter', 'Find all the lost weather probes.'] },
+  // the giant's house
+  { id: 'hs_living', icon: '🛋️', bg: ['През тавана', 'Изкачи се от кухнята до хола на Великанската къща.'], en: ['Through the ceiling', 'Climb from the kitchen to the living room of the Giant’s House.'] },
+  { id: 'hs_attic', icon: '📦', bg: ['На тавана', 'Стигни до тавана на Великанската къща (600 m).'], en: ['Up in the attic', 'Reach the attic of the Giant’s House (600 m).'] },
+  { id: 'hs_top', icon: '📡', bg: ['На антената', 'Стигни до върха на антената над комина.'], en: ['On the aerial', 'Reach the top of the aerial above the chimney.'] },
+  { id: 'hs_clean', icon: '🧸', bg: ['Като перце', 'Изкачи Великанската къща, без да паднеш.'], en: ['Light as a feather', 'Climb the Giant’s House without falling.'] },
   // multiplayer
   { id: 'mp_play', icon: '🤝', bg: ['Не си сам', 'Изиграй игра в мултиплеър с поне един приятел.'], en: ['Not alone', 'Play a multiplayer run with at least one friend.'] },
   { id: 'mp_win', icon: '🥇', bg: ['Пръв на върха', 'Спечели състезание срещу приятели.'], en: ['First to the top', 'Win a race against friends.'] },

@@ -23,8 +23,9 @@
 //                   full  old {v}  taken (want 'new', the room has players)
 //                   none (want 'join', nobody in the room)
 // (2: the river was laid out anew after 1.2.7: older games would race on another map;
-//  3: the rope and tag modes, emotes and Together's spirits: older games would not know them)
-export const PROTO = 3;
+//  3: the rope and tag modes, emotes and Together's spirits: older games would not know them;
+//  4: the giant's house: older games do not have the map)
+export const PROTO = 4;
 export const MAX_PLAYERS = 4;
 export const GRACE_MS = 20000;   // a dropped player keeps the seat this long
 

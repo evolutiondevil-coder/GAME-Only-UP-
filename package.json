@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test/room.mjs && node test/rope.mjs && node test/reach.mjs && node test/reach.mjs --run=0.88 --acc=0.75 && node test/reach.mjs --map=river && node test/reach.mjs --map=river --run=0.88 --acc=0.75 && node test/reach.mjs --map=city && node test/reach.mjs --map=city --run=0.88 --acc=0.75 && node test/reach.mjs --map=sky && node test/reach.mjs --map=sky --run=0.88 --acc=0.75"
+    "test": "node test/room.mjs && node test/rope.mjs && node test/reach.mjs && node test/reach.mjs --run=0.88 --acc=0.75 && node test/reach.mjs --map=river && node test/reach.mjs --map=river --run=0.88 --acc=0.75 && node test/reach.mjs --map=city && node test/reach.mjs --map=city --run=0.88 --acc=0.75 && node test/reach.mjs --map=sky && node test/reach.mjs --map=sky --run=0.88 --acc=0.75 && node test/reach.mjs --map=house && node test/reach.mjs --map=house --run=0.88 --acc=0.75"
   },
   "keywords": [],
   "author": "Borislav Vartigorov",
