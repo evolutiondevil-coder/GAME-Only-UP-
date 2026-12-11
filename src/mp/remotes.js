@@ -5,7 +5,7 @@
 // heroes are drawn a little in the past (DELAY), between the two snapshots
 // around that moment, so they move evenly however the messages bunch up on
 // the way. A late snapshot is bridged for a moment with the last speed.
-import { Vector3 } from 'three';
+import * as THREE from 'three';
 import { PlayerView } from '../playerView.js';
 import { groundBelow } from '../physics.js';
 
@@ -16,8 +16,42 @@ const DELAY = 170;        // ms behind the shared clock
 const KEEP = 24;          // snapshots kept per player
 const STALE = 3000;       // ms without news: the hero stands still (and fades from the tags)
 
-// flags in a snapshot
-export const F = { GROUND: 1, HANG: 2, CLIMB: 4, GLIDE: 8, HIDE: 16, FIN: 32 };
+// flags in a snapshot (SPIRIT: fallen in Together and waiting for a friend; IT: the chaser in tag)
+export const F = { GROUND: 1, HANG: 2, CLIMB: 4, GLIDE: 8, HIDE: 16, FIN: 32, SPIRIT: 64, IT: 128 };
+
+/** a hero drawn see-through (a spirit waiting for help) or as it was */
+export function ghostly(view, on) {
+  view.rig.root.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = o.material;
+    if (on && !m.userData.solid) {
+      m.userData.solid = [m.transparent, m.opacity, m.depthWrite];
+      m.transparent = true; m.opacity = 0.42; m.depthWrite = false; m.needsUpdate = true;
+    } else if (!on && m.userData.solid) {
+      [m.transparent, m.opacity, m.depthWrite] = m.userData.solid;
+      delete m.userData.solid; m.needsUpdate = true;
+    }
+  });
+}
+
+/** a tall beam of light over a player, seen from far away (a spirit: pale blue; the chaser: red) */
+export function makeBeam() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 40, 16, 1, true), mat);
+  beam.position.y = 20;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.06, 6, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false, fog: false }));
+  ring.rotation.x = Math.PI / 2;
+  g.add(beam, ring);
+  g.beam = beam; g.ring = ring;
+  g.visible = false;
+  g.setKind = (k) => {
+    const c = k === 'it' ? 0xff3b3b : 0x9fe0ff;
+    beam.material.color.setHex(c); ring.material.color.setHex(c);
+  };
+  g.dispose = () => { for (const m of [beam, ring]) { m.geometry.dispose(); m.material.dispose(); } };
+  return g;
+}
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const lerpAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
@@ -45,11 +79,12 @@ export class Remotes {
       view.showGuide = false;
       const tag = document.createElement('div');
       tag.className = 'mp-tag';
-      tag.innerHTML = '<b></b><small></small>';
+      tag.innerHTML = '<i class="emo"></i><b></b><small></small>';
       this.tags.appendChild(tag);
       e = {
         id: p.id, name: '', hero: '', color: colorOf(p.id), view, tag, buf: [], cur: null, groundY: -1e9,
         j: 0, dj: 0, events: [], wasGround: true, lastVy: 0, seen: 0, visible: false,
+        ghost: false, beam: null, beamKind: '', emoT: 0,
       };
       tag.style.setProperty('--c', e.color);
       this.map.set(p.id, e);
@@ -57,10 +92,10 @@ export class Remotes {
       if (view.shadow) view.shadow.visible = false;
       this.castShadows(e);
     }
-    if (p.name && p.name !== e.name) { e.name = p.name; e.tag.firstChild.textContent = p.name; }
+    if (p.name && p.name !== e.name) { e.name = p.name; e.tag.querySelector('b').textContent = p.name; }
     if (p.hero && p.hero !== e.hero) {
       e.hero = p.hero;
-      if (e.view.heroId !== p.hero) { e.view.setHero(p.hero); this.castShadows(e); }
+      if (e.view.heroId !== p.hero) { e.view.setHero(p.hero); this.castShadows(e); if (e.ghost) ghostly(e.view, true); }
     }
     return e;
   }
@@ -86,6 +121,7 @@ export class Remotes {
     if (v.shadow) { this.scene.remove(v.shadow); v.shadow.geometry.dispose(); v.shadow.material.dispose(); }
     for (const x of [v.guide, v.targetRing]) if (x) { this.scene.remove(x); x.geometry.dispose(); x.material.dispose(); }
     for (const b of v.bursts) { this.scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); }
+    if (e.beam) { this.scene.remove(e.beam); e.beam.dispose(); e.beam = null; }
     e.tag.remove();
   }
 
@@ -96,8 +132,39 @@ export class Remotes {
     for (const e of this.map.values()) {
       e.buf.length = 0; e.cur = null; e.events.length = 0;
       e.view.holder.visible = false; if (e.view.shadow) e.view.shadow.visible = false;
-      e.tag.classList.remove('on');
+      e.tag.classList.remove('on', 'sos', 'it');
+      if (e.ghost) { ghostly(e.view, false); e.ghost = false; }
+      if (e.beam) e.beam.visible = false;
     }
+  }
+
+  /** a player's emote: a bubble on the name tag for a few seconds (and the hero waves or cheers) */
+  emote(id, text, anim) {
+    const e = this.map.get(id);
+    if (!e) return false;
+    const el = e.tag.querySelector('.emo');
+    el.textContent = text;
+    e.tag.classList.add('talk');
+    e.emoT = 3.2;
+    if (anim && e.view.startEmote) e.view.startEmote(anim);
+    return e.visible && e.tag.classList.contains('on');
+  }
+
+  /**
+   * where a player is now (not as drawn, a little in the past): the latest
+   * snapshot carried on with its speed for the time since (at most 0.25 s)
+   */
+  present(id, now) {
+    const e = this.map.get(id);
+    if (!e || !e.buf.length) return null;
+    const a = e.buf[e.buf.length - 1];
+    const k = Math.max(0, Math.min(0.25, (now - a.ts) / 1000));
+    const air = !(a.fl & F.GROUND) && !(a.fl & F.HANG);
+    const o = this.tmpP || (this.tmpP = {});
+    o.x = a.x + a.vx * k; o.z = a.z + a.vz * k; o.y = a.y + (air ? a.vy * k : 0);
+    o.vx = a.vx; o.vy = a.vy; o.vz = a.vz;
+    o.fl = a.fl; o.ts = a.ts; o.grounded = !!(a.fl & F.GROUND);
+    return o;
   }
 
   /**
@@ -144,6 +211,7 @@ export class Remotes {
         e.view.holder.visible = false; if (e.view.shadow) e.view.shadow.visible = false;
         e.tag.classList.remove('on');
         e.visible = false;
+        if (e.beam) e.beam.visible = false;
         continue;
       }
       // the two snapshots around the moment drawn
@@ -171,6 +239,24 @@ export class Remotes {
       }
       const n = c && k > 0.5 ? c : a;
       s.fl = n.fl; s.pg = n.pg;
+      // a spirit (Together: fallen, waiting for a friend): see-through, with a beam over it
+      const spirit = !!(n.fl & F.SPIRIT);
+      if (spirit !== e.ghost) { ghostly(e.view, spirit); e.ghost = spirit; e.tag.classList.toggle('sos', spirit); }
+      const it = !!(n.fl & F.IT);
+      e.tag.classList.toggle('it', it);
+      const bk = spirit ? 'sos' : it ? 'it' : '';
+      if (bk && !e.beam) { e.beam = makeBeam(); this.scene.add(e.beam); }
+      if (e.beam) {
+        if (bk !== e.beamKind) { e.beamKind = bk; if (bk) e.beam.setKind(bk); }
+        e.beam.visible = !!bk;
+        if (bk) {
+          e.beam.position.set(s.x, s.y, s.z);
+          const w = 0.75 + 0.25 * Math.sin(time * 5);
+          e.beam.beam.material.opacity = 0.16 + 0.1 * w;
+          e.beam.ring.scale.setScalar(1 + 0.15 * Math.sin(time * 4));
+        }
+      }
+      if (e.emoT > 0) { e.emoT -= dt; if (e.emoT <= 0) e.tag.classList.remove('talk'); }
       s.grounded = !!(n.fl & F.GROUND);
       s.hang = n.fl & F.HANG ? (n.fl & F.CLIMB ? 'climb' : 'hang') : null;
       s.hangK = n.hk || 0;
@@ -201,7 +287,7 @@ export class Remotes {
   placeTag(e, s, camera, w, h, dist, now) {
     const top = e.view.rig.quad ? 0.95 : 2.15;
     const p = this.tmp || (this.tmp = { x: 0, y: 0, z: 0 });
-    const v = this.vec || (this.vec = new Vector3());
+    const v = this.vec || (this.vec = new THREE.Vector3());
     v.set(s.x, s.y + top, s.z).project(camera);
     const behind = v.z > 1 || v.z < -1;
     const on = !behind && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && dist < 220;
@@ -212,7 +298,8 @@ export class Remotes {
     e.tag.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%) scale(${sc.toFixed(2)})`;
     const stale = now - (s.ts || 0) > STALE;
     e.tag.classList.toggle('stale', stale);
-    const pg = Math.floor(s.pg || 0);
-    if (e.tagPg !== pg) { e.tagPg = pg; e.tag.lastChild.textContent = `${pg} m`; }
+    // (the height climbed; in tag: how far away)
+    const txt = this.tagText ? this.tagText(e, s, dist) : `${Math.floor(s.pg || 0)} m`;
+    if (e.tagTxt !== txt) { e.tagTxt = txt; e.tag.lastChild.textContent = txt; }
   }
 }

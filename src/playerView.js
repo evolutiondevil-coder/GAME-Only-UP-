@@ -78,6 +78,8 @@ export class PlayerView {
     this.crouchV = 0;
     this.tuck = 0;        // double-jump tuck timer
     this.cheer = -1;      // the finish: seconds into the cheer (-1: not cheering)
+    this.cheerEnd = 0;    // an emote's short cheer ends here (0: the finish's, until stopped)
+    this.wave = 0;        // an emote: seconds of waving left
     this.air = 0;         // time in the air
     this.showGuide = true;
     this.turntable = false;
@@ -113,8 +115,13 @@ export class PlayerView {
   onJump() { this.crouchV -= 1.5; }
   onLand(impact) { this.crouchV += Math.min(5.5, 1.2 + impact * 0.22); this.tuck = 0; }
   // the finish: hop for joy with the arms up (the animals bounce and wag)
-  startCheer() { this.cheer = 0; }
-  stopCheer() { this.cheer = -1; }
+  startCheer() { this.cheer = 0; this.cheerEnd = 0; }
+  stopCheer() { this.cheer = -1; this.cheerEnd = 0; }
+  // an emote in multiplayer: a wave of the hand, or a short cheer (the animals: always the cheer)
+  startEmote(kind) {
+    if (kind === 'wave' && !this.rig.quad) { this.wave = 2.2; return; }
+    if (this.cheer < 0) { this.cheer = 0; this.cheerEnd = 2.1; }
+  }
   // where in the cheer: c how deep the crouch, a how high in the air (0..1),
   // hop the height off the ground, spin the turn on the third hop
   cheerPhase() {
@@ -224,6 +231,14 @@ export class PlayerView {
         for (const j of Object.keys(tk)) T[j] += (tk[j] - T[j]) * w;
       }
     }
+    // an emote: the right hand up, waving (standing)
+    if (this.wave > 0 && s.grounded && s.speed < 1.5) {
+      const w = Math.min(1, this.wave / 0.3, (2.2 - this.wave) / 0.2 + 0.2);
+      T.shRx += (-2.75 - T.shRx) * w;
+      T.shRz += (-0.45 + Math.sin(time * 11) * 0.38 - T.shRz) * w;
+      T.elR += (-0.55 - T.elR) * w;
+      T.neck += 0.05 * w;
+    }
     // landing crouch: bend legs and arms
     const c = this.crouch;
     if (c > 0) {
@@ -239,6 +254,9 @@ export class PlayerView {
   update(dt, s, groundY, time) {
     const r = this.rig;
     let hop = 0, spin = 0;
+    if (this.wave > 0) this.wave = Math.max(0, this.wave - dt);
+    // (an emote's cheer: over after a while, or at once when the hero runs or jumps)
+    if (this.cheerEnd && (this.cheer >= this.cheerEnd || !s.grounded || Math.hypot(s.vx, s.vz) > 1.2)) { this.cheer = -1; this.cheerEnd = 0; }
     if (this.cheer >= 0) {
       this.cheer += dt;
       const q = this.cheerPhase();

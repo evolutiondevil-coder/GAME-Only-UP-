@@ -67,8 +67,16 @@
 </div>
 <!-- multiplayer: the others' name tags, a hit of fog, the countdown -->
 <div id="mp-tags"></div>
+<div id="emo-self"></div>
 <div id="mp-fog"></div>
 <div id="mp-countdown"></div>
+<!-- multiplayer: emotes, the spirit waiting for help, who chases in tag, watching a friend -->
+<div id="emo-wheel"></div>
+<div id="mp-it"></div>
+<div id="mp-spirit"><b>🆘 <span data-i18n="mpSpirit"></span> · <span id="mp-spirit-n"></span></b><small data-i18n="mpSpiritHint"></small><button class="btn" id="mp-spirit-back"><span data-i18n="mpSpiritBack"></span></button></div>
+<div id="mp-spec"><span class="sp-who"><small data-i18n="mpWatching"></small><b id="mp-spec-name"></b><em id="mp-spec-h"></em></span>
+  <span id="mp-spec-nav"><button class="icon-btn" id="mp-spec-prev" aria-label="Previous">‹</button><button class="icon-btn" id="mp-spec-next" aria-label="Next">›</button></span>
+  <button class="icon-btn" id="mp-spec-close" aria-label="Close">✕</button></div>
 
 <div id="cele"><b data-i18n="celeTitle"></b><small data-i18n="celeSkip"></small></div>
 <div id="ach-toast"><i>🏆</i><div><small></small><b></b></div></div>
@@ -81,6 +89,7 @@
 <button id="btn-pause" class="icon-btn ctl hidden" aria-label="Pause">
   <svg viewBox="0 0 24 24" width="22" height="22"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
 </button>
+<button id="emo-btn" class="ctl hidden" aria-label="Emotes"><svg viewBox="0 0 24 24" width="26" height="26"><circle cx="12" cy="12" r="9" fill="none" stroke="#fff" stroke-width="2"/><circle cx="9" cy="10" r="1.3" fill="#fff"/><circle cx="15" cy="10" r="1.3" fill="#fff"/><path d="M8 14.2a4.6 4.6 0 0 0 8 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
 <button id="pcp-btn" class="ctl hidden" aria-label="Point">
   <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
 </button>
@@ -259,6 +268,7 @@
     <div class="lay-item" data-k="joy"><div class="lay-joy"><i></i></div><span data-i18n="ctlJoy"></span></div>
     <div class="lay-item" data-k="jump"><div class="lay-btn round"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 4l7 8h-4.5v7h-5v-7H5z"/></svg></div><span data-i18n="ctlJump"></span></div>
     <div class="lay-item" data-k="pause"><div class="lay-btn sq"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></div><span data-i18n="ctlPause"></span></div>
+    <div class="lay-item" data-k="emo"><div class="lay-btn round"><svg viewBox="0 0 24 24" width="26" height="26"><circle cx="12" cy="12" r="9" fill="none" stroke="#fff" stroke-width="2"/><circle cx="9" cy="10" r="1.3" fill="#fff"/><circle cx="15" cy="10" r="1.3" fill="#fff"/><path d="M8 14.2a4.6 4.6 0 0 0 8 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></div><span data-i18n="ctlEmo"></span></div>
     <div class="lay-item" data-k="pcp"><div class="lay-btn round"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></div><span data-i18n="ctlPoint"></span></div>
     <div class="lay-panel" id="lay-panel">
       <div class="lay-head">
@@ -325,6 +335,8 @@
             <button data-v="race"><i>🏁</i><span data-i18n="mpMode_race"></span></button>
             <button data-v="coop"><i>🤝</i><span data-i18n="mpMode_coop"></span></button>
             <button data-v="battle"><i>⚡</i><span data-i18n="mpMode_battle"></span></button>
+            <button data-v="rope"><i>🪢</i><span data-i18n="mpMode_rope"></span></button>
+            <button data-v="tag"><i>🏷️</i><span data-i18n="mpMode_tag"></span></button>
           </div>
           <div class="mp-desc" id="mp-mode-desc"></div>
           <div class="set mp-maprow"><span data-i18n="mapH"></span><b id="mp-map"></b>
@@ -353,6 +365,7 @@
       <h2 id="mpres-title"></h2>
       <div class="mpres-sub" id="mpres-sub"></div>
       <div class="mpres-list" id="mpres-list"></div>
+      <button class="btn hidden" id="mpres-watch"><span data-i18n="mpWatch"></span></button>
       <div class="mp-btns"><button class="btn primary" id="mpres-again"><svg class="ic"><use href="#i-restart"/></svg><span data-i18n="mpAgain"></span></button>
       <button class="btn ghost" id="mpres-lobby"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="mpLobbyT"></span></button></div>
     </div>

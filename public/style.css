@@ -721,5 +721,75 @@ body:not(.playing) #mp-tags { display: none; }
 @keyframes cdPop { 0% { transform: scale(1.8); opacity: 0; } 25% { transform: scale(1); opacity: 1; } 85% { opacity: 1; } 100% { transform: scale(0.85); opacity: 0; } }
 @keyframes cdGo { 0% { transform: scale(0.6); opacity: 0; } 25% { transform: scale(1.1); opacity: 1; } 70% { opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
 @keyframes cdIn { from { transform: translateY(14px); opacity: 0; } }
+
+/* emotes: the button, the panel of eight, the bubbles over the heroes */
+#emo-btn { position: fixed; right: calc(70px + var(--sar)); top: calc(8px + var(--sat)); width: 50px; height: 50px; border-radius: 50%; z-index: 5;
+  border: 2px solid rgba(255, 255, 255, 0.75); background: radial-gradient(circle, rgba(124, 255, 107, 0.3), rgba(41, 246, 255, 0.1));
+  display: grid; place-items: center; cursor: pointer; pointer-events: auto; }
+#emo-btn svg { width: 52%; height: 52%; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)); }
+#emo-btn.hidden { display: none; }
+#emo-wheel { position: fixed; z-index: 30; display: none; grid-template-columns: repeat(4, 64px); gap: 6px; padding: 8px; border-radius: 16px;
+  background: rgba(8, 10, 26, 0.82); border: 1px solid rgba(255, 255, 255, 0.15); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); }
+#emo-wheel.on { display: grid; animation: cdIn .18s ease-out both; }
+#emo-wheel button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px 5px; border-radius: 12px;
+  border: 0; background: rgba(255, 255, 255, 0.07); color: #fff; cursor: pointer; touch-action: none; }
+#emo-wheel button:active { background: rgba(124, 255, 107, 0.3); }
+#emo-wheel i { font-style: normal; font-size: 24px; line-height: 1.1; }
+#emo-wheel span { font-size: 10px; font-weight: 700; line-height: 1.1; text-align: center; }
+#emo-wheel u { position: absolute; top: 2px; left: 5px; font-size: 9px; text-decoration: none; opacity: 0.45; }
+body.touch #emo-wheel u { display: none; }
+#emo-self { position: fixed; left: 0; top: 0; z-index: 4; pointer-events: none; display: none; padding: 5px 12px; border-radius: 14px; white-space: nowrap;
+  background: rgba(255, 255, 255, 0.92); color: #15162a; font-weight: 800; font-size: 14px; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35); }
+#emo-self.on { display: block; animation: emoPop .25s ease-out; }
+.mp-tag .emo { display: none; font-style: normal; margin-bottom: 3px; padding: 3px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.92);
+  color: #15162a; font-weight: 800; font-size: 13px; animation: emoPop .25s ease-out; }
+.mp-tag.talk .emo { display: block; }
+@keyframes emoPop { from { transform: scale(0.6); opacity: 0; } }
+.mp-tag.sos { border-bottom-color: #9fe0ff; }
+.mp-tag.sos b::before { content: '🆘 '; }
+.mp-tag.it { border-bottom-color: #ff3b3b; background: rgba(90, 8, 8, 0.7); }
+.mp-tag.it b::before { content: '🏷️ '; }
+body:not(.playing) #emo-self { display: none; }
+body.spec #mp-tags, body.spec #emo-self.on { display: block; }
+body.paused.spec #emo-btn { visibility: visible; }
+
+/* tag: who chases; when it is you, the screen's edge burns red */
+#mp-it { position: fixed; left: 50%; top: calc(10px + var(--sat)); transform: translateX(-50%); z-index: 4; pointer-events: none; display: none;
+  padding: 5px 16px; border-radius: 999px; font-weight: 900; font-size: 14px; letter-spacing: 1px; background: rgba(8, 10, 26, 0.65); }
+#mp-it.on { display: block; }
+body.mp-it #mp-it { background: #e3262e; color: #fff; box-shadow: 0 0 18px rgba(255, 50, 50, 0.7); animation: itPulse 1.2s infinite; }
+@keyframes itPulse { 50% { box-shadow: 0 0 4px rgba(255, 50, 50, 0.3); } }
+body.mp-it #vignette { box-shadow: inset 0 0 90px 10px rgba(255, 30, 30, 0.55); }
+body:not(.playing) #mp-it { display: none; }
+#mp-board > div.it { box-shadow: inset 0 0 0 1px #ff3b3b; background: rgba(110, 10, 14, 0.7); }
+
+/* Together: a fallen spirit waits for a friend */
+#mp-spirit { position: fixed; left: 50%; bottom: calc(26px + var(--sab)); transform: translateX(-50%); z-index: 6; display: none; flex-direction: column;
+  align-items: center; gap: 6px; padding: 10px 18px; border-radius: 16px; background: rgba(8, 20, 40, 0.78); border: 1px solid rgba(159, 224, 255, 0.6); text-align: center; }
+#mp-spirit.on { display: flex; }
+#mp-spirit b { font-size: 16px; color: #bfeaff; font-variant-numeric: tabular-nums; }
+#mp-spirit small { font-size: 12px; opacity: 0.85; max-width: 280px; }
+#mp-spirit .btn { min-height: 38px; padding: 6px 16px; font-size: 12px; letter-spacing: 1px; pointer-events: auto; }
+body.paused #mp-spirit { visibility: hidden; }
+
+/* watching a friend */
+#mp-spec { position: fixed; left: 50%; bottom: calc(18px + var(--sab)); transform: translateX(-50%); z-index: 6; display: none; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 16px; border-radius: 18px; background: rgba(8, 10, 26, 0.75); border: 1px solid var(--c, #fff); pointer-events: auto; }
+#mp-spec.on { display: flex; }
+#mp-spec .sp-who { display: flex; flex-direction: column; line-height: 1.15; min-width: 120px; }
+#mp-spec small { font-size: 10px; letter-spacing: 1px; opacity: 0.75; }
+#mp-spec b { font-size: 16px; color: var(--c, #fff); }
+#mp-spec em { font-style: normal; font-size: 12px; opacity: 0.85; font-variant-numeric: tabular-nums; }
+#mp-spec .icon-btn { width: 42px; height: 42px; font-size: 22px; color: #fff; }
+#mp-spec-nav { display: flex; gap: 6px; }
+#mp-spec-nav.hidden { display: none; }
+body.spec .hud-tl, body.spec .hud-tr, body.spec #pw-toast, body.spec #hint, body.spec #zone-banner, body.spec #mp-spirit { display: none; }
+#mpres-watch { width: 100%; }
+#mpres-watch.hidden { display: none; }
+
+/* five modes in the lobby */
+#mp-mode { grid-auto-flow: row; grid-template-columns: repeat(5, 1fr); }
+#mp-mode button { padding: 6px 2px; }
+#mp-mode button span { font-size: 11px; letter-spacing: 0; line-height: 1.15; }
 .fghost { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 .fghost button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

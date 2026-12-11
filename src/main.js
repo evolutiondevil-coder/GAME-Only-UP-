@@ -212,7 +212,7 @@ const weather = SKY ? new SkyWeather(level) : null;
 if (SKY) { world.weather = weather; setWind((p, dt) => weather.wind(p, dt, G.T)); }
 else setWind(null);
 const input = new Input({ layer: $('touch-layer'), joyBase: $('joy-base'), joyKnob: $('joy-knob'), jumpBtn: $('jump-btn'), canvas });
-const ctlEls = { jump: $('jump-btn'), pause: $('btn-pause'), pcp: $('pcp-btn'), joyBase: $('joy-base'), joyKnob: $('joy-knob') };
+const ctlEls = { jump: $('jump-btn'), pause: $('btn-pause'), pcp: $('pcp-btn'), emo: $('emo-btn'), joyBase: $('joy-base'), joyKnob: $('joy-knob') };
 const relayout = () => applyLayout(settings.layout, ctlEls, input);
 const GUIDE_COLOR = WORLD === 'real' ? 0xffffff : 0x29f6ff;
 function applyContrast() {
@@ -655,15 +655,26 @@ function spawnAtPoint() {
     placePlayer(player, p.x, p.y, p.z, p.facing);
     copyPrev();
     rig.snap(p.x, p.y, p.z, p.facing);
-  } else spawnAt(G.cp);
+  } else if (G.mp && G.mp.slotOffset) besideCp(G.cp, G.mp.slotOffset);
+  else spawnAt(G.cp);
 }
-function respawn(water = false) {
+// multiplayer: at a flag side by side with the others (where there is ground)
+function besideCp(i, off) {
+  spawnAt(i);
+  const cp = level.checkpoints[i], h = Math.atan2(cp.nx - cp.x, cp.nz - cp.z);
+  const x = cp.x + Math.cos(h) * off, z = cp.z - Math.sin(h) * off;
+  if (Math.abs(groundBelow(cols, x, cp.y + 0.5, z) - cp.y) < 0.3) { placePlayer(player, x, cp.y, z, h); copyPrev(); rig.snap(x, cp.y, z, h); }
+}
+// back to the flag (o.force: not as a spirit in Together; o.team: the rope pulled you down with a friend)
+function respawn(water = false, o = {}) {
+  if (!o.force && !o.team && G.mp && G.mp.trySpirit(water)) { G.falls++; toast(t('mpSpirit'), true); sound.fall(); vibrate(40); return; }
   G.respawnT = water ? 0.45 : 0.28;
   $('fade').classList.add('on');
-  G.falls++;
-  toast(t(water ? 'splash' : 'fell'), true);
+  if (!o.noCount && !o.team) G.falls++;
+  toast(o.team || t(water ? 'splash' : 'fell'), true);
   if (water) sound.splash(); else sound.fall();
   vibrate(40);
+  if (G.mp && !o.team) G.mp.onRespawn();
 }
 // the river: in the water. The rescue bubble still saves you; otherwise back
 // to the last flag (or the start in Hardcore).
@@ -746,6 +757,7 @@ function win() {
 // A run in a multiplayer room (src/mp/mp.js): everyone from the start, timed
 // by the room's clock. Your own climb stays saved for later, apart from it.
 function startMpRun(run, off) {
+  mpWatch(false);
   stopCele();
   ghost.hide();
   if (G.hasRun) saveRun();
@@ -760,13 +772,8 @@ function startMpRun(run, off) {
   ghostData = null; ghost.set(null);
   resetDynamics(level);
   stepDyn(0);
-  spawnAt(0);
   // side by side with the others, where there is ground
-  if (off) {
-    const cp = level.checkpoints[0], h = Math.atan2(cp.nx - cp.x, cp.nz - cp.z);
-    const x = cp.x + Math.cos(h) * off, z = cp.z - Math.sin(h) * off;
-    if (Math.abs(groundBelow(cols, x, cp.y + 0.5, z) - cp.y) < 0.3) { placePlayer(player, x, cp.y, z, h); copyPrev(); rig.snap(x, cp.y, z, h); }
-  }
+  if (off) besideCp(0, off); else spawnAt(0);
   $('fade').classList.remove('on');
   world.setCheckpointState(0);
   startPlaying();
@@ -774,6 +781,7 @@ function startMpRun(run, off) {
 }
 // out of the multiplayer run (back to the room's lobby)
 function leaveMpRun() {
+  mpWatch(false);
   G.mp = null;
   stopCele();
   ghost.hide();
@@ -812,10 +820,38 @@ function mpFinish(label) {
   $('cele').querySelector('b').textContent = label;
   startCele();
 }
+// at the top: watch a friend who is still climbing (the camera follows them; drag to look around)
+function mpWatch(on) {
+  if (!!G.spec === on) return;
+  G.spec = on;
+  G.specManualT = 9;
+  document.body.classList.toggle('spec', on);
+  $('hud').classList.toggle('hidden', !on);
+  input.releaseAll();
+  if (on) { showScreen(null); input.enabled = true; rig.dist = settings.camDist; }
+  else input.enabled = false;
+}
+// the camera behind the friend being watched (it swings in behind them while they move)
+function specCamera(dt, s) {
+  const c = input.consumeCamera();
+  const base = c.src === 'mouse' ? 0.0024 : 0.0058, k0 = base * settings.sens;
+  rig.rotate(-c.dx * k0, (settings.invertY ? -1 : 1) * c.dy * k0);
+  if (c.dx || c.dy) G.specManualT = 0; else G.specManualT += dt;
+  const sp = Math.hypot(s.vx, s.vz);
+  if (G.specManualT < 1.2 || sp < 1.2) return;
+  const d = Math.atan2(Math.sin(Math.atan2(-s.vx, -s.vz) - rig.yaw), Math.cos(Math.atan2(-s.vx, -s.vz) - rig.yaw));
+  rig.yaw += d * (1 - Math.exp(-dt * 2 * Math.min(1, sp / 5))) * (Math.abs(d) > 2.4 ? 0 : 1);
+  rig.pitch += (0.3 - rig.pitch) * (1 - Math.exp(-dt * 1.2));
+}
+// the rope: a friend fell back to the flag, and you with them
+function mpTeamFall(msg) { respawn(false, { team: msg }); }
 // co-op: a friend raised a flag higher up: it is yours too
 function mpCheckpoint(i) {
   G.cp = i;
   G.pcp = null;
+  // (far below it: no "fall" for that; the fall is measured from where you climb now, as after a glide down)
+  const c = level.checkpoints[i];
+  if (player.y < c.y - 1) G.low = G.low == null ? player.y : Math.min(G.low, player.y);
   syncFlag();
   world.setCheckpointState(i, true);
   sound.checkpoint();
@@ -1024,6 +1060,7 @@ function physicsStep(dt) {
   inp.mz = f.z * m.y + r.z * m.x;
   inp.jumpHeld = input.jumpHeld;
   if (input.jumpPressed) { inp.jumpPressed = true; input.jumpPressed = false; }
+  if (G.mp) G.mp.preStep(dt, inp);   // the rope's pull
   stepPlayer(player, inp, cols, dt);
   if (SKY && G.respawnT < 0) { weather.hazards(player, G.T); weatherEvents(true); }
   for (let i = 0; i < player.events.length; i++) handleEvent(player.events[i]);
@@ -1096,7 +1133,7 @@ function trackLow() {
   else if (G.low != null && player.grounded) G.low = player.y >= ref - 1 ? null : player.y;
 }
 function fellTooFar() {
-  if (player.gliding) return false;
+  if (player.gliding || (G.mp && G.mp.held())) return false;   // (hanging on the rope under a friend: held)
   const ref = respawnPoint().y;
   return player.y < (G.low != null ? Math.min(G.low, ref) : ref) - RESPAWN_DROP;
 }
@@ -1403,6 +1440,14 @@ function frame(now) {
     const camH = 16 + Math.sin(G.menuT * 0.05) * 6; // never down in the tree crowns
     camera.position.set(Math.cos(menuAngle) * 40, camH, Math.sin(menuAngle) * 40);
     camera.lookAt(0, camH + 10, 0);
+  } else if (G.spec && mp.specTarget()) {
+    // watching a friend who is still climbing
+    const s = mp.specTarget(), e = mp.remotes.get(mp.spec.id);
+    rig.dist = settings.camDist * ((e && e.view.rig.camScale) || 1);
+    rig.lookH = (e && e.view.rig.lookH) || 1.45;
+    specCamera(dt, s);
+    if (RIVER) world.camSolid.hint = camHint;
+    rig.update(dt, s.x, s.y, s.z, s.vy, cols);
   } else {
     // the animals are smaller: the camera comes closer and aims lower
     rig.dist = settings.camDist * (view.rig.camScale || 1);
@@ -1445,7 +1490,7 @@ function frame(now) {
     }
   }
   // the finish: look up a little, to the fireworks
-  if (G.cele && !G.heroView) {
+  if (G.cele && !G.heroView && !G.spec) {
     const C = G.cele;
     C.t += realDt;
     if (!C.done && C.t >= C.dur) endCele(true);
@@ -1493,7 +1538,8 @@ function frame(now) {
   const inRun = G.state === 'playing' || G.state === 'paused';
   fxView.update(dt, world.time, vs, inRun && player.gliding, heroTop(), inRun ? G.rescue : null);
   const noGrabPk = innateGrab();
-  focus.x = rx; focus.y = ry; focus.z = rz;
+  const sf = G.spec && mp.specTarget();   // (watching a friend: the world around them)
+  focus.x = sf ? sf.x : rx; focus.y = sf ? sf.y : ry; focus.z = sf ? sf.z : rz;
   pickups.update(dt, world.time, focus, (i) => !(noGrabPk && pkSpots[i].type === 'grab') && !(G.mp && G.mp.hidesSpot(i)) && (G.state === 'menu' || !pkTaken(i)));
   if (G.state === 'menu') { stepDyn(G.menuT); if (SKY) stepWeather(G.menuT, dt, null); } // the tower stays alive behind the menu
   if (CITY) {
@@ -1764,7 +1810,7 @@ function bindUI() {
   click('btn-psettings', () => { settingsReturn = 'scr-pause'; syncSettingsUI(); showScreen('scr-settings'); });
   click('btn-sback', () => { if (settingsReturn === 'scr-title') refreshTitle(); showScreen(settingsReturn); });
   click('btn-resume', () => resume());
-  click('btn-tocp', () => { spawnAtPoint(); resume(); });
+  click('btn-tocp', () => { spawnAtPoint(); if (G.mp) G.mp.onRespawn(); resume(); });
   click('btn-ach', () => openAch());
   click('btn-ach-back', () => { refreshTitle(); showScreen('scr-title'); });
   click('btn-layout', () => openLayout());
@@ -2038,6 +2084,8 @@ const mp = new MP({
   makePickups: (spots) => new PickupView(scene, spots),
   loadGhost: () => loadGhost('normal') || loadGhost('hardcore'),
   startRun: startMpRun, leaveRun: leaveMpRun, finishRun: mpFinish, setCheckpoint: mpCheckpoint, picked: mpPicked, hitToast: mpHitToast,
+  heroView: view, watch: mpWatch, teamFall: mpTeamFall,
+  respawnNow: (water) => respawn(water, { force: true, noCount: true }),
   place: (x, y, z, f) => { placePlayer(player, x, y, z, f); },
   toTitle: () => { refreshTitle(); showScreen('scr-title'); },
   // the room plays another map: load it (back in the room after the reload)

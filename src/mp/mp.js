@@ -20,11 +20,22 @@
 //            stand on them together. The team is done when all are at the top.
 //   battle - a race where every other capsule is an attack: wind, ice, fog or
 //            weight hits the players ahead of you; a shield stops one hit.
+//   rope   - one team tied together, each to the next (rope.js): the rope
+//            catches a fall and a friend hauls you up; when one falls back
+//            to a flag, the whole team does. Flags are shared.
+//   tag    - one chases, the others run, anywhere on the map; a touch and the
+//            one touched chases. After 3 minutes the one who chased least wins.
+// In every mode: emotes and quick phrases (emotes.js); in Together a fall
+// leaves you as a spirit where you last stood, for a friend to come and bring
+// you back (or back to the flag after a while); and once at the top you can
+// watch a friend who is still climbing.
 // A friend's ghost can be shared in the room and raced later alone.
 import * as THREE from 'three';
 import { Session } from './net/session.js';
 import { WsTransport, LanTransport, lan, onLan } from './net/transports.js';
-import { Remotes, F, colorOf } from './remotes.js';
+import { Remotes, F, colorOf, ghostly } from './remotes.js';
+import { Emotes, EMOTES, EMOTE } from './emotes.js';
+import { ropeStep, ropeEdge, RopeView, ROPE } from './rope.js';
 import { MAX_PLAYERS } from './net/room.js';
 import { HEROES } from '../characters.js';
 import { POWER, grant, consume, PK_RADIUS } from '../powerups.js';
@@ -42,7 +53,16 @@ const ATK_RESPAWN = 25;          // s: an attack capsule comes back (for you) af
 const LIFT_HOLD = 1.2;           // s: two on a lift pad together for this long and up it goes
 const LIFT_FLY = 2.4;            // s: the flight to the next flag
 const MAPS = ['tower', 'city', 'river', 'sky'];
-const MODES = ['race', 'coop', 'battle'];
+const MODES = ['race', 'coop', 'battle', 'rope', 'tag'];
+const TEAM = new Set(['coop', 'rope']);   // one team: shared flags, done when all are at the top
+const SPIRIT_T = 9;              // s a fallen spirit waits for a friend (Together)
+const SPIRIT_R = 1.6;            // m: a friend this close brings you back
+const TAG_DUR = +((/[?&]tagdur=(\d+)/.exec(location.search) || [0, 180])[1]);   // s: a round of tag (?tagdur=: the tests)
+const TAG_HEAD = 3;              // s: the first chaser waits, the others run
+const TAG_BACK = 3;              // s: no tagging straight back
+const TAG_R = 1.05, TAG_DY = 1.6;
+// (not firm footing to come back to: it springs, sinks, crumbles or blinks away)
+const LOOSE = new Set(['bounce', 'boost', 'crumble', 'sink', 'blink', 'lift']);
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -83,6 +103,18 @@ export class MP {
     this.remotes = new Remotes(api.scene, api.cols, { shadows: api.realShadows, tags: $('mp-tags') });
     this.atkView = null; this.atkSpots = null;
     this.lifts = null;
+    this.ropeView = null;
+    this.ropeSt = { held: false, haul: false, rejumpT: 0, holdT: 0, tension: 0 };
+    this.ropeEdges = new Map(); this.edgeT = 0;
+    this.spirit = null;        // Together: fallen, waiting where I last stood { t, x, y, z, facing, water }
+    this.footing = null;       // ...that place
+    this.tag = null;           // tag: { it, n, at, tot: Map id -> ms chased, done }
+    this.spec = null;          // watching a friend: { id }
+    this.emotes = $('emo-btn') ? new Emotes({
+      btn: $('emo-btn'), wheel: $('emo-wheel'), self: $('emo-self'), t: (k) => this.t(k),
+      send: (k) => { if (this.connected) this.ses.send({ t: 'emo', k }); },
+      onLocal: (k, x) => { if (x.anim) this.api.heroView.startEmote(x.anim); },
+    }) : null;
     this.bind();
   }
 
@@ -105,6 +137,9 @@ export class MP {
     return k;
   }
   nameOf(id) { const p = this.ses && this.ses.players.get(id); return p ? p.name : '?'; }
+  /** one team (shared flags, all to the top)? */
+  get team() { return !!this.run && TEAM.has(this.run.mode); }
+  get mode() { return this.run ? this.run.mode : ''; }
   /** the players now in this run (that we have heard from in it), and me */
   runIds() {
     const ids = [this.me];
@@ -159,6 +194,10 @@ export class MP {
     ses.on('atk', (m) => this.onAtk(m));
     ses.on('blk', (m) => { if (m.to === this.me || m.to === undefined) this.feed(`🛡️ ${esc(this.nameOf(m.from))} ${this.t('mpBlocked')}`); });
     ses.on('ghost', (m) => this.onGhost(m));
+    ses.on('emo', (m) => this.onEmote(m));
+    ses.on('rfall', (m) => this.onRopeFall(m));
+    ses.on('sos', (m) => { if (this.inRun && m.r === this.run.id && this.myFin == null) this.feed(`🆘 ${esc(this.nameOf(m.from))} ${this.t('mpSos')}`); });
+    ses.on('tag', (m) => this.applyTag(m));
     ses.on('left', (m) => { const s = this.ps.get(m.from); if (s && this.run && m.r === this.run.id) { s.r = 0; this.checkTeam(); } });
     ses.start();
   }
@@ -452,7 +491,15 @@ export class MP {
     if (!this.isHost || !this.connected) return;
     const r = this.room || {};
     const id = (Date.now() % 2e9) + Math.floor(Math.random() * 1000);
-    this.setRoom({ run: { id, at: Math.round(this.now() + COUNTDOWN), mode: MODES.includes(r.mode) ? r.mode : 'race', pw: r.mode === 'battle' ? true : r.pw !== false } });
+    const mode = MODES.includes(r.mode) ? r.mode : 'race';
+    const run = { id, at: Math.round(this.now() + COUNTDOWN), mode, pw: mode === 'battle' ? true : r.pw !== false };
+    if (mode === 'tag') {
+      // the first chaser: one of the players here, by lot
+      const here = [...this.ses.players.values()].filter((p) => p.on).map((p) => p.id);
+      run.it = here.length ? here[Math.floor(Math.random() * here.length)] : this.me;
+      run.dur = TAG_DUR;
+    }
+    this.setRoom({ run });
   }
 
   /** share my best ghost of this map with the room */
@@ -478,7 +525,13 @@ export class MP {
   beginRun(run) {
     if (!MODES.includes(run.mode)) run.mode = 'race';
     if (this.inRun) this.endRun(true);
+    this.stopWatch(false);
     this.run = run; this.inRun = true; this.myFin = null;
+    this.spirit = null; this.footing = null; this.itShown = '';
+    Object.assign(this.ropeSt, { held: false, haul: false, rejumpT: 0, holdT: 0, tension: 0 }); this.ropeEdges.clear();
+    this.tag = run.mode === 'tag' ? { it: Number.isInteger(run.it) ? run.it : 0, n: 0, at: run.at + TAG_HEAD * 1000, tot: new Map(), done: false, dur: (+run.dur || TAG_DUR) * 1000 } : null;
+    // (the others' tags: how far away they are in tag, else how high)
+    this.remotes.tagText = this.tag ? (e, s) => `${Math.round(Math.hypot(s.x - this.api.player.x, s.y - this.api.player.y, s.z - this.api.player.z))} m` : null;
     this.jumps = 0; this.djumps = 0; this.snapT = 0;
     this.drive = null; this.cool.boost = this.cool.catch = 0; this.pad = -1; this.padT = 0;
     this.atkTaken = {}; this.hits = 0; this.fogT = 0; this.teamDone = false;
@@ -494,6 +547,7 @@ export class MP {
     $('mp-hud').classList.add('on');
     $('mp-countdown').className = '';
     this.lastCount = null;
+    if (this.emotes) this.emotes.show(true);
     this.renderBoard();
   }
 
@@ -503,7 +557,10 @@ export class MP {
     this.inRun = false;
     if (this.ses && this.run && this.myFin == null) this.ses.send({ t: 'left', r: this.run.id });
     this.drive = null;
+    this.stopWatch(false);
+    if (this.spirit) this.clearSpirit();
     this.teardownMode();
+    if (this.emotes) this.emotes.show(false);
     $('mp-hud').classList.remove('on');
     $('mp-fog').classList.remove('on');
     $('mp-countdown').className = '';
@@ -532,10 +589,15 @@ export class MP {
     } else if (this.atkView) this.atkView.setVisible(false);
     // co-op: lift pads on every other flag (never the last one before the top)
     if (mode === 'coop') this.buildLifts();
+    if (mode === 'rope') this.ropeView = new RopeView(this.api.scene);
+    document.body.classList.toggle('mode-tag', mode === 'tag');
   }
 
   teardownMode() {
     if (this.atkView) this.atkView.setVisible(false);
+    if (this.ropeView) { this.ropeView.dispose(); this.ropeView = null; }
+    document.body.classList.remove('mode-tag', 'mp-it');
+    $('mp-it').classList.remove('on');
     if (this.lifts) {
       for (const l of this.lifts) { this.api.scene.remove(l.g); l.g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
       this.lifts = null;
@@ -547,6 +609,7 @@ export class MP {
     if (!this.inRun) return false;
     const sp = this.api.pkSpots[i];
     if (sp.type === 'slow' || sp.type === 'stable') return true;   // they would bend the shared clock
+    if (sp.type === 'flag' && this.run.mode === 'rope') return true;  // tied together: one flag for all
     return this.run.mode === 'battle' && !!this.atkSet && this.atkSet.has(i);
   }
 
@@ -582,10 +645,138 @@ export class MP {
   mods(m) {
     const fx = this.G.fx;
     if ((fx.t.iced || 0) > 0) { m.acc *= 0.2; m.run *= 0.92; }
+    if (!this.inRun) return;
+    // hauling a friend who hangs on the rope below: slowly
+    if (this.ropeSt.haul) m.run *= ROPE.HAUL_RUN;
+    // tag: the first chaser waits while the others run
+    if (this.tag && this.tag.it === this.me && this.tag.n === 0 && this.now() < this.tag.at) { m.run = 0; m.jump = 0; m.airJumps = 0; }
+  }
+
+  /** before each physics step: the rope's pull */
+  preStep(dt, inp) {
+    if (!this.inRun || this.myFin != null || this.run.mode !== 'rope' || this.frozen() || this.G.respawnT >= 0) { this.ropeSt.held = false; this.ropeSt.haul = false; this.ropeSt.holdT = 0; return; }
+    const now = this.now(), others = [], p = this.api.player;
+    // (the edge the rope bends over: looked for 20 times a second)
+    const look = (this.edgeT -= dt) <= 0;
+    if (look) this.edgeT = 0.05;
+    for (const id of this.ropeMates()) {
+      const q = this.remotes.present(id, now);
+      const e = this.remotes.get(id);
+      if (!q || (q.fl & (F.HIDE | F.FIN))) continue;
+      const o = { x: q.x, y: q.y, z: q.z, grounded: q.grounded, top: e && e.view.rig.quad ? 0.4 : 0.95, pv: null };
+      if (look) this.ropeEdges.set(id, ropeEdge(this.api.cols, p, o));
+      o.pv = this.ropeEdges.get(id) || null;
+      others.push(o);
+    }
+    ropeStep(p, others, inp, dt, this.ropeSt, this.attach(this.api.heroView));
+  }
+
+  /** where the rope is tied on a hero (the waist) */
+  attach(view) { return view.rig.quad ? 0.4 : 0.95; }
+
+  /** the team on the rope, in seat order: those still climbing (the rope closes up over the others) */
+  ropeChain() {
+    return this.runIds().filter((id) => id === this.me ? this.myFin == null : this.ps.get(id).fin == null && this.fresh(id)).sort((a, b) => a - b);
+  }
+
+  /** the friends next to me on the rope */
+  ropeMates() {
+    const ids = this.ropeChain(), i = ids.indexOf(this.me);
+    return i < 0 ? [] : [ids[i - 1], ids[i + 1]].filter((x) => x !== undefined);
+  }
+
+  /** held by the rope under a friend: no fall back to the flag for hanging there */
+  held() { return !!(this.inRun && this.run.mode === 'rope' && this.ropeSt.held); }
+
+  /** I fell back to a flag: tied together, the whole team does */
+  onRespawn() {
+    if (this.spirit) this.clearSpirit();   // ("to the flag" from the pause menu)
+    if (this.inRun && this.run.mode === 'rope' && this.myFin != null) return;
+    if (this.inRun && this.run.mode === 'rope' && this.connected) this.ses.send({ t: 'rfall', r: this.run.id });
+  }
+
+  onRopeFall(m) {
+    if (!this.inRun || m.r !== this.run.id || this.run.mode !== 'rope' || this.myFin != null || this.frozen()) return;
+    if (this.G.respawnT >= 0 || this.G.state !== 'playing') return;
+    this.api.teamFall(`🪢 ${this.nameOf(m.from)} ${this.t('mpRopeFall')}`);
+    this.feed(`🪢 ${esc(this.nameOf(m.from))} ${this.t('mpRopeFall')}`);
+  }
+
+  // ------------------------------------------------------------------ Together: the spirit
+  /** a fall that would send me back to the flag: wait for a friend instead, where I last stood */
+  trySpirit(water) {
+    if (!this.inRun || this.run.mode !== 'coop' || this.myFin != null || this.spirit || this.frozen() || !this.connected) return false;
+    const f = this.footing, cps = this.api.level.checkpoints;
+    if (!f) return false;
+    const cp = cps[Math.min(this.G.cp, cps.length - 1)];
+    if (f.y < cp.y - 1) return false;                                                 // the flag is higher: go there
+    if (f.y < cp.y + 1.5 && Math.hypot(f.x - cp.x, f.z - cp.z) < 12) return false;   // as good as the flag
+    // a friend who can still come
+    if (!this.runIds().some((id) => id !== this.me && this.ps.get(id).fin == null && this.fresh(id))) return false;
+    this.spirit = { t: SPIRIT_T, x: f.x, y: f.y, z: f.z, facing: f.facing, water: !!water };
+    const p = this.api.player;
+    this.api.place(f.x, f.y + 0.5, f.z, f.facing);
+    p.vx = p.vy = p.vz = 0; p.hang = null;
+    ghostly(this.api.heroView, true);
+    this.ses.send({ t: 'sos', r: this.run.id });
+    this.api.sound.bubble();
+    this.api.vibrate([20, 40, 20]);
+    $('mp-spirit').classList.add('on');
+    this.renderSpirit();
+    return true;
+  }
+
+  renderSpirit() {
+    if (!this.spirit) return;
+    const n = Math.max(0, Math.ceil(this.spirit.t));
+    if (n !== this.spiritN) { this.spiritN = n; $('mp-spirit-n').textContent = n; }
+  }
+
+  /** each physics step while a spirit: hover there; a friend who comes brings me back */
+  spiritStep(dt) {
+    const S = this.spirit, p = this.api.player;
+    S.t -= dt;
+    p.x = S.x; p.z = S.z; p.y = S.y + 0.45 + Math.sin(this.G.T * 3) * 0.08;
+    p.vx = p.vy = p.vz = 0; p.grounded = true; p.ground = null; p.hang = null; p.gliding = false;
+    p.facing = S.facing;
+    const now = this.now();
+    for (const e of this.remotes.map.values()) {
+      const q = this.remotes.present(e.id, now);
+      if (!q || !this.fresh(e.id) || (q.fl & (F.SPIRIT | F.HIDE | F.FIN))) continue;
+      const s = this.ps.get(e.id);
+      if (!s || s.r !== this.run.id) continue;
+      if (Math.hypot(q.x - S.x, q.z - S.z) < SPIRIT_R && Math.abs(q.y - S.y) < 2.2) { this.revive(e.id); return; }
+    }
+    if (S.t <= 0) this.spiritOver();
+  }
+
+  revive(by) {
+    const S = this.spirit;
+    this.clearSpirit();
+    this.api.place(S.x, S.y + 0.05, S.z, S.facing);
+    this.ses.send({ t: 'help', to: by, k: 'revive' });
+    this.feed(`🛟 ${esc(this.nameOf(by))} ${this.t('mpSaved')}`);
+    this.api.toast(`${this.nameOf(by)} ${this.t('mpSaved')}`);
+    this.api.sound.pop(); this.api.vibrate([10, 30, 10]);
+  }
+
+  /** nobody came (or "back to the flag"): the fall after all */
+  spiritOver() {
+    const S = this.spirit;
+    if (!S) return;
+    this.clearSpirit();
+    this.api.respawnNow(S.water);
+  }
+
+  clearSpirit() {
+    this.spirit = null; this.spiritN = -1;
+    ghostly(this.api.heroView, false);
+    $('mp-spirit').classList.remove('on');
   }
 
   /** a lift flight or a friend's pull moves the hero (true: it did this step) */
   driveStep(dt) {
+    if (this.spirit) { this.spiritStep(dt); return true; }
     const d = this.drive;
     if (!d) return false;
     const p = this.api.player;
@@ -614,6 +805,135 @@ export class MP {
     const mode = this.run.mode;
     if (mode === 'coop') this.coopStep(dt, p);
     if (mode === 'battle') this.battleStep(p);
+    if (mode === 'tag') this.tagStep();
+    // Together: the last firm footing (where a fall leaves the spirit)
+    const g = p.ground;
+    if (mode === 'coop' && p.grounded && g && !g.dynamic && !LOOSE.has(g.kind)) {
+      const f = this.footing || (this.footing = { x: 0, y: 0, z: 0, facing: 0 });
+      f.x = p.x; f.y = p.y; f.z = p.z; f.facing = p.facing;
+    }
+  }
+
+  // ------------------------------------------------------------------ tag
+  /** the chaser: a touch passes it on */
+  tagStep() {
+    const T = this.tag;
+    if (!T || T.done || T.it !== this.me) return;
+    const now = this.now();
+    if (now < T.at + (T.n ? TAG_BACK * 1000 : 0)) return;
+    const p = this.api.player;
+    for (const e of this.remotes.map.values()) {
+      const s = this.ps.get(e.id);
+      if (!s || s.r !== this.run.id || !this.fresh(e.id)) continue;
+      const q = this.remotes.present(e.id, now);
+      if (!q || (q.fl & F.HIDE)) continue;
+      if (Math.hypot(q.x - p.x, q.z - p.z) < TAG_R && Math.abs(q.y - p.y) < TAG_DY) {
+        // (to everyone: "who", not "to", which the room server reads as a message for that one player only)
+        const m = { t: 'tag', who: e.id, n: T.n + 1, at: Math.round(now), r: this.run.id };
+        this.ses.send(m);
+        this.applyTag({ ...m, from: this.me });
+        return;
+      }
+    }
+  }
+
+  /** a touch (mine or another's): the one touched chases now */
+  applyTag(m) {
+    const T = this.tag;
+    if (!T || T.done || !this.run || m.r !== this.run.id || !Number.isInteger(m.who) || !Number.isFinite(m.at) || !(m.n > T.n)) return;
+    if (m.n === T.n + 1) T.tot.set(T.it, (T.tot.get(T.it) || 0) + Math.max(0, m.at - T.at));
+    T.from = T.it; T.it = m.who; T.n = m.n; T.at = m.at;
+    const by = m.from === this.me ? this.myName() : this.nameOf(m.from), who = m.who === this.me ? this.myName() : this.nameOf(m.who);
+    this.feed(`🏷️ ${esc(by)} ${this.t('mpTagged')} ${esc(who)}`);
+    if (m.who === this.me) {
+      this.api.toast(this.t('mpIt'), true);
+      this.api.sound.crumble(); this.api.vibrate([40, 30, 40]);
+    } else if (m.from === this.me) { this.api.sound.checkpoint(); this.api.vibrate(20); }
+    this.renderIt();
+  }
+
+  renderIt() {
+    const me = !!(this.tag && this.tag.it === this.me && !this.tag.done);
+    document.body.classList.toggle('mp-it', me);
+    $('mp-it').classList.toggle('on', !!this.tag && !this.tag.done);
+    if (this.tag) $('mp-it').textContent = me ? this.t('mpIt') : `🏷️ ${this.nameOf(this.tag.it)} ${this.t('mpItIs')}`;
+  }
+
+  /** ms chased so far */
+  itTime(id) {
+    const T = this.tag;
+    if (!T) return 0;
+    let v = T.tot.get(id) || 0;
+    if (id === T.it && !T.done) v += Math.max(0, Math.min(this.now(), this.run.at + T.dur) - T.at);
+    return v;
+  }
+
+  /** the round is over: everyone at once; the one who chased least wins */
+  tagEnd() {
+    const T = this.tag, end = this.run.at + T.dur;
+    T.tot.set(T.it, (T.tot.get(T.it) || 0) + Math.max(0, end - T.at));
+    T.at = end; T.done = true;
+    const ids = this.runIds();
+    for (const id of ids) { const s = this.ps.get(id); if (s) s.fin = T.dur / 1000; }
+    this.myFin = T.dur / 1000;
+    this.renderIt();
+    const rows = this.standings();
+    const place = 1 + rows.findIndex((r) => r.id === this.me);
+    if (ids.length > 1) this.api.ach.unlock('mp_play');
+    if (place === 1 && ids.length > 1) this.api.ach.unlock('mp_tag');
+    this.api.finishRun(place === 1 ? this.t('mpTagWin') : `${this.t('ord' + Math.min(4, place))} ${this.t('mpPlace')}`);
+  }
+
+  // ------------------------------------------------------------------ emotes
+  emote(k) { if (this.emotes && this.inRun) this.emotes.pick(k); }
+
+  onEmote(m) {
+    const x = EMOTE[m.k];
+    if (!x || !this.inRun) return;
+    const shown = this.remotes.emote(m.from, this.emotes ? this.emotes.text(m.k) : x.e, x.anim);
+    // (someone out of sight: in the messages instead)
+    if (!shown) this.feed(`${esc(this.nameOf(m.from))}: ${esc(this.emotes ? this.emotes.text(m.k) : x.e)}`);
+  }
+
+  // ------------------------------------------------------------------ watching a friend
+  /** the others still climbing in this run, highest first */
+  climbers() {
+    if (!this.run || this.run.mode === 'tag') return [];
+    return this.runIds().filter((id) => id !== this.me && this.ps.get(id).fin == null && this.fresh(id) && this.remotes.pos(id))
+      .sort((a, b) => this.ps.get(b).pg - this.ps.get(a).pg);
+  }
+
+  watch(dir = 0) {
+    const list = this.climbers();
+    if (!list.length) { this.stopWatch(true); return; }
+    let i = this.spec ? list.indexOf(this.spec.id) : -1;
+    i = i < 0 ? 0 : (i + dir + list.length) % list.length;
+    const fresh = !this.spec;
+    this.spec = { id: list[i] };
+    if (fresh) this.api.watch(true);
+    $('mp-spec').classList.add('on');
+    $('mp-spec-nav').classList.toggle('hidden', list.length < 2);
+    this.renderSpec();
+  }
+
+  stopWatch(toResults) {
+    if (!this.spec) return;
+    this.spec = null;
+    $('mp-spec').classList.remove('on');
+    this.api.watch(false);
+    if (toResults && this.run) { this.api.showScreen('scr-mpres'); this.renderResults(); }
+  }
+
+  /** where the camera looks while watching (the friend as drawn) */
+  specTarget() { return this.spec ? this.remotes.pos(this.spec.id) : null; }
+
+  renderSpec() {
+    if (!this.spec) return;
+    const s = this.ps.get(this.spec.id), cur = this.remotes.pos(this.spec.id);
+    $('mp-spec-name').textContent = this.nameOf(this.spec.id);
+    $('mp-spec-h').textContent = s ? `${s.pg} m` : '';
+    $('mp-spec').style.setProperty('--c', colorOf(this.spec.id));
+    if (cur && (cur.fl & F.SPIRIT)) $('mp-spec-h').textContent += ' · 🆘';
   }
 
   coopStep(dt, p) {
@@ -622,7 +942,7 @@ export class MP {
     if (!p.grounded && p.vy < -1 && this.cool.boost <= 0) {
       for (const e of this.remotes.map.values()) {
         const s = e.cur;
-        if (!s || !e.visible || !this.fresh(e.id)) continue;
+        if (!s || !e.visible || !this.fresh(e.id) || (s.fl & F.SPIRIT)) continue;   // (a spirit is no springboard)
         const top = s.y + (e.view.rig.quad ? 0.62 : 1.75);
         if (p.y < top - 0.3 || p.y > top + 0.35 || Math.hypot(p.x - s.x, p.z - s.z) > 0.6) continue;
         p.vy = PHYS.JUMP_V * 1.3 * (p.mods.jump || 1);
@@ -639,7 +959,7 @@ export class MP {
     if (!p.grounded && !p.hang && !p.gliding && this.cool.catch <= 0) {
       for (const e of this.remotes.map.values()) {
         const s = e.cur;
-        if (!s || !e.visible || !s.grounded || !this.fresh(e.id)) continue;
+        if (!s || !e.visible || !s.grounded || !this.fresh(e.id) || (s.fl & F.SPIRIT)) continue;   // (nor a hand)
         const dy = s.y - p.y, dh = Math.hypot(p.x - s.x, p.z - s.z);
         if (dh > 1.2 || dy < 0.4 || dy > 2.6 || p.vy > 0) continue;
         // (only a climber who was trying to get up there: not one who jumps or walks down past them)
@@ -750,21 +1070,23 @@ export class MP {
   }
 
   onHelp(m) {
-    if (m.to !== this.me) return;
+    // (the room server hands a message with "to" only to that player, without the "to")
+    if (m.to !== undefined && m.to !== this.me) return;
     const who = esc(this.nameOf(m.from));
     if (m.k === 'boost') this.feed(`⬆️ ${who} ${this.t('mpUsedHead')}`);
     else if (m.k === 'catch') { this.feed(`🤝 ${this.t('mpYouCaught')} ${who}`); this.api.ach.add('mpcatch'); }
+    else if (m.k === 'revive') { this.feed(`🛟 ${this.t('mpYouSaved')} ${who}!`); this.api.toast(`🛟 ${this.t('mpYouSaved')} ${this.nameOf(m.from)}!`); this.api.ach.add('mprescue'); this.api.sound.checkpoint(); }
   }
 
   onCheckpoint(i) {
     if (!this.inRun) return;
     const s = this.ps.get(this.me);
     if (s) s.cp = i;
-    if (this.run.mode === 'coop') this.ses.send({ t: 'cp', i, r: this.run.id });
+    if (this.team) this.ses.send({ t: 'cp', i, r: this.run.id });
   }
 
   onCp(m) {
-    if (!this.inRun || m.r !== this.run.id || this.run.mode !== 'coop' || this.myFin != null) return;
+    if (!this.inRun || m.r !== this.run.id || !this.team || this.myFin != null) return;
     if (Number.isInteger(m.i) && m.i > this.G.cp && m.i < this.api.level.checkpoints.length - 1) {
       this.api.setCheckpoint(m.i);
       this.feed(`🚩 ${esc(this.nameOf(m.from))} ${this.t('mpFlagUp')}`);
@@ -779,7 +1101,7 @@ export class MP {
 
   /** the top: my run is over (the others may still be climbing) */
   onGoal() {
-    if (!this.inRun || this.myFin != null) return;
+    if (!this.inRun || this.myFin != null || this.run.mode === 'tag') return;   // (tag goes on at the top too)
     const G = this.G;
     this.myFin = G.time;
     const me = this.ps.get(this.me);
@@ -789,7 +1111,7 @@ export class MP {
     const others = ids.length - 1;
     if (others > 0) this.api.ach.unlock('mp_play');
     const place = 1 + ids.filter((id) => id !== this.me && this.ps.get(id).fin != null && this.ps.get(id).fin <= this.myFin).length;
-    if (this.run.mode !== 'coop' && place === 1 && others > 0) this.api.ach.unlock('mp_win');
+    if (!this.team && place === 1 && others > 0) this.api.ach.unlock('mp_win');
     // a race: my climb as a ghost for the others to race later
     if (this.run.mode === 'race') {
       const rec = this.api.recorder;
@@ -798,7 +1120,7 @@ export class MP {
       }
     }
     this.checkTeam();
-    this.api.finishRun(this.run.mode === 'coop' ? this.t('mpTeamUp') : place === 1 ? this.t('mpFirst') : `${this.t('ord' + Math.min(4, place))} ${this.t('mpPlace')}`);
+    this.api.finishRun(this.team ? this.t('mpTeamUp') : place === 1 ? this.t('mpFirst') : `${this.t('ord' + Math.min(4, place))} ${this.t('mpPlace')}`);
   }
 
   onFin(m) {
@@ -808,7 +1130,7 @@ export class MP {
     if (this.inRun || this.onScreen('scr-mpres')) {
       const ids = this.runIds();
       const place = ids.filter((id) => this.ps.get(id).fin != null && this.ps.get(id).fin <= m.time).length;
-      this.feed(`🏁 ${esc(this.nameOf(m.from))} ${this.run.mode === 'coop' ? this.t('mpAtTop') : `· ${this.t('ord' + Math.min(4, place))} ${this.t('mpPlace')}`}`);
+      this.feed(`🏁 ${esc(this.nameOf(m.from))} ${this.team ? this.t('mpAtTop') : `· ${this.t('ord' + Math.min(4, place))} ${this.t('mpPlace')}`}`);
     }
     this.checkTeam();
     this.renderResults();
@@ -816,11 +1138,11 @@ export class MP {
 
   /** co-op: the whole team at the top? */
   checkTeam() {
-    if (!this.run || this.run.mode !== 'coop' || this.teamDone || this.myFin == null) return;
+    if (!this.run || !this.team || this.teamDone || this.myFin == null) return;
     const ids = this.runIds();
     if (ids.every((id) => this.ps.get(id).fin != null)) {
       this.teamDone = true;
-      if (ids.length > 1) this.api.ach.unlock('mp_team');
+      if (ids.length > 1) this.api.ach.unlock(this.run.mode === 'rope' ? 'mp_rope' : 'mp_team');
       this.feed(`🫂 ${this.t('mpTeamDone')}`);
       this.renderResults();
     }
@@ -836,6 +1158,12 @@ export class MP {
     if (s.r !== m.r && same) { s.fin = null; }
     s.r = m.r; s.pg = +m.pg || 0; s.cp = m.cp | 0; s.pad = Number.isInteger(m.pad) ? m.pad : -1; s.fl = m.fl | 0; s.ts = m.ts; s.seen = performance.now();
     if (!same || !this.inRun) return;
+    // tag: a touch I did not hear about (I came in late, or it got lost): their word for who chases
+    const tg = m.tg;
+    if (this.tag && !this.tag.done && Array.isArray(tg) && tg[1] > this.tag.n && Number.isInteger(tg[0]) && Number.isFinite(tg[2])) {
+      Object.assign(this.tag, { it: tg[0], n: tg[1], at: tg[2] });
+      this.renderIt();
+    }
     const d = m.d;
     this.remotes.push(id, {
       ts: m.ts, x: d[0] / 100, y: d[1] / 100, z: d[2] / 100, f: d[3] / 100, vx: d[4] / 100, vy: d[5] / 100, vz: d[6] / 100,
@@ -880,7 +1208,8 @@ export class MP {
       if (this.snapT < 0) this.snapT = 0;
       const fin = this.myFin != null;
       const fl = (p.grounded ? F.GROUND : 0) | (p.hang ? F.HANG | (p.hang.phase === 'climb' ? F.CLIMB : 0) : 0)
-        | (p.gliding ? F.GLIDE : 0) | (fin ? F.FIN : 0) | (G.respawnT >= 0 && !fin ? F.HIDE : 0);
+        | (p.gliding ? F.GLIDE : 0) | (fin ? F.FIN : 0) | (G.respawnT >= 0 && !fin ? F.HIDE : 0)
+        | (this.spirit ? F.SPIRIT : 0) | (this.tag && !this.tag.done && this.tag.it === this.me ? F.IT : 0);
       const pg = Math.floor(this.api.progNow());
       const me = this.ps.get(this.me);
       if (me) me.pg = pg;
@@ -888,6 +1217,7 @@ export class MP {
         t: 's', ts: Math.round(this.now()), r: this.run.id,
         d: [cm(p.x), cm(p.y), cm(p.z), Math.round(p.facing * 100), cm(p.vx), cm(p.vy), cm(p.vz)],
         fl, hk: p.hang ? Math.round((p.hang.k || 0) * 100) : 0, j: this.jumps, dj: this.djumps, pg, cp: G.cp, pad: this.pad,
+        ...(this.tag ? { tg: [this.tag.it, this.tag.n, this.tag.at] } : {}),
       });
     }
     // battle capsules and lift pads
@@ -908,6 +1238,44 @@ export class MP {
     // fog: a hit clouds your view for a while
     const fog = (G.fx.t.fogged || 0) > 0;
     $('mp-fog').classList.toggle('on', fog);
+    // my emote's bubble over my hero
+    if (this.emotes) this.emotes.update(dt, camera, this.api.heroView.holder.position, this.api.heroView.rig.quad ? 1.05 : 2.25);
+    // the ropes between the team (as drawn)
+    if (this.ropeView) {
+      const ids = this.ropeChain(), pairs = [];
+      const end = (id) => {
+        if (id === this.me) { const h = this.api.heroView.holder.position; return { x: h.x, y: h.y + this.attach(this.api.heroView), z: h.z, feet: h.y, grounded: this.api.player.grounded }; }
+        const e = this.remotes.get(id);
+        if (!e || !e.visible || !e.cur) return null;
+        const h = e.view.holder.position;
+        return { x: h.x, y: h.y + this.attach(e.view), z: h.z, feet: h.y, grounded: e.cur.grounded };
+      };
+      const look = (this.drawEdgeT = (this.drawEdgeT || 0) - dt) <= 0;
+      if (look) { this.drawEdgeT = 0.1; this.drawEdges = []; }
+      for (let k = 0; k + 1 < ids.length; k++) {
+        const a = end(ids[k]), b = end(ids[k + 1]);
+        if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) >= ROPE.SLIP) continue;
+        // over an edge (looked for 10 times a second, at the feet)
+        if (look) this.drawEdges[k] = ropeEdge(this.api.cols, { x: a.x, y: a.feet, z: a.z, grounded: a.grounded }, { x: b.x, y: b.feet, z: b.z, grounded: b.grounded });
+        pairs.push([a, b, (this.drawEdges && this.drawEdges[k]) || null]);
+      }
+      this.ropeView.draw(pairs, camera);
+    }
+    // Together: the spirit's countdown
+    if (this.spirit) this.renderSpirit();
+    // tag: the time left on the clock; the round ends for everyone at once
+    if (this.tag) {
+      const left = Math.max(0, (this.run.at + this.tag.dur - this.now()) / 1000);
+      if (this.now() > this.run.at) $('timer').textContent = this.api.fmtTime(left);
+      if (!this.tag.done && left <= 0 && this.myFin == null && G.state === 'playing') this.tagEnd();
+      if (this.itShown !== `${this.tag.it}:${this.tag.done}`) { this.itShown = `${this.tag.it}:${this.tag.done}`; this.renderIt(); }
+    }
+    // watching a friend: on to the next when they reach the top
+    if (this.spec) {
+      const s = this.ps.get(this.spec.id);
+      if (!s || s.fin != null || !this.fresh(this.spec.id) || !this.remotes.pos(this.spec.id)) this.watch(1);
+      else this.renderSpec();
+    }
     // the standings, 4 times a second
     this.boardT -= dt;
     if (this.boardT <= 0) { this.boardT = 0.25; this.renderBoard(); }
@@ -918,16 +1286,19 @@ export class MP {
   /** everyone in the run, best first: those at the top by time, then by how far */
   standings() {
     const ids = this.runIds();
-    return ids.map((id) => ({ id, ...this.ps.get(id), name: id === this.me ? this.myName() : this.nameOf(id) }))
-      .sort((a, b) => (a.fin != null && b.fin != null ? a.fin - b.fin : a.fin != null ? -1 : b.fin != null ? 1 : b.pg - a.pg));
+    const rows = ids.map((id) => ({ id, ...this.ps.get(id), name: id === this.me ? this.myName() : this.nameOf(id) }));
+    // tag: who chased least first
+    if (this.tag) { for (const r of rows) r.it = this.itTime(r.id); return rows.sort((a, b) => a.it - b.it || a.id - b.id); }
+    return rows.sort((a, b) => (a.fin != null && b.fin != null ? a.fin - b.fin : a.fin != null ? -1 : b.fin != null ? 1 : b.pg - a.pg));
   }
 
   renderBoard() {
     if (!this.inRun) return;
     const rows = this.standings();
     const fmt = this.api.fmtTime;
-    const coop = this.run.mode === 'coop';
-    $('mp-board').innerHTML = rows.map((r, k) => `<div class="${r.id === this.me ? 'me' : ''}" style="--c:${colorOf(r.id)}"><u>${coop ? '' : k + 1}</u><i></i><span>${esc(r.name)}</span><b>${r.fin != null ? (coop ? '✔' : fmt(r.fin)) : r.pg + ' m'}</b></div>`).join('');
+    const coop = this.team, tag = this.tag;
+    const val = (r) => (tag ? `${!tag.done && tag.it === r.id ? '🏷️ ' : ''}${fmt(r.it / 1000)}` : r.fin != null ? (coop ? '✔' : fmt(r.fin)) : r.pg + ' m');
+    $('mp-board').innerHTML = rows.map((r, k) => `<div class="${r.id === this.me ? 'me' : ''}${tag && !tag.done && tag.it === r.id ? ' it' : ''}" style="--c:${colorOf(r.id)}"><u>${coop ? '' : k + 1}</u><i></i><span>${esc(r.name)}</span><b>${val(r)}</b></div>`).join('');
     // the others on the progress bar
     const track = document.querySelector('#progress .track');
     if (track) {
@@ -949,16 +1320,18 @@ export class MP {
     if (!this.run || !this.onScreen('scr-mpres')) return;
     const rows = this.standings();
     const fmt = this.api.fmtTime;
-    const coop = this.run.mode === 'coop';
+    const coop = this.team, tag = this.tag;
     const done = rows.filter((r) => r.fin != null).length;
     $('mpres-title').textContent = coop ? this.t(this.teamDone ? 'mpTeamDone' : 'mpTeamWait') : this.t('mpResults');
-    $('mpres-sub').textContent = `${this.t('mpMode_' + this.run.mode)} · ${done}/${rows.length} ${this.t('mpAtTopN')}`;
+    $('mpres-sub').textContent = tag ? `${this.t('mpMode_tag')} · ${this.t('mpTagRule')}` : `${this.t('mpMode_' + this.run.mode)} · ${done}/${rows.length} ${this.t('mpAtTopN')}`;
     $('mpres-list').innerHTML = rows.map((r, k) => {
-      const place = r.fin != null && !coop ? `<u>${k + 1}</u>` : '<u></u>';
-      const val = r.fin != null ? fmt(r.fin) : `${r.pg} m · ${this.t('mpStillClimbing')}`;
-      return `<div class="mp-r${r.id === this.me ? ' me' : ''}${r.fin != null ? ' fin' : ''}" style="--c:${colorOf(r.id)}">${place}<i></i><span>${esc(r.name)}</span><b>${val}</b></div>`;
+      const place = (r.fin != null || tag) && !coop ? `<u>${k + 1}</u>` : '<u></u>';
+      const val = tag ? `🏷️ ${fmt(r.it / 1000)}` : r.fin != null ? fmt(r.fin) : `${r.pg} m · ${this.t('mpStillClimbing')}`;
+      return `<div class="mp-r${r.id === this.me ? ' me' : ''}${r.fin != null || tag ? ' fin' : ''}" style="--c:${colorOf(r.id)}">${place}<i></i><span>${esc(r.name)}</span><b>${val}</b></div>`;
     }).join('');
     $('mpres-again').classList.toggle('hidden', !this.isHost);
+    // someone is still climbing: watch them
+    $('mpres-watch').classList.toggle('hidden', !this.inRun || this.climbers().length === 0);
     this.api.fitUI();
   }
 
@@ -995,6 +1368,17 @@ export class MP {
     }));
     on('mpres-again', () => this.startNew());
     on('mpres-lobby', () => { this.endRun(); this.openLobby(); });
+    on('mpres-watch', () => this.watch(0));
+    on('mp-spec-prev', () => this.watch(-1));
+    on('mp-spec-next', () => this.watch(1));
+    on('mp-spec-close', () => this.stopWatch(true));
+    on('mp-spirit-back', () => this.spiritOver());
+    // emotes from the keyboard: 1-8
+    window.addEventListener('keydown', (e) => {
+      if (!this.inRun || e.repeat || !/^Digit[1-8]$/.test(e.code) || !(this.G.state === 'playing' || this.spec)) return;
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+      this.emote(EMOTES[+e.code.slice(5) - 1].k);
+    });
     document.querySelectorAll('#mp-tabs button').forEach((b) => b.addEventListener('click', () => { this.click(); this.showTab(b.dataset.tab); }));
     document.querySelectorAll('#mp-mode button').forEach((b) => b.addEventListener('click', () => {
       if (!this.isHost) return;
@@ -1014,6 +1398,7 @@ export class MP {
 
   /** the Android back button on a multiplayer screen */
   back() {
+    if (this.spec) { this.stopWatch(true); return true; }
     if (this.onScreen('scr-mpres')) { this.endRun(); this.openLobby(); return true; }
     if (this.onScreen('scr-mp')) { if (this.ses) this.drop(true); else { this.discover(false); this.api.toTitle(); } return true; }
     return false;

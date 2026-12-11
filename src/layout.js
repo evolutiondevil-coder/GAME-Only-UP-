@@ -1,11 +1,11 @@
-// Touch control layout: where the joystick, jump, pause and practice-point
-// buttons sit, how big they are and how see-through. Positions are fractions
+// Touch control layout: where the joystick, jump, pause, practice-point and
+// emote (multiplayer) buttons sit, how big they are and how see-through. Positions are fractions
 // of the screen (button centres), so a layout carries over between phones.
 // The editor lets the player drag every control and resize it.
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export const BASE = { jump: 92, pause: 46, pcp: 64, joy: 124 }; // px at size 1 on a 390 px tall screen
+export const BASE = { jump: 92, pause: 46, pcp: 64, emo: 50, joy: 124 }; // px at size 1 on a 390 px tall screen
 export const JOY_R = 58;                                          // stick travel at size 1
 
 export function defaultLayout() {
@@ -16,6 +16,7 @@ export function defaultLayout() {
     jump: { x: 0.9, y: 0.78, s: 1 },
     pause: { x: 0.955, y: 0.09, s: 1 },
     pcp: { x: 0.76, y: 0.83, s: 1 },
+    emo: { x: 0.885, y: 0.09, s: 1 },
   };
 }
 
@@ -23,7 +24,7 @@ export function sanitizeLayout(L) {
   const d = defaultLayout();
   if (!L || L.v !== 1) return d;
   const out = { v: 1, opacity: clamp(+L.opacity || 1, 0.2, 1) };
-  for (const k of ['joy', 'jump', 'pause', 'pcp']) {
+  for (const k of ['joy', 'jump', 'pause', 'pcp', 'emo']) {
     const a = L[k] || {}, b = d[k];
     out[k] = { ...b };
     for (const f of ['x', 'y']) if (Number.isFinite(a[f])) out[k][f] = clamp(a[f], 0, 1);
@@ -72,6 +73,7 @@ export function applyLayout(L, els, input) {
   put(els.jump, L.jump, BASE.jump);
   put(els.pause, L.pause, BASE.pause);
   put(els.pcp, L.pcp, BASE.pcp);
+  if (els.emo) put(els.emo, L.emo, BASE.emo);
   const js = L.joy.s * f;
   const bs = Math.round(BASE.joy * js), ks = Math.round(58 * js);
   Object.assign(els.joyBase.style, { width: bs + 'px', height: bs + 'px', margin: `${-bs / 2}px 0 0 ${-bs / 2}px` });
@@ -152,7 +154,7 @@ export class LayoutEditor {
     this.op.value = L.opacity;
     this.zw.value = L.joy.zoneW; this.zh.value = L.joy.zoneH;
     this.root.querySelectorAll('#lay-joymode button').forEach((b) => b.classList.toggle('on', b.dataset.v === L.joy.mode));
-    const names = { joy: 'ctlJoy', jump: 'ctlJump', pause: 'ctlPause', pcp: 'ctlPoint' };
+    const names = { joy: 'ctlJoy', jump: 'ctlJump', pause: 'ctlPause', pcp: 'ctlPoint', emo: 'ctlEmo' };
     this.root.querySelector('#lay-sel').textContent = this.t(names[this.sel]);
     this.panel.classList.toggle('joy', this.sel === 'joy');
     this.root.querySelector('#lay-hint').textContent = this.t(this.sel === 'joy' && L.joy.mode === 'float' ? 'layFloatHint' : 'layHint');

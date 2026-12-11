@@ -53,6 +53,9 @@ export const ACH = [
   { id: 'mp_team', icon: '🫂', bg: ['Отборна работа', 'Стигнете целият отбор до върха в режим „Заедно“.'], en: ['Teamwork', 'Get the whole team to the top in Together mode.'] },
   { id: 'mp_catch', icon: '✋', bg: ['Подай ръка', 'Хвани приятел за ръката 5 пъти.'], en: ['A helping hand', 'Catch a friend’s hand 5 times.'], goal: 5, stat: 'mpcatch' },
   { id: 'mp_hits', icon: '🎯', bg: ['Точен мерник', 'Удари приятели с атаки 15 пъти.'], en: ['Sharp aim', 'Hit friends with attacks 15 times.'], goal: 15, stat: 'mphits' },
+  { id: 'mp_rope', icon: '🪢', bg: ['Свързани', 'Стигнете до върха с целия отбор в режим „Въже“.'], en: ['Tied together', 'Get the whole team to the top in Roped mode.'] },
+  { id: 'mp_rescue', icon: '🛟', bg: ['Спасител', 'Спаси паднал приятел в режим „Заедно“ 3 пъти.'], en: ['Lifeguard', 'Save a fallen friend in Together mode 3 times.'], goal: 3, stat: 'mprescue' },
+  { id: 'mp_tag', icon: '🏷️', bg: ['Неуловим', 'Спечели гоненица срещу приятели.'], en: ['Untouchable', 'Win a game of tag against friends.'] },
 ];
 
 export class Achievements {
