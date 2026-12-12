@@ -25,6 +25,8 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export function registerJungleMaterials(lib, uTime) {
   const reg = (key, m) => { lib.cache.set(key, m); lib.cache.set(key + '#rim', m); };
   const sets = lib.sets;
+  // the boughs' bark: both faces drawn, so a camera brushing into one never sees through it
+  for (const rim of [false, true]) lib.get('bark::9a8268', rim).side = THREE.DoubleSide;
   // a giant leaf: glossy green with a pale midrib and veins
   {
     const cv = document.createElement('canvas');
@@ -247,7 +249,13 @@ export function jungleParts(ctx) {
       }
       // ------------------------------------------------------------ the canopy
       case 'branch': case 'monkey': {
-        asRiver('branch');
+        // a bough lying on a limb of its tree: closed at both ends (the river's
+        // branch leaves one end open, as it runs into a trunk; here none does,
+        // and through an open end the log looked hollow, as if see-through)
+        const r = 0.44, len = c.hz * 2 + 0.6;
+        const { side, caps } = logGeo(r, len, seed, 'bark', lib);
+        P(place(side, 0, top - r, -0.3), 'bark::9a8268');
+        for (const cp of caps) P(place(cp, 0, top - r, -0.3), 'rings');
         // moss and a few leaves along the bough
         P(box(0.42, 0.05, c.hz * 1.3, 0.02, [1, 1]).translate(0, top - 0.005, (hash(c.id, 3) - 0.5) * 0.6), 'moss');
         break;
@@ -430,7 +438,7 @@ export function jungleParts(ctx) {
       default:
         P(boulder(c.shape === 'cyl' ? c.r : Math.min(c.hx, c.hz), top, bottom, seed), 'rock::7d8a68');
     }
-    void ctx; void braces; void logGeo;
+    void ctx; void braces;
     return parts;
   };
 }

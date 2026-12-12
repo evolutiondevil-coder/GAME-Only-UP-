@@ -362,6 +362,9 @@ export class JungleWorld extends RealWorld {
       const mid = l.from.clone().lerp(l.to, 0.55); mid.y += 0.5;
       addGeo(s, this.uvTube(rod(l.from, mid, l.r * 1.15, 7), l.r));
       addGeo(s, this.uvTube(rod(mid, l.to, l.r, 7), l.r));
+      // the tubes are open: a knot at the bend and a rounded tip close them
+      addGeo(s, this.uvTube(new THREE.SphereGeometry(l.r * 1.12, 7, 5).translate(mid.x, mid.y, mid.z), l.r));
+      addGeo(s, this.uvTube(new THREE.SphereGeometry(l.r, 7, 5).scale(1, 0.9, 1).translate(l.to.x, l.to.y, l.to.z), l.r));
     }
     const mat = lib.get('bark::7a6a52', true);
     for (const [k, list] of bands) {
