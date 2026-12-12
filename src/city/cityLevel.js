@@ -18,11 +18,11 @@ export const CITY_BPM = 112;
 export const BEAT = 60 / CITY_BPM;
 
 export const CITY_ZONES = [
-  { id: 0, key: 'c1', s0: 0, color: 0x29f6ff, gap: [0.9, 2.0], types: [['chimney', 3], ['mast', 2], ['pad', 2]] },
-  { id: 1, key: 'c2', s0: CPLAN.AVENUE, color: 0xff2bd6, gap: [0.9, 2.0], types: [['board', 3], ['sign', 3], ['car', 3], ['drone', 2], ['pad', 1], ['boost', 1]] },
-  { id: 2, key: 'c3', s0: CPLAN.SKYWAY, color: 0xb4ff1f, gap: [0.9, 1.9], types: [['deck', 3], ['car', 3], ['drone', 2], ['pad', 1], ['boost', 2]] },
-  { id: 3, key: 'c4', s0: CPLAN.BEAT, color: 0xff8c1a, gap: [0.9, 1.8], types: [['beat', 5], ['pad', 2], ['speaker', 1], ['drone', 1]] },
-  { id: 4, key: 'c5', s0: CPLAN.ZENITH, color: 0xff3b6b, gap: [0.9, 1.7], types: [['ledge', 5], ['gondola', 1], ['beatledge', 1]] },
+  { id: 0, key: 'c1', s0: 0, color: 0x29f6ff, gap: [1.15, 2.05], types: [['chimney', 3], ['mast', 2], ['pad', 2]] },
+  { id: 1, key: 'c2', s0: CPLAN.AVENUE, color: 0xff2bd6, gap: [1.15, 2.05], types: [['board', 3], ['sign', 3], ['car', 3], ['drone', 2], ['pad', 1], ['boost', 1]] },
+  { id: 2, key: 'c3', s0: CPLAN.SKYWAY, color: 0xb4ff1f, gap: [1.15, 2.0], types: [['deck', 3], ['car', 3], ['drone', 2], ['pad', 1], ['boost', 2]] },
+  { id: 3, key: 'c4', s0: CPLAN.BEAT, color: 0xff8c1a, gap: [1.15, 1.95], types: [['beat', 5], ['pad', 2], ['speaker', 1], ['drone', 1]] },
+  { id: 4, key: 'c5', s0: CPLAN.ZENITH, color: 0xff3b6b, gap: [1.1, 1.85], types: [['ledge', 5], ['gondola', 1], ['beatledge', 1]] },
 ];
 export function cityZoneAt(s) {
   let z = 0;
@@ -96,6 +96,12 @@ function buildCity(seed) {
   let curIds = new Set([start.id]);
   let prevSpecial = false, afterBounce = false, count = 0, cpNext = 0, liftAdd = 0, beatK = 0;
   let lastRoofS = 0;
+  // a tile that plays to the beat: on for seven beats of eight, off for one;
+  // every other one four beats later, so of two neighbours one is always there
+  const beatTile = (c) => {
+    c.kind = 'blink'; c.dynamic = true; c.pattern = PAT.BLINK; c.beat = true;
+    c.period = 8 * BEAT; c.onTime = 7 * BEAT; c.phase = -((beatK++ % 2) * 4 * BEAT);
+  };
   const ignore = new Set();
 
   const conflicts = (parts) => {
@@ -207,10 +213,10 @@ function buildCity(seed) {
         if (type === 'deck') c.pylon = true;
         if (type === 'sign' || type === 'board') c.small = type === 'sign';
         if (type === 'beat') {
-          // on for three beats of four; neighbours are two beats apart, so the
-          // way across is a hop every two beats
-          c.kind = 'blink'; c.dynamic = true; c.pattern = PAT.BLINK; c.beat = true;
-          c.period = 4 * BEAT; c.onTime = 3 * BEAT; c.phase = -((beatK++ % 2) * 2 * BEAT);
+          // on for seven beats of eight, off for one; neighbours are four
+          // beats apart, so the next tile is always there while this one is
+          // out (it was on three of four, two apart: too quick to cross but by luck)
+          beatTile(c);
         }
         parts.push(c); cursor = cursorOf(c); cursor.small = c.small;
         break;
@@ -604,10 +610,7 @@ function buildCity(seed) {
   let tcur = null;
   const GN = 1.9;             // the longest gap left before a corner
   const ROOM = 0.9 + 2.0 + 0.6;   // room for one more ledge before it
-  const asBeat = (c) => {
-    c.kind = 'blink'; c.dynamic = true; c.pattern = PAT.BLINK; c.beat = true;
-    c.period = 4 * BEAT; c.onTime = 3 * BEAT; c.phase = -((beatK++ % 2) * 2 * BEAT);
-  };
+  const asBeat = beatTile;
   function towerCommit(c, type, cursor) {
     if (type === 'beatledge') asBeat(c);
     if (type === 'checkpoint') { c.hy = 0.3; c.y = c.y + 0.2 - 0.3; }

@@ -12,11 +12,11 @@ import { Course, PLAN, RS, smooth } from './course.js';
 export const RIVER_SEED = 0x7a11e5;
 
 export const RIVER_ZONES = [
-  { id: 0, key: 'v1', s0: 0, color: 0x6fd0ff, gap: [0.6, 1.5], types: [['stone', 5], ['lily', 3], ['post', 2], ['log', 2]] },
-  { id: 1, key: 'v2', s0: PLAN.LAKE_END, color: 0x8fe36a, gap: [0.7, 1.6], types: [['stone', 4], ['sinkstone', 3], ['raft', 2], ['post', 2], ['lily', 1]] },
-  { id: 2, key: 'v3', s0: PLAN.RAPIDS, color: 0x5fb8e8, gap: [0.7, 1.5], types: [['wet', 5], ['stone', 2], ['sinkstone', 2], ['log', 2]] },
-  { id: 3, key: 'v4', s0: PLAN.FOREST, color: 0xb5d86a, gap: [0.7, 1.5], types: [['stump', 4], ['trunk', 3], ['mush', 2], ['lily', 1], ['stone', 1]] },
-  { id: 4, key: 'v5', s0: PLAN.POOL, color: 0x9fe8ff, gap: [0.7, 1.5], types: [['wet', 3], ['stone', 3], ['sinkstone', 2], ['lily', 1]] },
+  { id: 0, key: 'v1', s0: 0, color: 0x6fd0ff, gap: [1.0, 1.7], types: [['stone', 5], ['lily', 3], ['post', 2], ['log', 2]] },
+  { id: 1, key: 'v2', s0: PLAN.LAKE_END, color: 0x8fe36a, gap: [1.0, 1.75], types: [['stone', 4], ['sinkstone', 3], ['raft', 2], ['post', 2], ['lily', 1]] },
+  { id: 2, key: 'v3', s0: PLAN.RAPIDS, color: 0x5fb8e8, gap: [1.0, 1.7], types: [['wet', 5], ['stone', 2], ['sinkstone', 2], ['log', 2]] },
+  { id: 3, key: 'v4', s0: PLAN.FOREST, color: 0xb5d86a, gap: [1.0, 1.7], types: [['stump', 4], ['trunk', 3], ['mush', 2], ['lily', 1], ['stone', 1]] },
+  { id: 4, key: 'v5', s0: PLAN.POOL, color: 0x9fe8ff, gap: [1.0, 1.7], types: [['wet', 3], ['stone', 3], ['sinkstone', 2], ['lily', 1]] },
 ];
 export function riverZoneAt(s) {
   let z = 0;

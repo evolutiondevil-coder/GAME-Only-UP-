@@ -21,15 +21,15 @@ const BED = W - 1.6;
 const D2R = Math.PI / 180;
 
 export const JUNGLE_ZONES = [
-  { id: 0, key: 'j1', s0: J.ZONES[0].s0, color: 0x9be35a, gap: [0.6, 1.5],
+  { id: 0, key: 'j1', s0: J.ZONES[0].s0, color: 0x9be35a, gap: [1.0, 1.7],
     types: [['rock', 4], ['stump', 3], ['bamboo', 3], ['pole', 2], ['lily', 3], ['leaf', 1], ['mush', 1], ['log', 1]] },
-  { id: 1, key: 'j2', s0: J.ZONES[1].s0, color: 0x6fd46a, gap: [0.7, 1.55],
+  { id: 1, key: 'j2', s0: J.ZONES[1].s0, color: 0x6fd46a, gap: [1.0, 1.75],
     types: [['branch', 4], ['nest', 3], ['deck', 2], ['fungus', 3], ['leaf', 2], ['mush', 1]] },
-  { id: 2, key: 'j3', s0: J.ZONES[2].s0, color: 0x6fc8e8, gap: [0.6, 1.5],
+  { id: 2, key: 'j3', s0: J.ZONES[2].s0, color: 0x6fc8e8, gap: [1.0, 1.7],
     types: [['wet', 3], ['turtle', 3], ['croc', 2], ['hippo', 2], ['lily', 2], ['root', 2], ['raft', 1], ['log', 1], ['mush', 1]] },
-  { id: 3, key: 'j4', s0: J.ZONES[3].s0, color: 0xc8a8ff, gap: [0.7, 1.55],
+  { id: 3, key: 'j4', s0: J.ZONES[3].s0, color: 0xc8a8ff, gap: [1.0, 1.75],
     types: [['ruin', 4], ['crumble', 2], ['pillar', 2], ['spin', 1], ['glow', 2], ['root', 1]] },
-  { id: 4, key: 'j5', s0: J.ZONES[4].s0, color: 0xffd34d, gap: [0.7, 1.55],
+  { id: 4, key: 'j5', s0: J.ZONES[4].s0, color: 0xffd34d, gap: [1.0, 1.75],
     types: [['block', 4], ['statue', 2], ['goldspin', 1], ['slide', 2], ['crumble', 1], ['pillar', 1], ['glow', 1]] },
 ];
 export const jungleZone = (s) => jungleZoneAt(s);
@@ -821,7 +821,7 @@ function buildJungle(seed, opts) {
       if (D - e0 - 5.5 < 1.6 && cur.top > goalTop - 1.05) break;
       const left = Math.max(1, Math.round((D - e0 - 5.5) / 2.3));
       const want = Math.min(cur.top + 0.95, cur.top + Math.max(cur.top > goalTop - 0.4 ? 0 : 0.3, (goalTop - cur.top) / left));
-      const parts = place('stair', () => ({ x: dx / D, z: dz / D }), zoneOpts(4, { wantTop: want, fixedGap: rr(0.45, 0.7), free: true }));
+      const parts = place('stair', () => ({ x: dx / D, z: dz / D }), zoneOpts(4, { wantTop: want, fixedGap: rr(0.85, 1.05), free: true }));
       parts[0].yaw = yaw; parts[0].baseYaw = yaw; parts[0].pyaw = yaw;
       cur.yaw = yaw;
     }
