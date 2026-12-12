@@ -52,6 +52,8 @@ import { defaultLayout, sanitizeLayout, applyLayout, LayoutEditor } from './layo
 import { GhostRecorder, GhostView, encode, HZ as GHOST_HZ } from './ghost.js';
 import { Achievements, ACH } from './achievements.js';
 import { MP } from './mp/mp.js';
+import { Score, SCORE } from './score.js';
+import { Profile, COS, KINDS, levelOf, titleOf, wearHat, keepHat, Sparkles, trail, landing, preview as looksPreview, itemOf } from './cosmetics.js';
 import {
   POWERS, POWER, CLIMB_POWERS, PK_VERSION, PK_RESPAWN, PK_RADIUS, emptyEffects, sanitizeEffects, grant, active, consume, tickEffects,
   applyMods, worldRate, placePickups, PickupView, EffectsView, iconURL,
@@ -341,6 +343,14 @@ function showAch(a) {
   next();
 }
 const ach = new Achievements(showAch);
+// points and the series of the run (score.js); the player's level and looks (cosmetics.js)
+const score = new Score(cols.length);
+const profile = new Profile(baseStore);
+const sparkles = new Sparkles(scene);
+const trailAcc = { acc: 0 };
+view.castsShadow = realShadows;
+wearHat(view, profile.look.hat);
+fxView.setChute(profile.look.chute);
 
 const player = createPlayer(0, 0, 0);
 const inp = { mx: 0, mz: 0, jumpPressed: false, jumpHeld: false };
@@ -365,6 +375,8 @@ const G = {
   wet: 0,              // river: falls into the water this run
   beamed: false,       // city: in a grav beam now
 };
+// points count in the real runs and in multiplayer (not in practice, nor in tag: that is a chase)
+const scoreOn = () => G.mode !== 'practice' && !(G.mp && G.mp.run && G.mp.run.mode === 'tag');
 // moving platforms: the sky road adds its own (baskets under balloons, the
 // swing), set after the common ones in the same step
 function stepDyn(T, stable = 0) {
@@ -393,6 +405,7 @@ function checkCrystals() {
     volcanoAudio.crystal();
     vibrate(30);
     toast(`${t('crystalFound')} ${crystalsFound.size}/${level.crystals.length}`);
+    if (scoreOn()) score.find();
     if (crystalsFound.size >= level.crystals.length) ach.unlock('vo_crystals');
   });
 }
@@ -413,6 +426,7 @@ function checkIdols() {
     jungleAudio.idol();
     vibrate([10, 30, 10]);
     toast(`${t('idolFound')} ${idolsFound.size}/${level.idols.length}`);
+    if (scoreOn()) score.find();
     if (idolsFound.size >= level.idols.length) ach.unlock('jg_idols');
   });
 }
@@ -462,6 +476,7 @@ function checkProbes() {
     skyAudio.probe();
     vibrate(SKY_CFG.VIB.PROBE);
     toast(`${t('probeFound')} ${probesFound.size}/${level.probes.length}`);
+    if (scoreOn()) score.find();
     if (probesFound.size >= level.probes.length) ach.unlock('sk_probes');
   });
 }
@@ -625,6 +640,7 @@ function snapshot() {
     date: Date.now(), hero: settings.hero, world: WORLD,
     runId: G.runId, splits: G.splits, pcp: G.pcp, cpsHit: G.cpsHit,
     fx: G.fx, pk: G.pk, pkv: PK_VERSION, safe: G.safe, low: G.low, prog: G.prog, dist: 1, wet: G.wet, map: MAP,
+    sc: score.save(),
   };
 }
 function saveRun() {
@@ -647,6 +663,7 @@ function newGame() {
   G.runId = Date.now(); G.splits = []; G.pcp = null; G.cpsHit = 0;
   G.fx = emptyEffects(); G.pk = {}; G.safe = null; G.rescue = null; G.low = null;
   G.prog = 0; G.wet = 0; zoneHere = 0; G.beamed = false;
+  score.reset(); scoreHud(true);
   recorder.reset(G.runId);
   store.remove('ghostRec');
   useGhost();
@@ -673,6 +690,7 @@ function continueGame(from) {
   G.safe = r.safe && typeof r.safe.y === 'number' ? r.safe : null; G.rescue = null;
   G.low = Number.isFinite(r.low) ? r.low : null;
   G.prog = savedProg(r); G.wet = +r.wet || 0; zoneHere = G.zone;
+  score.load(r.sc); scoreHud(true);
   if (G.mode === 'hardcore' || (G.mode === 'normal' && !pwOn())) G.pcp = null;
   // pick the ghost recording of this run back up, if it was kept
   const rec = store.load('ghostRec', null);
@@ -715,6 +733,7 @@ function startPlaying() {
   syncFlag();
   pickups.setVisible(pwOn());
   updatePwHud();
+  scoreHud(true);
   relayout();
   document.body.classList.add('playing');
   document.body.classList.remove('paused');
@@ -752,6 +771,7 @@ function pause() {
   if (recDirty) saveRecords();
   persistRecording();
   if (ach.dirty) ach.save();
+  if (profile.dirty) profile.save();
 }
 function resume() {
   if (G.state !== 'paused') return;
@@ -763,6 +783,7 @@ function toMenu() {
   if (recDirty) saveRecords();
   persistRecording();
   if (ach.dirty) ach.save();
+  if (profile.dirty) profile.save();
   ghost.hide();
   stopCele();
   G.state = 'menu';
@@ -813,6 +834,11 @@ function besideCp(i, off) {
 }
 // back to the flag (o.force: not as a spirit in Together; o.team: the rope pulled you down with a friend)
 function respawn(water = false, o = {}) {
+  if (scoreOn()) {
+    score.fall(G.prog);
+    // (one team: my fall ends the team's series; not the second time for the same fall)
+    if (G.mp && !o.team && !o.noCount) G.mp.onFallScore();
+  }
   if (!o.force && !o.team && G.mp && G.mp.trySpirit(water)) { G.falls++; toast(t('mpSpirit'), true); sound.fall(); vibrate(40); return; }
   G.respawnT = water ? 0.45 : 0.28;
   $('fade').classList.add('on');
@@ -855,6 +881,8 @@ function win() {
   const isBest = rec && (!prevBest || G.time < prevBest);
   const pbSplits = rec ? records.splits[G.mode] : null;
   addSplit(NZONES - 1); // the finish
+  if (scoreOn()) score.finish(G.falls, G.mode === 'hardcore');
+  scoreFrame(0);
   const beatGhost = rec && ghostData && ghostData.finished && G.time < ghostData.time;
   if (rec) {
     if (isBest) { records.time[G.mode] = G.time; records.splits[G.mode] = G.splits.slice(); }
@@ -900,6 +928,8 @@ function win() {
   $('win-newbest').classList.toggle('on', isBest);
   $('win-ghost').classList.toggle('on', !!beatGhost);
   $('win-stats').innerHTML = `${t('time')}: <b>${fmtTime(G.time)}</b><br>${t('jumps')}: <b>${G.jumps}</b> · ${t('falls')}: <b>${G.falls}</b><br>${t('mode')}: <b>${t(G.mode)}</b>`;
+  winScore(rec);
+  profile.save();
   // split table: zone by zone against the best run before this one
   const tb = $('win-splits');
   tb.innerHTML = '';
@@ -933,6 +963,8 @@ function startMpRun(run, off) {
   G.runId = run.id; G.splits = []; G.pcp = null; G.cpsHit = 0;
   G.fx = emptyEffects(); G.pk = {}; G.safe = null; G.rescue = null; G.low = null;
   G.prog = 0; G.wet = 0; zoneHere = 0; G.beamed = false;
+  score.reset(); scoreHud(true);
+  document.body.classList.add('mp-run');
   recorder.reset(G.runId);
   ghostData = null; ghost.set(null);
   resetDynamics(level); if (JUNGLE) resetJungleDynamics(level);
@@ -948,6 +980,8 @@ function startMpRun(run, off) {
 function leaveMpRun() {
   mpWatch(false);
   G.mp = null;
+  score.team = 0;
+  document.body.classList.remove('mp-run');
   stopCele();
   ghost.hide();
   G.state = 'menu';
@@ -979,6 +1013,9 @@ function mpFinish(label) {
   if (document.pointerLockElement) document.exitPointerLock();
   ghost.hide();
   if (ach.dirty) ach.save();
+  if (scoreOn()) score.finish(G.falls, false);
+  scoreFrame(0);
+  profile.save();
   sound.win();
   sound.setWind(0);
   vibrate([30, 60, 30, 60, 80]);
@@ -1174,12 +1211,14 @@ function handleEvent(e) {
     // the jungle: a liana caught and let go, a zip line taken and left
     case 'catch':
       jungleAudio.grab(); vibrate(14); comboHit('r' + e.r.id); ach.add('swings');
+      if (scoreOn()) score.hold('r' + e.r.id);
       if (G.mode !== 'practice') ach.unlock('jg_swing');
       break;
     case 'swingOff':
       jungleAudio.whoosh(); if (G.mp) G.mp.jumped(false); break;
     case 'zipOn':
       jungleAudio.zipOn(); vibrate(12); comboHit('z' + e.z.id);
+      if (scoreOn()) score.hold('z' + e.z.id);
       if (G.mode !== 'practice') ach.unlock('jg_zip');
       break;
     case 'zipOff':
@@ -1200,7 +1239,11 @@ function handleEvent(e) {
         G.falls++;
         toast(`${t('fell')} −${Math.round(e.drop)} m`, true);
         sound.fall();
+        if (scoreOn()) { score.fall(G.prog); if (G.mp) G.mp.onFallScore(); }
       }
+      if (scoreOn()) score.land(e.c, player.x, player.z);
+      // the player's landing effect (cosmetics.js)
+      if (e.impact > 4.5 && G.respawnT < 0) landing(sparkles, profile.look.land, player.x, player.y, player.z, Math.min(1, e.impact / 18), heroTop());
       break;
     }
     case 'stand': {
@@ -1219,6 +1262,7 @@ function handleEvent(e) {
         world.setCheckpointState(G.cp, true);
         sound.checkpoint();
         toast(t('checkpoint'));
+        if (scoreOn()) score.flag();
         vibrate([12, 40, 12]);
         saveRun();
         if (G.mp) G.mp.onCheckpoint(G.cp);
@@ -1253,6 +1297,7 @@ function physicsStep(dt) {
   if (SKY && G.respawnT < 0) { weather.hazards(player, G.T); weatherEvents(true); }
   for (let i = 0; i < player.events.length; i++) handleEvent(player.events[i]);
   if (G.state !== 'playing') return;
+  if (scoreOn()) score.step(dt, player);
   if (pwOn()) powerStep(dt);
   if (G.mp) G.mp.step(dt);
   if (G.rescue) return;
@@ -1325,6 +1370,7 @@ function physicsStep(dt) {
       const d = addSplit(z - 1);
       zoneBanner(z, d);
       sound.zone();
+      if (scoreOn()) score.zone();
       if (G.mode !== 'practice') {
         if (CITY) { if (z === 3) ach.unlock('ct_club'); }
         else if (SKY) { if (z === 1) ach.unlock('sk_harbor'); else if (z === 3) ach.unlock('sk_storm'); }
@@ -1349,6 +1395,7 @@ function physicsStep(dt) {
       if (!ROUTE && !SKY && !HOUSE && !VOLCANO && G.runBest >= 50 && G.falls === 0) ach.unlock('clean50');
     }
   }
+  if (scoreOn()) score.progress(pg);
 }
 
 // The paraglider: a glide down is on purpose, so it never sends you back to the
@@ -1532,6 +1579,7 @@ function updateHud() {
   $('pip3').classList.toggle('on', player.airJumps > 1);
   updatePwHud();
   syncPointBtn();
+  scoreHud();
 }
 
 function showHint() {
@@ -1539,6 +1587,175 @@ function showHint() {
   el.textContent = (isTouch ? t('hintTouch') : t('hintDesk')) + (G.mode === 'practice' ? (isTouch ? ' · 📍 ' : ' · C ') + t('pointHint') : '');
   el.classList.add('show');
   G.hintT = 9;
+}
+
+// ---------------------------------------------------------------- points and the level
+// (score.js counts, cosmetics.js keeps the level and the looks; here they are shown)
+const fmtPts = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const fmtMult = (m) => '×' + (getLang() === 'bg' ? String(m).replace('.', ',') : String(m));
+let scShown = -1, scMult = 0;
+function scoreHud(force = false) {
+  const on = scoreOn();
+  $('score-box').classList.toggle('hidden', !on);
+  if (!on) return;
+  if (force || scShown !== score.pts) {
+    if (!force && score.pts > scShown) { const v = $('sc-val'); v.classList.remove('bump'); void v.offsetWidth; v.classList.add('bump'); }
+    scShown = score.pts;
+    $('sc-val').textContent = fmtPts(score.pts);
+  }
+  const m = score.mult;
+  if (force || m !== scMult) {
+    scMult = m;
+    const el = $('sc-mult');
+    el.textContent = fmtMult(m);
+    el.className = 'tier' + SCORE.TIERS.findIndex(([, k]) => k === m);
+  }
+  $('sc-bar').style.width = score.series > 0 ? (100 * Math.max(0, score.win) / SCORE.WINDOW).toFixed(1) + '%' : '0%';
+  $('sc-n').textContent = score.series + score.team > 0 ? `${t('scSeries')} ${score.series + score.team}` : '';
+}
+// a few words beside the points: what they were for
+function scPop(html, cls = '') {
+  const box = $('sc-pops');
+  while (box.children.length >= 4) box.firstChild.remove();
+  const el = document.createElement('div');
+  el.className = 'scp ' + cls;
+  el.innerHTML = html;
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 1700);
+}
+function scoreEvent(e) {
+  if (e.t === 'pts') {
+    const what = { clean: ['✨', 'scClean'], flag: ['🚩', 'scFlag'], zone: ['🗺️', 'scZone'], find: ['💎', 'scFind'] }[e.why];
+    if (!what) return;
+    scPop(`<b>+${fmtPts(e.v)}</b> ${what[0]} ${t(what[1])}`, e.why);
+    if (e.why === 'clean') sound.clean();
+  } else if (e.t === 'tier') {
+    scPop(`<b>${fmtMult(e.m)}</b> ${t('scTier')}`, 'tier');
+    sound.tier(SCORE.TIERS.findIndex(([, k]) => k === e.m));
+    vibrate(12);
+  } else if (e.t === 'end') {
+    if (e.n >= 5) { scPop(`${t('scEnd')} <b>${e.n}</b>`, 'end'); if (e.why === 'time') sound.seriesEnd(); }
+  } else if (e.t === 'back') {
+    scPop(`<b>+${fmtPts(e.v)}</b> ↩️ ${t('scBack')}`, 'back');
+    sound.comeback();
+    vibrate([10, 30, 10]);
+  }
+}
+// every frame: what the points did, and the experience they bring
+let profT = 0;
+function scoreFrame(dt) {
+  for (const e of score.ev) scoreEvent(e);
+  score.ev.length = 0;
+  if (score.gained > 0) {
+    const v = score.gained;
+    score.gained = 0;
+    for (const u of profile.add(v)) levelUp(u);
+  }
+  profT -= dt;
+  if (profT <= 0) { profT = 5; if (profile.dirty) profile.save(); }
+}
+// a new level: what it brings
+const lvQueue = [];
+let lvBusy = false;
+function levelUp(u) {
+  lvQueue.push(u);
+  if (G.state === 'win' && !G.mp) return;   // (the finish screen shows it)
+  if (!lvBusy) nextLevelToast();
+}
+function nextLevelToast() {
+  const u = lvQueue.shift();
+  if (!u) { lvBusy = false; return; }
+  lvBusy = true;
+  const L = getLang(), el = $('lvl-toast');
+  el.querySelector('.lv-n').textContent = u.lv;
+  el.querySelector('.lv-title').textContent = titleOf(u.lv, L);
+  el.querySelector('.lv-new').innerHTML = u.items.length ? `${t('lvUnlocked')} ${u.items.map((x) => `<span>${x.item.icon} ${x.item[L]}</span>`).join(' ')}` : '';
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  sound.levelUp();
+  vibrate([20, 40, 20, 40, 60]);
+  heroChip();
+  setTimeout(() => { el.classList.remove('show'); setTimeout(nextLevelToast, 500); }, 3600);
+}
+// the level on the title screen: a ring round the hero chip's badge
+function heroChip() {
+  const i = profile.info;
+  $('hero-lv').textContent = i.lv;
+  $('btn-hero').style.setProperty('--xp', (i.need ? (100 * i.into) / i.need : 100).toFixed(1) + '%');
+  $('btn-hero').classList.toggle('dot', profile.fresh);
+}
+// the finish: the points, the record and the experience
+function winScore(rec) {
+  const box = $('win-score');
+  if (!scoreOn() && !G.mp) { box.innerHTML = ''; box.classList.remove('on'); return; }
+  const b = score.by, L = getLang();
+  const rows = [
+    ['step', `${t('scSteps')} (${score.steps})`], ['clean', `${t('scCleanN')} (${score.clean})`], ['flag', t('scFlags')], ['zone', t('scZones')],
+    ['find', t('scFinds')], ['back', `${t('scBacks')} (${score.backs})`], ['finish', t('scFinish')], ['flawless', t('scFlawless')], ['hard', t('scHard')],
+  ].filter(([k]) => b[k] > 0);
+  let isBest = false;
+  if (rec) {
+    records.score = records.score || { normal: 0, hardcore: 0 };
+    isBest = score.pts > (records.score[G.mode] || 0);
+    if (isBest) { records.score[G.mode] = score.pts; saveRecords(); }
+  }
+  box.innerHTML = `<div class="ws-total"><small>${t('scTotal')}</small><b>${fmtPts(score.pts)}</b>${isBest ? `<em>${t('scBest')}</em>` : ''}</div>`
+    + `<div class="ws-rows">${rows.map(([k, n]) => `<span>${n}</span><b>+${fmtPts(b[k])}</b>`).join('')}</div>`
+    + `<div class="ws-meta">${t('scLongest')} <b>${score.best}</b></div>`;
+  box.classList.add('on');
+  // the level: where it was, where it is now
+  const i = profile.info;
+  const ups = lvQueue.splice(0);
+  $('win-lv').innerHTML = `<div class="wl-top"><span class="lv-badge"><small>${t('lvShort')}</small><b>${i.lv}</b></span><span class="wl-t"><b>${titleOf(i.lv, L)}</b><small>${i.need ? `${fmtPts(i.into)} / ${fmtPts(i.need)} ${t('xp')}` : t('lvMax')}</small></span></div>`
+    + `<div class="wl-bar"><i style="width:${i.need ? ((100 * i.into) / i.need).toFixed(1) : 100}%"></i></div>`
+    + (ups.length ? `<div class="wl-ups">${ups.map((u) => `<div><b>${t('lvShort')} ${u.lv}</b> ${u.items.map((x) => `${x.item.icon} ${x.item[L]}`).join(' · ') || titleOf(u.lv, L)}</div>`).join('')}</div>` : '');
+  $('win-lv').classList.add('on');
+  if (ups.length) sound.levelUp();
+  lvBusy = false;
+}
+
+// ---------------------------------------------------------------- the looks (on the hero screen)
+let looksKind = 'hat', looksOpen = false, lookPrev = 0;
+const chuteShown = () => looksOpen && looksKind === 'chute';
+function heroProfile() {
+  const i = profile.info, L = getLang();
+  $('hp-lv').textContent = i.lv;
+  $('hp-title').textContent = titleOf(i.lv, L);
+  $('hp-xp').textContent = i.need ? `${fmtPts(i.into)} / ${fmtPts(i.need)} ${t('xp')}` : t('lvMax');
+  $('hp-bar').style.width = (i.need ? (100 * i.into) / i.need : 100).toFixed(1) + '%';
+  $('hero-looks').classList.toggle('dot', profile.fresh);
+}
+function openLooks(on) {
+  looksOpen = on;
+  $('scr-heroes').classList.toggle('looks-on', on);
+  if (on) { renderLooks(); profile.markSeen(); heroProfile(); heroChip(); }
+}
+function renderLooks() {
+  const L = getLang(), lv = profile.lv;
+  document.querySelectorAll('#lk-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.k === looksKind));
+  $('lk-grid').innerHTML = COS[looksKind].map((x) => {
+    const lock = x.lv > lv, on = profile.look[looksKind] === x.id;
+    return `<button class="lk${on ? ' on' : ''}${lock ? ' lock' : ''}" data-id="${x.id}"><i>${x.icon}</i><span>${x[L]}</span>${lock ? `<small>🔒 ${t('lvShort')} ${x.lv}</small>` : on ? `<small>✓</small>` : ''}</button>`;
+  }).join('');
+  const nx = KINDS.flatMap((k) => COS[k]).filter((x) => x.lv > lv).sort((a, b) => a.lv - b.lv)[0];
+  $('lk-next').innerHTML = nx ? `${t('lkNext')} <b>${nx.icon} ${nx[L]}</b> · ${t('lvShort')} ${nx.lv}` : '';
+}
+function pickLook(id) {
+  const it = itemOf(looksKind, id);
+  if (!it) return;
+  if (it.lv > profile.lv) { toast(`🔒 ${t('lvShort')} ${it.lv}`, true); sound.click(); return; }
+  profile.wear(looksKind, id);
+  sound.click();
+  applyLook();
+  renderLooks();
+  // show it: a hat is on the hero already; a trail or a landing plays round them; the paraglider opens a moment
+  const h = view.holder.position;
+  if (looksKind === 'trail' || looksKind === 'land') looksPreview(sparkles, looksKind, id, h.x, h.y, h.z, heroTop());
+  if (looksKind === 'chute') lookPrev = 2.2;
+  mp.sendLook();
+}
+function applyLook() {
+  wearHat(view, profile.look.hat);
+  fxView.setChute(profile.look.chute);
 }
 
 // ---------------------------------------------------------------- camera
@@ -1645,6 +1862,7 @@ function frame(now) {
     if (G.state === 'playing' && (isRecMode(G.mode) || (G.mp && G.mp.run.mode === 'race'))) recorder.record(G.time, player);
     sound.setWind(Math.max(0, Math.min(1, (-player.vy - 7) / 18)));
 
+    scoreFrame(realDt);
     G.hudT -= dt;
     if (G.hudT <= 0) { updateHud(); G.hudT = 0.1; }
     G.saveT -= dt;
@@ -1803,8 +2021,14 @@ function frame(now) {
     view.turnYaw = hs.yaw;
     const fx = Math.sin(G.heroYaw), fz = Math.cos(G.heroYaw);
     const fh = view.rig.frameH || 1.75, hd = fh * 1.49; // a small animal fills the frame like a person
-    camera.position.set(rx + fx * hd, ry + fh * 0.66, rz + fz * hd);
-    camera.lookAt(rx, ry + fh * 0.29, rz);
+    // the looks panel on the right: the hero steps aside to the left of the screen
+    G.lookShift = (G.lookShift || 0) + ((looksOpen ? 0.42 * hd * Math.min(1.6, camera.aspect) / 1.6 : 0) - (G.lookShift || 0)) * (1 - Math.exp(-dt * 8));
+    const ox = fz * G.lookShift, oz = -fx * G.lookShift;
+    // (the paragliders: a step back and up, the canopy in view)
+    G.lookUp = (G.lookUp || 0) + ((chuteShown() ? 1 : 0) - (G.lookUp || 0)) * (1 - Math.exp(-dt * 5));
+    const up = G.lookUp, back = 1 + 0.3 * up;
+    camera.position.set(rx + fx * hd * back + ox, ry + fh * (0.66 + 0.3 * up), rz + fz * hd * back + oz);
+    camera.lookAt(rx + ox, ry + fh * (0.29 + 0.3 * up), rz + oz);
   }
   // Near plane as far out as the view allows: depth precision depends on it,
   // and with too little the far city and platforms flicker on phones.
@@ -1820,9 +2044,15 @@ function frame(now) {
   if (RIVER) gb = Math.max(gb, course.W(course.project(rx, rz, course.hint).s));
   else if (JUNGLE) gb = Math.max(gb, jungleFloor(rx, rz).y);
   view.update(dt, vs, gb, world.time);
-  // power-up visuals
+  keepHat(view, world.time);
+  // the player's trail (cosmetics.js), and every trail and landing effect in the scene
+  if (G.state === 'playing' && G.respawnT < 0) trail(sparkles, profile.look.trail, vs, dt, trailAcc, heroTop(), world.time);
+  sparkles.setView(camera, renderer.domElement.height);
+  sparkles.update(realDt);
+  // power-up visuals (and the paraglider shown on the looks screen)
   const inRun = G.state === 'playing' || G.state === 'paused';
-  fxView.update(dt, world.time, vs, inRun && player.gliding, heroTop(), inRun ? G.rescue : null);
+  if (lookPrev > 0) lookPrev -= realDt;
+  fxView.update(dt, world.time, vs, (inRun && player.gliding) || (G.heroView && (lookPrev > 0 || chuteShown())), heroTop(), inRun ? G.rescue : null, !inRun && G.heroView);
   const noGrabPk = innateGrab();
   const sf = G.spec && mp.specTarget();   // (watching a friend: the world around them)
   focus.x = sf ? sf.x : rx; focus.y = sf ? sf.y : ry; focus.z = sf ? sf.z : rz;
@@ -1931,6 +2161,7 @@ function refreshTitle() {
   const L = getLang();
   const heroName = HEROES[heroIndex(settings.hero)].name[L] || '';
   $('hero-name').textContent = heroName;
+  heroChip();
   // the three maps as picture cards; the tower and the city show the look they
   // will have (neon or real), the river is real only
   const look = settings.world === 'neon' ? 'neon' : 'real';
@@ -1990,6 +2221,7 @@ function openHelp(from = 'scr-title') {
     ...(VOLCANO ? [['bolt', 'hVolcT', 'hVolcD']] : []),
     ...(JUNGLE ? [['jump', 'hJungT', 'hJungD']] : []),
     ['goal', 'hGoalT', 'hGoalD'],
+    ['trophy', 'helpPtsT', 'helpPts'],
     ['pin', 'hPracT', 'hPracD'],
     ['save', 'hSaveT', 'hSaveD'],
   ];
@@ -2176,6 +2408,10 @@ function bindUI() {
   click('hero-next', () => showHero(G.heroIdx + 1));
   click('hero-pick', () => { settings.hero = HEROES[G.heroIdx].id; saveSettings(); closeHeroes(); });
   click('hero-back', () => { view.setHero(settings.hero); shadowHero(); closeHeroes(); });
+  click('hero-looks', () => openLooks(!looksOpen));
+  click('lk-done', () => openLooks(false));
+  document.querySelectorAll('#lk-tabs button').forEach((b) => b.addEventListener('click', () => { sound.click(); looksKind = b.dataset.k; renderLooks(); }));
+  $('lk-grid').addEventListener('click', (e) => { const b = e.target.closest('.lk'); if (b) pickLook(b.dataset.id); });
   // a map card picks the map; its neon / real switch picks the map in that look.
   // The choice is saved at once (and kept after the app is closed), then the
   // game loads the new world.
@@ -2338,7 +2574,7 @@ const heroSpin = { yaw: 0, vel: 0, idle: 0, drag: null, lx: 0, lt: 0 };
 function bindHeroDrag() {
   const el = $('scr-heroes');
   el.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button') || heroSpin.drag != null) return;
+    if (e.target.closest('button, .looks, .hero-prof') || heroSpin.drag != null) return;
     heroSpin.drag = e.pointerId; heroSpin.lx = e.clientX; heroSpin.lt = performance.now(); heroSpin.vel = 0;
     try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     $('hero-hint').classList.add('gone');
@@ -2370,9 +2606,12 @@ function openHeroes() {
   $('hero-hint').querySelector('span').textContent = t(isTouch ? 'heroDrag' : 'heroDragDesk');
   $('hero-hint').classList.remove('gone');
   showHero(heroIndex(settings.hero));
+  openLooks(false);
+  heroProfile();
   showScreen('scr-heroes');
 }
 function closeHeroes() {
+  openLooks(false);
   G.heroView = false;
   view.turntable = false;
   refreshTitle();
@@ -2461,6 +2700,7 @@ window.__androidBack = () => {
   }
   if (G.state === 'win' && G.mp && G.cele && !G.cele.done) { endCele(true); return 'handled'; }
   if (mp.back()) return 'handled';
+  if ($('scr-heroes').classList.contains('on') && looksOpen) { openLooks(false); return 'handled'; }
   if ($('scr-heroes').classList.contains('on')) { view.setHero(settings.hero); shadowHero(); closeHeroes(); return 'handled'; }
   if ($('scr-slots').classList.contains('on')) { closeSlots(); return 'handled'; }
   if ($('scr-ach').classList.contains('on')) { refreshTitle(); showScreen('scr-title'); return 'handled'; }
@@ -2481,6 +2721,9 @@ const mp = new MP({
   loadGhost: () => loadGhost('normal') || loadGhost('hardcore'),
   startRun: startMpRun, leaveRun: leaveMpRun, finishRun: mpFinish, setCheckpoint: mpCheckpoint, picked: mpPicked, hitToast: mpHitToast,
   heroView: view, watch: mpWatch, teamFall: mpTeamFall,
+  // points and looks (score.js, cosmetics.js)
+  score, profile, sparkles, fmtPts,
+  finishScore: () => { if (scoreOn()) score.finish(G.falls, false); },
   respawnNow: (water) => respawn(water, { force: true, noCount: true }),
   place: (x, y, z, f) => { placePlayer(player, x, y, z, f); },
   toTitle: () => { refreshTitle(); showScreen('scr-title'); },
@@ -2497,7 +2740,7 @@ window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); 
 
 // Test hook, only with ?debug in the URL (used by the automated browser tests).
 if (/[?&]debug\b/.test(location.search)) {
-  window.__ns = { mp, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, get composer() { return composer; } };
+  window.__ns = { mp, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, get composer() { return composer; } };
 }
 
 // ---------------------------------------------------------------- boot

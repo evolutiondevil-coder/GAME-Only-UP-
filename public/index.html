@@ -59,8 +59,10 @@
   </div>
   <div id="pw-toast"><img alt=""><div><b></b><small></small></div></div>
   <div class="hud-tr">
+    <div class="score-box hidden" id="score-box"><div class="sc-row"><span id="sc-mult" class="tier0">×1</span><b id="sc-val">0</b></div><div class="sc-bar"><i id="sc-bar"></i></div><div id="sc-n"></div></div>
     <div class="timer-box"><div id="timer">0:00</div><div id="split-delta"></div></div>
   </div>
+  <div id="sc-pops"></div>
   <div id="progress"><div class="track"><div class="fill" id="prog-fill"></div><div class="best" id="prog-best"></div><div class="marker" id="prog-marker"></div></div></div>
   <div id="toast"></div>
   <div id="zone-banner"><div class="zb-small"></div><div class="zb-big"></div><div class="zb-split"></div></div>
@@ -82,6 +84,7 @@
 
 <div id="cele"><b data-i18n="celeTitle"></b><small data-i18n="celeSkip"></small></div>
 <div id="ach-toast"><i>🏆</i><div><small></small><b></b></div></div>
+<div id="lvl-toast"><span class="lv-badge"><small data-i18n="lvShort"></small><b class="lv-n">2</b></span><div><small data-i18n="lvUp"></small><b class="lv-title"></b><span class="lv-new"></span></div></div>
 <div id="joy-base"></div>
 <div id="joy-knob"></div>
 <button id="jump-btn" class="hidden" aria-label="Jump">
@@ -107,7 +110,7 @@
       </div>
       <span class="tm-sp"></span>
       <button class="chip mp-chip" id="btn-mp"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="mpChip"></span></button>
-      <button class="chip hero-chip" id="btn-hero"><span class="av"><svg class="ic"><use href="#i-user"/></svg></span><span class="cl"><small data-i18n="heroT"></small><b id="hero-name"></b></span></button>
+      <button class="chip hero-chip" id="btn-hero"><span class="av"><b id="hero-lv">1</b></span><span class="cl"><small data-i18n="heroT"></small><b id="hero-name"></b></span></button>
       <button class="chip sq" id="btn-load"><svg class="ic"><use href="#i-folder"/></svg></button>
       <button class="chip" id="btn-ach"><svg class="ic gold"><use href="#i-trophy"/></svg><span id="ach-count"></span></button>
       <button class="chip sq" id="btn-help"><svg class="ic"><use href="#i-help"/></svg></button>
@@ -240,6 +243,8 @@
       <div class="newbest" id="win-newbest" data-i18n="newBest"></div>
       <div class="stats big" id="win-stats"></div>
       <div class="ghost-beat" id="win-ghost" data-i18n="ghostBeat"></div>
+      <div class="win-score" id="win-score"></div>
+      <div class="win-lv" id="win-lv"></div>
       <div class="win-ach" id="win-ach"></div>
       <div class="split-table" id="win-splits"></div>
       <div class="row2"><button class="btn primary" id="btn-again"><svg class="ic"><use href="#i-restart"/></svg><span data-i18n="again"></span></button>
@@ -270,6 +275,21 @@
     <div class="hero-actions">
       <button class="btn ghost" id="hero-back" data-i18n="back"></button>
       <button class="btn primary" id="hero-pick" data-i18n="choose"></button>
+    </div>
+    <div class="hero-prof" id="hero-prof">
+      <span class="lv-badge"><small data-i18n="lvShort"></small><b id="hp-lv">1</b></span>
+      <span class="hp-txt"><b id="hp-title"></b><small id="hp-xp"></small><span class="hp-bar"><i id="hp-bar"></i></span></span>
+      <button class="btn hp-looks" id="hero-looks"><i>🎩</i><span data-i18n="looksT"></span></button>
+    </div>
+    <div class="looks" id="looks">
+      <div class="lk-head"><b data-i18n="looksT"></b><button class="icon-btn" id="lk-done" aria-label="Close">✕</button></div>
+      <div class="lk-tabs" id="lk-tabs">
+        <button data-k="hat"><i>🎩</i><span data-i18n="lk_hat"></span></button><button data-k="trail"><i>✨</i><span data-i18n="lk_trail"></span></button>
+        <button data-k="land"><i>💥</i><span data-i18n="lk_land"></span></button><button data-k="chute"><i>🪂</i><span data-i18n="lk_chute"></span></button>
+        <button data-k="tag"><i>🏷️</i><span data-i18n="lk_tag"></span></button>
+      </div>
+      <div class="lk-grid" id="lk-grid"></div>
+      <div class="lk-next" id="lk-next"></div>
     </div>
   </section>
 
@@ -386,6 +406,7 @@
       <h2 id="mpres-title"></h2>
       <div class="mpres-sub" id="mpres-sub"></div>
       <div class="mpres-list" id="mpres-list"></div>
+      <div class="mpres-aw" id="mpres-aw"></div>
       <button class="btn hidden" id="mpres-watch"><span data-i18n="mpWatch"></span></button>
       <div class="mp-btns"><button class="btn primary" id="mpres-again"><svg class="ic"><use href="#i-restart"/></svg><span data-i18n="mpAgain"></span></button>
       <button class="btn ghost" id="mpres-lobby"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="mpLobbyT"></span></button></div>

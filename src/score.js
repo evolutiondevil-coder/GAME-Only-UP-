@@ -1,0 +1,226 @@
+// Points and the series: a reward for every step of the climb, on every map,
+// alone and in a multiplayer room.
+//
+// - Every platform stood on for the first time in the run is worth points.
+//   (Back on one already stood on: nothing, so there is nothing to farm.)
+// - A clean landing: from a jump, in the middle of a platform that is not a
+//   huge one. A bonus on top.
+// - The series: new platforms one after another, each within WINDOW seconds
+//   of the last. The longer it runs, the higher the multiplier (up to ×5) for
+//   all the points that follow. A fall, or too long without a new platform,
+//   ends it.
+// - The comeback: after a fall, climbing back to where you fell from is worth
+//   a bonus for the way you had to do again.
+// - A new flag, a new zone, a find (probe, crystal, idol), the finish and a
+//   finish without a fall are worth points of their own; Hardcore counts the
+//   whole run half as much again at the end.
+//
+// This module only counts. The game (main.js) tells it what happens and shows
+// what it says: the events in `ev` ({ t: 'pts' | 'tier' | 'end' | 'back', ... }).
+
+export const SCORE = Object.freeze({
+  STEP: 10,          // a new platform
+  CLEAN: 15,         // a clean landing on top of that
+  HOLD: 10,          // the jungle: a new liana or zip line caught
+  FLAG: 50,          // a new flag
+  ZONE: 250,         // a new zone
+  FIND: 200,         // a probe, a crystal, an idol found
+  FINISH: 1000,      // at the top
+  FLAWLESS: 1000,    // ...without a fall
+  HARD_K: 1.5,       // Hardcore: the whole run counts this much more at the end
+  WINDOW: 9,         // s from one new platform to the next, or the series ends
+  // [series length, multiplier]
+  TIERS: Object.freeze([[0, 1], [5, 1.5], [12, 2], [22, 3], [35, 4], [55, 5]]),
+  CLEAN_IN: 0.4,     // how far from the middle a landing is still clean (share of the half size)
+  CLEAN_BIG: 4.5,    // m: platforms with a half size over this are too big for it
+  AIR_MIN: 0.35,     // s in the air: a real jump
+  BACK_MIN: 15,      // m: a fall that cost at least this much has a comeback
+  BACK_BASE: 50, BACK_K: 2, BACK_MAX: 600,
+});
+// colliders that are not platforms of the climb
+const NOT_STEP = new Set(['ground', 'spire']);
+
+export const multOf = (n) => { let m = 1; for (const [s, k] of SCORE.TIERS) if (n >= s) m = k; return m; };
+export const tierOf = (n) => { let i = 0; SCORE.TIERS.forEach(([s], k) => { if (n >= s) i = k; }); return i; };
+
+const toB64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); };
+const fromB64 = (s, n) => {
+  const out = new Uint8Array(n);
+  try { const b = atob(s); for (let i = 0; i < Math.min(n, b.length); i++) out[i] = b.charCodeAt(i); } catch { /* a broken save: start empty */ }
+  return out;
+};
+
+/** is the landing at (x, z) on collider c a clean one (near its middle)? */
+export function cleanSpot(c, x, z) {
+  const dx = x - c.x, dz = z - c.z;
+  if (c.shape === 'cyl') {
+    if (!(c.r > 0) || c.r > SCORE.CLEAN_BIG) return false;
+    return Math.hypot(dx, dz) <= c.r * SCORE.CLEAN_IN + 0.12;
+  }
+  if (!(c.hx > 0 && c.hz > 0) || Math.max(c.hx, c.hz) > SCORE.CLEAN_BIG) return false;
+  const cs = Math.cos(c.yaw || 0), sn = Math.sin(c.yaw || 0);
+  const lx = cs * dx - sn * dz, lz = sn * dx + cs * dz;
+  return Math.abs(lx) <= c.hx * SCORE.CLEAN_IN + 0.12 && Math.abs(lz) <= c.hz * SCORE.CLEAN_IN + 0.12;
+}
+
+export class Score {
+  /** @param {number} nCols how many colliders the level has */
+  constructor(nCols) {
+    this.n = nCols;
+    this.ev = [];
+    this.reset();
+  }
+
+  reset() {
+    this.pts = 0;          // the run's points
+    this.gained = 0;       // points not yet passed on (to the player's experience)
+    this.series = 0;       // new platforms in a row now
+    this.win = 0;          // s left for the next one
+    this.best = 0;         // the longest series of the run
+    this.clean = 0;        // clean landings
+    this.backs = 0;        // comebacks
+    this.steps = 0;        // new platforms
+    this.team = 0;         // co-op: the friends' series, added for the multiplier
+    this.seen = new Uint8Array(Math.ceil(this.n / 8) + 1);
+    this.holds = new Set();
+    this.back = null;      // a fall to make good: { from, low }
+    this.air = 0;
+    this.done = false;     // the finish counted
+    // where the points came from (the finish screen)
+    this.by = { step: 0, clean: 0, flag: 0, zone: 0, find: 0, back: 0, finish: 0, flawless: 0, hard: 0 };
+    this.ev.length = 0;
+  }
+
+  get mult() { return multOf(this.series + this.team); }
+
+  add(v, why) {
+    v = Math.round(v);
+    if (!(v > 0)) return 0;
+    this.pts += v; this.gained += v;
+    this.by[why] = (this.by[why] || 0) + v;
+    return v;
+  }
+
+  /** every physics step, after the player's events */
+  step(dt, p) {
+    if (p.grounded || p.hang || p.hold) this.air = 0; else this.air += dt;
+    if (p.grounded && p.ground) this.touch(p.ground, false);
+    if (this.series > 0) {
+      this.win -= dt;
+      if (this.win <= 0) this.endSeries('time');
+    }
+  }
+
+  /** a landing (the physics' land event): a new platform, maybe a clean one */
+  land(c, x, z) {
+    if (!c || this.isSeen(c.id)) return;
+    const clean = this.air >= SCORE.AIR_MIN && cleanSpot(c, x, z);
+    this.touch(c, clean);
+  }
+
+  isSeen(id) { return !!(this.seen[id >> 3] & (1 << (id & 7))); }
+
+  touch(c, clean) {
+    const id = c.id;
+    if (!Number.isInteger(id) || id < 0 || id >= this.n || this.isSeen(id)) return;
+    this.seen[id >> 3] |= 1 << (id & 7);
+    if (NOT_STEP.has(c.kind)) return;
+    this.next();
+    const m = this.mult;
+    const v = this.add(SCORE.STEP * m, 'step');
+    this.steps++;
+    if (clean) {
+      this.clean++;
+      const b = this.add(SCORE.CLEAN * m, 'clean');
+      this.ev.push({ t: 'pts', v: b + v, why: 'clean' });
+    }
+  }
+
+  /** one more in the series (and the multiplier, if it went up) */
+  next() {
+    const before = tierOf(this.series + this.team);
+    this.series++;
+    this.win = SCORE.WINDOW;
+    if (this.series > this.best) this.best = this.series;
+    const after = tierOf(this.series + this.team);
+    if (after > before) this.ev.push({ t: 'tier', m: multOf(this.series + this.team), n: this.series + this.team });
+  }
+
+  /** the jungle: a liana or a zip line caught (key: 'r12', 'z3') */
+  hold(key) {
+    if (this.holds.has(key)) return;
+    this.holds.add(key);
+    this.next();
+    this.add(SCORE.HOLD * this.mult, 'step');
+  }
+
+  flag() { const v = this.add(SCORE.FLAG * this.mult, 'flag'); this.ev.push({ t: 'pts', v, why: 'flag' }); }
+  zone() { const v = this.add(SCORE.ZONE, 'zone'); this.ev.push({ t: 'pts', v, why: 'zone' }); }
+  find() { const v = this.add(SCORE.FIND, 'find'); this.ev.push({ t: 'pts', v, why: 'find' }); }
+
+  endSeries(why) {
+    if (this.series === 0) return;
+    const n = this.series;
+    this.series = 0; this.win = 0;
+    this.ev.push({ t: 'end', n, why });
+  }
+
+  /** a fall (back to a flag, or a long drop): the series ends; the way lost can be made good */
+  fall(prog) {
+    this.endSeries('fall');
+    if (!this.back) this.back = { from: prog, low: prog };
+    else this.back.from = Math.max(this.back.from, prog);
+  }
+
+  /** co-op: a friend fell: the team's series is over */
+  teamBreak() { this.endSeries('team'); }
+
+  /** the distance along the way now (every step): a comeback? */
+  progress(prog) {
+    const b = this.back;
+    if (!b) return;
+    if (prog < b.low) b.low = prog;
+    if (prog < b.from) return;
+    const lost = b.from - b.low;
+    this.back = null;
+    if (lost < SCORE.BACK_MIN) return;
+    this.backs++;
+    const v = this.add(Math.min(SCORE.BACK_MAX, SCORE.BACK_BASE + lost * SCORE.BACK_K), 'back');
+    this.ev.push({ t: 'back', v, lost });
+  }
+
+  /** at the top: the finish, a clean run, Hardcore */
+  finish(falls, hard) {
+    if (this.done) return;
+    this.done = true;
+    this.add(SCORE.FINISH, 'finish');
+    if (falls === 0) this.add(SCORE.FLAWLESS, 'flawless');
+    if (hard) this.add(this.pts * (SCORE.HARD_K - 1), 'hard');
+    this.endSeries('finish');
+    this.ev.length = 0;
+  }
+
+  /** the numbers others see (multiplayer): [points, clean, best series, comebacks, series now] */
+  stats() { return [this.pts, this.clean, this.best, this.backs, this.series]; }
+
+  save() {
+    return {
+      p: this.pts, s: this.series, w: +this.win.toFixed(2), b: this.best, c: this.clean, k: this.backs, st: this.steps,
+      sn: toB64(this.seen), h: [...this.holds], bk: this.back, by: this.by, d: this.done,
+    };
+  }
+
+  load(o) {
+    this.reset();
+    if (!o || typeof o !== 'object') return;
+    const num = (v) => (Number.isFinite(+v) && +v > 0 ? +v : 0);
+    this.pts = Math.round(num(o.p)); this.series = Math.round(num(o.s)); this.win = Math.min(SCORE.WINDOW, num(o.w));
+    this.best = Math.round(num(o.b)); this.clean = Math.round(num(o.c)); this.backs = Math.round(num(o.k)); this.steps = Math.round(num(o.st));
+    if (typeof o.sn === 'string') this.seen = fromB64(o.sn, this.seen.length);
+    if (Array.isArray(o.h)) for (const k of o.h) if (typeof k === 'string') this.holds.add(k);
+    if (o.bk && Number.isFinite(o.bk.from) && Number.isFinite(o.bk.low)) this.back = { from: o.bk.from, low: o.bk.low };
+    if (o.by && typeof o.by === 'object') for (const k of Object.keys(this.by)) this.by[k] = Math.round(num(o.by[k]));
+    this.done = !!o.d;
+    if (this.series > 0 && this.win <= 0) this.series = 0;
+  }
+}

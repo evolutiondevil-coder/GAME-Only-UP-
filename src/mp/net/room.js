@@ -29,8 +29,9 @@
 //  6: the jungle;
 //  7: progress is the distance walked on every map, older games count the climbs' height;
 //  8: the river, the city and the jungle about 6 km long;
-//  9: the sky road 1240 m high, about 6 km long)
-export const PROTO = 9;
+//  9: the sky road 1240 m high, about 6 km long;
+// 10: points, series and looks: older games would not count or show them)
+export const PROTO = 10;
 export const MAX_PLAYERS = 4;
 export const GRACE_MS = 20000;   // a dropped player keeps the seat this long
 

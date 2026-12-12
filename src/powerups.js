@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './rng.js';
 import { extentAlong } from './level.js';
+import { makeGlider } from './cosmetics.js';
 
 export const PK_VERSION = 2;          // bump when placement changes (invalidates saved "taken" state)
 export const PK_RESPAWN = 120;        // a taken capsule comes back after this many seconds of run time
@@ -323,36 +324,11 @@ export class PickupView {
 }
 
 // ---- effect visuals ------------------------------------------------------------------
-function canopyTexture() {
-  const cv = document.createElement('canvas');
-  cv.width = 256; cv.height = 32;
-  const g = cv.getContext('2d');
-  const cols = ['#4dd2ff', '#ffffff', '#ff4d7a', '#ffffff', '#4dd2ff', '#ffd34d', '#4dd2ff', '#ffffff'];
-  for (let i = 0; i < 8; i++) { g.fillStyle = cols[i]; g.fillRect(i * 32, 0, 32, 32); }
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 export class EffectsView {
   constructor(scene) {
     this.scene = scene;
-    // glide: a little striped paraglider
-    this.glider = new THREE.Group();
-    const R = 1.25;
-    const can = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.62, 24, 1, true, -0.85, 1.7),
-      new THREE.MeshStandardMaterial({ map: canopyTexture(), side: THREE.DoubleSide, roughness: 0.6, emissive: 0x18344a, emissiveIntensity: 0.6 }));
-    can.rotation.x = -Math.PI / 2;
-    can.position.y = -R;          // arc top at the group origin
-    const lines = [];
-    for (const a of [-0.85, -0.3, 0.3, 0.85]) {
-      const ex = Math.sin(a) * R, ey = Math.cos(a) * R - R;
-      lines.push(ex, ey, 0, Math.sign(a) * 0.14, -1.25, 0);
-    }
-    const lg = new THREE.BufferGeometry();
-    lg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-    const ln = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xe8f4ff, transparent: true, opacity: 0.7 }));
-    this.glider.add(can, ln);
+    // glide: a little striped paraglider (its colours: the player's look, cosmetics.js)
+    this.glider = makeGlider();
     this.glider.visible = false;
     this.gliderK = 0;
     scene.add(this.glider);
@@ -368,6 +344,9 @@ export class EffectsView {
       m.visible = false; scene.add(m); this.pops.push({ m, t: 1 });
     }
   }
+
+  // the paraglider's colours (the player's look)
+  setChute(id) { if (this.chuteId !== id) { this.chuteId = id; this.glider.setChute(id); } }
 
   // the player's own respawn point (practice point or pocket flag)
   setFlag(pt) {
@@ -389,7 +368,8 @@ export class EffectsView {
   }
 
   // s: interpolated player state; gliding: bool; heroH: hero height for the canopy
-  update(dt, time, s, gliding, heroH, bubble) {
+  // (close: the canopy just over the head, where the hero screen's camera sees it)
+  update(dt, time, s, gliding, heroH, bubble, close = false) {
     if (this.flag && this.flag.visible) {
       const a = this.cloth.geometry.attributes.position, b = this.clothBase;
       for (let i = 0; i < a.count; i++) {
@@ -403,7 +383,7 @@ export class EffectsView {
     this.glider.visible = this.gliderK > 0.02;
     if (this.glider.visible) {
       const k = this.gliderK, sc = Math.max(0.55, heroH / 1.75);
-      this.glider.position.set(s.x, s.y + heroH + 1.2 * sc, s.z);
+      this.glider.position.set(s.x, s.y + heroH + (close ? 0.62 : 1.2) * sc, s.z);
       this.glider.rotation.set(Math.sin(time * 2.3) * 0.05, s.facing, Math.sin(time * 1.7) * 0.07);
       this.glider.scale.set(sc * (0.3 + 0.7 * k), sc * k, sc * (0.3 + 0.7 * k));
     }

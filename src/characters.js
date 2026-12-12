@@ -690,12 +690,16 @@ function buildIvo() {
   // hard hat: a glossy yellow dome, a brim, a ridge, a strap and a headlamp
   const YEL = 0xf2b705;
   const hat = gloss(YEL, 0.25, 0, 0.9);
-  add(r.head, new THREE.SphereGeometry(0.124, 30, 14, 0, TAU, 0, Math.PI * 0.53).scale(1.02, 0.95, 1.1), hat, 0, HC + 0.03, -0.004);
-  add(r.head, lathe([[0.135, -0.004], [0.152, -0.002], [0.156, 0.004], [0.13, 0.008]], 32).scale(1.0, 1, 1.14), hat, 0, HC + 0.024, 0.014);
-  add(r.head, rbox(0.03, 0.03, 0.25, 0.012), hat, 0, HC + 0.142, -0.01);
-  add(r.head, hring(0.126, 0.007, 1.1, 6, 36), std(0x1a1a1c, 0.6), 0, HC + 0.04, -0.004);
-  add(r.head, cyl(0.022, 0.024, 0.024, 18).rotateX(Math.PI / 2), std(0x2a2c30, 0.4, 0.4), 0, HC + 0.072, 0.128);
-  add(r.head, cyl(0.016, 0.016, 0.004, 18).rotateX(Math.PI / 2), std(0x000000, 0.2, 0, { emissive: 0xfff4d0, emissiveIntensity: 1.6 }), 0, HC + 0.072, 0.141);
+  // (r.ownHat: taken off while the player wears a hat of their own, cosmetics.js)
+  const own = new THREE.Group();   // (its own group: compact() merges it apart from the head)
+  r.head.add(own);
+  add(own, new THREE.SphereGeometry(0.124, 30, 14, 0, TAU, 0, Math.PI * 0.53).scale(1.02, 0.95, 1.1), hat, 0, HC + 0.03, -0.004);
+  add(own, lathe([[0.135, -0.004], [0.152, -0.002], [0.156, 0.004], [0.13, 0.008]], 32).scale(1.0, 1, 1.14), hat, 0, HC + 0.024, 0.014);
+  add(own, rbox(0.03, 0.03, 0.25, 0.012), hat, 0, HC + 0.142, -0.01);
+  add(own, hring(0.126, 0.007, 1.1, 6, 36), std(0x1a1a1c, 0.6), 0, HC + 0.04, -0.004);
+  add(own, cyl(0.022, 0.024, 0.024, 18).rotateX(Math.PI / 2), std(0x2a2c30, 0.4, 0.4), 0, HC + 0.072, 0.128);
+  add(own, cyl(0.016, 0.016, 0.004, 18).rotateX(Math.PI / 2), std(0x000000, 0.2, 0, { emissive: 0xfff4d0, emissiveIntensity: 1.6 }), 0, HC + 0.072, 0.141);
+  r.ownHat = [own];
 
   // torso: grey tee, the vest over it with silver stripes edged in yellow
   const bulk = 0.028;

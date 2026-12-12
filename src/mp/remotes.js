@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { PlayerView } from '../playerView.js';
 import { groundBelow } from '../physics.js';
+import { wearHat, keepHat, trail, landing, makeGlider } from '../cosmetics.js';
 
 export const COLORS = ['#ff5d6c', '#3fc8ff', '#ffd23f', '#7cff6b', '#c48bff', '#ff9a3d'];
 export const colorOf = (id) => COLORS[(Math.max(1, id) - 1) % COLORS.length];
@@ -60,7 +61,8 @@ export class Remotes {
   /**
    * @param {THREE.Scene} scene
    * @param {Array} cols the level's colliders (for the blob shadow)
-   * @param {{shadows?: boolean, tags: HTMLElement, guideColor?: number}} o
+   * @param {{shadows?: boolean, tags: HTMLElement, guideColor?: number, fx?: object}} o
+   *   (fx: the shared sparkles for the others' trails and landings, cosmetics.js)
    */
   constructor(scene, cols, o) {
     this.scene = scene;
@@ -68,6 +70,8 @@ export class Remotes {
     this.shadows = !!o.shadows;
     this.tags = o.tags;
     this.map = new Map();
+    this.fx = o.fx || null;
+    this.looks = new Map();   // id -> { look, lv } (also before their hero is here)
     this.frame = 0;
   }
 
@@ -79,23 +83,27 @@ export class Remotes {
       view.showGuide = false;
       const tag = document.createElement('div');
       tag.className = 'mp-tag';
-      tag.innerHTML = '<i class="emo"></i><b></b><small></small>';
+      tag.innerHTML = '<i class="emo"></i><b><i class="lv"></i><span class="nm"></span></b><small></small>';
       this.tags.appendChild(tag);
       e = {
         id: p.id, name: '', hero: '', color: colorOf(p.id), view, tag, buf: [], cur: null, groundY: -1e9,
         j: 0, dj: 0, events: [], wasGround: true, lastVy: 0, seen: 0, visible: false,
         ghost: false, beam: null, beamKind: '', emoT: 0,
+        look: null, lv: 0, trailAcc: {}, glider: null, gliderK: 0,
       };
       tag.style.setProperty('--c', e.color);
       this.map.set(p.id, e);
       view.holder.visible = false;
       if (view.shadow) view.shadow.visible = false;
       this.castShadows(e);
+      const l = this.looks.get(p.id);
+      if (l) this.applyLook(e, l.look, l.lv);
+      else e.tag.querySelector('.lv').style.display = 'none';
     }
-    if (p.name && p.name !== e.name) { e.name = p.name; e.tag.querySelector('b').textContent = p.name; }
+    if (p.name && p.name !== e.name) { e.name = p.name; e.tag.querySelector('.nm').textContent = p.name; }
     if (p.hero && p.hero !== e.hero) {
       e.hero = p.hero;
-      if (e.view.heroId !== p.hero) { e.view.setHero(p.hero); this.castShadows(e); if (e.ghost) ghostly(e.view, true); }
+      if (e.view.heroId !== p.hero) { e.view.setHero(p.hero); keepHat(e.view, 0); this.castShadows(e); if (e.ghost) ghostly(e.view, true); }
     }
     return e;
   }
@@ -107,7 +115,25 @@ export class Remotes {
 
   get(id) { return this.map.get(id); }
 
+  /** a player's looks (cosmetics.js; already checked against their level) and level */
+  setLook(id, look, lv) {
+    this.looks.set(id, { look, lv });
+    const e = this.map.get(id);
+    if (e) this.applyLook(e, look, lv);
+  }
+
+  applyLook(e, look, lv) {
+    e.look = look; e.lv = lv;
+    if (e.view.hatId !== look.hat) { wearHat(e.view, look.hat); this.castShadows(e); if (e.ghost) ghostly(e.view, true); }
+    if (e.glider) e.glider.setChute(look.chute);
+    const el = e.tag.querySelector('.lv');
+    el.textContent = lv; el.style.display = lv > 0 ? '' : 'none';
+    for (const c of [...e.tag.classList]) if (c.startsWith('tg-')) e.tag.classList.remove(c);
+    if (look.tag && look.tag !== 'plain') e.tag.classList.add('tg-' + look.tag);
+  }
+
   drop(id) {
+    this.looks.delete(id);
     const e = this.map.get(id);
     if (!e) return;
     this.dispose(e);
@@ -122,16 +148,22 @@ export class Remotes {
     for (const x of [v.guide, v.targetRing]) if (x) { this.scene.remove(x); x.geometry.dispose(); x.material.dispose(); }
     for (const b of v.bursts) { this.scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); }
     if (e.beam) { this.scene.remove(e.beam); e.beam.dispose(); e.beam = null; }
+    if (e.glider) {
+      this.scene.remove(e.glider);
+      e.glider.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+      e.glider = null;
+    }
     e.tag.remove();
   }
 
-  clear() { for (const e of this.map.values()) this.dispose(e); this.map.clear(); }
+  clear() { for (const e of this.map.values()) this.dispose(e); this.map.clear(); this.looks.clear(); }
 
   /** forget where everyone was (a new run) */
   reset() {
     for (const e of this.map.values()) {
       e.buf.length = 0; e.cur = null; e.events.length = 0;
       e.view.holder.visible = false; if (e.view.shadow) e.view.shadow.visible = false;
+      if (e.glider) { e.glider.visible = false; e.gliderK = 0; }
       e.tag.classList.remove('on', 'sos', 'it');
       if (e.ghost) { ghostly(e.view, false); e.ghost = false; }
       if (e.beam) e.beam.visible = false;
@@ -212,6 +244,7 @@ export class Remotes {
         e.tag.classList.remove('on');
         e.visible = false;
         if (e.beam) e.beam.visible = false;
+        if (e.glider) { e.glider.visible = false; e.gliderK = 0; }
         continue;
       }
       // the two snapshots around the moment drawn
@@ -269,8 +302,17 @@ export class Remotes {
         const ev = e.events.shift();
         if (ev.t === 'jump') v.onJump(); else v.onDoubleJump(s.x, s.y, s.z);
       }
-      if (s.grounded && !e.wasGround && e.lastVy < -3) v.onLand(-e.lastVy);
+      const hh = v.rig.quad ? 0.62 : 1.75, near = Math.hypot(s.x - camera.position.x, s.y - camera.position.y, s.z - camera.position.z) < 70;
+      if (s.grounded && !e.wasGround && e.lastVy < -3) {
+        v.onLand(-e.lastVy);
+        // their landing effect (cosmetics.js)
+        if (this.fx && e.look && near && -e.lastVy > 4.5 && !e.ghost) landing(this.fx, e.look.land, s.x, s.y, s.z, Math.min(1, -e.lastVy / 18), hh);
+      }
       e.wasGround = s.grounded;
+      // their trail, their hat's sparkle and their paraglider
+      if (this.fx && e.look && near && !e.ghost) trail(this.fx, e.look.trail, s, dt, e.trailAcc, hh, time);
+      keepHat(v, time);
+      this.glide(e, s, dt, time, hh);
       e.lastVy = s.vy;
 
       if ((this.frame + e.id) % 4 === 0 || e.groundY < -1e8) e.groundY = groundBelow(this.cols, s.x, s.y + 0.05, s.z);
@@ -282,6 +324,21 @@ export class Remotes {
       else if (v.shadow) v.shadow.visible = false;
       this.placeTag(e, s, camera, w, h, Math.sqrt(dx * dx + dy * dy + dz * dz), now);
     }
+  }
+
+  /** a friend's paraglider (their colours), opened while they glide */
+  glide(e, s, dt, time, hh) {
+    const on = s.glide && !e.ghost;
+    if (!on && !e.glider) return;
+    if (!e.glider) { e.glider = makeGlider((e.look && e.look.chute) || 'classic'); e.glider.visible = false; this.scene.add(e.glider); }
+    e.gliderK += ((on ? 1 : 0) - e.gliderK) * Math.min(1, dt * (on ? 10 : 7));
+    const g = e.glider;
+    g.visible = e.gliderK > 0.02 && e.visible;
+    if (!g.visible) return;
+    const k = e.gliderK, sc = Math.max(0.55, hh / 1.75);
+    g.position.set(s.x, s.y + hh + 1.2 * sc, s.z);
+    g.rotation.set(Math.sin(time * 2.3 + e.id) * 0.05, s.facing, Math.sin(time * 1.7 + e.id) * 0.07);
+    g.scale.set(sc * (0.3 + 0.7 * k), sc * k, sc * (0.3 + 0.7 * k));
   }
 
   placeTag(e, s, camera, w, h, dist, now) {

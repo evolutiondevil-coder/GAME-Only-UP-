@@ -139,6 +139,16 @@ export class Sound {
   bubble() { this.tone('sine', 300, 900, 0.35, 0.12); this.tone('sine', 600, 1400, 0.3, 0.05, 0.06); }
   pop() { this.noiseHit(3200, 2, 0.08, 0.25); this.tone('sine', 1200, 500, 0.1, 0.08); }
   click() { this.tone('sine', 1200, 900, 0.05, 0.07); }
+  // points: a clean landing, the series' multiplier up, the series over, a comeback, a new level
+  clean() { this.tone('sine', NOTE(91), NOTE(91), 0.16, 0.035); this.tone('sine', NOTE(98), NOTE(98), 0.2, 0.025, 0.045); }
+  tier(k) { const b = 70 + k * 2; [0, 4, 7, 12].forEach((d, i) => { this.tone('triangle', NOTE(b + d), NOTE(b + d), 0.22, 0.07, i * 0.055); this.tone('sine', NOTE(b + d + 12), NOTE(b + d + 12), 0.2, 0.02, i * 0.055); }); }
+  seriesEnd() { this.tone('sine', NOTE(76), NOTE(69), 0.32, 0.045); this.tone('sine', NOTE(72), NOTE(64), 0.36, 0.03, 0.08); }
+  comeback() { [67, 71, 74, 79, 83].forEach((n, i) => this.tone('triangle', NOTE(n), NOTE(n), 0.3, 0.07, i * 0.06)); this.tone('sine', NOTE(91), NOTE(91), 0.5, 0.03, 0.3); }
+  levelUp() {
+    [72, 76, 79, 84, 88, 91].forEach((n, i) => { this.tone('triangle', NOTE(n), NOTE(n), 0.32, 0.09, i * 0.075); this.tone('sine', NOTE(n + 12), NOTE(n + 12), 0.3, 0.03, i * 0.075); });
+    [84, 88, 91, 96].forEach((n) => this.tone('sine', NOTE(n), NOTE(n), 1.1, 0.05, 0.5));
+    this.noiseHit(6000, 1.5, 0.5, 0.04, 0.48);
+  }
   zone() { [67, 72, 76, 79].forEach((n, i) => this.tone('sine', NOTE(n), NOTE(n), 0.9, 0.08, i * 0.09)); }
   // fireworks: the whoosh of a rocket, the thump of a burst and its crackle
   fwLaunch() {

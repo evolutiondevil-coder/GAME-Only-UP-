@@ -41,6 +41,7 @@ import { HEROES } from '../characters.js';
 import { POWER, grant, consume, PK_RADIUS } from '../powerups.js';
 import { PHYS } from '../config.js';
 import { encode } from '../ghost.js';
+import { cleanLook, MAX_LV } from '../cosmetics.js';
 
 /** the online room server, from the build (empty: online play is "coming soon") */
 // eslint-disable-next-line no-undef
@@ -55,6 +56,8 @@ const LIFT_FLY = 2.4;            // s: the flight to the next flag
 const MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle'];
 const MODES = ['race', 'coop', 'battle', 'rope', 'tag'];
 const TEAM = new Set(['coop', 'rope']);   // one team: shared flags, done when all are at the top
+// a friend's numbers (points, clean, best series, comebacks, series now, falls, saved), as sent: whole and not negative
+const cleanStats = (a) => Array.from({ length: 7 }, (_, i) => Math.max(0, Math.min(1e8, Math.round(+a[i] || 0))));
 const SPIRIT_T = 9;              // s a fallen spirit waits for a friend (Together)
 const SPIRIT_R = 1.6;            // m: a friend this close brings you back
 const TAG_DUR = +((/[?&]tagdur=(\d+)/.exec(location.search) || [0, 180])[1]);   // s: a round of tag (?tagdur=: the tests)
@@ -100,7 +103,9 @@ export class MP {
     this.rooms = [];
     this.offRooms = null;
     this.feedEls = [];
-    this.remotes = new Remotes(api.scene, api.cols, { shadows: api.realShadows, tags: $('mp-tags') });
+    this.remotes = new Remotes(api.scene, api.cols, { shadows: api.realShadows, tags: $('mp-tags'), fx: api.sparkles });
+    this.saves = 0;            // friends I brought back in this run (Together)
+    this.lookTo = new Set();   // who has my looks already
     this.atkView = null; this.atkSpots = null;
     this.lifts = null;
     this.ropeView = null;
@@ -198,8 +203,90 @@ export class MP {
     ses.on('rfall', (m) => this.onRopeFall(m));
     ses.on('sos', (m) => { if (this.inRun && m.r === this.run.id && this.myFin == null) this.feed(`🆘 ${esc(this.nameOf(m.from))} ${this.t('mpSos')}`); });
     ses.on('tag', (m) => this.applyTag(m));
+    ses.on('look', (m) => this.onLook(m));
+    ses.on('sbrk', (m) => this.onTeamBreak(m));
     ses.on('left', (m) => { const s = this.ps.get(m.from); if (s && this.run && m.r === this.run.id) { s.r = 0; this.checkTeam(); } });
     ses.start();
+  }
+
+  // ------------------------------------------------------------------ looks and points
+  /** my level and looks (cosmetics.js) for the others: their heroes show my hat, trail and name tag */
+  sendLook() {
+    if (!this.connected) return;
+    const pr = this.api.profile;
+    this.ses.send({ t: 'look', lv: pr.lv, c: { ...pr.look } });
+    for (const id of this.ses.players.keys()) if (id !== this.me) this.lookTo.add(id);
+  }
+
+  onLook(m) {
+    if (!Number.isInteger(m.from) || m.from === this.me || !m.c || typeof m.c !== 'object') return;
+    const lv = Math.max(1, Math.min(MAX_LV, m.lv | 0));
+    this.remotes.setLook(m.from, cleanLook(m.c, lv), lv);
+    // (someone who never had mine: came in after me)
+    if (!this.lookTo.has(m.from)) this.sendLook();
+  }
+
+  /** points this run? (not in tag) */
+  scoring() { return !!this.run && this.run.mode !== 'tag'; }
+
+  /** my numbers for the others: [points, clean, best series, comebacks, series now, falls, friends saved] */
+  myStats() { return [...this.api.score.stats(), this.G.falls | 0, this.saves | 0]; }
+
+  /** I fell (one team, Together or roped): the team's series is over for all */
+  onFallScore() {
+    if (!this.inRun || !this.team || this.myFin != null || !this.connected) return;
+    this.ses.send({ t: 'sbrk', r: this.run.id });
+  }
+
+  onTeamBreak(m) {
+    if (!this.inRun || !this.team || m.r !== this.run.id || this.myFin != null) return;
+    const sc = this.api.score;
+    if (sc.series + sc.team >= 5) this.feed(`💔 ${esc(this.nameOf(m.from))} ${this.t('scTeamBrk')}`);
+    sc.teamBreak();
+    sc.team = 0;
+  }
+
+  /** Together: the friends' series count for my multiplier too */
+  teamSeries() {
+    const sc = this.api.score;
+    if (!this.inRun || !this.team || this.myFin != null) { sc.team = 0; return; }
+    let n = 0;
+    for (const id of this.runIds()) {
+      if (id === this.me || !this.fresh(id)) continue;
+      const s = this.ps.get(id);
+      if (s && s.fin == null && s.sc) n += s.sc[4] | 0;
+    }
+    sc.team = n;
+  }
+
+  /** the end of a run: who did what (for the awards) */
+  awards(rows) {
+    if (!this.scoring() || rows.length < 2) return [];
+    const st = rows.filter((r) => Array.isArray(r.sc));
+    if (st.length < 2) return [];
+    const top = (i, min = 1, low = false) => {
+      let best = null;
+      for (const r of st) {
+        const v = r.sc[i] | 0;
+        if (v < min) continue;
+        if (!best || (low ? v < best.v : v > best.v)) best = { v, r: [r] };
+        else if (v === best.v) best.r.push(r);
+      }
+      return best;
+    };
+    const out = [];
+    const add = (k, icon, b, txt) => { if (b && b.r.length < st.length) out.push({ k, icon, who: b.r, txt }); };
+    const pts = this.api.fmtPts, P = this.t('pts');
+    let b = top(0); add('pts', '🏆', b, b && `${pts(b.v)} ${P}`);
+    b = top(1); add('clean', '✨', b, b && `${b.v}`);
+    b = top(2, 5); add('series', '🔥', b, b && `${b.v}`);
+    // the rock: no fall at all, and at the top
+    const rock = st.filter((r) => (r.sc[5] | 0) === 0 && r.fin != null);
+    if (rock.length && rock.length < st.length) out.push({ k: 'rock', icon: '🪨', who: rock, txt: '' });
+    b = top(5, 3); add('kami', '💥', b, b && `${b.v}`);
+    b = top(3); add('back', '🐦‍🔥', b, b && `${b.v}`);
+    if (this.team) { b = top(6); if (b) out.push({ k: 'save', icon: '🛟', who: b.r, txt: `${b.v}` }); }
+    return out;
   }
 
   /** the connection was lost: try again, keeping the seat and the run */
@@ -235,6 +322,8 @@ export class MP {
       try { const i = JSON.parse(lan.info()) || {}; if (i.ip) { this.code = this.lanCode(i.ip, i.port); sset('mp', { kind: this.kind, how: this.how, code: this.code }); } } catch { /* old app */ }
     }
     if (this.isHost && !this.ses.room) this.fixRoom();
+    this.lookTo.clear();
+    this.sendLook();
     this.renderLobby();
   }
 
@@ -261,6 +350,9 @@ export class MP {
     const ses = this.ses;
     for (const p of ses.players.values()) if (p.id !== ses.id) this.remotes.ensure({ id: p.id, name: p.name, hero: HEROES.some((h) => h.id === p.hero) ? p.hero : 'alex' });
     for (const id of [...this.remotes.map.keys()]) if (!ses.players.has(id)) this.remotes.drop(id);
+    // someone new: they get my looks
+    for (const id of [...this.lookTo]) if (!ses.players.has(id)) this.lookTo.delete(id);
+    if ([...ses.players.keys()].some((id) => id !== ses.id && !this.lookTo.has(id))) this.sendLook();
     this.renderLobby();
     this.renderResults();
   }
@@ -534,9 +626,9 @@ export class MP {
     this.remotes.tagText = this.tag ? (e, s) => `${Math.round(Math.hypot(s.x - this.api.player.x, s.y - this.api.player.y, s.z - this.api.player.z))} m` : null;
     this.jumps = 0; this.djumps = 0; this.snapT = 0;
     this.drive = null; this.cool.boost = this.cool.catch = 0; this.pad = -1; this.padT = 0;
-    this.atkTaken = {}; this.hits = 0; this.fogT = 0; this.teamDone = false;
-    for (const s of this.ps.values()) { s.fin = null; s.pg = 0; s.pad = -1; if (s.r !== run.id) s.r = 0; }
-    this.ps.set(this.me, { r: run.id, pg: 0, cp: 0, pad: -1, fin: null, fl: 0, ts: 0 });
+    this.atkTaken = {}; this.hits = 0; this.fogT = 0; this.teamDone = false; this.saves = 0;
+    for (const s of this.ps.values()) { s.fin = null; s.pg = 0; s.pad = -1; s.sc = null; if (s.r !== run.id) s.r = 0; }
+    this.ps.set(this.me, { r: run.id, pg: 0, cp: 0, pad: -1, fin: null, fl: 0, ts: 0, sc: null });
     this.remotes.reset();
     // where I start: side by side with the others, where there is ground
     const ids = [...this.ses.players.keys()].sort((a, b) => a - b);
@@ -1075,7 +1167,7 @@ export class MP {
     const who = esc(this.nameOf(m.from));
     if (m.k === 'boost') this.feed(`⬆️ ${who} ${this.t('mpUsedHead')}`);
     else if (m.k === 'catch') { this.feed(`🤝 ${this.t('mpYouCaught')} ${who}`); this.api.ach.add('mpcatch'); }
-    else if (m.k === 'revive') { this.feed(`🛟 ${this.t('mpYouSaved')} ${who}!`); this.api.toast(`🛟 ${this.t('mpYouSaved')} ${this.nameOf(m.from)}!`); this.api.ach.add('mprescue'); this.api.sound.checkpoint(); }
+    else if (m.k === 'revive') { this.saves++; this.feed(`🛟 ${this.t('mpYouSaved')} ${who}!`); this.api.toast(`🛟 ${this.t('mpYouSaved')} ${this.nameOf(m.from)}!`); this.api.ach.add('mprescue'); this.api.sound.checkpoint(); }
   }
 
   onCheckpoint(i) {
@@ -1106,7 +1198,11 @@ export class MP {
     this.myFin = G.time;
     const me = this.ps.get(this.me);
     if (me) me.fin = this.myFin;
-    this.ses.send({ t: 'fin', r: this.run.id, time: this.myFin });
+    // (the points with the finish's bonus, for the standings)
+    this.api.finishScore();
+    const sc = this.scoring() ? this.myStats() : null;
+    if (me) me.sc = sc;
+    this.ses.send({ t: 'fin', r: this.run.id, time: this.myFin, ...(sc ? { sc } : {}) });
     const ids = this.runIds();
     const others = ids.length - 1;
     if (others > 0) this.api.ach.unlock('mp_play');
@@ -1127,6 +1223,7 @@ export class MP {
     const s = this.ps.get(m.from);
     if (!s || !this.run || m.r !== this.run.id || !Number.isFinite(m.time)) return;
     s.fin = m.time; s.r = this.run.id;
+    if (Array.isArray(m.sc)) s.sc = cleanStats(m.sc);
     if (this.inRun || this.onScreen('scr-mpres')) {
       const ids = this.runIds();
       const place = ids.filter((id) => this.ps.get(id).fin != null && this.ps.get(id).fin <= m.time).length;
@@ -1153,10 +1250,11 @@ export class MP {
     const id = m.from;
     if (!Number.isInteger(id) || !Array.isArray(m.d) || m.d.length < 7 || !Number.isFinite(m.ts)) return;
     let s = this.ps.get(id);
-    if (!s) { s = { r: 0, pg: 0, cp: 0, pad: -1, fin: null, fl: 0, ts: 0 }; this.ps.set(id, s); }
+    if (!s) { s = { r: 0, pg: 0, cp: 0, pad: -1, fin: null, fl: 0, ts: 0, sc: null }; this.ps.set(id, s); }
     const same = !!(this.run && m.r === this.run.id);
     if (s.r !== m.r && same) { s.fin = null; }
     s.r = m.r; s.pg = +m.pg || 0; s.cp = m.cp | 0; s.pad = Number.isInteger(m.pad) ? m.pad : -1; s.fl = m.fl | 0; s.ts = m.ts; s.seen = performance.now();
+    if (Array.isArray(m.sc) && same) s.sc = cleanStats(m.sc);
     if (!same || !this.inRun) return;
     // tag: a touch I did not hear about (I came in late, or it got lost): their word for who chases
     const tg = m.tg;
@@ -1213,11 +1311,14 @@ export class MP {
       const pg = Math.floor(this.api.progNow());
       const me = this.ps.get(this.me);
       if (me) me.pg = pg;
+      const sc = this.scoring() ? this.myStats() : null;
+      if (me) me.sc = sc;
       this.ses.send({
         t: 's', ts: Math.round(this.now()), r: this.run.id,
         d: [cm(p.x), cm(p.y), cm(p.z), Math.round(p.facing * 100), cm(p.vx), cm(p.vy), cm(p.vz)],
         fl, hk: p.hang ? Math.round((p.hang.k || 0) * 100) : 0, j: this.jumps, dj: this.djumps, pg, cp: G.cp, pad: this.pad,
         ...(this.tag ? { tg: [this.tag.it, this.tag.n, this.tag.at] } : {}),
+        ...(sc ? { sc } : {}),
       });
     }
     // battle capsules and lift pads
@@ -1276,6 +1377,8 @@ export class MP {
       if (!s || s.fin != null || !this.fresh(this.spec.id) || !this.remotes.pos(this.spec.id)) this.watch(1);
       else this.renderSpec();
     }
+    // Together: the team's series
+    this.teamSeries();
     // the standings, 4 times a second
     this.boardT -= dt;
     if (this.boardT <= 0) { this.boardT = 0.25; this.renderBoard(); }
@@ -1297,7 +1400,8 @@ export class MP {
     const rows = this.standings();
     const fmt = this.api.fmtTime;
     const coop = this.team, tag = this.tag;
-    const val = (r) => (tag ? `${!tag.done && tag.it === r.id ? '🏷️ ' : ''}${fmt(r.it / 1000)}` : r.fin != null ? (coop ? '✔' : fmt(r.fin)) : r.pg + ' m');
+    const pts = (r) => (!tag && r.sc ? `<small>${this.api.fmtPts(r.sc[0])} ${this.t('pts')}</small>` : '');
+    const val = (r) => (tag ? `${!tag.done && tag.it === r.id ? '🏷️ ' : ''}${fmt(r.it / 1000)}` : (r.fin != null ? (coop ? '✔' : fmt(r.fin)) : r.pg + ' m') + pts(r));
     $('mp-board').innerHTML = rows.map((r, k) => `<div class="${r.id === this.me ? 'me' : ''}${tag && !tag.done && tag.it === r.id ? ' it' : ''}" style="--c:${colorOf(r.id)}"><u>${coop ? '' : k + 1}</u><i></i><span>${esc(r.name)}</span><b>${val(r)}</b></div>`).join('');
     // the others on the progress bar
     const track = document.querySelector('#progress .track');
@@ -1326,9 +1430,20 @@ export class MP {
     $('mpres-sub').textContent = tag ? `${this.t('mpMode_tag')} · ${this.t('mpTagRule')}` : `${this.t('mpMode_' + this.run.mode)} · ${done}/${rows.length} ${this.t('mpAtTopN')}`;
     $('mpres-list').innerHTML = rows.map((r, k) => {
       const place = (r.fin != null || tag) && !coop ? `<u>${k + 1}</u>` : '<u></u>';
-      const val = tag ? `🏷️ ${fmt(r.it / 1000)}` : r.fin != null ? fmt(r.fin) : `${r.pg} m · ${this.t('mpStillClimbing')}`;
+      const val = (tag ? `🏷️ ${fmt(r.it / 1000)}` : r.fin != null ? fmt(r.fin) : `${r.pg} m · ${this.t('mpStillClimbing')}`)
+        + (!tag && r.sc ? `<small>${this.api.fmtPts(r.sc[0])} ${this.t('pts')}</small>` : '');
       return `<div class="mp-r${r.id === this.me ? ' me' : ''}${r.fin != null || tag ? ' fin' : ''}" style="--c:${colorOf(r.id)}">${place}<i></i><span>${esc(r.name)}</span><b>${val}</b></div>`;
     }).join('');
+    // the awards (a little fun at the end): once all are at the top, or the run is over
+    const aw = $('mpres-aw');
+    const over = tag ? tag.done : rows.every((r) => r.fin != null) || !this.inRun;
+    const list = over ? this.awards(rows) : [];
+    aw.classList.toggle('on', list.length > 0);
+    const key = list.map((a) => a.k + a.who.map((r) => r.id).join(',') + a.txt).join('|');
+    if (aw.dataset.k !== key) {
+      aw.dataset.k = key;
+      aw.innerHTML = list.length ? `<h3>${this.t('awT')}</h3>` + list.map((a) => `<div class="aw" style="--c:${colorOf(a.who[0].id)}"><i>${a.icon}</i><span><b>${this.t('aw_' + a.k)}</b><small>${this.t('aw_' + a.k + '_d')}${a.txt ? ' · ' + a.txt : ''}</small></span><em>${a.who.map((r) => esc(r.name)).join(', ')}</em></div>`).join('') : '';
+    }
     $('mpres-again').classList.toggle('hidden', !this.isHost);
     // someone is still climbing: watch them
     $('mpres-watch').classList.toggle('hidden', !this.inRun || this.climbers().length === 0);
