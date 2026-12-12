@@ -1,18 +1,19 @@
 // Simulates a simple bot on every consecutive pair of path platforms and
 // checks that each jump is possible with a SINGLE jump (double jump is spare).
-//   node test/reach.mjs [--map=river|city|sky|house] [--double] [--run=0.88 --acc=0.75]
+//   node test/reach.mjs [--map=river|city|sky|house|volcano] [--double] [--run=0.88 --acc=0.75]
 // (sky: the side paths of a map, level.alts, are tested too)
 import { generateLevel } from '../src/level.js';
 import { generateRiver } from '../src/river/riverLevel.js';
 import { generateCity } from '../src/city/cityLevel.js';
 import { generateSky } from '../src/sky/skyLevel.js';
 import { generateHouse } from '../src/house/houseLevel.js';
+import { generateVolcano } from '../src/volcano/volcanoLevel.js';
 import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setFields, fieldAt } from '../src/physics.js';
 import { PHYS } from '../src/config.js';
 
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.split('=')[1] : d; };
 const MAP = arg('map', 'tower');
-const level = MAP === 'river' ? generateRiver() : MAP === 'city' ? generateCity() : MAP === 'sky' ? generateSky({ check: true }) : MAP === 'house' ? generateHouse({ check: true }) : generateLevel();
+const level = MAP === 'river' ? generateRiver() : MAP === 'city' ? generateCity() : MAP === 'sky' ? generateSky({ check: true }) : MAP === 'house' ? generateHouse({ check: true }) : MAP === 'volcano' ? generateVolcano({ check: true }) : generateLevel();
 if (level.genMs !== undefined) console.log('generated in', level.genMs, 'ms');
 if (level.problems && level.problems.length) { console.log('LAYOUT PROBLEMS:\n  ' + level.problems.join('\n  ')); process.exit(1); }
 const cols = level.colliders;
@@ -21,6 +22,7 @@ const allowDouble = process.argv.includes('--double');
 // --run=0.88 --acc=0.75: test with a hero's own movement feel (the animals)
 const RUN_K = +arg('run', 1), ACC_K = +arg('acc', 1);
 if (level.course) setBounds((p) => level.course.clampPlayer(p));
+else if (level.bounds) setBounds(level.bounds);
 setFields(level.fields || []);
 
 const counts = {};

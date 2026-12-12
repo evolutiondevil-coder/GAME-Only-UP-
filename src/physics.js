@@ -32,6 +32,7 @@ export const LIFT = Object.freeze({ V: 7.2, K: 2.4, EASE: 5 });
 export function fieldAt(x, y, z) {
   for (let i = 0; i < fieldList.length; i++) {
     const f = fieldList[i], dx = x - f.x, dz = z - f.z;
+    if (f.off) continue;                 // (a geyser between its blows)
     if (dx * dx + dz * dz < f.fr * f.fr && y >= f.fy0 - 0.25 && y <= f.fy1 + 0.8) return f;
   }
   return null;

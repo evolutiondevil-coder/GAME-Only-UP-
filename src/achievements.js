@@ -52,6 +52,12 @@ export const ACH = [
   { id: 'hs_attic', icon: '📦', bg: ['На тавана', 'Стигни до тавана на Великанската къща (600 m).'], en: ['Up in the attic', 'Reach the attic of the Giant’s House (600 m).'] },
   { id: 'hs_top', icon: '📡', bg: ['На антената', 'Стигни до върха на антената над комина.'], en: ['On the aerial', 'Reach the top of the aerial above the chimney.'] },
   { id: 'hs_clean', icon: '🧸', bg: ['Като перце', 'Изкачи Великанската къща, без да паднеш.'], en: ['Light as a feather', 'Climb the Giant’s House without falling.'] },
+  // the volcano
+  { id: 'vo_lava', icon: '🌋', bg: ['Огнена земя', 'Излез от джунглата на лавовите полета на Вулкана.'], en: ['Land of fire', 'Climb out of the jungle onto the lava fields of the Volcano.'] },
+  { id: 'vo_crater', icon: '🌫️', bg: ['Над ръба', 'Прекоси ръба на кратера (800 m).'], en: ['Over the rim', 'Cross the rim of the crater (800 m).'] },
+  { id: 'vo_top', icon: '🔥', bg: ['Сърцето на вулкана', 'Стигни до върха на огнения шпил в кратера.'], en: ['Heart of the volcano', 'Reach the top of the fiery spine in the crater.'] },
+  { id: 'vo_clean', icon: '🧯', bg: ['Огнеупорен', 'Изкачи Вулкана, без да паднеш и без да изгориш.'], en: ['Fireproof', 'Climb the Volcano without falling or burning.'] },
+  { id: 'vo_crystals', icon: '💎', bg: ['Ловец на кристали', 'Намери всички огнени кристали на Вулкана.'], en: ['Crystal hunter', 'Find all the fire crystals on the Volcano.'] },
   // multiplayer
   { id: 'mp_play', icon: '🤝', bg: ['Не си сам', 'Изиграй игра в мултиплеър с поне един приятел.'], en: ['Not alone', 'Play a multiplayer run with at least one friend.'] },
   { id: 'mp_win', icon: '🥇', bg: ['Пръв на върха', 'Спечели състезание срещу приятели.'], en: ['First to the top', 'Win a race against friends.'] },

@@ -506,7 +506,7 @@ body.world-real .hero-chip .av { background: linear-gradient(135deg, #14b8a6, #0
   box-shadow: 0 0 8px #ff4fd8; animation: pulse 1.6s infinite; }
 body.world-real .chip.dot::after { background: #c2410c; box-shadow: none; }
 /* the maps */
-.map-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
+.map-cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .mcard { position: relative; height: 186px; }
 .mc-pick { position: absolute; inset: 0; width: 100%; display: flex; flex-direction: column; padding: 0; overflow: hidden; border-radius: 18px;
   border: 3px solid var(--edge); background: var(--card); text-align: left; transition: transform .08s, border-color .15s, box-shadow .15s; }
@@ -514,15 +514,15 @@ body.world-real .chip.dot::after { background: #c2410c; box-shadow: none; }
 .mc-img { display: block; width: 100%; height: 112px; flex: none; object-fit: cover; background: var(--well); }
 .mcard:not(.on) .mc-img { filter: saturate(0.85) brightness(0.88); }
 .mc-txt { flex: 1; display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 4px 10px 6px 12px; line-height: 1.15; }
-.mc-txt b { font-size: 17px; font-weight: 800; letter-spacing: 0.2px; line-height: 1.05; }
+.mc-txt b { font-size: 16px; font-weight: 800; letter-spacing: 0.2px; line-height: 1.05; }
 .mc-txt small { font-size: 12.5px; font-weight: 600; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mcard.on .mc-pick { border-color: var(--acc); box-shadow: 0 0 0 4px var(--ring), var(--lift); }
 .mc-check { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; display: none; place-items: center;
   background: var(--acc); color: var(--acc-ink); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
 .mcard.on .mc-check { display: grid; }
 .mc-check .ic { width: 16px; height: 16px; stroke-width: 3; }
-/* the look of the map: neon or real (the river, the sky road and the house have only the
-   real one). Five cards side by side: the switch sits on the picture. */
+/* the look of the map: neon or real (the river, the sky road, the house and the volcano
+   have only the real one). Six cards side by side: the switch sits on the picture. */
 .mc-style, .mc-only { position: absolute; left: 8px; top: 70px; display: flex; align-items: center; border-radius: 10px; background: var(--card);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
 .mc-style { gap: 2px; padding: 3px; }
