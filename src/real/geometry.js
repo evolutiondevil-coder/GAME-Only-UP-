@@ -65,8 +65,11 @@ export function cylinder(r, h, bevel, tile, seg = 32, ou = 0, ov = 0, caps = tru
   side.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   const parts = [clean(side)];
   if (caps) {
-    const top = new THREE.CircleGeometry(r - b + 0.0005, seg).rotateX(-Math.PI / 2).translate(0, h / 2, 0);
-    const bot = new THREE.CircleGeometry(r - b + 0.0005, seg).rotateX(Math.PI / 2).translate(0, -h / 2, 0);
+    // (the caps start a quarter turn round, where the lathe's corners are: with a
+    // number of sides that 4 does not divide, a hexagon's say, the lid was turned
+    // against the column and its corners stuck out of the sides)
+    const top = new THREE.CircleGeometry(r - b + 0.0005, seg, -Math.PI / 2).rotateX(-Math.PI / 2).translate(0, h / 2, 0);
+    const bot = new THREE.CircleGeometry(r - b + 0.0005, seg, Math.PI / 2).rotateX(Math.PI / 2).translate(0, -h / 2, 0);
     parts.push(projectUV(clean(top), tile, ou, ov), projectUV(clean(bot), tile, ou, ov));
   }
   return mergeGeometries(parts);

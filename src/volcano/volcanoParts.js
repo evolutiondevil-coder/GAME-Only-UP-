@@ -199,7 +199,8 @@ export function volcanoParts() {
         const mat = isVine ? 'liana' : 'chain', rr = isVine ? 0.07 : 0.06;
         const pts = [[0.7, 0], [-0.35, 0.6], [-0.35, -0.6]];
         for (const [px, pz] of pts) {
-          P(rod(new THREE.Vector3(px * c.r * 0.8, top, pz * c.r * 0.8), new THREE.Vector3(0, top + c.len, 0), rr, 5), mat, { rope: true });
+          // (fixed at the rim, so the middle where you stand stays clear)
+          P(rod(new THREE.Vector3(px * c.r * 1.2, top, pz * c.r * 1.2), new THREE.Vector3(0, top + c.len, 0), rr, 5), mat, { rope: true });
         }
         break;
       }
@@ -209,7 +210,8 @@ export function volcanoParts() {
         break;
       case 'hexcol':
         P(hexCol(c.r, top, bottom - 0.2, seed), 'rock::3c3836');
-        P(new THREE.TorusGeometry(c.r * 0.98, 0.06, 4, 6).rotateX(Math.PI / 2).rotateY(hash(seed, 3) * TAU).translate(0, top - 0.25, 0), 'runes');
+        // (turned to the column's corners: a sixth of a half turn)
+        P(new THREE.TorusGeometry(c.r * 0.98, 0.06, 4, 6).rotateX(Math.PI / 2).rotateY(Math.PI / 6 + hash(seed, 3) * TAU).translate(0, top - 0.25, 0), 'runes');
         break;
       case 'scoria':
         P(boulder(c.r, top, deep(1.2), seed, { rough: 0.16, bulge: 0.1 }), 'rock::8a4a36');
@@ -226,8 +228,9 @@ export function volcanoParts() {
       // ------------------------------------------------------------ the obsidian
       case 'obsidian': {
         P(rockBlock(c.hx * 2, H, c.hz * 2, seed, 0.05), 'obsidian');
-        // a sharp crest of glass at one end
-        const g = new THREE.ConeGeometry(0.35, 1.4 + hash(c.id, 2), 5).translate(c.hx * 0.6, top + 0.5, -c.hz * 0.85);
+        // a sharp crest of glass at one end, growing out of its side (not on the top you walk on)
+        const ch = 1.6 + hash(c.id, 2);
+        const g = new THREE.ConeGeometry(0.3, ch, 5).translate(0, ch / 2, 0).rotateZ(-0.32).translate(c.hx + 0.12, top - 0.95, -c.hz * 0.55);
         P(g, 'obsidianEdge');
         P(new THREE.ConeGeometry(Math.min(c.hx, c.hz) * 0.9, 2.6, 5).rotateX(Math.PI).translate(0, bottom - 1.3, 0), 'obsidian');
         break;
