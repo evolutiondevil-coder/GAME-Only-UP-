@@ -6,7 +6,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 import { PHYS, RESPAWN_DROP, FALL_MSG_DROP, LEVEL_VERSION as TOWER_VERSION } from './config.js';
 import { generateLevel, updateDynamics, resetDynamics, ZONES, zoneIndexAt } from './level.js';
-import { createPlayer, placePlayer, stepPlayer, groundBelow, setBounds, setFields, setWind } from './physics.js';
+import { createPlayer, placePlayer, stepPlayer, groundBelow, setBounds, setFields, setWind, setHolds } from './physics.js';
 import { RealWorld } from './real/RealWorld.js';
 import { generateRiver, RIVER_ZONES } from './river/riverLevel.js';
 import { RiverWorld } from './river/RiverWorld.js';
@@ -33,6 +33,11 @@ import { generateVolcano } from './volcano/volcanoLevel.js';
 import { VolcanoWorld } from './volcano/VolcanoWorld.js';
 import { VolcanoAudio } from './volcano/volcanoAudio.js';
 import { updateVolcanoDynamics, initVolcanoDynamics, volcanoHazard, bombHit, makeVolcanoWind } from './volcano/volcanoDynamics.js';
+import { JUNGLE as JUNGLE_CFG, wayHeight } from './jungle/jungleConfig.js';
+import { generateJungle } from './jungle/jungleLevel.js';
+import { JungleWorld } from './jungle/JungleWorld.js';
+import { JungleAudio } from './jungle/jungleAudio.js';
+import { updateJungleDynamics, resetJungleDynamics } from './jungle/jungleDynamics.js';
 import { HEROES, heroIndex } from './characters.js';
 import { PlayerView } from './playerView.js';
 import { Fireworks } from './fireworks.js';
@@ -99,30 +104,33 @@ if (settings.map === 'city' && !settings.cityV) { settings.world = 'neon'; setti
 // aerial on the chimney), is realistic only too and lives in src/house.
 // The sixth, the volcano (from the jungle at its foot up its cliffs and over
 // the crater to the top of the lava spine), is realistic only: src/volcano.
-const MAP = ['river', 'city', 'sky', 'house', 'volcano'].includes(settings.map) ? settings.map : 'tower';
-const RIVER = MAP === 'river', CITY = MAP === 'city', SKY = MAP === 'sky', HOUSE = MAP === 'house', VOLCANO = MAP === 'volcano';
-const ROUTE = RIVER || CITY;     // maps where progress is the distance along a route
-const WORLD = !RIVER && !SKY && !HOUSE && !VOLCANO && settings.world === 'neon' ? 'neon' : 'real';
+// The seventh, the jungle (an expedition across a rain forest, not up: lianas,
+// zip lines, monkeys and animals to the lost golden temple): src/jungle.
+const MAP = ['river', 'city', 'sky', 'house', 'volcano', 'jungle'].includes(settings.map) ? settings.map : 'tower';
+const RIVER = MAP === 'river', CITY = MAP === 'city', SKY = MAP === 'sky', HOUSE = MAP === 'house', VOLCANO = MAP === 'volcano', JUNGLE = MAP === 'jungle';
+const ROUTE = RIVER || CITY || JUNGLE;     // maps where progress is the distance along a route
+const WORLD = !RIVER && !SKY && !HOUSE && !VOLCANO && !JUNGLE && settings.world === 'neon' ? 'neon' : 'real';
 document.body.classList.add('world-' + WORLD, 'map-' + MAP);
-setVariant(RIVER ? 'R' : CITY ? 'C' : SKY ? 'S' : HOUSE ? 'H' : VOLCANO ? 'V' : '');
+setVariant(RIVER ? 'R' : CITY ? 'C' : SKY ? 'S' : HOUSE ? 'H' : VOLCANO ? 'V' : JUNGLE ? 'J' : '');
 if (!HEROES.some((h) => h.id === settings.hero)) settings.hero = 'alex';
-const zoneKey = (z) => (RIVER ? 'v' : CITY ? 'c' : SKY ? 's' : HOUSE ? 'h' : VOLCANO ? 'o' : WORLD === 'real' ? 'r' : 'z') + (z + 1);
+const zoneKey = (z) => (RIVER ? 'v' : CITY ? 'c' : SKY ? 's' : HOUSE ? 'h' : VOLCANO ? 'o' : JUNGLE ? 'j' : WORLD === 'real' ? 'r' : 'z') + (z + 1);
 const ZONE_TEXT = RIVER ? ['#c9ecff', '#d9f5b0', '#a8e2ff', '#e2f2a6', '#d6f6ff']
   : SKY ? ['#eef5ff', '#ffe2a8', '#d4dce8', '#f4f7ff', '#c9d8ff']
+    : JUNGLE ? ['#dcf7b0', '#c4f0a0', '#b8ecff', '#e4d4ff', '#ffe08a']
     : HOUSE ? ['#ffe9c4', '#ffcf9a', '#cfe4ff', '#f0d8b0', '#dcefff'] : VOLCANO ? ['#d8f4b0', '#ffc08a', '#dcd2f0', '#e8e0d8', '#ffb08a'] : ['#ffe1a8', '#ffc764', '#ffad52', '#eef5ff', '#d8f1ff'];
 // (the sky road counts only the zones built so far: the finish is at the end of the last)
-const NZONES = SKY ? SKY_CFG.BUILT_ZONES : HOUSE ? HOUSE_CFG.ZONES.length : VOLCANO ? VOLCANO_CFG.ZONES.length : (RIVER ? RIVER_ZONES : CITY ? CITY_ZONES : ZONES).length;
+const NZONES = SKY ? SKY_CFG.BUILT_ZONES : HOUSE ? HOUSE_CFG.ZONES.length : VOLCANO ? VOLCANO_CFG.ZONES.length : JUNGLE ? JUNGLE_CFG.ZONES.length : (RIVER ? RIVER_ZONES : CITY ? CITY_ZONES : ZONES).length;
 // the zones by height (the tower and the sky road)
 const ZLIST = SKY ? SKY_CFG.ZONES : HOUSE ? HOUSE_CFG.ZONES : VOLCANO ? VOLCANO_CFG.ZONES : ZONES;
 const zoneAtY = SKY ? skyZoneAt : HOUSE ? houseZoneAt : VOLCANO ? volcanoZoneAt : zoneIndexAt;
 // runs, ghosts, save slots and records are kept apart for each map
-const PREFIX = RIVER ? 'river.' : CITY ? 'city.' : SKY ? 'sky.' : HOUSE ? 'house.' : VOLCANO ? 'volcano.' : '';
+const PREFIX = RIVER ? 'river.' : CITY ? 'city.' : SKY ? 'sky.' : HOUSE ? 'house.' : VOLCANO ? 'volcano.' : JUNGLE ? 'jungle.' : '';
 const store = PREFIX ? {
   load: (k, d) => baseStore.load(PREFIX + k, d), save: (k, v) => baseStore.save(PREFIX + k, v), remove: (k) => baseStore.remove(PREFIX + k),
 } : baseStore;
 // a changed map (the river re-laid with bigger pads; all three made half as
 // long again): old saved runs and ghosts no longer fit it
-const LEVEL_VERSION = RIVER ? 5 : ROUTE ? 2 : SKY ? SKY_CFG.VERSION : HOUSE ? HOUSE_CFG.VERSION : VOLCANO ? VOLCANO_CFG.VERSION : TOWER_VERSION;   // river 4, city 2: half as long again; river 5: the tree, the falls and the pillar re-laid
+const LEVEL_VERSION = RIVER ? 5 : JUNGLE ? JUNGLE_CFG.VERSION : ROUTE ? 2 : SKY ? SKY_CFG.VERSION : HOUSE ? HOUSE_CFG.VERSION : VOLCANO ? VOLCANO_CFG.VERSION : TOWER_VERSION;   // river 4, city 2: half as long again; river 5: the tree, the falls and the pillar re-laid
 
 const records = store.load('records', null) || { v: LEVEL_VERSION, height: { normal: 0, hardcore: 0 }, time: { normal: 0, hardcore: 0 } };
 records.splits = records.splits || { normal: null, hardcore: null };
@@ -194,7 +202,7 @@ window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 
 // ---------------------------------------------------------------- world
-const level = RIVER ? generateRiver() : CITY ? generateCity() : SKY ? generateSky() : HOUSE ? generateHouse() : VOLCANO ? generateVolcano() : generateLevel();
+const level = RIVER ? generateRiver() : CITY ? generateCity() : SKY ? generateSky() : HOUSE ? generateHouse() : VOLCANO ? generateVolcano() : JUNGLE ? generateJungle() : generateLevel();
 const cols = level.colliders;
 const course = level.course || null;           // the centre line of the route (river, city)
 if (course) setBounds((p) => course.clampPlayer(p));
@@ -203,12 +211,14 @@ else if (HOUSE) setBounds(houseBounds);
 // the volcano: the hero is kept out of its slope, its crater's wall and the lava spine
 else if (VOLCANO) { setBounds(level.bounds); initVolcanoDynamics(level); }
 setFields(level.fields || []);                 // the city's grav beams, the sky's thermals
+setHolds(level.holds || null);                 // the jungle's lianas and zip lines
 // progress: the height on the tower, the distance along the route elsewhere
 const SUMMIT = ROUTE ? level.routeLen : level.summitY;
 setupComposer();
 // the sky road's zone signs: the name of the zone and its height
 const signText = (z, top) => [t('s' + (z + 1)).toUpperCase(), `${Math.round(top)} m`];
-const world = SKY ? new SkyWorld(scene, level, renderer, { quality: settings.quality, signText })
+const world = JUNGLE ? new JungleWorld(scene, level, renderer, { quality: settings.quality })
+  : SKY ? new SkyWorld(scene, level, renderer, { quality: settings.quality, signText })
   : HOUSE ? new HouseWorld(scene, level, renderer, { quality: settings.quality })
   : VOLCANO ? new VolcanoWorld(scene, level, renderer, { quality: settings.quality })
   : RIVER ? new RiverWorld(scene, level, renderer, { quality: settings.quality })
@@ -234,11 +244,13 @@ if (RIVER) {
   rig.seeFeet = true;
 }
 // the house: the camera stays on the hero's side of the roof
+if (JUNGLE) { rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t); rig.seeFeet = true; }
 if (HOUSE || VOLCANO) rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t);
 const sound = new Sound();
 const skyAudio = SKY ? new SkyAudio(sound, level) : null;
 const houseAudio = HOUSE ? new HouseAudio(sound, level) : null;
 const volcanoAudio = VOLCANO ? new VolcanoAudio(sound, level, world) : null;
+const jungleAudio = JUNGLE ? new JungleAudio(sound, level, world) : null;
 // the sky road's weather: gusts, lightning on the rods, the fans of the airship
 // bases, the wind bands above the storm (all from the hazard clock, so it repeats)
 const weather = SKY ? new SkyWeather(level) : null;
@@ -347,6 +359,7 @@ function stepDyn(T, stable = 0) {
   updateDynamics(level.dynamic, T, stable);
   if (SKY || HOUSE || VOLCANO) updateSkyDynamics(level.dynamic, T);   // (the house's pendulums swing the same way)
   if (VOLCANO) updateVolcanoDynamics(level, T);            // geysers, pools, falls and bombs of lava
+  if (JUNGLE) updateJungleDynamics(level, T);              // the turtles dive
 }
 // the sky road: the lost weather probes found (kept for good, across runs)
 const probesFound = new Set(SKY ? (store.load('probes', []) || []).filter((i) => Number.isInteger(i)) : []);
@@ -368,6 +381,60 @@ function checkCrystals() {
     toast(`${t('crystalFound')} ${crystalsFound.size}/${level.crystals.length}`);
     if (crystalsFound.size >= level.crystals.length) ach.unlock('vo_crystals');
   });
+}
+// the jungle: the golden idols found (kept for good, across runs)
+const idolsFound = new Set(JUNGLE ? (store.load('idols', []) || []).filter((i) => Number.isInteger(i)) : []);
+function syncIdols() { if (JUNGLE) level.idols.forEach((d, i) => world.setIdolTaken(i, idolsFound.has(i))); }
+syncIdols();
+function checkIdols() {
+  const px = player.x, py = player.y + 0.8, pz = player.z, R = JUNGLE_CFG.IDOL_R;
+  level.idols.forEach((d, i) => {
+    if (idolsFound.has(i) || Math.abs(d.y - py) > R + 0.8 || Math.hypot(d.x - px, d.z - pz) > R) return;
+    idolsFound.add(i);
+    store.save('idols', [...idolsFound]);
+    world.idolBurst(i);
+    world.setIdolTaken(i, true);
+    jungleAudio.idol();
+    vibrate([10, 30, 10]);
+    toast(`${t('idolFound')} ${idolsFound.size}/${level.idols.length}`);
+    if (idolsFound.size >= level.idols.length) ach.unlock('jg_idols');
+  });
+}
+// the jungle's combo: landings (and catches of lianas and zip lines) one after
+// another without stopping; from a few on, each one is counted out loud
+const combo = { n: 0, last: null, idle: 0, best: 0 };
+function comboHit(key) {
+  if (!JUNGLE || G.state !== 'playing' || key === combo.last) return;
+  combo.last = key; combo.idle = 0; combo.n++;
+  if (combo.n >= JUNGLE_CFG.COMBO.MIN) {
+    combo.best = Math.max(combo.best, combo.n);
+    jungleAudio.combo(combo.n);
+    comboShow(combo.n);
+    if (combo.n >= 15 && G.mode !== 'practice') ach.unlock('jg_combo');
+  }
+}
+function comboStep(dt) {
+  if (!combo.n) return;
+  // standing still (or slowly) on one spot ends it; the flight between does not
+  if (player.grounded && !player.hold) combo.idle += dt;
+  if (combo.idle > JUNGLE_CFG.COMBO.GAP) comboEnd();
+}
+function comboEnd() {
+  if (combo.n >= JUNGLE_CFG.COMBO.MIN) comboShow(0);
+  combo.n = 0; combo.last = null; combo.idle = 0;
+}
+// the combo's counter on the screen (big, for a moment)
+let comboEl = null;
+function comboShow(n) {
+  if (!comboEl) {
+    comboEl = document.createElement('div');
+    comboEl.id = 'combo';
+    $('hud').appendChild(comboEl);
+  }
+  if (n) {
+    comboEl.innerHTML = `<small>${t('combo')}</small>×${n}`;
+    comboEl.classList.remove('pop'); void comboEl.offsetWidth; comboEl.classList.add('pop', 'on');
+  } else comboEl.classList.remove('on');
 }
 function checkProbes() {
   const px = player.x, py = player.y + 0.6, pz = player.z, R = SKY_CFG.PROBE_R;
@@ -436,6 +503,13 @@ function zoneNow() {
 }
 // the river's water under the hero: falling in counts as a fall
 const waterLevel = (x, z) => course.Wd(course.project(x, z, course.hint).s);
+// (where the hero is drawn, for the liana in the hands)
+const jungleHero = { x: 0, y: 0, z: 0 };
+// the jungle: the water under the hero, or the forest floor where the bank is higher
+const jungleFloor = (x, z) => {
+  const g = world.groundAt(x, z, course.hint), w = JUNGLE_CFG.WATER;
+  return g > w ? { y: g, wet: false } : { y: w, wet: true };
+};
 // the city: the streets far below are the drop
 const voidLevel = (x, z) => course.voidAt(x, z);
 // power-ups: never in Hardcore, and the player can switch them off for a clean climb
@@ -559,7 +633,7 @@ function newGame() {
   recorder.reset(G.runId);
   store.remove('ghostRec');
   useGhost();
-  resetDynamics(level);
+  resetDynamics(level); if (JUNGLE) resetJungleDynamics(level);
   stepDyn(0);
   spawnAt(0);
   world.setCheckpointState(hasCP() ? 0 : -1);
@@ -597,7 +671,7 @@ function continueGame(from) {
     // a gap (the autosave was newer than the recording): fill it with the saved spot
   } else recorder.ok = !G.runId ? false : G.time < 1; // no recording to continue
   useGhost();
-  resetDynamics(level);
+  resetDynamics(level); if (JUNGLE) resetJungleDynamics(level);
   stepDyn(G.T);
   placePlayer(player, r.x, r.y + 0.02, r.z, r.facing);
   player.vx = r.vx || 0; player.vy = r.vy || 0; player.vz = r.vz || 0;
@@ -651,7 +725,8 @@ function pause() {
   $('menu-label').textContent = t(inMp ? 'mpLobbyT' : 'menuT');
   $('pause-stats').innerHTML = `${t('time')} <b>${fmtTime(G.time)}</b> · ${t('jumps')} <b>${G.jumps}</b> · ${t('falls')} <b>${G.falls}</b>`
     + (SKY ? ` · ${t('probes')} <b>${probesFound.size}/${level.probes.length}</b>` : '')
-    + (VOLCANO ? ` · ${t('crystals')} <b>${crystalsFound.size}/${level.crystals.length}</b>` : '');
+    + (VOLCANO ? ` · ${t('crystals')} <b>${crystalsFound.size}/${level.crystals.length}</b>` : '')
+    + (JUNGLE ? ` · ${t('idols')} <b>${idolsFound.size}/${level.idols.length}</b>` : '');
   // the sky road is built zone by zone: only the zones there are can be jumped to
   document.querySelectorAll('#zone-seg button').forEach((b) => b.classList.toggle('hidden', SKY && +b.dataset.z >= SKY_CFG.BUILT_ZONES));
   showScreen('scr-pause');
@@ -675,7 +750,7 @@ function toMenu() {
   stopCele();
   G.state = 'menu';
   sound.setPiece('menu');
-  if (!RIVER && !SKY && !HOUSE && !VOLCANO) sound.setAmbience(0);
+  if (!RIVER && !SKY && !HOUSE && !VOLCANO && !JUNGLE) sound.setAmbience(0);
   sound.beatLock(null);
   input.enabled = false;
   input.releaseAll();
@@ -786,6 +861,10 @@ function win() {
     } else if (VOLCANO) {
       ach.unlock('vo_top');
       if (G.falls === 0) ach.unlock('vo_clean');
+    } else if (JUNGLE) {
+      ach.unlock('jg_top');
+      if (G.falls === 0 && G.wet === 0) ach.unlock('jg_clean');
+      if (G.time < 25 * 60) ach.unlock('jg_fast');
     } else {
       ach.unlock('summit');
       if (G.mode === 'hardcore') ach.unlock('hardcore');
@@ -839,7 +918,7 @@ function startMpRun(run, off) {
   G.prog = 0; G.wet = 0; zoneHere = 0; G.beamed = false;
   recorder.reset(G.runId);
   ghostData = null; ghost.set(null);
-  resetDynamics(level);
+  resetDynamics(level); if (JUNGLE) resetJungleDynamics(level);
   stepDyn(0);
   // side by side with the others, where there is ground
   if (off) besideCp(0, off); else spawnAt(0);
@@ -859,7 +938,7 @@ function leaveMpRun() {
   G.fx = emptyEffects(); G.rescue = null; G.pcp = null; G.respawnT = -1;
   syncFlag();
   sound.setPiece('menu');
-  if (!RIVER && !SKY && !HOUSE && !VOLCANO) sound.setAmbience(0);
+  if (!RIVER && !SKY && !HOUSE && !VOLCANO && !JUNGLE) sound.setAmbience(0);
   sound.beatLock(null);
   sound.setWind(0);
   input.enabled = false;
@@ -1067,7 +1146,27 @@ function handleEvent(e) {
     case 'bounce':
       sound.bounce(); view.onJump(); vibrate(18); ach.add('bounces'); if (G.mp) G.mp.jumped(false); break;
     case 'boost':
+      if (JUNGLE && e.c.type === 'monkey') {
+        // a monkey throws you on
+        world.monkeyThrow(e.c.id); jungleAudio.monkey(); view.onJump(); vibrate([12, 30, 20]);
+        if (G.mode !== 'practice') ach.unlock('jg_monkey');
+        if (G.mp) G.mp.jumped(false);
+        break;
+      }
       sound.boost(); view.onJump(); vibrate([12, 30, 20]); if (G.mode !== 'practice') ach.unlock('ct_boost'); if (G.mp) G.mp.jumped(false); break;
+    // the jungle: a liana caught and let go, a zip line taken and left
+    case 'catch':
+      jungleAudio.grab(); vibrate(14); comboHit('r' + e.r.id); ach.add('swings');
+      if (G.mode !== 'practice') ach.unlock('jg_swing');
+      break;
+    case 'swingOff':
+      jungleAudio.whoosh(); if (G.mp) G.mp.jumped(false); break;
+    case 'zipOn':
+      jungleAudio.zipOn(); vibrate(12); comboHit('z' + e.z.id);
+      if (G.mode !== 'practice') ach.unlock('jg_zip');
+      break;
+    case 'zipOff':
+      jungleAudio.zipOff(e.end); break;
     case 'grab':
       sound.grab(); vibrate(14); break;
     case 'climb':
@@ -1076,6 +1175,7 @@ function handleEvent(e) {
       view.onLand(4); break;
     case 'land': {
       if (e.impact > 3) { sound.land(e.impact / 26); view.onLand(e.impact); }
+      if (JUNGLE) comboHit(e.c.id);
       if (e.impact > 16) vibrate(Math.min(60, e.impact * 2));
       if (SKY && e.impact > 16) addShake(SKY_CFG.SHAKE.LAND * Math.min(1.4, e.impact / 24));
       if (e.drop >= 30 && G.mode !== 'practice') ach.unlock('freefall');
@@ -1141,7 +1241,22 @@ function physicsStep(dt) {
   if (G.rescue) return;
 
   trackLow();
-  if (RIVER) {
+  if (JUNGLE) {
+    // the water (and the forest floor beside it) is the drop; on the way the
+    // route goes down at times, so a fall is only into it
+    if (G.respawnT < 0 && !player.hold) {
+      const f = jungleFloor(player.x, player.z);
+      if (player.y < f.y - 0.3) {
+        comboEnd();
+        if (f.wet) fellInWater(f.y);
+        else if (pwOn() && (G.fx.n.bubble || 0) > 0 && G.safe) startRescue();
+        else respawn();
+        if (G.rescue) return;
+      }
+    }
+    comboStep(dt);
+    checkIdols();
+  } else if (RIVER) {
     // the water is the drop here (the route itself goes down at times)
     if (G.respawnT < 0) {
       const wl = waterLevel(player.x, player.z);
@@ -1198,6 +1313,7 @@ function physicsStep(dt) {
         else if (SKY) { if (z === 1) ach.unlock('sk_harbor'); else if (z === 3) ach.unlock('sk_storm'); }
         else if (HOUSE) { if (z === 1) ach.unlock('hs_living'); else if (z === 3) ach.unlock('hs_attic'); }
         else if (VOLCANO) { if (z === 1) ach.unlock('vo_lava'); else if (z === 4) ach.unlock('vo_crater'); }
+        else if (JUNGLE) { if (z === 2) ach.unlock('jg_river'); else if (z === 3) ach.unlock('jg_gorge'); }
         else if (!RIVER) ach.unlock('z' + (z + 1));
         else if (z === 2) ach.unlock('rv_mill');
         else if (z === 3) ach.unlock('rv_forest');
@@ -1290,9 +1406,10 @@ function powerStep(dt) {
   // rescue bubble: a long fall below where you last stood carries you back there
   // (on the river: just before you hit the water)
   // (not while gliding down on purpose, nor just after: from where the glide ended)
-  const falling = !player.grounded && !player.hang && !player.gliding && G.respawnT < 0;
+  const falling = !player.grounded && !player.hang && !player.hold && !player.gliding && G.respawnT < 0;
   const deep = player.vy < -3 && player.y < Math.min(G.safe ? G.safe.y : 0, G.low != null ? G.low : Infinity) - 5;
   const water = (RIVER && player.vy < -1 && player.y < waterLevel(player.x, player.z) + 0.25)
+    || (JUNGLE && player.vy < -1 && player.y < jungleFloor(player.x, player.z).y + 0.25)
     || (CITY && player.vy < -1 && player.y < voidLevel(player.x, player.z) + 2.5);
   if ((G.fx.n.bubble || 0) > 0 && G.safe && falling && (deep || water)) startRescue();
 }
@@ -1559,6 +1676,16 @@ function frame(now) {
     camera.position.set(Math.cos(menuAngle) * 52, camH, Math.sin(menuAngle) * 52);
     camera.lookAt(0, camH + 14, 0);
     menuFocus.x = 0; menuFocus.y = camH; menuFocus.z = 0;
+  } else if (G.state === 'menu' && !G.heroView && JUNGLE) {
+    // attract mode: a slow flight along the way, over the water and through the trees
+    G.menuT += dt;
+    const s = 6 + (G.menuT * 3.4) % (JUNGLE_CFG.S_END - 60);
+    const sw = Math.sin(G.menuT * 0.07);
+    const p = course.toWorld(s, sw * 4), q = course.toWorld(s + 24, -sw * 3);
+    const h = Math.max(wayHeight(s), wayHeight(s + 12)) + 4.5;
+    camera.position.set(p.x, Math.max(h, world.groundAt(p.x, p.z) + 3), p.z);
+    camera.lookAt(q.x, wayHeight(s + 24) + 1.5, q.z);
+    menuFocus.x = q.x; menuFocus.y = wayHeight(s + 24); menuFocus.z = q.z;
   } else if (G.state === 'menu' && !G.heroView && VOLCANO) {
     // attract mode: a slow flight round the island, looking up at the volcano
     menuAngle += dt * 0.03;
@@ -1609,6 +1736,13 @@ function frame(now) {
     camHint = pr.i;
     // (the land as drawn; the rig has already kept the line of sight clear of it)
     const floor = world.camSolid.floorAt(cp.x, cp.z, pr);
+    if (cp.y < floor) { cp.y = floor; camera.lookAt(rig.tx, rig.ty, rig.tz); }
+  }
+  // the jungle: keep the camera out of the water and the forest floor
+  if (JUNGLE && !(G.state === 'menu' && !G.heroView)) {
+    const cp = camera.position;
+    const floor = Math.max(JUNGLE_CFG.WATER + 0.35, world.groundAt(cp.x, cp.z, camHint) + 0.45);
+    camHint = world.gh;
     if (cp.y < floor) { cp.y = floor; camera.lookAt(rig.tx, rig.ty, rig.tz); }
   }
   // the city: keep the camera inside the street canyon, out of the buildings
@@ -1663,10 +1797,11 @@ function frame(now) {
   view.showGuide = settings.guide;
   const vs = {
     x: rx, y: ry, z: rz, facing: G.cele ? G.cele.face : player.facing, vx: player.vx, vy: player.vy, vz: player.vz, grounded: player.grounded,
-    hang: player.hang ? player.hang.phase : null, hangK: player.hang ? player.hang.k : 0, glide: player.gliding,
+    hang: player.hang ? player.hang.phase : null, hangK: player.hang ? player.hang.k : 0, glide: player.gliding || !!player.hold,
   };
   let gb = groundBelow(cols, rx, ry + 0.05, rz);
   if (RIVER) gb = Math.max(gb, course.W(course.project(rx, rz, course.hint).s));
+  else if (JUNGLE) gb = Math.max(gb, jungleFloor(rx, rz).y);
   view.update(dt, vs, gb, world.time);
   // power-up visuals
   const inRun = G.state === 'playing' || G.state === 'paused';
@@ -1684,6 +1819,8 @@ function frame(now) {
   }
   const attract = G.state === 'menu' && !G.heroView;
   if (SKY) world.T = G.state === 'menu' ? G.menuT : G.T;
+  // the jungle: the liana or the zip line's handle follows the hero's hands
+  if (JUNGLE) { world.holdState = G.state === 'menu' ? null : player.hold; world.heroPos = jungleHero; jungleHero.x = rx; jungleHero.y = ry; jungleHero.z = rz; }
   world.update(dt, camera, renderer.getPixelRatio(), (ROUTE || SKY || HOUSE || VOLCANO) && attract ? menuFocus : focus);
   if (RIVER) riverSound(dt, attract ? menuFocus : focus);
   else if (SKY) {
@@ -1701,6 +1838,11 @@ function frame(now) {
     // the jungle, the mountain's rumble, geysers, falls of lava, thunder in the ash
     const on = G.state === 'playing' ? 1 : G.state === 'menu' ? 0.5 : G.state === 'win' ? 0.6 : 0.3;
     volcanoAudio.update(dt, attract ? menuFocus : focus, on);
+  }
+  else if (JUNGLE) {
+    // birds and insects, the river, a monkey's chatter, the temple's hum
+    const on = G.state === 'playing' ? 1 : G.state === 'menu' ? 0.5 : G.state === 'win' ? 0.6 : 0.3;
+    jungleAudio.update(dt, attract ? menuFocus : focus, on, player.hold);
   }
   else if (G.state === 'playing') sound.setAmbience(CITY ? Math.max(0, ry - 18) : ry);
   if ((G.state === 'playing' || G.state === 'paused') && settings.ghost && isRecMode(G.mode)) ghost.update(G.state === 'playing' ? dt : 0, G.time, world.time, rx, ry, rz);
@@ -1777,7 +1919,7 @@ function refreshTitle() {
     c.classList.toggle('on', on);
     c.querySelector('.mc-pick').setAttribute('aria-pressed', String(on));
     const img = c.querySelector('.mc-img');
-    const path = `img/maps/${v === 'river' || v === 'sky' || v === 'house' || v === 'volcano' ? v : v + '-' + (on ? WORLD : look)}.webp`;
+    const path = `img/maps/${v === 'river' || v === 'sky' || v === 'house' || v === 'volcano' || v === 'jungle' ? v : v + '-' + (on ? WORLD : look)}.webp`;
     // (the one-file game for the browser carries its pictures inside: tools/single.mjs)
     const src = (window.__ASSETS && window.__ASSETS[path]) || path;
     if (img.getAttribute('src') !== src) img.setAttribute('src', src);
@@ -1826,6 +1968,7 @@ function openHelp(from = 'scr-title') {
     ...(SKY ? [['bolt', 'hWeatherT', 'hWeatherD']] : []),
     ...(HOUSE ? [['bolt', 'hHouseT', 'hHouseD']] : []),
     ...(VOLCANO ? [['bolt', 'hVolcT', 'hVolcD']] : []),
+    ...(JUNGLE ? [['jump', 'hJungT', 'hJungD']] : []),
     ['goal', 'hGoalT', 'hGoalD'],
     ['pin', 'hPracT', 'hPracD'],
     ['save', 'hSaveT', 'hSaveD'],
@@ -2018,7 +2161,7 @@ function bindUI() {
   const pickMap = (map, look) => {
     sound.resume(); sound.click();
     const world = look || settings.world;
-    const same = map === MAP && (map === 'river' || map === 'sky' || map === 'house' || map === 'volcano' || (world === 'neon' ? 'neon' : 'real') === WORLD);
+    const same = map === MAP && (map === 'river' || map === 'sky' || map === 'house' || map === 'volcano' || map === 'jungle' || (world === 'neon' ? 'neon' : 'real') === WORLD);
     if (same) return;
     settings.map = map; settings.world = world; settings.cityV = 1;
     saveSettings(); reloadGame();

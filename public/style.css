@@ -843,3 +843,11 @@ body.spec .hud-tl, body.spec .hud-tr, body.spec #pw-toast, body.spec #hint, body
 #mp-mode button span { font-size: 11px; letter-spacing: 0; line-height: 1.15; }
 .fghost { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 .fghost button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the jungle's combo: landings one after another without stopping */
+#combo { position: absolute; top: calc(27% + var(--sat)); left: 50%; transform: translate(-50%, 0) scale(0.8); opacity: 0;
+  font: 900 34px/1 'Exo 2', system-ui, sans-serif; color: #ffe27a; text-align: center; letter-spacing: 1px;
+  text-shadow: 0 2px 0 #7a4a00, 0 0 14px rgba(255, 190, 60, 0.7); transition: opacity .35s, transform .35s; }
+#combo small { display: block; font-size: 13px; letter-spacing: 3px; color: #fff4c4; margin-bottom: 2px; }
+#combo.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#combo.pop { animation: combo-pop .3s ease-out; }
+@keyframes combo-pop { 0% { transform: translate(-50%, 0) scale(1.35); } 100% { transform: translate(-50%, 0) scale(1); } }

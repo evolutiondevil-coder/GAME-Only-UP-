@@ -58,6 +58,18 @@ export const ACH = [
   { id: 'vo_top', icon: '🔥', bg: ['Сърцето на вулкана', 'Стигни до върха на огнения шпил в кратера.'], en: ['Heart of the volcano', 'Reach the top of the fiery spine in the crater.'] },
   { id: 'vo_clean', icon: '🧯', bg: ['Огнеупорен', 'Изкачи Вулкана, без да паднеш и без да изгориш.'], en: ['Fireproof', 'Climb the Volcano without falling or burning.'] },
   { id: 'vo_crystals', icon: '💎', bg: ['Ловец на кристали', 'Намери всички огнени кристали на Вулкана.'], en: ['Crystal hunter', 'Find all the fire crystals on the Volcano.'] },
+  // the jungle
+  { id: 'jg_swing', icon: '🌿', bg: ['Цар на лианите', 'Залюлей се на лиана в Джунглата.'], en: ['Vine swinger', 'Swing on a liana in the Jungle.'] },
+  { id: 'jg_zip', icon: '🎢', bg: ['По въжето', 'Спусни се по въже над Джунглата.'], en: ['Zip!', 'Ride a zip line over the Jungle.'] },
+  { id: 'jg_monkey', icon: '🐒', bg: ['Маймунски полет', 'Нека маймуна те хвърли напред.'], en: ['Monkey mail', 'Let a monkey throw you on.'] },
+  { id: 'jg_river', icon: '🐢', bg: ['Реката на животните', 'Стигни до реката на животните в Джунглата.'], en: ['River of animals', 'Reach the river of animals in the Jungle.'] },
+  { id: 'jg_gorge', icon: '✨', bg: ['Светулките', 'Стигни до клисурата на светулките.'], en: ['Fireflies', 'Reach the firefly gorge.'] },
+  { id: 'jg_top', icon: '🛕', bg: ['Изгубеният храм', 'Стигни до златния връх на изгубения храм.'], en: ['The lost temple', 'Reach the golden top of the lost temple.'] },
+  { id: 'jg_clean', icon: '🍃', bg: ['Нито едно цопване', 'Прекоси Джунглата, без да паднеш.'], en: ['Not a splash', 'Cross the Jungle without a fall.'] },
+  { id: 'jg_fast', icon: '⏱️', bg: ['Експедиция светкавица', 'Прекоси Джунглата за по-малко от 25 минути.'], en: ['Lightning expedition', 'Cross the Jungle in under 25 minutes.'] },
+  { id: 'jg_idols', icon: '🗿', bg: ['Иманяр', 'Намери всички златни идоли в Джунглата.'], en: ['Treasure hunter', 'Find all the golden idols in the Jungle.'] },
+  { id: 'jg_combo', icon: '🔥', bg: ['Неудържим', 'Направи комбо от 15 в Джунглата.'], en: ['Unstoppable', 'Make a combo of 15 in the Jungle.'] },
+  { id: 'jg_vines', icon: '🦜', bg: ['Живот по лианите', 'Хвани лиана 100 пъти.'], en: ['Life on the vines', 'Catch a liana 100 times.'], goal: 100, stat: 'swings' },
   // multiplayer
   { id: 'mp_play', icon: '🤝', bg: ['Не си сам', 'Изиграй игра в мултиплеър с поне един приятел.'], en: ['Not alone', 'Play a multiplayer run with at least one friend.'] },
   { id: 'mp_win', icon: '🥇', bg: ['Пръв на върха', 'Спечели състезание срещу приятели.'], en: ['First to the top', 'Win a race against friends.'] },

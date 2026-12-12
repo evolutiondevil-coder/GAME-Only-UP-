@@ -26,7 +26,7 @@
 //  3: the rope and tag modes, emotes and Together's spirits: older games would not know them;
 //  4: the giant's house: older games do not have the map;
 //  5: the volcano: older games do not have the map)
-export const PROTO = 5;
+export const PROTO = 6;
 export const MAX_PLAYERS = 4;
 export const GRACE_MS = 20000;   // a dropped player keeps the seat this long
 

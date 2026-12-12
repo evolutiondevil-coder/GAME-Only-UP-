@@ -8,7 +8,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 const TRUNK = new THREE.Color(0.3, 0.21, 0.14);
 
 // paint a part: colour per vertex and the "is leaf" flag
-function paint(g, leaf, shade) {
+export function paint(g, leaf, shade) {
   g.deleteAttribute('uv');
   const p = g.attributes.position, n = p.count;
   const col = new Float32Array(n * 3), lf = new Float32Array(n).fill(leaf);
@@ -28,10 +28,10 @@ function paint(g, leaf, shade) {
   g.setAttribute('aLeaf', new THREE.BufferAttribute(lf, 1));
   return g;
 }
-const crownShade = (h) => 0.45 + 0.6 * Math.pow(h, 0.8);
+export const crownShade = (h) => 0.45 + 0.6 * Math.pow(h, 0.8);
 
 // a lumpy, smooth-shaded ball of leaves
-function blob(detail, sx, sy, sz, seed, x = 0, y = 0, z = 0) {
+export function blob(detail, sx, sy, sz, seed, x = 0, y = 0, z = 0) {
   let g = new THREE.IcosahedronGeometry(1, detail);
   g.deleteAttribute('uv'); g.deleteAttribute('normal');
   g = mergeVertices(g);
@@ -44,12 +44,12 @@ function blob(detail, sx, sy, sz, seed, x = 0, y = 0, z = 0) {
   g.computeVertexNormals();
   return g;
 }
-function trunk(r0, r1, h, seg = 7) {
+export function trunk(r0, r1, h, seg = 7) {
   const g = new THREE.CylinderGeometry(r1, r0, h, seg, 1, true).translate(0, h / 2, 0);
   g.computeVertexNormals();
   return g;
 }
-function join(parts) {
+export function join(parts) {
   const g = mergeGeometries(parts.map((p) => (p.index ? p : mergeVertices(p))));
   return g;
 }

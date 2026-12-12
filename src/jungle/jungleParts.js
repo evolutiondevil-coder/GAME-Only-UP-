@@ -55,10 +55,11 @@ export function registerJungleMaterials(lib, uTime) {
   reg('fungusRim', new THREE.MeshStandardMaterial({ color: 0xf2dcb0, roughness: 0.7 }));
   reg('vine', new THREE.MeshStandardMaterial({ color: 0x4a6a26, roughness: 0.9 }));
   // the turtle, the hippo and the crocodile
-  reg('shell', new THREE.MeshStandardMaterial({ color: 0x6a7a3a, roughness: 0.5, map: sets.rock.map }));
+  reg('shell', new THREE.MeshStandardMaterial({ color: 0x8a8a4a, roughness: 0.5, map: sets.rock.map }));
+  reg('shellPlate', new THREE.MeshStandardMaterial({ color: 0x5a6a2a, roughness: 0.45 }));
   reg('shellRim', new THREE.MeshStandardMaterial({ color: 0xc8b070, roughness: 0.6 }));
   reg('turtleSkin', new THREE.MeshStandardMaterial({ color: 0x8a9a5a, roughness: 0.75 }));
-  reg('hippo', new THREE.MeshStandardMaterial({ color: 0x7a6a72, roughness: 0.55, map: sets.dirt.map }));
+  reg('hippo', new THREE.MeshStandardMaterial({ color: 0x7e747c, roughness: 0.5 }));
   reg('hippoPink', new THREE.MeshStandardMaterial({ color: 0xc88a8a, roughness: 0.6 }));
   reg('croc', new THREE.MeshStandardMaterial({ color: 0x4a5a2a, roughness: 0.6, map: sets.rock.map }));
   reg('eye', new THREE.MeshStandardMaterial({ color: 0x141410, roughness: 0.2 }));
@@ -91,7 +92,8 @@ function bambooDeck(P, c, top) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const x = sx * (c.hx - 0.2), z = sz * (c.hz - 0.25);
     P(cylinder(0.09, top - wy, 0.01, [1, 1], 7).translate(x, (top + wy) / 2, z), 'bamboo');
-    for (let y = wy + 1.1; y < top - 0.3; y += 1.1) P(cylinder(0.105, 0.07, 0.01, [1, 1], 7).translate(x, y, z), 'bambooNode');
+    // the joints of the stilt: plain open rings (a bevelled cylinder each is a hundred triangles)
+    for (let y = wy + 1.1; y < top - 0.3; y += 1.1) P(new THREE.CylinderGeometry(0.105, 0.105, 0.07, 7, 1, true).translate(x, y, z), 'bambooNode');
   }
 }
 
@@ -308,10 +310,18 @@ export function jungleParts(ctx) {
         sh.computeVertexNormals();
         P(sh, 'shell');
         P(new THREE.TorusGeometry(r * 0.99, 0.08, 5, 28).rotateX(Math.PI / 2).scale(1, 1, 1.12).translate(0, top - r * 0.5 + 0.02, 0), 'shellRim');
-        // plates on the shell
+        // plates on the shell, laid onto the dome (a flat plate would float over its slope)
+        const dome = (x, z) => Math.min(top - 0.005, top - r * 0.5 + r * 0.5 * Math.sqrt(Math.max(0, 1 - (x / r) ** 2 - (z / (r * 1.12)) ** 2)));
+        const plate = (x0, z0, pr) => {
+          const g = new THREE.CircleGeometry(pr, 6).rotateX(-Math.PI / 2).translate(x0, 0, z0), q = g.attributes.position;
+          for (let i = 0; i < q.count; i++) q.setY(i, dome(q.getX(i), q.getZ(i)) + 0.03);
+          g.computeVertexNormals();
+          P(g, 'shellPlate');
+        };
+        plate(0, 0, r * 0.3);
         for (let k = 0; k < 6; k++) {
-          const a = k * TAU / 6;
-          P(new THREE.CircleGeometry(r * 0.26, 6).rotateX(-Math.PI / 2).translate(Math.cos(a) * r * 0.55, top + 0.004, Math.sin(a) * r * 0.62), 'shellRim');
+          const a = k * TAU / 6 + TAU / 12;
+          plate(Math.cos(a) * r * 0.56, Math.sin(a) * r * 0.62, r * 0.24);
         }
         P(new THREE.SphereGeometry(r * 0.3, 12, 8).scale(1, 0.8, 1.2).translate(0, top - r * 0.5, r * 1.25), 'turtleSkin');
         for (const sx of [-0.12, 0.12]) P(new THREE.SphereGeometry(0.05, 8, 6).translate(sx * r * 1.4, top - r * 0.38, r * 1.5), 'eye');
@@ -333,7 +343,7 @@ export function jungleParts(ctx) {
         for (const sx of [-1, 1]) {
           P(new THREE.SphereGeometry(0.13, 10, 8).translate(sx * 0.42, top - 0.05, hz - 0.15), 'eyeWhite');
           P(new THREE.SphereGeometry(0.07, 8, 6).translate(sx * 0.42, top - 0.02, hz - 0.04), 'eye');
-          P(new THREE.SphereGeometry(0.12, 8, 6).scale(0.7, 1, 0.5).translate(sx * 0.6, top + 0.04, hz - 0.45), 'hippo');
+          P(new THREE.SphereGeometry(0.12, 8, 6).scale(0.7, 1, 0.5).translate(sx * 0.45, top - 0.03, hz - 0.35), 'hippo');
           P(new THREE.SphereGeometry(0.06, 8, 6).translate(sx * 0.25, top - 0.32, hz + 1.0), 'eye');
         }
         break;
