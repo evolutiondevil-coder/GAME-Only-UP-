@@ -54,6 +54,9 @@ import {
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const isApp = /NeonSpireApp/.test(navigator.userAgent);
+// full screen in a browser (see goFullscreen)
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+const canFS = !isApp && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
 if (isTouch) document.body.classList.add('touch');
 
 // ---------------------------------------------------------------- settings
@@ -1802,6 +1805,7 @@ function refreshTitle() {
   $('mode-desc').textContent = t(m === 'normal' ? 'normalDesc' : m === 'hardcore' ? 'hardcoreDesc' : 'practiceDesc');
   $('ach-count').textContent = `${ach.count()}/${ACH.length}`;
   $('btn-help').classList.toggle('dot', !settings.seenHelp);
+  syncFS();
   for (const [id, k] of [['btn-hero', 'heroT'], ['btn-mp', 'mpChipT'], ['btn-load', 'loadT'], ['btn-ach', 'achT'], ['btn-help', 'helpT'], ['btn-settings', 'setT']]) {
     $(id).title = t(k); $(id).setAttribute('aria-label', id === 'btn-hero' ? `${t(k)}: ${heroName}` : t(k));
   }
@@ -1975,6 +1979,8 @@ function bindUI() {
   click('btn-settings', () => { settingsReturn = 'scr-title'; syncSettingsUI(); showScreen('scr-settings'); });
   click('btn-psettings', () => { settingsReturn = 'scr-pause'; syncSettingsUI(); showScreen('scr-settings'); });
   click('btn-sback', () => { if (settingsReturn === 'scr-title') refreshTitle(); showScreen(settingsReturn); });
+  click('btn-fs', toggleFullscreen);
+  click('btn-pfs', toggleFullscreen);
   click('btn-resume', () => resume());
   click('btn-tocp', () => { spawnAtPoint(); if (G.mp) G.mp.onRespawn(); resume(); });
   click('btn-ach', () => openAch());
@@ -2216,15 +2222,68 @@ function reloadGame() {
   setTimeout(() => location.reload(), 60);
 }
 
-function goFullscreen() {
-  if (isApp || !isTouch) return;
+// Full screen in a browser (the app is full screen by itself): on a phone at
+// every start; on a computer when the player asked for it (the button on the
+// title screen and in the pause menu, or the F key), and then at every start too.
+function enterFullscreen() {
   const el = document.documentElement;
-  if (!document.fullscreenElement && el.requestFullscreen) {
-    el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
-      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
-    }).catch(() => {});
+  const req = el.requestFullscreen ? el.requestFullscreen.bind(el) : el.webkitRequestFullscreen ? el.webkitRequestFullscreen.bind(el) : null;
+  if (!req || fsEl()) return;
+  try {
+    const p = req({ navigationUI: 'hide' });
+    const lock = () => { if (isTouch && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); };
+    if (p && p.then) p.then(lock).catch(() => {}); else lock();
+  } catch (e) { /* not allowed here */ }
+}
+function goFullscreen() {
+  if (isApp || !canFS) return;
+  if (!isTouch && !settings.fullscreen) return;
+  enterFullscreen();
+}
+function toggleFullscreen() {
+  if (!canFS) return;
+  if (fsEl()) {
+    settings.fullscreen = false;
+    const ex = document.exitFullscreen || document.webkitExitFullscreen;
+    if (ex) { try { const p = ex.call(document); if (p && p.then) p.then(syncFS, () => {}); } catch (e) { /* */ } }
+  } else {
+    settings.fullscreen = true;
+    enterFullscreen();
+  }
+  fsOwn = true;
+  // (a browser may be slow to tell, or not tell at all: look again in a moment)
+  setTimeout(syncFS, 350);
+  setTimeout(() => { fsOwn = false; syncFS(); }, 1500);
+  saveSettings();
+}
+let fsOwn = false;
+function syncFS() {
+  const on = !!fsEl();
+  for (const id of ['btn-fs', 'btn-pfs']) {
+    const b = $(id);
+    if (!b) continue;
+    b.classList.toggle('hidden', !canFS);
+    b.querySelector('use').setAttribute('href', on ? '#i-shrink' : '#i-expand');
+    b.querySelector('.fs-label').textContent = t(on ? 'fsOff' : 'fsOn');
+    b.title = t(on ? 'fsOff' : 'fsT');
+    b.setAttribute('aria-label', t(on ? 'fsOff' : 'fsOn'));
+    b.setAttribute('aria-pressed', String(on));
   }
 }
+// out of full screen by the browser's own Esc (the game never hears that key): a pause
+const onFSChange = () => {
+  syncFS();
+  if (!fsEl() && !fsOwn && G.state === 'playing') pause();
+  fsOwn = false;
+};
+document.addEventListener('fullscreenchange', onFSChange);
+document.addEventListener('webkitfullscreenchange', onFSChange);
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tg = e.target;
+  if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
+  toggleFullscreen();
+});
 
 const onPauseSubScreen = () => ['scr-settings', 'scr-slots', 'scr-confirm'].some((id) => $(id).classList.contains('on'));
 // Android hardware back button (called from the native wrapper).

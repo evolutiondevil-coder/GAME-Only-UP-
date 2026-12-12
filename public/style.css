@@ -546,6 +546,15 @@ body.world-real .tm-mode { box-shadow: 0 4px 16px rgba(40, 30, 10, 0.12); }
 .mode-seg button .ic { width: 18px; height: 18px; }
 .mode-seg button.on { background: var(--sel); color: var(--sel-ink); font-weight: 800; }
 .mode-desc { min-height: 2.6em; padding: 0 8px 4px; font-size: 13px; line-height: 1.3; color: var(--sub); }
+/* full screen (in a browser): beside the mode's line, next to PLAY */
+.tm-desc-row { display: flex; align-items: center; gap: 10px; }
+.tm-desc-row .mode-desc { flex: 1; min-width: 0; }
+.fs-pill { flex: none; height: 38px; display: flex; align-items: center; gap: 7px; padding: 0 13px; margin: 0 2px 4px 0; border-radius: 11px;
+  border: 1px solid var(--chip-edge); background: var(--chip); font-weight: 700; font-size: 14px; white-space: nowrap; transition: transform .08s; }
+.fs-pill:active { transform: scale(0.95); }
+.fs-pill .ic { width: 18px; height: 18px; }
+.fs-pill[aria-pressed="true"] { background: var(--sel); color: var(--sel-ink); }
+#btn-pfs .fs-label { text-transform: uppercase; letter-spacing: 2px; font-weight: 800; }
 .play-col { width: 300px; flex: none; display: flex; flex-direction: column; gap: 8px; }
 .play-btn { display: flex; align-items: center; justify-content: center; gap: 12px; border: 0; transition: transform .08s; }
 .play-btn:active { transform: scale(0.97); }
