@@ -4,14 +4,14 @@
 import * as store from './storage.js';
 
 export const ACH = [
-  { id: 'start', icon: '👟', bg: ['Първи стъпки', 'Изкачи се до 10 m.'], en: ['First steps', 'Climb to 10 m.'] },
+  { id: 'start', icon: '👟', bg: ['Първи стъпки', 'Измини първите 10 m.'], en: ['First steps', 'Cover your first 10 m.'] },
   { id: 'z2', icon: '🏗️', bg: ['Нагоре', 'Стигни до зона 2.'], en: ['Going up', 'Reach zone 2.'] },
   { id: 'z3', icon: '🏙️', bg: ['Високо', 'Стигни до зона 3.'], en: ['High above', 'Reach zone 3.'] },
   { id: 'z4', icon: '☁️', bg: ['Над облаците', 'Стигни до зона 4.'], en: ['Above the clouds', 'Reach zone 4.'] },
   { id: 'z5', icon: '❄️', bg: ['Последната зона', 'Стигни до зона 5.'], en: ['The last zone', 'Reach zone 5.'] },
   { id: 'summit', icon: '🏆', bg: ['Върхът', 'Изкачи кулата до върха.'], en: ['The summit', 'Climb the tower to the top.'] },
   { id: 'hardcore', icon: '💀', bg: ['Без мрежа', 'Стигни до върха в режим „Хардкор“.'], en: ['No safety net', 'Reach the top in Hardcore.'] },
-  { id: 'clean50', icon: '🦶', bg: ['Твърди крака', 'Стигни до 50 m, без да паднеш нито веднъж.'], en: ['Steady feet', 'Reach 50 m without a single fall.'] },
+  { id: 'clean50', icon: '🦶', bg: ['Твърди крака', 'Измини 50 m, без да паднеш нито веднъж.'], en: ['Steady feet', 'Reach 50 m without a single fall.'] },
   { id: 'flawless', icon: '💎', bg: ['Безупречно', 'Стигни до върха, без да паднеш.'], en: ['Flawless', 'Reach the top without falling.'] },
   { id: 'sub15', icon: '⏱️', bg: ['Бърз катерач', 'Стигни до върха на кулата за по-малко от 60 минути.'], en: ['Quick climber', 'Reach the top of the tower in under 60 minutes.'] },
   { id: 'sub8', icon: '⚡', bg: ['Светкавица', 'Стигни до върха на кулата за по-малко от 35 минути.'], en: ['Lightning', 'Reach the top of the tower in under 35 minutes.'] },

@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { PHYS, RESPAWN_DROP, FALL_MSG_DROP, LEVEL_VERSION as TOWER_VERSION } from './config.js';
 import { generateLevel, updateDynamics, resetDynamics, ZONES, zoneIndexAt } from './level.js';
 import { createPlayer, placePlayer, stepPlayer, groundBelow, setBounds, setFields, setWind, setHolds } from './physics.js';
+import { measureClimb } from './measure.js';
 import { RealWorld } from './real/RealWorld.js';
 import { generateRiver, RIVER_ZONES } from './river/riverLevel.js';
 import { RiverWorld } from './river/RiverWorld.js';
@@ -212,11 +213,22 @@ else if (HOUSE) setBounds(houseBounds);
 else if (VOLCANO) { setBounds(level.bounds); initVolcanoDynamics(level); }
 setFields(level.fields || []);                 // the city's grav beams, the sky's thermals
 setHolds(level.holds || null);                 // the jungle's lianas and zip lines
-// progress: the height on the tower, the distance along the route elsewhere
-const SUMMIT = ROUTE ? level.routeLen : level.summitY;
+// progress on every map: the metres walked along the path, not the height
+// (the climbs get their distances here; the routes are laid out with them)
+if (!ROUTE) measureClimb(level);
+const SUMMIT = level.routeLen;
+// a height kept from before (records, saves, ghosts of the climbs) as a distance
+const fromHeight = (y) => (level.distAtHeight ? level.distAtHeight(y) : y);
+if (!records.dist) {
+  if (!ROUTE) for (const m of ['normal', 'hardcore']) records.height[m] = Math.floor(fromHeight(+records.height[m] || 0));
+  records.dist = 1;
+  saveRecords();
+}
+// a saved run's progress (a save from before, on a climb, kept only the height)
+const savedProg = (r) => Math.max(0, ROUTE || r.dist ? +r.prog || 0 : fromHeight(+r.y || 0));
 setupComposer();
 // the sky road's zone signs: the name of the zone and its height
-const signText = (z, top) => [t('s' + (z + 1)).toUpperCase(), `${Math.round(top)} m`];
+const signText = (z, top) => [t('s' + (z + 1)).toUpperCase(), `${Math.round(fromHeight(top))} m`];
 const world = JUNGLE ? new JungleWorld(scene, level, renderer, { quality: settings.quality })
   : SKY ? new SkyWorld(scene, level, renderer, { quality: settings.quality, signText })
   : HOUSE ? new HouseWorld(scene, level, renderer, { quality: settings.quality })
@@ -294,9 +306,9 @@ function offerGhost(finished) {
   const old = loadGhost(G.mode);
   const better = finished
     ? !old || !old.finished || G.time < old.time
-    : !old || (!old.finished && G.runBest > old.maxY + 1);
+    : !old || (!old.finished && G.runBest > (old.dist || ROUTE ? old.maxY : fromHeight(old.maxY)) + 1);
   if (!better) return;
-  store.save(ghostKey(G.mode), { v: LEVEL_VERSION, finished, time: G.time, maxY: G.runBest, hero: settings.hero, data: encode(recorder.d) });
+  store.save(ghostKey(G.mode), { v: LEVEL_VERSION, finished, time: G.time, maxY: G.runBest, dist: 1, hero: settings.hero, data: encode(recorder.d) });
 }
 
 // achievements
@@ -484,12 +496,13 @@ function weatherEvents(live) {
 const pieceFor = (z) => (CITY ? 'c' : WORLD[0]) + z;
 
 // ---------------------------------------------------------------- map helpers
-// How far the hero has come: the height on the tower; on the river and in the
-// city the distance along the route of the last platform stood on.
-const progNow = () => (ROUTE ? G.prog : Math.max(0, player.y));
+// How far the hero has come, on every map: the distance along the path of the
+// last platform of it stood on.
+const progNow = () => G.prog;
 function trackProg() {
   const g = player.ground;
-  if (!ROUTE || !player.grounded || !g) return;
+  if (!player.grounded || !g) return;
+  if (level.distOf) { const d = level.distOf.get(g.id); if (d !== undefined) G.prog = d; return; }
   const i = level.stepOf.get(g.id);
   if (i !== undefined) G.prog = level.path[i].R;
 }
@@ -586,7 +599,7 @@ function buildProgressTicks() {
     const d = document.createElement('div');
     d.className = 'tick';
     d.dataset.i = i;
-    d.style.bottom = ((ROUTE ? cp.dist : cp.y) / SUMMIT * 100) + '%';
+    d.style.bottom = (cp.dist / SUMMIT * 100) + '%';
     track.appendChild(d);
   });
 }
@@ -607,7 +620,7 @@ function snapshot() {
     cp: G.cp, time: G.time, jumps: G.jumps, falls: G.falls, T: G.T, zone: G.zone, runBest: G.runBest,
     date: Date.now(), hero: settings.hero, world: WORLD,
     runId: G.runId, splits: G.splits, pcp: G.pcp, cpsHit: G.cpsHit,
-    fx: G.fx, pk: G.pk, pkv: PK_VERSION, safe: G.safe, low: G.low, prog: G.prog, wet: G.wet, map: MAP,
+    fx: G.fx, pk: G.pk, pkv: PK_VERSION, safe: G.safe, low: G.low, prog: G.prog, dist: 1, wet: G.wet, map: MAP,
   };
 }
 function saveRun() {
@@ -649,13 +662,13 @@ function continueGame(from) {
   if (from && G.hasRun && G.runId !== r.runId) offerGhost(false);
   G.mode = ['normal', 'hardcore', 'practice'].includes(r.mode) ? r.mode : 'normal';
   G.T = r.T || 0; G.acc = 0; G.time = r.time; G.jumps = r.jumps; G.falls = r.falls;
-  G.cp = r.cp; G.zone = r.zone || 0; G.runBest = r.runBest || r.y; G.respawnT = -1; G.hasRun = true;
+  G.cp = r.cp; G.zone = r.zone || 0; G.runBest = ROUTE || r.dist ? +r.runBest || +r.prog || 0 : fromHeight(r.runBest || r.y); G.respawnT = -1; G.hasRun = true;
   G.runId = r.runId || 0; G.splits = Array.isArray(r.splits) ? r.splits.slice() : []; G.pcp = r.pcp || null; G.cpsHit = r.cpsHit || 0;
   G.fx = pwOn() ? sanitizeEffects(r.fx) : emptyEffects();
   G.pk = r.pkv === PK_VERSION && r.pk && typeof r.pk === 'object' ? Object.assign({}, r.pk) : {};
   G.safe = r.safe && typeof r.safe.y === 'number' ? r.safe : null; G.rescue = null;
   G.low = Number.isFinite(r.low) ? r.low : null;
-  G.prog = +r.prog || 0; G.wet = +r.wet || 0; zoneHere = G.zone;
+  G.prog = savedProg(r); G.wet = +r.wet || 0; zoneHere = G.zone;
   if (G.mode === 'hardcore' || (G.mode === 'normal' && !pwOn())) G.pcp = null;
   // pick the ghost recording of this run back up, if it was kept
   const rec = store.load('ghostRec', null);
@@ -1904,6 +1917,9 @@ function fitUI() {
 // the best distance on a map (the map now in play keeps its records in memory)
 function mapBest(map) {
   const r = map === MAP ? records : baseStore.load(map === 'tower' ? 'records' : map + '.records', null);
+  // a climb's record from before is a height: it is turned into the distance
+  // walked the next time that map is opened, until then it is not shown
+  if (r && !r.dist && ['tower', 'sky', 'house', 'volcano'].includes(map)) return 0;
   const h = r && r.height;
   return h ? Math.floor(Math.max(+h.normal || 0, +h.hardcore || 0)) : 0;
 }
@@ -1939,7 +1955,7 @@ function refreshTitle() {
   $('new-ic').setAttribute('href', r ? '#i-plus' : '#i-play');
   $('new-label').textContent = t(r ? 'newGame' : 'play');
   $('new-info').textContent = r ? t('fromStart') : `${t(m)} · ${heroName}`;
-  if (r) $('continue-info').textContent = `${Math.floor(Math.max(0, ROUTE ? +r.prog || 0 : r.y))} m · ${t(r.mode)}`;
+  if (r) $('continue-info').textContent = `${Math.floor(savedProg(r))} m · ${t(r.mode)}`;
   document.querySelectorAll('#mode-seg button').forEach((b) => {
     b.classList.toggle('on', b.dataset.mode === m);
     b.setAttribute('aria-pressed', String(b.dataset.mode === m));
@@ -2062,7 +2078,8 @@ function goZone(z) {
   if (i < 0) i = level.checkpoints.length - 2;
   const cp = level.checkpoints[i];
   G.cp = i; G.pcp = null; G.zone = ROUTE ? cp.zone : zoneAtY(cp.y + 0.5);
-  if (ROUTE) { zoneHere = cp.zone; G.prog = cp.dist; }
+  if (ROUTE) zoneHere = cp.zone;
+  G.prog = cp.dist;
   world.setCheckpointState(G.cp);
   spawnAt(i);
   resume();
@@ -2265,7 +2282,7 @@ function openSlots(mode) {
     el.className = 'slot' + (r ? '' : ' empty') + (mode === 'load' && !ok ? ' disabled' : '');
     const hero = r && HEROES[heroIndex(r.hero)] ? HEROES[heroIndex(r.hero)].name[getLang()] : '';
     const info = r
-      ? `${Math.floor(Math.max(0, ROUTE ? +r.prog || 0 : r.y))} m · ${t(zoneKey(ROUTE ? r.zone || 0 : zoneAtY(Math.max(0, r.y))))} · ${t(r.mode)} · ${fmtTime(r.time)}<br>${hero} · ${fmtDate(r.date || 0)}${ok ? '' : ' · ' + t('oldSave')}`
+      ? `${Math.floor(savedProg(r))} m · ${t(zoneKey(ROUTE ? r.zone || 0 : zoneAtY(Math.max(0, r.y))))} · ${t(r.mode)} · ${fmtTime(r.time)}<br>${hero} · ${fmtDate(r.date || 0)}${ok ? '' : ' · ' + t('oldSave')}`
       : t('empty');
     el.innerHTML = `<div><b>${t('slot')} ${i}</b><span>${info}</span></div>`;
     if (r && mode === 'load') {

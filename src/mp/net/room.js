@@ -25,8 +25,10 @@
 // (2: the river was laid out anew after 1.2.7: older games would race on another map;
 //  3: the rope and tag modes, emotes and Together's spirits: older games would not know them;
 //  4: the giant's house: older games do not have the map;
-//  5: the volcano: older games do not have the map)
-export const PROTO = 6;
+//  5: the volcano: older games do not have the map;
+//  6: the jungle;
+//  7: progress is the distance walked on every map, older games count the climbs' height)
+export const PROTO = 7;
 export const MAX_PLAYERS = 4;
 export const GRACE_MS = 20000;   // a dropped player keeps the seat this long
 
