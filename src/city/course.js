@@ -10,9 +10,10 @@ export const DS = 0.5;
 
 // The route was first laid out about 860 m long, to the Zenith tower. The
 // streets before the tower (the roofs, the avenue, the skyway and the club
-// district) are now 1.64 times as long, half as long again in all; the tower and its plaza keep their
-// size. CS() turns a place on the first plan into the same place now.
-export const CITY_SCALE = 1.64;
+// district) are now 6.2 times as long (1.64 before), about 6 km of way in
+// all; the tower and its plaza keep their size. CS() turns a place on the
+// first plan into the same place now.
+export const CITY_SCALE = 6.2;
 export const CS = (s) => s * CITY_SCALE;
 
 // The plan of the route (metres along the centre line).

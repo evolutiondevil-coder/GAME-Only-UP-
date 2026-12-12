@@ -385,7 +385,8 @@ export class DrawCull {
   update(cam, D) {
     for (const it of this.items) {
       // small things (moving platforms, flags) go sooner than the merged bands
-      const dx = it.x - cam.x, dy = it.y - cam.y, dz = it.z - cam.z, lim = (it.small ? D * 0.6 : D) + it.r;
+      // (k: an item's own share of the draw distance)
+      const dx = it.x - cam.x, dy = it.y - cam.y, dz = it.z - cam.z, lim = (it.k || (it.small ? 0.6 : 1)) * D + it.r;
       const far = dx * dx + dy * dy + dz * dz > lim * lim;
       if (it.d) {
         if (far !== !!it.d.far) { it.d.far = far; it.o.visible = !far; }

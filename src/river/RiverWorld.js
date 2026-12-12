@@ -92,19 +92,26 @@ export class RiverWorld extends RealWorld {
     this.farList = [];
     for (const o of this.scene.children) {
       if (!o.isMesh || !o.frustumCulled || !o.visible || skip.has(o)) continue;
-      const g = o.geometry;
-      if (!g.boundingSphere) g.computeBoundingSphere();
-      if (!g.boundingSphere || !Number.isFinite(g.boundingSphere.radius)) continue;
+      // (a group of trees is where its trees stand, not where its one tree
+      // model is: at the start of the map, which on the long river hid
+      // every tree past 1.8 km from there)
+      let bs;
+      if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); bs = o.boundingSphere; } else { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); bs = g.boundingSphere; }
+      if (!bs || !Number.isFinite(bs.radius)) continue;
       o.updateMatrixWorld();
-      const c = g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);
-      this.farList.push({ o, x: c.x, y: c.y, z: c.z, r: g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() });
+      const c = bs.center.clone().applyMatrix4(o.matrixWorld);
+      this.farList.push({ o, x: c.x, y: c.y, z: c.z, r: bs.radius * o.matrixWorld.getMaxScaleOnAxis() });
     }
   }
   fogCull(cam) {
     // exp2 fog: past 2.5 / density it is 99.8 % fog colour
     const D = 2.5 / Math.max(1e-4, this.fog.density);
+    // the small things (trees, rocks, stretches of bank) go already where the
+    // fog is 96 % thick, on low quality at 85 %: from the top the long valley
+    // below is a great deal to draw
+    const Ds = (this.quality === 'low' ? 1.38 : this.quality === 'high' ? 2.5 : 1.8) / Math.max(1e-4, this.fog.density);
     for (const f of this.farList) {
-      const dx = f.x - cam.x, dy = f.y - cam.y, dz = f.z - cam.z, lim = D + f.r;
+      const dx = f.x - cam.x, dy = f.y - cam.y, dz = f.z - cam.z, lim = (f.r < 150 ? Ds : D) + f.r;
       f.o.visible = dx * dx + dy * dy + dz * dz < lim * lim;
     }
   }

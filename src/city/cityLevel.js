@@ -33,7 +33,18 @@ export function cityZoneAt(s) {
 export const CITY_STATIC = new Set(['roof', 'vent', 'tank', 'hut', 'chimney', 'mast', 'pad', 'board', 'sign', 'deck', 'ledge']);
 const STATIC_NEXT = { 0: ['pad', 'chimney'], 1: ['pad', 'sign'], 2: ['deck', 'pad'], 3: ['pad'], 4: ['ledge'] };
 const SPECIAL = new Set(['car', 'drone', 'speaker', 'boost', 'lift', 'gondola']);
-const CP_S = [CS(50), CS(100), CS(152), CPLAN.AVENUE, CS(255), CS(305), CS(355), CPLAN.SKYWAY, CS(432), CS(505), CPLAN.BEAT, CS(660), CS(705), CS(750)];
+// the flags, and on the long streets more between them: one at least every 110 m
+const denser = (list, max) => {
+  const out = [];
+  let prev = 0;
+  for (const s of list) {
+    const n = Math.ceil((s - prev) / max);
+    for (let k = 1; k < n; k++) out.push(prev + ((s - prev) * k) / n);
+    out.push(s); prev = s;
+  }
+  return out;
+};
+const CP_S = denser([CS(50), CS(100), CS(152), CPLAN.AVENUE, CS(255), CS(305), CS(355), CPLAN.SKYWAY, CS(432), CS(505), CPLAN.BEAT, CS(660), CS(705), CS(750), CPLAN.ZENITH - 14], 110);
 const HEADROOM = 2.4;
 const TOWER_TOP = 128;
 const LIFTS_S = [CS(452), CS(562)];

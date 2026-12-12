@@ -10,7 +10,7 @@ import { mulberry32 } from '../rng.js';
 import { PAT, TAU, PHYS } from '../config.js';
 import { collider, extentAlong, boundOf, cursorOf } from '../level.js';
 import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setHolds } from '../physics.js';
-import { JUNGLE, jungleZoneAt, wayHeight } from './jungleConfig.js';
+import { JUNGLE, JS, jungleZoneAt, wayHeight } from './jungleConfig.js';
 import { JungleCourse, PLAN } from './jungleCourse.js';
 import { Holds, cableY } from './jungleHolds.js';
 
@@ -49,7 +49,7 @@ export const JUNGLE_STATIC = STATICS;
 // The pieces of the way, by where they start along it.
 //   swing n: n lianas one after another; zip: a zip line (len, drop);
 //   monkey: a monkey throws you on (rise); bridge: a rope bridge (len)
-const PIECES = [
+const PIECES0 = [
   { s: 52, k: 'swing', n: 1 },
   { s: 118, k: 'bridge', len: 12 },
   { s: 186, k: 'monkey', rise: 0.4 },
@@ -78,6 +78,32 @@ const PIECES = [
   { s: 2226, k: 'zip', len: 30, drop: 2.0 },
   { s: 2296, k: 'swing', n: 1 },
 ];
+// The way is now 2.25 times as long (JS): the pieces stand where they stood
+// on the first plan, and more of the same zone's kind go in between, so the
+// lianas, the monkeys, the bridges and the zip lines come as often as before.
+const EXTRA = {
+  0: [{ k: 'swing', n: 1 }, { k: 'monkey', rise: 0.5 }, { k: 'bridge', len: 12 }, { k: 'swing', n: 2 }],
+  1: [{ k: 'swing', n: 2 }, { k: 'bridge', len: 14 }, { k: 'monkey', rise: 1.0 }, { k: 'zip', len: 30, drop: 2.4 }, { k: 'swing', n: 1 }],
+  2: [{ k: 'swing', n: 1 }, { k: 'monkey', rise: 0.6 }, { k: 'bridge', len: 12 }, { k: 'swing', n: 2 }],
+  3: [{ k: 'swing', n: 2 }, { k: 'bridge', len: 14 }, { k: 'monkey', rise: 2.0 }, { k: 'swing', n: 1 }],
+  4: [{ k: 'swing', n: 1 }, { k: 'monkey', rise: 2.2 }, { k: 'zip', len: 30, drop: 2.0 }, { k: 'bridge', len: 13 }],
+};
+const PIECES = (() => {
+  const base = PIECES0.map((p) => ({ ...p, s: Math.round(JS(p.s)) }));
+  const out = [], used = [0, 0, 0, 0, 0];
+  for (let i = 0; i < base.length; i++) {
+    const a = base[i], b = base[i + 1];
+    out.push(a);
+    // (none between the big zip line and the river it comes down to)
+    if (!b || a.k === 'bigzip') continue;
+    const n = Math.floor((b.s - a.s) / 95);
+    for (let k = 1; k < n; k++) {
+      const s = Math.round(a.s + ((b.s - a.s) * k) / n), z = jungleZoneAt(s), list = EXTRA[z];
+      out.push({ ...list[used[z]++ % list.length], s });
+    }
+  }
+  return out;
+})();
 const STAIRS_S = J.S_END - 34;
 
 function bound(c) {
@@ -367,7 +393,8 @@ function buildJungle(seed, opts) {
     if (o.tutorial) { g0 = 0.6; g1 = 1.3; }
     if (type === 'checkpoint' || type === 'goal' || type === 'stair') g1 = Math.min(g1, 1.4);
     let gmax;
-    if (afterBounce) { g0 = 0.8; gmax = 1.8; }
+    // a leaf throws you less high than a mushroom: a little less far from it, or a slower hero falls short
+    if (afterBounce) { g0 = 0.8; gmax = afterBounce === 'leaf' ? 1.55 : 1.8; }
     else if (rise >= 0) gmax = Math.min(g1, 2.5 - 0.55 * rise);
     else gmax = Math.min(g1 + 0.3, 2.5 - 0.25 * rise, 2.7);
     if (type === 'pole' || type === 'pillar' || type === 'statue') gmax -= 0.2;

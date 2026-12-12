@@ -131,7 +131,7 @@ const store = PREFIX ? {
 } : baseStore;
 // a changed map (the river re-laid with bigger pads; all three made half as
 // long again): old saved runs and ghosts no longer fit it
-const LEVEL_VERSION = RIVER ? 5 : JUNGLE ? JUNGLE_CFG.VERSION : ROUTE ? 2 : SKY ? SKY_CFG.VERSION : HOUSE ? HOUSE_CFG.VERSION : VOLCANO ? VOLCANO_CFG.VERSION : TOWER_VERSION;   // river 4, city 2: half as long again; river 5: the tree, the falls and the pillar re-laid
+const LEVEL_VERSION = RIVER ? 6 : JUNGLE ? JUNGLE_CFG.VERSION : ROUTE ? 3 : SKY ? SKY_CFG.VERSION : HOUSE ? HOUSE_CFG.VERSION : VOLCANO ? VOLCANO_CFG.VERSION : TOWER_VERSION;   // river 4, city 2: half as long again; river 5: the tree, the falls and the pillar re-laid; river 6, city 3, jungle 2: about 6 km each
 
 const records = store.load('records', null) || { v: LEVEL_VERSION, height: { normal: 0, hardcore: 0 }, time: { normal: 0, hardcore: 0 } };
 records.splits = records.splits || { normal: null, hardcore: null };
@@ -395,7 +395,9 @@ function checkCrystals() {
   });
 }
 // the jungle: the golden idols found (kept for good, across runs)
-const idolsFound = new Set(JUNGLE ? (store.load('idols', []) || []).filter((i) => Number.isInteger(i)) : []);
+// (by number: on a re-laid jungle the numbers are other idols, so they start over)
+const idolsFound = new Set(JUNGLE && store.load('idolsV', 1) === LEVEL_VERSION ? (store.load('idols', []) || []).filter((i) => Number.isInteger(i)) : []);
+if (JUNGLE && store.load('idolsV', 1) !== LEVEL_VERSION) { store.save('idolsV', LEVEL_VERSION); store.save('idols', [...idolsFound]); }
 function syncIdols() { if (JUNGLE) level.idols.forEach((d, i) => world.setIdolTaken(i, idolsFound.has(i))); }
 syncIdols();
 function checkIdols() {
@@ -861,12 +863,12 @@ function win() {
       ach.unlock('rv_spring');
       if (G.mode === 'hardcore') ach.unlock('rv_hard');
       if (G.wet === 0) ach.unlock('rv_dry');
-      if (G.time < 30 * 60) ach.unlock('rv_fast');
+      if (G.time < 75 * 60) ach.unlock('rv_fast');   // (some 6 km now)
     } else if (CITY) {
       ach.unlock('ct_top');
       if (G.mode === 'hardcore') ach.unlock('ct_hard');
       if (G.falls === 0) ach.unlock('ct_clean');
-      if (G.time < 22 * 60) ach.unlock('ct_fast');
+      if (G.time < 70 * 60) ach.unlock('ct_fast');
     } else if (SKY) ach.unlock('sk_top');
     else if (HOUSE) {
       ach.unlock('hs_top');
@@ -877,7 +879,7 @@ function win() {
     } else if (JUNGLE) {
       ach.unlock('jg_top');
       if (G.falls === 0 && G.wet === 0) ach.unlock('jg_clean');
-      if (G.time < 25 * 60) ach.unlock('jg_fast');
+      if (G.time < 55 * 60) ach.unlock('jg_fast');
     } else {
       ach.unlock('summit');
       if (G.mode === 'hardcore') ach.unlock('hardcore');

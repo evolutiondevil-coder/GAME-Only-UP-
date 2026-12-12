@@ -26,7 +26,18 @@ export function riverZoneAt(s) {
 
 const STATIC_NEXT = { 0: ['stone'], 1: ['stone', 'post'], 2: ['wet', 'stone'], 3: ['stump', 'stone'], 4: ['wet', 'stone'] };
 const SPECIAL = new Set(['log', 'raft', 'mush']);
-const CP_S = [RS(95), PLAN.LAKE_END, RS(255), RS(320), RS(470), RS(555), PLAN.FOREST, RS(695), RS(810), PLAN.POOL];
+// the flags, and on the long river more between them: one at least every 120 m
+const denser = (list, max) => {
+  const out = [];
+  let prev = 0;
+  for (const s of list) {
+    const n = Math.ceil((s - prev) / max);
+    for (let k = 1; k < n; k++) out.push(prev + ((s - prev) * k) / n);
+    out.push(s); prev = s;
+  }
+  return out;
+};
+const CP_S = denser([RS(95), PLAN.LAKE_END, RS(255), RS(320), RS(470), RS(555), PLAN.FOREST, RS(695), RS(810), PLAN.POOL], 120);
 const HEADROOM = 2.4;
 // sink: wobble for `delay` seconds, then go down at `v` m/s; back after `back` s
 const SINK = { lily: { delay: 0.45, v: 0.14, back: 4 }, sinkstone: { delay: 0.45, v: 0.5, back: 3.5 } };

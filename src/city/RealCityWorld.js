@@ -7,7 +7,7 @@
 // grav beams and a dance floor of LED tiles that plays to the beat.
 import * as THREE from 'three';
 import { RealWorld, prepareKeys, glowTexture } from '../real/RealWorld.js';
-import { buildPlatforms, PAINT, rod } from '../real/platforms.js';
+import { buildPlatforms, DrawCull, PAINT, rod } from '../real/platforms.js';
 import { annulus, box, cylinder, merge, place } from '../real/geometry.js';
 import { Forest, foliageMaterial } from '../real/vegetation.js';
 import { radialDisc } from '../disc.js';
@@ -158,6 +158,9 @@ export class RealCityWorld extends RealWorld {
   routeTop(s) { const C = this.level.course; return C.Vd(Math.max(C.S0, Math.min(C.sMax, s))) + 4.5; }
   zoneOf(x, z) { return cityZoneAt(this.level.course.project(x, z).s); }
 
+  // the platforms' draw distance (m): seen across the roofs, further than on the other maps
+  drawDist() { return { low: 300, medium: 380, high: 480 }[this.quality] || 380; }
+
   build() {
     const { scene, level, lib } = this;
     this.hs = 0;
@@ -175,13 +178,17 @@ export class RealCityWorld extends RealWorld {
     this.buildHills();
     this.buildZenith();
     this.buildPlaza();
-    const { dyn } = buildPlatforms(scene, level, lib, {
+    const { dyn, statics } = buildPlatforms(scene, level, lib, {
       parts: (c) => this.parts(c),
       extras: null,
       skip: (c) => !!c.beat,
       band: (c) => (c.onTower ? 't' + Math.floor(c.y / 24) : 's' + Math.floor(level.course.project(c.x, c.z).s / 140)),
     });
     this.dyn = dyn;
+    // round the long route the roofs ahead and behind are far more than a
+    // phone needs to draw: the platforms and the street's small things have a
+    // draw distance (the buildings stay to the horizon)
+    this.cull = new DrawCull(dyn, statics);
     this.buildBeatTiles();
     this.buildBeams();
     this.buildArcs();
@@ -198,19 +205,30 @@ export class RealCityWorld extends RealWorld {
   }
 
   // merged, static geometry by material
-  add(mat, geo, shadow = false) {
-    const k = mat + (shadow ? '|s' : '');
-    if (!this.statics.has(k)) this.statics.set(k, { mat, shadow, geos: [] });
+  // (and by square of 320 m: round the long route a batch that spans the
+  // whole city is in view from everywhere, and is drawn from everywhere)
+  // (small: street lamps, rooftop units, sign frames, which have a draw distance)
+  add(mat, geo, shadow = false, small = false) {
+    const p = geo.attributes.position;
+    const cell = Math.floor(p.getX(0) / 320) + ',' + Math.floor(p.getZ(0) / 320);
+    const k = mat + (shadow ? '|s' : '') + (small ? '|c' : '') + '@' + cell;
+    if (!this.statics.has(k)) this.statics.set(k, { mat, shadow, small, geos: [] });
     this.statics.get(k).geos.push(geo);
   }
   flushStatics() {
-    for (const { mat, shadow, geos } of this.statics.values()) {
+    for (const { mat, shadow, small, geos } of this.statics.values()) {
       // in pieces of a few thousand: one huge buffer is slow to build and never culled
       for (let i = 0; i < geos.length; i += 400) {
         const m = new THREE.Mesh(merge(geos.slice(i, i + 400)), this.lib.get(mat));
         m.receiveShadow = true;
         m.castShadow = shadow;
         this.scene.add(m);
+        if (this.cull && small) {
+          const g = m.geometry;
+          g.computeBoundingSphere();
+          const b = g.boundingSphere;
+          this.cull.items.push({ o: m, x: b.center.x, y: b.center.y, z: b.center.z, r: b.radius, d: null, k: 1.5 });
+        }
       }
     }
     this.statics.clear();
@@ -323,10 +341,10 @@ export class RealCityWorld extends RealWorld {
         if (!free(p.x, p.z, 1.2)) continue;
         if ((k + (sg > 0 ? 0 : 1)) % 2 === 0) {
           const nx = -f.tz * sg, nz = f.tx * sg;
-          this.add(steel, place(cylinder(0.09, 7.5, 0.01, [1, 1], 8), p.x, 3.75 + 0.15, p.z));
-          this.add(steel, rod(V3(p.x, 7.6, p.z), V3(p.x - nx * 1.6, 7.9, p.z - nz * 1.6), 0.06, 6));
-          this.add(steel, place(box(0.7, 0.16, 0.32, 0.03, [1, 1]), p.x - nx * 1.9, 7.84, p.z - nz * 1.9, Math.atan2(nx, nz)));
-          this.add('lampW', place(box(0.5, 0.03, 0.22, 0, [1, 1]), p.x - nx * 1.9, 7.75, p.z - nz * 1.9, Math.atan2(nx, nz)));
+          this.add(steel, place(cylinder(0.09, 7.5, 0.01, [1, 1], 8), p.x, 3.75 + 0.15, p.z), false, true);
+          this.add(steel, rod(V3(p.x, 7.6, p.z), V3(p.x - nx * 1.6, 7.9, p.z - nz * 1.6), 0.06, 6), false, true);
+          this.add(steel, place(box(0.7, 0.16, 0.32, 0.03, [1, 1]), p.x - nx * 1.9, 7.84, p.z - nz * 1.9, Math.atan2(nx, nz)), false, true);
+          this.add('lampW', place(box(0.5, 0.03, 0.22, 0, [1, 1]), p.x - nx * 1.9, 7.75, p.z - nz * 1.9, Math.atan2(nx, nz)), false, true);
         } else {
           const q = C.toWorld(s, sg * (d + 1.0));
           if (s < CPLAN.SKYWAY + 40 || s > CPLAN.BEAT + 60) this.forest.add('street', q.x, 0.15, q.z, 0.85 + ((k * 37) % 10) / 30, 'st' + Math.floor(s / 160));
@@ -362,8 +380,8 @@ export class RealCityWorld extends RealWorld {
         const cs = Math.cos(t.yaw || 0), sn = Math.sin(t.yaw || 0);
         const lx = (r() - 0.5) * t.d * 0.5, lz = (r() - 0.5) * t.w * 0.5;
         const ux = t.x + cs * lx + sn * lz, uz = t.z - sn * lx + cs * lz;
-        if (r() < 0.5) this.add('painted:' + PAINT.grey, place(box(2.4 + r() * 2, 1.5, 1.8 + r() * 1.5, 0.05, [2, 2]), ux, y0 + h + 1.25, uz, t.yaw || 0));
-        else this.add('corrugated:8a8f96', place(cylinder(1.1, 2.4, 0.05, lib.tile('corrugated'), 14), ux, y0 + h + 1.7, uz));
+        if (r() < 0.5) this.add('painted:' + PAINT.grey, place(box(2.4 + r() * 2, 1.5, 1.8 + r() * 1.5, 0.05, [2, 2]), ux, y0 + h + 1.25, uz, t.yaw || 0), false, true);
+        else this.add('corrugated:8a8f96', place(cylinder(1.1, 2.4, 0.05, lib.tile('corrugated'), 14), ux, y0 + h + 1.7, uz), false, true);
       }
       // a pavement under the buildings of the blocks
       if (!this.inCanyon(t) && !y0) this.add('concrete', place(box(t.d + 3, 0.16, t.w + 3, 0, lib.tile('concrete')), t.x, 0.0, t.z, t.yaw || 0));
@@ -387,7 +405,7 @@ export class RealCityWorld extends RealWorld {
       const k = i % ADS.length;
       const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
       put('ad' + k, place(new THREE.PlaneGeometry(b.w, b.h), b.x + fx * 0.06, b.y, b.z + fz * 0.06, b.yaw));
-      this.add(dark, place(box(b.w + 0.3, b.h + 0.3, 0.3, 0.03, [1, 1]), b.x - fx * 0.12, b.y, b.z - fz * 0.12, b.yaw));
+      this.add(dark, place(box(b.w + 0.3, b.h + 0.3, 0.3, 0.03, [1, 1]), b.x - fx * 0.12, b.y, b.z - fz * 0.12, b.yaw), false, true);
     });
     lay.blades.forEach((b, i) => {
       const k = (i * 7 + 3) % BLADES.length;
@@ -395,7 +413,7 @@ export class RealCityWorld extends RealWorld {
       const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
       put('blade' + k, place(new THREE.PlaneGeometry(b.w, b.h), b.x + fx * 0.13, b.y, b.z + fz * 0.13, b.yaw));
       put('blade' + k, place(new THREE.PlaneGeometry(b.w, b.h), b.x - fx * 0.13, b.y, b.z - fz * 0.13, b.yaw + Math.PI));
-      this.add(dark, place(box(b.w + 0.2, b.h + 0.2, 0.24, 0.03, [1, 1]), b.x, b.y, b.z, b.yaw));
+      this.add(dark, place(box(b.w + 0.2, b.h + 0.2, 0.24, 0.03, [1, 1]), b.x, b.y, b.z, b.yaw), false, true);
     });
     for (const [key, geos] of byMat) {
       const m = new THREE.Mesh(merge(geos), this.lib.get(key));

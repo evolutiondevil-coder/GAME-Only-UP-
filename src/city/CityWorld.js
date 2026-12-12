@@ -453,9 +453,21 @@ export class CityWorld {
     this.farMat.uniforms.uHor.value = this.cityMat.uniforms.uHor.value;
     this.farMat.uniforms.uFogC.value = this.cityMat.uniforms.uFogC.value;
     this.timed.push(this.farMat);
-    for (const far of [0, 1]) {
-      const list = towers.filter((t) => t.far === far);
+    // the near buildings in squares of 240 m, each its own batch: only those
+    // in view are drawn (round the long route there are some 13 000 of them)
+    const batches = [towers.filter((t) => t.far === 1)];
+    const cells = new Map();
+    for (const t of towers) {
+      if (t.far) continue;
+      const k = Math.floor(t.x / 240) + ',' + Math.floor(t.z / 240);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(t);
+    }
+    batches.push(...cells.values());
+    for (const list of batches) {
+      const far = list[0] && list[0].far ? 1 : 0;
       const N = list.length;
+      if (!N) continue;
       const geo = new THREE.BoxGeometry(1, 1, 1, 1, 8, 1);
       const aB = new Float32Array(N * 4);
       const mesh = new THREE.InstancedMesh(geo, far ? this.farMat : this.cityMat, N);
@@ -474,7 +486,7 @@ export class CityWorld {
       mesh.instanceColor.needsUpdate = true;
       geo.setAttribute('aB', new THREE.InstancedBufferAttribute(aB, 4));
       mesh.computeBoundingSphere();
-      mesh.frustumCulled = false;
+      mesh.frustumCulled = !far;
       this.scene.add(mesh);
     }
 

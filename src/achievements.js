@@ -31,7 +31,7 @@ export const ACH = [
   { id: 'rv_falls', icon: '💦', bg: ['Зад водопада', 'Мини зад падащата вода.'], en: ['Behind the falls', 'Walk behind the falling water.'] },
   { id: 'rv_spring', icon: '🏞️', bg: ['Изворът', 'Стигни до извора на реката.'], en: ['The spring', 'Reach the spring of the river.'] },
   { id: 'rv_dry', icon: '🥾', bg: ['Сухи крака', 'Стигни до извора, без да паднеш във водата.'], en: ['Dry feet', 'Reach the spring without falling into the water.'] },
-  { id: 'rv_fast', icon: '🐟', bg: ['Като пъстърва', 'Стигни до извора за по-малко от 30 минути.'], en: ['Like a trout', 'Reach the spring in under 30 minutes.'] },
+  { id: 'rv_fast', icon: '🐟', bg: ['Като пъстърва', 'Стигни до извора за по-малко от 75 минути.'], en: ['Like a trout', 'Reach the spring in under 75 minutes.'] },
   { id: 'rv_hard', icon: '🌊', bg: ['Срещу течението', 'Стигни до извора в режим „Хардкор“.'], en: ['Against the current', 'Reach the spring in Hardcore.'] },
   // the neon city
   { id: 'ct_start', icon: '🌃', bg: ['Над покривите', 'Пробягай 25 m в неоновия град.'], en: ['Over the roofs', 'Run 25 m in the neon city.'] },
@@ -40,7 +40,7 @@ export const ACH = [
   { id: 'ct_club', icon: '🎧', bg: ['В ритъма', 'Стигни до клубния квартал.'], en: ['On the beat', 'Reach the club district.'] },
   { id: 'ct_top', icon: '🌆', bg: ['Зенит', 'Стигни до покрива на кулата Зенит.'], en: ['Zenith', 'Reach the roof of the Zenith tower.'] },
   { id: 'ct_clean', icon: '🧤', bg: ['Сигурни стъпки', 'Стигни до покрива на Зенит, без да паднеш.'], en: ['Sure-footed', 'Reach the roof of Zenith without falling.'] },
-  { id: 'ct_fast', icon: '🏍️', bg: ['Нощен куриер', 'Стигни до покрива на Зенит за по-малко от 22 минути.'], en: ['Night courier', 'Reach the roof of Zenith in under 22 minutes.'] },
+  { id: 'ct_fast', icon: '🏍️', bg: ['Нощен куриер', 'Стигни до покрива на Зенит за по-малко от 70 минути.'], en: ['Night courier', 'Reach the roof of Zenith in under 70 minutes.'] },
   { id: 'ct_hard', icon: '🌌', bg: ['Нощен хардкор', 'Стигни до покрива на Зенит в режим „Хардкор“.'], en: ['Night hardcore', 'Reach the roof of Zenith in Hardcore.'] },
   // the sky road
   { id: 'sk_harbor', icon: '🎈', bg: ['Въздушният пристан', 'Стигни до въздушния пристан на Небесния път (200 m).'], en: ['The air harbour', 'Reach the air harbour on the Sky Road (200 m).'] },
@@ -66,7 +66,7 @@ export const ACH = [
   { id: 'jg_gorge', icon: '✨', bg: ['Светулките', 'Стигни до клисурата на светулките.'], en: ['Fireflies', 'Reach the firefly gorge.'] },
   { id: 'jg_top', icon: '🛕', bg: ['Изгубеният храм', 'Стигни до златния връх на изгубения храм.'], en: ['The lost temple', 'Reach the golden top of the lost temple.'] },
   { id: 'jg_clean', icon: '🍃', bg: ['Нито едно цопване', 'Прекоси Джунглата, без да паднеш.'], en: ['Not a splash', 'Cross the Jungle without a fall.'] },
-  { id: 'jg_fast', icon: '⏱️', bg: ['Експедиция светкавица', 'Прекоси Джунглата за по-малко от 25 минути.'], en: ['Lightning expedition', 'Cross the Jungle in under 25 minutes.'] },
+  { id: 'jg_fast', icon: '⏱️', bg: ['Експедиция светкавица', 'Прекоси Джунглата за по-малко от 55 минути.'], en: ['Lightning expedition', 'Cross the Jungle in under 55 minutes.'] },
   { id: 'jg_idols', icon: '🗿', bg: ['Иманяр', 'Намери всички златни идоли в Джунглата.'], en: ['Treasure hunter', 'Find all the golden idols in the Jungle.'] },
   { id: 'jg_combo', icon: '🔥', bg: ['Неудържим', 'Направи комбо от 15 в Джунглата.'], en: ['Unstoppable', 'Make a combo of 15 in the Jungle.'] },
   { id: 'jg_vines', icon: '🦜', bg: ['Живот по лианите', 'Хвани лиана 100 пъти.'], en: ['Life on the vines', 'Catch a liana 100 times.'], goal: 100, stat: 'swings' },

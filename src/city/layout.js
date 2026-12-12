@@ -135,6 +135,10 @@ export function cityLayout(level, r) {
       const pr = C.project(x, z);
       const off = Math.abs(pr.d) - C.lerp(C.cw, pr.s);
       if (off < 40 && pr.s > C.S0 + 2 && pr.s < C.S1 - 2) continue;
+      // no deeper into the city than on the first, short route: round the
+      // long one the disc is huge, and what lies further from the way is
+      // hidden in the haze anyway (the neon city drew all 22 000 of them)
+      if (off > 420) continue;
       if (nearTower(x, z, 30)) continue;
       const n = 1 + Math.floor(r() * 3);
       for (let k = 0; k < n; k++) {

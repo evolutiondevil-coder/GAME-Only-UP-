@@ -719,7 +719,8 @@ export class JungleWorld extends RealWorld {
       }
       return true;
     };
-    const N = this.low ? 5200 : this.quality === 'high' ? 12000 : 8600;
+    // as many plants for each stretch of the way, however long the course is
+    const N = Math.round((this.low ? 5200 : this.quality === 'high' ? 12000 : 8600) * (C.S1 - C.S0) / 2610);
     const area = (s) => 'b' + Math.floor(s / 160);
     for (let n = 0; n < N; n++) {
       const s = C.S0 + rnd() * (C.S1 - C.S0);

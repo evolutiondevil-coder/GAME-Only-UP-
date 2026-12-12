@@ -27,8 +27,9 @@
 //  4: the giant's house: older games do not have the map;
 //  5: the volcano: older games do not have the map;
 //  6: the jungle;
-//  7: progress is the distance walked on every map, older games count the climbs' height)
-export const PROTO = 7;
+//  7: progress is the distance walked on every map, older games count the climbs' height;
+//  8: the river, the city and the jungle about 6 km long)
+export const PROTO = 8;
 export const MAX_PLAYERS = 4;
 export const GRACE_MS = 20000;   // a dropped player keeps the seat this long
 

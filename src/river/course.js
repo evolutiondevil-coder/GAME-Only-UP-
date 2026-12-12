@@ -9,11 +9,11 @@ import { TAU } from '../config.js';
 export const DS = 0.5;
 
 // The river was first laid out about a kilometre long. Its first four parts
-// (the lake, the ford, the rapids and the flooded forest) are now 1.7 times as
-// long, and the pool and the stream to the spring have a little more room:
-// half as long again in all. RS() turns a place on the first plan into the
-// same place on the longer river.
-export const RIVER_SCALE = 1.7;
+// (the lake, the ford, the rapids and the flooded forest) are now 5.25 times
+// as long (1.7 before), and the pool and the stream to the spring have a
+// little more room: about 6 km of way in all. RS() turns a place on the first
+// plan into the same place on the longer river.
+export const RIVER_SCALE = 5.25;
 export const RS = (s) => s * RIVER_SCALE;
 
 // The plan of the route (metres along the river).

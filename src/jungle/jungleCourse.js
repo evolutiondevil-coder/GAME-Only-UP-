@@ -5,7 +5,7 @@
 //
 // "s" is the distance along the centre line, "d" the signed distance to the
 // side of it (positive = to the left).
-import { JUNGLE, wayHeight } from './jungleConfig.js';
+import { JUNGLE, JS, wayHeight } from './jungleConfig.js';
 
 export const DS = 0.5;
 const TAU = Math.PI * 2;
@@ -16,12 +16,12 @@ const mix = (a, b, k) => a + (b - a) * k;
 export const PLAN = Object.freeze({
   S0: -60, S1: JUNGLE.S_END + 90,
   CAMP: 0,
-  CANOPY: 505,           // up into the trees
-  DESCENT: 930,          // down the zip lines to the river
-  RIVER: 1000,
-  GORGE: 1520,
-  TEMPLE: 2000,
-  LAKE: 2290,            // the temple stands in its lake
+  CANOPY: JS(505),       // up into the trees
+  DESCENT: JS(930),      // down the zip lines to the river
+  RIVER: JS(1000),
+  GORGE: JS(1520),
+  TEMPLE: JS(2000),
+  LAKE: JS(2290),        // the temple stands in its lake
   END: JUNGLE.S_END,
 });
 
