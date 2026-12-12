@@ -1,19 +1,22 @@
 // Simulates a simple bot on every consecutive pair of path platforms and
 // checks that each jump is possible with a SINGLE jump (double jump is spare).
-//   node test/reach.mjs [--map=river|city|sky|house|volcano] [--double] [--run=0.88 --acc=0.75]
+//   node test/reach.mjs [--map=river|city|sky|house|volcano|jungle] [--double] [--run=0.88 --acc=0.75]
 // (sky: the side paths of a map, level.alts, are tested too)
+// (jungle: a step over lianas is flown letting go early, in the middle and late,
+//  and at least two of the three must land; a zip line is walked into and ridden)
 import { generateLevel } from '../src/level.js';
 import { generateRiver } from '../src/river/riverLevel.js';
 import { generateCity } from '../src/city/cityLevel.js';
 import { generateSky } from '../src/sky/skyLevel.js';
 import { generateHouse } from '../src/house/houseLevel.js';
 import { generateVolcano } from '../src/volcano/volcanoLevel.js';
-import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setFields, fieldAt } from '../src/physics.js';
+import { generateJungle } from '../src/jungle/jungleLevel.js';
+import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setFields, fieldAt, setHolds } from '../src/physics.js';
 import { PHYS } from '../src/config.js';
 
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.split('=')[1] : d; };
 const MAP = arg('map', 'tower');
-const level = MAP === 'river' ? generateRiver() : MAP === 'city' ? generateCity() : MAP === 'sky' ? generateSky({ check: true }) : MAP === 'house' ? generateHouse({ check: true }) : MAP === 'volcano' ? generateVolcano({ check: true }) : generateLevel();
+const level = MAP === 'river' ? generateRiver() : MAP === 'city' ? generateCity() : MAP === 'sky' ? generateSky({ check: true }) : MAP === 'house' ? generateHouse({ check: true }) : MAP === 'volcano' ? generateVolcano({ check: true }) : MAP === 'jungle' ? generateJungle({ check: true }) : generateLevel();
 if (level.genMs !== undefined) console.log('generated in', level.genMs, 'ms');
 if (level.problems && level.problems.length) { console.log('LAYOUT PROBLEMS:\n  ' + level.problems.join('\n  ')); process.exit(1); }
 const cols = level.colliders;
@@ -24,6 +27,7 @@ const RUN_K = +arg('run', 1), ACC_K = +arg('acc', 1);
 if (level.course) setBounds((p) => level.course.clampPlayer(p));
 else if (level.bounds) setBounds(level.bounds);
 setFields(level.fields || []);
+setHolds(level.holds || null);
 
 const counts = {};
 for (const s of path) counts[s.type] = (counts[s.type] || 0) + 1;
@@ -40,6 +44,7 @@ function freeze() {
     if (c.kind === 'arm') c.solid = false; // sweeper arms are timing obstacles; test the disc itself
     if (c.kind === 'sway') { c.x = c.ax; c.y = c.ay; c.z = c.az; }
     if (c.kind === 'sink') { c.y = c.baseY; c.crumbleT = -1; }
+    if (c.kind === 'dive') { c.y = c.baseY; c.warn = 0; }
     if (c.rest) { c.x = c.ax; c.y = c.ay; c.z = c.az; }   // the sky's balloons and swings, at rest
     c.px = c.x; c.py = c.y; c.pz = c.z; c.pyaw = c.yaw;
   }
@@ -70,13 +75,59 @@ function setAt(c, which) {
   }
 }
 
-let fails = 0, tested = 0, skipped = 0;
+// the jungle: over lianas or down a zip line to the landing deck
+const ropeById = new Map((level.ropes || []).map((r) => [r.id, r]));
+const zipById = new Map((level.zips || []).map((z) => [z.id, z]));
+function viaRun(from, to, via, thr) {
+  let ux, uz;
+  if (via.kind === 'zip') { const z = zipById.get(via.zip); ux = z.bx - z.ax; uz = z.bz - z.az; }
+  else { const r = ropeById.get(via.ropes[0]); ux = r.ux; uz = r.uz; }
+  const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
+  const top = from.y + from.hy;
+  // (a zip line: from the middle of the deck; a swing: from the middle too, run and jump at the edge)
+  const p = createPlayer(from.x, top, from.z);
+  placePlayer(p, from.x, top, from.z);
+  p.mods.run = RUN_K; p.mods.acc = ACC_K;
+  const inp = { mx: 0, mz: 0, jumpPressed: false, jumpHeld: false };
+  let jumped = false, t = 0, on = false;
+  while (t < 25) {
+    inp.mx = ux; inp.mz = uz; inp.jumpPressed = false;
+    if (p.hold) {
+      on = true;
+      if (p.hold.kind === 'swing' && p.hold.w > 0 && p.hold.th >= thr && p.hold.t > 0.13) inp.jumpPressed = true;
+      if (p.hold.kind === 'zip') { inp.mx = 0; inp.mz = 0; }
+    } else if (p.grounded && !jumped && via.kind === 'swing') {
+      if (!footprintHit(p.ground, p.x + ux * 0.25, p.z + uz * 0.25, 0)) { inp.jumpPressed = true; jumped = true; }
+    }
+    inp.jumpHeld = jumped;
+    stepPlayer(p, inp, cols, PHYS.DT);
+    t += PHYS.DT;
+    if (p.grounded && on && p.ground === to) return { ok: true, p };
+    if (p.grounded && on && p.ground !== from) return { ok: false, p };
+    if (p.y < Math.min(top, to.y + to.hy) - 4) return { ok: false, p };
+  }
+  return { ok: false, p };
+}
+
+let fails = 0, tested = 0, skipped = 0, flown = 0;
 // the main path, then each side path (safe and risky ways, the way back from a net)
 const runs = [path, ...(level.alts || [])];
 for (const path of runs) for (let i = 0; i + 1 < path.length; i++) {
   const from = cols[exitOf(path[i])], to = cols[entryOf(path[i + 1])];
   if (from.kind === 'bar' || to.kind === 'bar') { skipped++; continue; }
   freeze();
+  if (path[i + 1].via) {
+    const via = path[i + 1].via;
+    const runs = via.kind === 'zip' ? [viaRun(from, to, via, 0)] : [24, 32, 40].map((a) => viaRun(from, to, via, a * Math.PI / 180));
+    const good = runs.filter((r) => r.ok).length;
+    tested++; flown++;
+    if (good < (via.kind === 'zip' ? 1 : 2)) {
+      fails++;
+      const where = ` s=${level.course.project(from.x, from.z).s.toFixed(0)}`;
+      console.log(`FAIL step ${i}: ${via.kind}${via.ropes ? ' x' + via.ropes.length : ''} ->${where} landed ${good}/${runs.length}: ` + runs.map((r) => `end y=${r.p.y.toFixed(1)} ground=${r.p.ground ? r.p.ground.type + '#' + r.p.ground.id : '-'}`).join('; '));
+    }
+    continue;
+  }
   setAt(from, 'B'); setAt(to, 'A');
   const top = from.y + from.hy;
   const p = createPlayer(from.x, top, from.z);
@@ -170,5 +221,7 @@ for (const b of level.bridges || []) {
 if (walked) console.log(`rope bridges walked without a jump: ${walked}`);
 setBounds(null);
 setFields([]);
+setHolds(null);
+if (flown) console.log(`flown over lianas / ridden down zip lines: ${flown}`);
 console.log(`tested ${tested}, skipped ${skipped} (rotating bars), failures ${fails}${allowDouble ? ' (double jump allowed)' : ' (single jump only)'}`);
 process.exit(fails ? 1 : 0);

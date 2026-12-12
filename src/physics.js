@@ -28,6 +28,14 @@ export function setFields(list) { fieldList = list || []; }
 // sideways after the stick has been applied. null = no wind.
 let windFn = null;
 export function setWind(fn) { windFn = fn; }
+
+// Things to hold on to (the jungle's lianas and zip lines): an object with
+// grab(p) (called after a step, may catch one) and step(p, inp, dt) (called
+// instead of the usual step while p.hold is set). null = none.
+let holdsFn = null;
+export function setHolds(h) { holdsFn = h; }
+// let go of a liana: its speed carries on, the stick only nudges it
+const FLING_ACC = 9;
 export const LIFT = Object.freeze({ V: 7.2, K: 2.4, EASE: 5 });
 export function fieldAt(x, y, z) {
   for (let i = 0; i < fieldList.length; i++) {
@@ -79,6 +87,7 @@ export function createPlayer(x, y, z, facing = 0) {
     facing, airPeak: y, events: [],
     mods: defaultMods(), hang: null, grabCool: 0, gliding: false, boost: 0, lifting: false,
     grabbed: null,   // the ledge last climbed: one grab per platform until we stand on another
+    hold: null, holdCool: 0, lastHold: null, fling: 0, flingV: 0,
   };
 }
 
@@ -87,6 +96,7 @@ export function placePlayer(p, x, y, z, facing) {
   p.grounded = false; p.ground = null; p.coyote = 0; p.buffer = 0; p.jumpHold = false;
   p.airJumps = (p.mods || NO_MODS).airJumps; p.airPeak = y;
   p.hang = null; p.grabCool = 0; p.gliding = false; p.grabbed = null; p.boost = 0; p.lifting = false;
+  p.hold = null; p.holdCool = 0; p.lastHold = null; p.fling = 0; p.flingV = 0;
   if (facing !== undefined) p.facing = facing;
 }
 
@@ -199,6 +209,12 @@ function resolveVertical(p, cols, prevY) {
       p.events.push({ t: 'land', c: land, impact, drop: p.airPeak - landTop });
       p.airPeak = landTop;
     }
+    if (p.fling > 0) {
+      // down from a liana: the landing takes most of the speed
+      const sp = Math.hypot(p.vx, p.vz), lim = PHYS.RUN;
+      if (sp > lim) { p.vx *= lim / sp; p.vz *= lim / sp; }
+      p.fling = 0;
+    }
     if (p.boost > 0 && land.kind !== 'boost') {
       // the end of a booster's arc: the hero sticks the landing
       const sp = Math.hypot(p.vx, p.vz), lim = 2.5;
@@ -208,7 +224,7 @@ function resolveVertical(p, cols, prevY) {
     if (land.kind === 'boost') {
       launch(p, land);
     } else if (land.kind === 'bounce') {
-      p.vy = PHYS.BOUNCE_V;
+      p.vy = land.bounceV || PHYS.BOUNCE_V;
       p.grounded = false;
       p.ground = null;
       p.coyote = 0;
@@ -232,6 +248,7 @@ export function stepPlayer(p, inp, cols, dt) {
   p.events.length = 0;
   const m = p.mods || NO_MODS;
   if (p.hang) { stepHang(p, inp, dt); return; }
+  if (p.hold && holdsFn) { holdsFn.step(p, inp, dt); return; }
   if (p.grabCool > 0) p.grabCool -= dt;
 
   // 1. ride moving / rotating platforms
@@ -268,7 +285,14 @@ export function stepPlayer(p, inp, cols, dt) {
     // flying off a booster: the arc is fixed, the stick can only nudge it
     p.boost -= dt;
     if (p.grounded) p.boost = 0;
+  } else if (p.fling > 0 && !p.grounded) {
+    // flying off a liana: its speed carries on; the stick steers a little
+    p.fling -= dt;
+    p.vx += inp.mx * FLING_ACC * dt; p.vz += inp.mz * FLING_ACC * dt;
+    const cap = Math.max(run * PHYS.AIR_RUN, p.flingV), sp = Math.hypot(p.vx, p.vz);
+    if (sp > cap) { p.vx *= cap / sp; p.vz *= cap / sp; }
   } else {
+    p.fling = 0;
     // in the air the stick holds a little less than a full run: shorter, easier to judge jumps
     const k = p.grounded ? run : run * PHYS.AIR_RUN;
     moveToward(p, inp.mx * k, inp.mz * k, acc * (m.acc || 1) * dt);
@@ -283,7 +307,7 @@ export function stepPlayer(p, inp, cols, dt) {
     } else if (p.airJumps > 0) {
       // Double jump: resets vertical speed and lets you redirect instantly.
       p.airJumps--;
-      p.boost = 0;
+      p.boost = 0; p.fling = 0;
       p.vy = PHYS.AIR_JUMP_V * m.jump;
       p.buffer = 0; p.jumpHold = true;
       if (mag > 0.01) {
@@ -341,6 +365,7 @@ export function stepPlayer(p, inp, cols, dt) {
   if (p.gliding && !p.grounded) p.airPeak = p.y;
 
   if (m.grab && !p.grounded && p.vy <= 0.5 && p.grabCool <= 0) tryGrab(p, inp, cols);
+  if (holdsFn && !p.hang && holdsFn.grab(p)) return;
 
   // face the direction of travel
   const sp2 = p.vx * p.vx + p.vz * p.vz;

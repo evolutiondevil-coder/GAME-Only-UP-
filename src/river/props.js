@@ -100,7 +100,7 @@ export function rockBlock(w, h, d, seed, rough = 0.07, flatTop = true) {
 }
 
 // a round log lying along z, with cut ends
-function logGeo(r, len, seed, tileKeyBark, lib) {
+export function logGeo(r, len, seed, tileKeyBark, lib) {
   const side = cylinder(r, len, 0.04, lib.tile('bark'), 14, hash(seed, 1), hash(seed, 2), false).rotateX(Math.PI / 2);
   const capA = new THREE.CircleGeometry(r * 0.97, 14).translate(0, 0, 0).rotateY(0).translate(0, 0, len / 2);
   const capB = new THREE.CircleGeometry(r * 0.97, 14).rotateY(Math.PI).translate(0, 0, -len / 2);
@@ -108,20 +108,20 @@ function logGeo(r, len, seed, tileKeyBark, lib) {
 }
 
 // a flat round deck of planks with a rim
-function deckParts(parts, r, top, thick, plankKey = 'wood') {
+export function deckParts(parts, r, top, thick, plankKey = 'wood') {
   parts.push({ geo: place(cylinder(r, thick, 0.03, [2.4, 1.0], 36), 0, top - thick / 2, 0), mat: plankKey });
   const ring = new THREE.TorusGeometry(r - 0.06, 0.07, 6, 40).rotateX(Math.PI / 2).translate(0, top - thick - 0.02, 0);
   parts.push({ geo: ring, mat: 'bark::7a6650' });
 }
 
-function piles(parts, list, top, bottom, r = 0.13) {
+export function piles(parts, list, top, bottom, r = 0.13) {
   for (const [x, z] of list) {
     parts.push({ geo: place(cylinder(r, top - bottom, 0.02, [1.6, 2.4], 8), x, (top + bottom) / 2, z), mat: 'bark::8c7a66' });
   }
 }
 
 // diagonal braces between neighbouring piles of a tall deck (a deck on stilts)
-function braces(parts, list, yTop, yBot) {
+export function braces(parts, list, yTop, yBot) {
   if (yTop - yBot < 1.6) return;
   const n = list.length;
   for (let k = 0; k < n; k++) {
