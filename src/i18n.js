@@ -92,7 +92,7 @@ const STR = {
     confirmPauseS: 'Изкачването ще започне отначало, от каменния връх. Сигурен ли си?',
     hFlagDS: 'Стъпи на платформа със знаме и то ще се вдигне. Ако паднеш в облаците, продължаваш от последното вдигнато знаме. В режим „Хардкор“ няма знамена.',
     hPlatDS: 'Кошниците под малките балони се носят и леко подскачат. Старите дъски се откъсват малко след като стъпиш на тях – отдолу има мрежа. Въжените мостове и люлката се люлеят, а асансьорът и макарата те возят. В термика (колоната от издигащи се прашинки) топлият въздух те подема нагоре. През меките облаци се пропада.',
-    hGoalDS: 'Изкачи се 1000 метра нагоре по път от около 4,7 km: от облачната база през въздушния пристан и бурята до ръба на стратосферата, където те чака големият метеорологичен балон. Морето от облаци долу е пропаст – паднеш ли, връщаш се на последното знаме. Търси изгубените метеорологични сонди.',
+    hGoalDS: 'Изкачи се 1240 метра нагоре по път от около 6 km: от облачната база през въздушния пристан и бурята до ръба на стратосферата, където те чака големият метеорологичен балон. Морето от облаци долу е пропаст – паднеш ли, връщаш се на последното знаме. Търси изгубените метеорологични сонди.',
     // the giant's house (a key ending in H replaces its plain twin in the house)
     h1: 'Кухнята', h2: 'Холът', h3: 'Детската стая', h4: 'Таванът', h5: 'Покривът и комина',
     mapHouse: 'Великанската къща', mapHouseS: 'Къщата', mapHouseSub: 'От кухнята до комина',
@@ -287,7 +287,7 @@ const STR = {
     confirmPauseS: 'You will start over from the rock peak. Are you sure?',
     hFlagDS: 'Step on a platform with a flag and it goes up. If you fall into the clouds, you carry on from the last flag. Hardcore has no flags.',
     hPlatDS: 'Baskets under small balloons drift and bob. Old planks break off soon after you step on them: there is a net below. Rope bridges and the swing sway, and the lift and the pulley carry you. In a thermal (the column of rising motes) the warm air lifts you up. You fall through the soft clouds.',
-    hGoalDS: 'Climb 1000 metres up a path of about 4.7 km: from the cloud base through the air harbour and the storm to the edge of the stratosphere, where the big weather balloon waits. The sea of clouds below is a drop: fall and you go back to the last flag. Look for the lost weather probes.',
+    hGoalDS: 'Climb 1240 metres up a path of about 6 km: from the cloud base through the air harbour and the storm to the edge of the stratosphere, where the big weather balloon waits. The sea of clouds below is a drop: fall and you go back to the last flag. Look for the lost weather probes.',
     h1: 'The Kitchen', h2: 'The Living Room', h3: 'The Children’s Room', h4: 'The Attic', h5: 'The Roof and the Chimney',
     mapHouse: 'The Giant’s House', mapHouseS: 'The House', mapHouseSub: 'From the kitchen to the chimney',
     winH: 'ON TOP OF THE AERIAL!',

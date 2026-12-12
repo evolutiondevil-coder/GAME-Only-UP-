@@ -44,8 +44,8 @@ export const ACH = [
   { id: 'ct_hard', icon: '🌌', bg: ['Нощен хардкор', 'Стигни до покрива на Зенит в режим „Хардкор“.'], en: ['Night hardcore', 'Reach the roof of Zenith in Hardcore.'] },
   // the sky road
   { id: 'sk_harbor', icon: '🎈', bg: ['Въздушният пристан', 'Стигни до въздушния пристан на Небесния път (200 m).'], en: ['The air harbour', 'Reach the air harbour on the Sky Road (200 m).'] },
-  { id: 'sk_storm', icon: '⛈️', bg: ['През бурята', 'Излез над буреносния фронт (600 m).'], en: ['Through the storm', 'Climb out above the storm front (600 m).'] },
-  { id: 'sk_top', icon: '🌍', bg: ['Ръбът на небето', 'Стигни до метеорологичния балон на 1000 m.'], en: ['Edge of the sky', 'Reach the weather balloon at 1000 m.'] },
+  { id: 'sk_storm', icon: '⛈️', bg: ['През бурята', 'Излез над буреносния фронт (720 m).'], en: ['Through the storm', 'Climb out above the storm front (720 m).'] },
+  { id: 'sk_top', icon: '🌍', bg: ['Ръбът на небето', 'Стигни до метеорологичния балон на 1240 m.'], en: ['Edge of the sky', 'Reach the weather balloon at 1240 m.'] },
   { id: 'sk_probes', icon: '📡', bg: ['Ловец на сонди', 'Намери всички изгубени метеорологични сонди.'], en: ['Probe hunter', 'Find all the lost weather probes.'] },
   // the giant's house
   { id: 'hs_living', icon: '🛋️', bg: ['През тавана', 'Изкачи се от кухнята до хола на Великанската къща.'], en: ['Through the ceiling', 'Climb from the kitchen to the living room of the Giant’s House.'] },

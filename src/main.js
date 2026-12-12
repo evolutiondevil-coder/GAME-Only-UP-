@@ -374,7 +374,9 @@ function stepDyn(T, stable = 0) {
   if (JUNGLE) updateJungleDynamics(level, T);              // the turtles dive
 }
 // the sky road: the lost weather probes found (kept for good, across runs)
-const probesFound = new Set(SKY ? (store.load('probes', []) || []).filter((i) => Number.isInteger(i)) : []);
+// (the indices belong to one laying of the road: a new LEVEL_VERSION starts the hunt over)
+const probesFound = new Set(SKY && store.load('probesV', 2) === LEVEL_VERSION ? (store.load('probes', []) || []).filter((i) => Number.isInteger(i)) : []);
+if (SKY && store.load('probesV', 2) !== LEVEL_VERSION) { store.save('probesV', LEVEL_VERSION); store.save('probes', [...probesFound]); }
 function syncProbes() { if (SKY) level.probes.forEach((p, i) => world.setProbeTaken(i, probesFound.has(i))); }
 syncProbes();
 // the volcano: the fire crystals found (kept for good, across runs)
