@@ -969,3 +969,55 @@ body.world-real .lk-next b, body.world-real .lk.on small { color: #a8650a; }
 .aw i { font-style: normal; font-size: 20px; text-align: center; }
 .aw span { display: flex; flex-direction: column; line-height: 1.15; } .aw span b { font-size: 13px; } .aw span small { font-size: 11px; opacity: 0.75; }
 .aw em { font-style: normal; font-weight: 800; color: var(--c, #fff); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+
+/* ---------- about the game (a tap on the logo in the menu) ---------- */
+/* (no blur behind it: the menu's flight keeps moving under it, and a blur of it
+   would cost every frame) */
+#scr-about { align-items: center; justify-content: center; background: rgba(6, 2, 14, 0.62); }
+.tm-brand[role="button"] { cursor: pointer; transition: transform .08s; -webkit-tap-highlight-color: transparent; }
+.tm-brand[role="button"]:active { transform: scale(0.97); }
+.tm-brand[role="button"]:focus-visible { outline: 3px solid var(--acc); outline-offset: 3px; border-radius: 14px; }
+.about-panel { max-height: 100%; }
+.ab-head { display: flex; align-items: center; gap: 14px; }
+.ab-emblem { display: block; width: 68px; height: 68px; flex: none; border-radius: 16px; object-fit: cover;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85), 0 0 18px rgba(41, 246, 255, 0.35), 0 6px 16px rgba(0, 0, 0, 0.45); }
+.ab-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ab-name small { font-size: 11px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; color: var(--cyan); }
+.panel h2.ab-logo { margin: 0; text-align: left; font-size: 26px; font-weight: 900; letter-spacing: 2px; line-height: 1.05; color: transparent;
+  background: linear-gradient(90deg, #ffffff 0%, #ffffff 32%, #29f6ff 66%, #ff4fd8 100%); -webkit-background-clip: text; background-clip: text; }
+body.world-real .panel h2.ab-logo { background-image: linear-gradient(90deg, #fff6e6 0%, #ffd27a 45%, #ff8a3d 100%); }
+.ab-name p { margin: 0; font-size: 13px; font-weight: 600; opacity: 0.8; }
+.ab-body { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; flex: 1; padding-right: 2px; touch-action: pan-y; }
+/* more below: the bottom edge fades */
+.ab-body.more { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 30px), transparent); }
+.ab-lead { margin: 0; font-size: 14px; line-height: 1.55; opacity: 0.92; }
+.ab-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.ab-fact { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 4px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); text-align: center; }
+.ab-fact b { font-size: 24px; font-weight: 900; line-height: 1.1; color: var(--cyan); font-variant-numeric: tabular-nums; }
+.ab-fact span { font-size: 11px; font-weight: 700; opacity: 0.75; }
+.ab-h { margin: 4px 0 0; font-size: 12px; font-weight: 800; letter-spacing: 2.5px; text-transform: uppercase; opacity: 0.75; }
+.ab-maps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.ab-map { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ab-map img { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; object-fit: cover; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.14); }
+.ab-map b { font-size: 11.5px; line-height: 1.2; }
+.ab-map small { font-size: 10px; line-height: 1.25; opacity: 0.68; }
+.ab-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.ab-grid .help-item { align-content: start; }
+.ab-foot .creator em { font-style: normal; font-size: 10.5px; font-weight: 600; opacity: 0.6; }
+.ab-foot .creator em:empty { display: none; }
+@media (max-height: 460px) and (orientation: landscape) {
+  .ab-emblem { width: 52px; height: 52px; border-radius: 13px; }
+  .panel h2.ab-logo { font-size: 22px; }
+  .ab-lead { font-size: 13px; line-height: 1.45; }
+  .ab-fact { padding: 5px 4px; }
+  .ab-fact b { font-size: 20px; }
+  .about-panel .btn { min-height: 40px; }
+}
+@media (max-width: 560px) {
+  .ab-maps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ab-grid { grid-template-columns: 1fr; }
+  .ab-facts { grid-template-columns: repeat(2, 1fr); }
+  .ab-foot { flex-direction: column; align-items: stretch; }
+  .ab-foot .btn { flex: none; }
+}

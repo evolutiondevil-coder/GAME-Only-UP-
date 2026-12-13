@@ -52,6 +52,7 @@ import { defaultLayout, sanitizeLayout, applyLayout, LayoutEditor } from './layo
 import { GhostRecorder, GhostView, encode, HZ as GHOST_HZ } from './ghost.js';
 import { Achievements, ACH } from './achievements.js';
 import { MP } from './mp/mp.js';
+import { MAX_PLAYERS } from './mp/net/room.js';
 import { Score, SCORE } from './score.js';
 import { createMenuRes } from './menuRes.js';
 import { Profile, COS, KINDS, levelOf, titleOf, wearHat, keepHat, Sparkles, trail, landing, preview as looksPreview, itemOf } from './cosmetics.js';
@@ -201,7 +202,7 @@ function pixelRatio() {
 }
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  if (booted) { relayout(); fitUI(); mapEdges(); if (document.body.classList.contains('editing')) editor.render(); }
+  if (booted) { relayout(); fitUI(); mapEdges(); if (document.body.classList.contains('editing')) editor.render(); if ($('scr-about').classList.contains('on')) aboutMore(); }
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -2209,7 +2210,7 @@ function refreshTitle() {
   $('ach-count').textContent = `${ach.count()}/${ACH.length}`;
   $('btn-help').classList.toggle('dot', !settings.seenHelp);
   syncFS();
-  for (const [id, k] of [['btn-hero', 'heroT'], ['btn-mp', 'mpChipT'], ['btn-load', 'loadT'], ['btn-ach', 'achT'], ['btn-help', 'helpT'], ['btn-settings', 'setT']]) {
+  for (const [id, k] of [['btn-hero', 'heroT'], ['btn-mp', 'mpChipT'], ['btn-load', 'loadT'], ['btn-ach', 'achT'], ['btn-help', 'helpT'], ['btn-settings', 'setT'], ['btn-about', 'aboutT']]) {
     $(id).title = t(k); $(id).setAttribute('aria-label', id === 'btn-hero' ? `${t(k)}: ${heroName}` : t(k));
   }
   fitUI();
@@ -2246,6 +2247,46 @@ function openHelp(from = 'scr-title') {
 function closeHelp() {
   if (helpReturn === 'scr-title') refreshTitle();
   showScreen(helpReturn);
+}
+
+// ---------------------------------------------------------------- about the game (a tap on the logo)
+const ABOUT_MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle'];
+const MAP_KEY = { tower: 'mapTower', city: 'mapCity', river: 'mapRiver', sky: 'mapSky', house: 'mapHouse', volcano: 'mapVolcano', jungle: 'mapJungle' };
+// the version: the Android app's own, or the one the release was built as (none in a local build)
+const gameVersion = () => appVersion() || (typeof __VERSION__ === 'string' ? __VERSION__ : '');
+function openAbout() {
+  const L = getLang(), and = L === 'bg' ? ' и ' : ' and ';
+  const names = (list) => { const n = list.map((h) => h.name[L] || h.name.en); return n.length > 1 ? n.slice(0, -1).join(', ') + and + n[n.length - 1] : n.join(''); };
+  const fact = (n, k) => `<div class="ab-fact"><b>${n}</b><span>${t(k)}</span></div>`;
+  $('ab-facts').innerHTML = fact(ABOUT_MAPS.length, 'abMaps') + fact(HEROES.length, 'abHeroes') + fact(ACH.length, 'abAch') + fact(MAX_PLAYERS, 'abPlayers');
+  $('ab-maps').innerHTML = ABOUT_MAPS.map((m) => {
+    const img = `img/maps/${m === 'tower' || m === 'city' ? m + '-' + WORLD : m}.webp`;
+    return `<div class="ab-map"><img src="${img}" alt="" width="560" height="280" loading="lazy"><b>${t(MAP_KEY[m])}</b><small>${t(MAP_KEY[m] + 'Sub')}</small></div>`;
+  }).join('');
+  const items = [
+    ['flag', 'abModesT', t('abModesD')],
+    ['user', 'abHeroesT', t('abHeroesD').replace('{h}', names(HEROES.filter((h) => h.skill !== 'grab'))).replace('{p}', names(HEROES.filter((h) => h.skill === 'grab')))],
+    ['users', 'abMpT', t('abMpD').replace('{m}', MAX_PLAYERS)],
+    ['trophy', 'abPtsT', t('abPtsD')],
+    ['bolt', 'abMoreT', t('abMoreD').replace('{n}', ACH.length)],
+    ['joy', 'abPlayT', t('abPlayD')],
+  ];
+  $('ab-grid').innerHTML = items.map(([ic, h, d]) =>
+    `<div class="help-item"><svg class="ic"><use href="#i-${ic}"/></svg><b>${t(h)}</b><span>${d}</span></div>`).join('');
+  const v = gameVersion();
+  $('ab-ver').textContent = v ? `${t('version')} ${v}` : '';
+  $('ab-body').scrollTop = 0;
+  showScreen('scr-about');
+  aboutMore();
+}
+// more below the fold: its bottom edge fades out
+function aboutMore() {
+  const b = $('ab-body');
+  b.classList.toggle('more', b.scrollTop < b.scrollHeight - b.clientHeight - 4);
+}
+function closeAbout() {
+  refreshTitle();
+  showScreen('scr-title');
 }
 
 // confirmation before throwing a climb away
@@ -2381,6 +2422,10 @@ function bindUI() {
   click('btn-yes', () => { store.remove('run'); newGame(); });
   click('btn-no', () => { if (confirmReturn === 'scr-title') refreshTitle(); showScreen(confirmReturn); });
   click('btn-help', () => openHelp('scr-title'));
+  click('btn-about', openAbout);
+  $('btn-about').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sound.resume(); sound.click(); openAbout(); } });
+  click('btn-about-back', closeAbout);
+  $('ab-body').addEventListener('scroll', aboutMore, { passive: true });
   click('btn-help-back', () => closeHelp());
   click('btn-settings', () => { settingsReturn = 'scr-title'; syncSettingsUI(); showScreen('scr-settings'); });
   click('btn-psettings', () => { settingsReturn = 'scr-pause'; syncSettingsUI(); showScreen('scr-settings'); });
@@ -2494,7 +2539,7 @@ function bindUI() {
     else if (G.state === 'paused') {
       if ($('scr-layout').classList.contains('on')) closeLayout(true);
       else if (onPauseSubScreen()) showScreen('scr-pause'); else resume();
-    }
+    } else if ($('scr-about').classList.contains('on')) closeAbout();   // Esc on a computer
   };
   input.onAnyInput = () => sound.resume();
 
@@ -2715,6 +2760,7 @@ window.__androidBack = () => {
   if ($('scr-slots').classList.contains('on')) { closeSlots(); return 'handled'; }
   if ($('scr-ach').classList.contains('on')) { refreshTitle(); showScreen('scr-title'); return 'handled'; }
   if ($('scr-help').classList.contains('on')) { closeHelp(); return 'handled'; }
+  if ($('scr-about').classList.contains('on')) { closeAbout(); return 'handled'; }
   if ($('scr-settings').classList.contains('on') || $('scr-confirm').classList.contains('on')) {
     refreshTitle(); showScreen('scr-title'); return 'handled';
   }

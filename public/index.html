@@ -103,7 +103,7 @@
   <section id="scr-title" class="screen on">
    <div class="tmenu fit grow">
     <header class="tm-top">
-      <div class="tm-brand">
+      <div class="tm-brand" id="btn-about" role="button" tabindex="0">
         <img class="tm-emblem" src="img/logo.webp" alt="" width="128" height="128">
         <h1 class="tm-logo">THE CLIMBWAY</h1>
         <div class="creator"><img src="img/creator.svg" alt="" width="44" height="44"><span><small>A GAME BY</small><b>BORISLAV VARTIGOROV</b></span></div>
@@ -332,6 +332,27 @@
       <div class="help-list" id="help-list"></div>
       <div class="help-foot"><div class="creator"><img src="img/creator.svg" alt="" width="40" height="40"><span><small>A GAME BY</small><b>BORISLAV VARTIGOROV</b></span></div>
       <button class="btn primary" id="btn-help-back" data-i18n="gotIt"></button></div>
+    </div>
+  </section>
+
+  <!-- about the game: a tap on the logo in the menu -->
+  <section id="scr-about" class="screen">
+    <div class="panel wide about-panel">
+      <header class="ab-head">
+        <img class="ab-emblem" src="img/logo.webp" alt="" width="128" height="128">
+        <div class="ab-name"><small data-i18n="aboutT"></small><h2 class="ab-logo">THE CLIMBWAY</h2><p data-i18n="abTag"></p></div>
+      </header>
+      <div class="ab-body" id="ab-body">
+        <p class="ab-lead" data-i18n="abLead"></p>
+        <div class="ab-facts" id="ab-facts"></div>
+        <h3 class="ab-h" data-i18n="abMapsT"></h3>
+        <div class="ab-maps" id="ab-maps"></div>
+        <div class="ab-grid" id="ab-grid"></div>
+      </div>
+      <div class="help-foot ab-foot">
+        <div class="creator"><img src="img/creator.svg" alt="" width="40" height="40"><span><small>A GAME BY</small><b>BORISLAV VARTIGOROV</b><em id="ab-ver"></em></span></div>
+        <button class="btn primary" id="btn-about-back" data-i18n="back"></button>
+      </div>
     </div>
   </section>
 

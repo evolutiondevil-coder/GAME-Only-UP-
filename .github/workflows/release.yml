@@ -109,17 +109,18 @@ jobs:
           fi
           finish
 
-      - name: Build the game
-        env:
-          RELAY_URL: ${{ steps.relay.outputs.url }}
-        run: npm run build
-
       - name: Version
         id: ver
         run: |
           base=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
           echo "name=$base.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
           echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+
+      - name: Build the game
+        env:
+          RELAY_URL: ${{ steps.relay.outputs.url }}
+          APP_VERSION: ${{ steps.ver.outputs.name }}
+        run: npm run build
 
       # the same game in one .html file, to play in a browser on a computer
       # (opened from the disk; online play uses the same room server)

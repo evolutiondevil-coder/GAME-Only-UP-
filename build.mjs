@@ -15,6 +15,7 @@ await esbuild.build({
   legalComments: 'none',
   // the online room server (server/worker.mjs): its wss:// address, given by the
   // release workflow after it deploys the server; without it online play waits
-  define: { __RELAY__: JSON.stringify(process.env.RELAY_URL || '') },
+  // (and the version the release is built as, shown on the screen about the game)
+  define: { __RELAY__: JSON.stringify(process.env.RELAY_URL || ''), __VERSION__: JSON.stringify(process.env.APP_VERSION || '') },
   logLevel: 'info',
 });
