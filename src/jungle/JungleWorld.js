@@ -16,6 +16,7 @@ import { Forest, foliageMaterial } from '../real/vegetation.js';
 import { jungleSpecies, jungleColor } from './jungleFlora.js';
 import { cylinder, merge, box, place } from '../real/geometry.js';
 import { Terrain, vnoise } from '../river/terrain.js';
+import { chunkLevels, TerrainLod, swapLod } from '../real/terrainLod.js';
 import { waterMaterial } from '../river/water.js';
 import { registerRiverMaterials, rockBlock } from '../river/props.js';
 import { JUNGLE } from './jungleConfig.js';
@@ -102,6 +103,8 @@ export class JungleWorld extends RealWorld {
     this.buildSplashes();
     this.buildBirds();
     this.camSolid = { sweep: (ox, oy, oz, dx, dy, dz, t) => this.sweep(ox, oy, oz, dx, dy, dz, t) };
+    // (the land, the water, the plants and the platforms' merged meshes never move)
+    this.freeze([...this.farList.map((f) => f.o), ...this.terrainLod.blocks.map((b) => b.mesh)]);
   }
 
   // ------------------------------------------------------------------ the land
@@ -124,10 +127,12 @@ export class JungleWorld extends RealWorld {
       x0 = Math.min(x0, f.x); x1 = Math.max(x1, f.x); z0 = Math.min(z0, f.z); z1 = Math.max(z1, f.z);
     }
     const M = 200, CH = 96;
-    const res = this.low ? [4, 8, 16] : this.quality === 'high' ? [2, 4, 8] : [2.5, 5, 10];
+    // (grids that fit a chunk exactly; 2.5 m left a strip of 1 m open at its far edges)
+    const res = this.low ? [4, 8, 16] : this.quality === 'high' ? [2, 4, 8] : [2.4, 4.8, 9.6];
     this.res0 = res[0];
     const mat = Terrain.prototype.material(this.sets);
     mat.color.set(0xb4c4a0);   // a darker, greener forest floor
+    this.terrainLod = new TerrainLod();
     const i0 = Math.floor((x0 - M) / CH), i1 = Math.ceil((x1 + M) / CH);
     const j0 = Math.floor((z0 - M) / CH), j1 = Math.ceil((z1 + M) / CH);
     for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
@@ -137,13 +142,18 @@ export class JungleWorld extends RealWorld {
       const edge = Math.abs(pr.d) - C.halfW(pr.s) - CH * 0.71;
       if (edge > M) continue;
       const r = edge < 30 ? res[0] : edge < 110 ? res[1] : res[2];
-      const m = new THREE.Mesh(this.chunk(i * CH, j * CH, CH, r), mat);
+      // (in levels of detail: coarser far from the camera)
+      const levels = this.chunk(i * CH, j * CH, CH, r, res[2]);
+      const m = new THREE.Mesh(levels[0], mat);
       m.receiveShadow = true;
       this.scene.add(m);
       this.farList.push({ o: m, x: cx, y: 0, z: cz, r: CH * 0.75 });
+      this.terrainLod.add(m, levels, cx, cz, CH / 2);
     }
+    this.terrainLod.join(this.scene, mat, CH);
   }
-  chunk(X0, Z0, size, step) {
+  // a chunk's mesh in its levels of detail (the finest first, down to `coarse` m)
+  chunk(X0, Z0, size, step, coarse = step) {
     const n = Math.round(size / step) + 1, m = n + 2;
     const H = new Float32Array(m * m);
     for (let j = -1; j <= n; j++) {
@@ -153,45 +163,7 @@ export class JungleWorld extends RealWorld {
         hint = this.gh;
       }
     }
-    const at = (i, j) => (j + 1) * m + (i + 1);
-    const pos = [], nor = [], mix = [], idx = [];
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = X0 + i * step, z = Z0 + j * step, h = H[at(i, j)];
-      const dx = (H[at(i + 1, j)] - H[at(i - 1, j)]) / (2 * step);
-      const dz = (H[at(i, j + 1)] - H[at(i, j - 1)]) / (2 * step);
-      let nx = -dx, ny = 1, nz = -dz;
-      const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
-      pos.push(x, h, z); nor.push(nx, ny, nz);
-      mix.push(...mixAt(x, z, h, ny));
-    }
-    for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < n; i++) {
-      const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
-      if (Math.abs(pos[a * 3 + 1] - pos[d * 3 + 1]) < Math.abs(pos[b * 3 + 1] - pos[c * 3 + 1])) idx.push(a, c, d, a, d, b);
-      else idx.push(a, c, b, b, c, d);
-    }
-    // a skirt round the border hides cracks to coarser neighbours
-    const border = [];
-    for (let i = 0; i < n - 1; i++) border.push(i);
-    for (let j = 0; j < n - 1; j++) border.push(j * n + n - 1);
-    for (let i = n - 1; i > 0; i--) border.push((n - 1) * n + i);
-    for (let j = n - 1; j > 0; j--) border.push(j * n);
-    const base = pos.length / 3, drop = 2 + step * 1.5;
-    for (const v of border) {
-      pos.push(pos[v * 3], pos[v * 3 + 1] - drop, pos[v * 3 + 2]);
-      nor.push(nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2]);
-      mix.push(mix[v * 4], mix[v * 4 + 1], mix[v * 4 + 2], mix[v * 4 + 3]);
-    }
-    for (let k = 0; k < border.length; k++) {
-      const a = border[k], b = border[(k + 1) % border.length], c = base + k, d = base + ((k + 1) % border.length);
-      idx.push(a, b, c, b, d, c, a, c, b, b, c, d);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('aMix', new THREE.Float32BufferAttribute(mix, 4));
-    g.setIndex(idx);
-    g.computeBoundingSphere();
-    return g;
+    return chunkLevels(H, n, X0, Z0, step, coarse, mixAt);
   }
 
   // ------------------------------------------------------------------ the water
@@ -783,14 +755,17 @@ export class JungleWorld extends RealWorld {
     const fol = foliageMaterial();
     this.foliage = fol;
     this.plants = forest.build(this.scene, fol.material);
+    // far groups: the coarse trees, and no small plants (a pixel or two each)
+    forest.setupLod(this.low ? { far: 130, hide: ['banana', 'fern', 'reed'], hideAt: 110 } : { far: 170, hide: ['banana', 'fern', 'reed'], hideAt: 140 });
+    this.forest = forest;
     // (the plants too go where the fog hides them: from the menu's flight along
     // the water three quarters of them stood past the fog and were drawn all the same)
     for (const m of this.plants) this.farOf(m, true);
     this.buildPalms(palms);
   }
   buildPalms(list) {
+    this.palmLod = [];
     if (!list.length) return;
-    const parts = [];
     const brown = new THREE.Color('#7a6248'), green = new THREE.Color('#3f7a2c'), light = new THREE.Color('#6a9a3a');
     const paint = (g, c, c2 = null) => {
       g = g.index ? g.toNonIndexed() : g;
@@ -804,28 +779,34 @@ export class JungleWorld extends RealWorld {
       g.computeVertexNormals();
       return g;
     };
-    const path = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0.6, 4, 0), V(1.6, 8, 0), V(2.6, 11, 0)]);
-    parts.push(paint(new THREE.TubeGeometry(path, 10, 0.28, 6), brown));
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * TAU;
-      const f = new THREE.PlaneGeometry(0.9, 4.6, 1, 6).translate(0, 2.3, 0);
-      const p = f.attributes.position;
-      for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setXYZ(i, p.getX(i) * (1 - y / 5.2), y * 0.85, -0.08 * y * y); }
-      f.rotateX(-Math.PI / 2 + 0.5).rotateY(a).translate(2.6, 11, 0);
-      parts.push(paint(f, green, light));
-    }
-    const geo = new THREE.BufferGeometry();
-    let n = 0;
-    for (const g of parts) n += g.attributes.position.count;
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    let o = 0;
-    for (const g of parts) {
-      pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); col.set(g.attributes.color.array, o * 3);
-      o += g.attributes.position.count;
-    }
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    // (lo: the same palm far away, with fewer sides and segments)
+    const make = (lo) => {
+      const parts = [];
+      const path = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0.6, 4, 0), V(1.6, 8, 0), V(2.6, 11, 0)]);
+      parts.push(paint(new THREE.TubeGeometry(path, lo ? 4 : 10, lo ? 0.3 : 0.28, lo ? 4 : 6), brown));
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * TAU;
+        const f = new THREE.PlaneGeometry(0.9, 4.6, 1, lo ? 2 : 6).translate(0, 2.3, 0);
+        const p = f.attributes.position;
+        for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setXYZ(i, p.getX(i) * (1 - y / 5.2), y * 0.85, -0.08 * y * y); }
+        f.rotateX(-Math.PI / 2 + 0.5).rotateY(a).translate(2.6, 11, 0);
+        parts.push(paint(f, green, light));
+      }
+      const geo = new THREE.BufferGeometry();
+      let n = 0;
+      for (const g of parts) n += g.attributes.position.count;
+      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+      let o = 0;
+      for (const g of parts) {
+        pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); col.set(g.attributes.color.array, o * 3);
+        o += g.attributes.position.count;
+      }
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      return geo;
+    };
+    const geo = make(false), geoLo = make(true);
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
     // in batches along the way (each is culled on its own)
     const C = this.C;
@@ -844,6 +825,9 @@ export class JungleWorld extends RealWorld {
       inst.receiveShadow = true;
       this.scene.add(inst);
       this.farOf(inst, true);
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const p of items) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+      this.palmLod.push({ m: inst, hi: geo, lo: geoLo, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, far: false });
     }
   }
   /** a mesh or a batch of plants to hide past the fog (small: hidden a little sooner, where the fog is nearly whole) */
@@ -967,9 +951,9 @@ export class JungleWorld extends RealWorld {
   // the far things (land, water, boughs) go where the fog covers them
   fogCull(cam) {
     // exp2 fog: past 2.5 / density it is 99.8 % fog colour; the plants already
-    // where it is 96 % (on low 85 %, on high all but whole), as on the river
+    // where it is 96 % (on low 85 %, on high 98.8 %), as on the river
     const k = 1 / Math.max(1e-4, this.fog.density);
-    const D = 2.5 * k, Ds = (this.low ? 1.38 : this.quality === 'high' ? 2.5 : 1.8) * k;
+    const D = 2.5 * k, Ds = (this.low ? 1.38 : this.quality === 'high' ? 2.1 : 1.8) * k;
     for (const f of this.farList) {
       const dx = f.x - cam.x, dz = f.z - cam.z, lim = (f.small ? Ds : D) + f.r;
       f.o.visible = dx * dx + dz * dz < lim * lim;
@@ -979,6 +963,9 @@ export class JungleWorld extends RealWorld {
     const f = focus || camera.position;
     this.uTime.value = this.time;
     this.fogCull(camera.position);
+    this.terrainLod.update(camera.position);
+    this.forest.updateLod(camera.position);
+    swapLod(this.palmLod, camera.position, this.low ? 130 : 170);
     // the trunks near the camera (for the camera's sweep)
     if (!this.trunkT || this.time - this.trunkT > 0.5) {
       this.trunkT = this.time;

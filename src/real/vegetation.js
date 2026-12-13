@@ -126,6 +126,33 @@ function species() {
     paint(blob(1, 1.9, 1.05, 1.9, 6.6, 0, 3.2, 0), 1, crownShade),
     paint(blob(1, 1.75, 1.6, 1.75, 7.4, 0, 2.0, 0), 1, (h) => 0.45 + 0.55 * h),
   ]);
+  // the same trees far away (Forest.updateLod): the same crowns, coarser
+  // (a coarse ball is a little smaller than a fine one: made up for in its size)
+  const lob = (sx, sy, sz, seed, x, y, z) => blob(0, sx * 1.07, sy * 1.12, sz * 1.07, seed, x, y, z);
+  S.oakLo = join([
+    paint(trunk(0.17, 0.11, 3.3, 4), 0),
+    paint(lob(1.55, 1.25, 1.55, 1.3, 0, 3.6, 0), 1, crownShade),
+    paint(lob(1.15, 1.0, 1.15, 2.9, 0.75, 4.5, 0.3), 1, crownShade),
+    paint(lob(1.1, 0.95, 1.1, 4.7, -0.6, 4.3, -0.5), 1, crownShade),
+  ]);
+  S.crownLo = join([
+    paint(lob(1.5, 1.15, 1.5, 2.1, 0, 0.9, 0), 1, crownShade),
+    paint(lob(1.1, 0.95, 1.1, 3.7, 0.8, 1.6, 0.4), 1, crownShade),
+    paint(lob(1.05, 0.9, 1.05, 5.3, -0.7, 1.5, -0.5), 1, crownShade),
+  ]);
+  S.willowLo = join([
+    paint(trunk(0.2, 0.13, 2.4, 4), 0),
+    paint(lob(1.9, 1.05, 1.9, 6.6, 0, 3.2, 0), 1, crownShade),
+    paint(lob(1.75, 1.6, 1.75, 7.4, 0, 2.0, 0), 1, (h) => 0.45 + 0.55 * h),
+  ]);
+  S.poplarLo = join([
+    paint(trunk(0.13, 0.08, 2.0, 4), 0),
+    paint(lob(0.95, 2.6, 0.95, 5.1, 0, 3.9, 0), 1, crownShade),
+  ]);
+  S.streetLo = join([
+    paint(trunk(0.14, 0.1, 2.8, 4), 0),
+    paint(lob(1.35, 1.25, 1.35, 3.3, 0, 3.6, 0), 1, crownShade),
+  ]);
   // reeds: a clump of tall thin leaves, some with a brown head
   const reeds = [];
   for (let k = 0; k < 9; k++) {
@@ -212,6 +239,7 @@ export class Forest {
     this.rnd = rnd;
     this.S = species();
     this.groups = new Map();
+    this.built = [];
     this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler();
   }
   color(kind) {
@@ -249,7 +277,36 @@ export class Forest {
       inst.castShadow = (g.area === 'plaza' || g.area.startsWith('near')) && !['tuft', 'flowers', 'reed', 'fern'].includes(g.kind);
       scene.add(inst);
       meshes.push(inst);
+      this.built.push({ inst, g });
     }
     return meshes;
+  }
+
+  // Levels of detail for the groups that were built: a group whose nearest
+  // plant is past `far` m draws the coarse model of its kind (kind + 'Lo')
+  // where there is one; the kinds in `hide` (small plants) are left out past
+  // `hideAt` m. Each group is one draw call, so this costs no more of them.
+  setupLod({ far = 170, hide = [], hideAt = 130 } = {}) {
+    this.lod = [];
+    this.lodFar = far; this.lodHide = hideAt;
+    for (const { inst, g } of this.built) {
+      const lo = this.S[g.kind + 'Lo'];
+      const small = hide.includes(g.kind);
+      if (!lo && !small) continue;
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const it of g.items) { x0 = Math.min(x0, it.x); x1 = Math.max(x1, it.x); z0 = Math.min(z0, it.z); z1 = Math.max(z1, it.z); }
+      this.lod.push({ inst, hi: inst.geometry, lo, small, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, far: false });
+    }
+  }
+  /** after the fog's culling (it only ever hides more) */
+  updateLod(cam) {
+    if (!this.lod) return;
+    for (const L of this.lod) {
+      const dx = Math.max(0, Math.abs(cam.x - L.cx) - L.hx), dz = Math.max(0, Math.abs(cam.z - L.cz) - L.hz);
+      const d = Math.hypot(dx, dz);
+      if (L.small) { if (d > this.lodHide) L.inst.visible = false; continue; }
+      const far = L.far ? d > this.lodFar - 10 : d > this.lodFar + 10;
+      if (far !== L.far) { L.far = far; L.inst.geometry = far ? L.lo : L.hi; }
+    }
   }
 }

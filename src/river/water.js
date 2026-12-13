@@ -292,8 +292,27 @@ void main(){
   }
 
   // rings of foam around everything that stands in the current
+  // (in cells of 120 m, each its own mesh: far away they are left out)
   addFoamRings(scene, list) {
     // list: { x, z, r, W, fx, fz, sp }
+    const cells = new Map();
+    for (const o of list) {
+      const key = Math.floor(o.x / 120) + ',' + Math.floor(o.z / 120);
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(o);
+    }
+    this.ringMeshes = [];
+    if (!cells.size) return;
+    const m = this.ringMaterial();
+    for (const cell of cells.values()) {
+      const mesh = new THREE.Mesh(this.ringGeometry(cell), m);
+      mesh.renderOrder = 2;
+      scene.add(mesh);
+      this.ringMeshes.push(mesh);
+    }
+    this.rings = m;
+  }
+  ringGeometry(list) {
     const pos = [], uv = [], up = [], idx = [];
     const seg = 20;
     let base = 0;
@@ -315,13 +334,16 @@ void main(){
       }
       base += 2 * (seg + 1);
     }
-    if (!pos.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute('aUp', new THREE.Float32BufferAttribute(up, 2));
     g.setIndex(idx);
-    const m = new THREE.ShaderMaterial({
+    g.computeBoundingSphere();
+    return g;
+  }
+  ringMaterial() {
+    return new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: true,
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
       vertexShader: `attribute vec2 aUp; varying vec2 vUv; varying vec2 vUp;
@@ -342,10 +364,6 @@ void main(){
   #include <fog_fragment>
 }`,
     });
-    const mesh = new THREE.Mesh(g, m);
-    mesh.renderOrder = 2;
-    scene.add(mesh);
-    this.rings = m;
   }
 
   update(dt, time) {

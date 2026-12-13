@@ -590,6 +590,7 @@ export class HouseWorld {
       fl.clothMat.color.setHex(fl.target ? 0xd6402a : 0xf2efe6);
       fl.flash = Math.max(0, fl.flash - dt * 1.5);
       fl.lamp.material.opacity = fl.current ? 0.75 + 0.25 * Math.sin(t * 3) : 0;
+      fl.lamp.visible = !!fl.current;
       fl.lamp.scale.setScalar(1.0 + fl.flash * 4);
     }
     this.goal.sh.t.value = t;

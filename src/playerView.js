@@ -89,7 +89,7 @@ export class PlayerView {
     if (this.rig) {
       this.holder.remove(this.rig.root);
       const mats = new Set();
-      this.rig.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== this.ghostMat) mats.add(o.material); } });
+      this.rig.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== this.ghostMat) mats.add(o.material); if (o.skeleton) o.skeleton.dispose(); } });
       for (const m of mats) m.dispose();
     }
     this.heroId = id;

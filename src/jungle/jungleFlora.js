@@ -110,6 +110,22 @@ export function jungleSpecies() {
     }
   }
   S.bamboo = join(bb);
+  // the same clump far away: thinner canes, one spray of leaves each
+  const bl2 = [];
+  for (let k = 0; k < 9; k++) {
+    const a = k * 2.39996, r = 0.12 + 0.2 * ((k * 5) % 7) / 7, h = 5.5 + ((k * 3) % 5) * 0.8;
+    const lean = 0.25 + 0.12 * (k % 3);
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const g = new THREE.CylinderGeometry(0.06, 0.08, h, 3, 1, true).translate(0, h / 2, 0);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i), t = y / h; p.setXYZ(i, p.getX(i) + x + Math.cos(a) * lean * t * t * 1.4, y, p.getZ(i) + z + Math.sin(a) * lean * t * t * 1.4); }
+    g.computeVertexNormals();
+    bl2.push(solid(g, CANE, (t) => 0.7 + 0.4 * t));
+    const tx = x + Math.cos(a) * lean * 1.4, tz = z + Math.sin(a) * lean * 1.4, u = 0.82;
+    const lg = leaf(1.1, 0.12, a + k, 0.1, 0.5, 0, 2).translate(x + (tx - x) * u * u, h * u, z + (tz - z) * u * u);
+    bl2.push(paint(lg, 1, (hh) => 0.6 + 0.5 * hh));
+  }
+  S.bambooLo = join(bl2);
   return S;
 }
 

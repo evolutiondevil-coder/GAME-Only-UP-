@@ -74,6 +74,7 @@ let zoneId = 0;
 export function zoned(mat, zones, cut = null) {
   const cols = zones.map((z) => new THREE.Color(z.c));
   const id = ++zoneId;
+  mat.userData.zoned = true;
   mat.onBeforeCompile = (sh) => {
     let code = 'vec3 zEm = vec3(0.0);\n{ vec3 p = vZP; float ax = abs(p.x);\n' + (cut ? `if (${cut} > 0.5) discard;\n` : '');
     zones.forEach((z, i) => {
@@ -986,8 +987,141 @@ export function buildHero(id) {
   const b = BUILDERS[id] || buildAlex;
   const r = b();
   compact(r.root);
+  skinRig(r.root);
   r.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return r;
+}
+
+// ---------------------------------------------------------------- a few draws
+// After compact() a hero is still one mesh per body part and material: some
+// sixty draws, and as many again for its shadow, every frame (a phone spends
+// a good part of a frame on that alone). Here each material's pieces become
+// one skinned mesh: a vertex keeps its part's own frame (the garments' zones
+// are drawn from it) and the part it belongs to moves it (its "bone" is the
+// part's group, the joints the animation turns), so a hero is drawn in as many
+// draws as it has materials. Each vertex follows a single part: one bone
+// matrix fetched instead of four.
+const ONE_BONE = {
+  '#include <skinbase_vertex>': '#ifdef USE_SKINNING\n\tmat4 boneMatX = getBoneMatrix( skinIndex.x );\n#endif',
+  '#include <skinnormal_vertex>': '#ifdef USE_SKINNING\n\tmat4 skinMatrix = bindMatrixInverse * boneMatX * bindMatrix;\n\tobjectNormal = vec4( skinMatrix * vec4( objectNormal, 0.0 ) ).xyz;\n\t#ifdef USE_TANGENT\n\tobjectTangent = vec4( skinMatrix * vec4( objectTangent, 0.0 ) ).xyz;\n\t#endif\n#endif',
+  '#include <skinning_vertex>': '#ifdef USE_SKINNING\n\tvec4 skinVertex = bindMatrix * vec4( transformed, 1.0 );\n\ttransformed = ( bindMatrixInverse * ( boneMatX * skinVertex ) ).xyz;\n#endif',
+};
+function oneBone(mat) {
+  if (mat.userData.oneBone) return mat;
+  mat.userData.oneBone = true;
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    for (const [a, b] of Object.entries(ONE_BONE)) sh.vertexShader = sh.vertexShader.replace(a, b);
+  };
+  // (the default key is the source of onBeforeCompile: here that would be
+  // this wrapper's for every material, whatever each one did before)
+  const base = key === THREE.Material.prototype.customProgramCacheKey ? (prev ? prev.toString() : '') : null;
+  mat.customProgramCacheKey = () => (base === null ? key.call(mat) : base) + '|1bone';
+  return mat;
+}
+let skinDepth = null;   // the shadow of a skinned hero part without its own depth material
+const TEXTURED = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'alphaMap', 'emissiveMap', 'aoMap', 'bumpMap'];
+
+// Most of a hero's materials differ only in colour, roughness, metalness, glow
+// and (fabrics, plastics) sheen or clearcoat: those all become values on the
+// vertices of two shared materials, one standard and one physical. The
+// patterned garments (zoned) keep their own.
+function plainKind(m) {
+  if (m.userData.zoned || m.userData.depth || TEXTURED.some((k) => m[k])) return null;
+  if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return null;
+  if (m.transparent || m.opacity !== 1 || m.side !== THREE.FrontSide || m.flatShading || m.vertexColors || m.alphaTest || m.wireframe) return null;
+  if (m.envMapIntensity !== 1 || !m.visible) return null;
+  if (m.type === 'MeshStandardMaterial') return 'std';
+  if (m.type !== 'MeshPhysicalMaterial') return null;
+  if (m.iridescence || m.transmission || m.anisotropy || m.dispersion || m.specularIntensity !== 1 || m.ior !== 1.5 || m.specularColor.getHex() !== 0xffffff) return null;
+  return 'phys';
+}
+const UBER_VS = (phys) => (sh) => {
+  sh.vertexShader = 'attribute vec2 aPbr;\nattribute vec3 aEmis;\nvarying vec2 vPbr;\nvarying vec3 vEmis;\n'
+    + (phys ? 'attribute vec2 aCc;\nattribute vec4 aSh;\nvarying vec2 vCc;\nvarying vec4 vSh;\n' : '')
+    + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbr = aPbr; vEmis = aEmis;' + (phys ? ' vCc = aCc; vSh = aSh;' : ''));
+  let fs = 'varying vec2 vPbr;\nvarying vec3 vEmis;\n' + (phys ? 'varying vec2 vCc;\nvarying vec4 vSh;\n' : '') + sh.fragmentShader;
+  fs = fs.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vPbr.x;')
+    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vPbr.y;')
+    .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = vEmis;');
+  if (phys) {
+    fs = fs.replace('#include <lights_physical_fragment>', THREE.ShaderChunk.lights_physical_fragment
+      .replace('material.clearcoat = clearcoat;', 'material.clearcoat = vCc.x;')
+      .replace('material.clearcoatRoughness = clearcoatRoughness;', 'material.clearcoatRoughness = vCc.y;')
+      .replace('material.sheenColor = sheenColor;', 'material.sheenColor = vSh.rgb;')
+      .replace('material.sheenRoughness = clamp( sheenRoughness, 0.0001, 1.0 );', 'material.sheenRoughness = clamp( vSh.a, 0.0001, 1.0 );'));
+  }
+  sh.fragmentShader = fs;
+};
+function uberMaterial(kind) {
+  const m = kind === 'phys'
+    ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 0, clearcoat: 1, sheen: 1, sheenColor: 0xffffff })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  m.onBeforeCompile = UBER_VS(kind === 'phys');
+  m.customProgramCacheKey = () => 'heroUber-' + kind;
+  return m;
+}
+// the per-vertex values of a plain material (n vertices)
+function uberAttrs(g, m, kind, n) {
+  const fill = (k, vals) => { const a = new Float32Array(n * vals.length); for (let i = 0; i < n; i++) a.set(vals, i * vals.length); g.setAttribute(k, new THREE.BufferAttribute(a, vals.length)); };
+  fill('color', [m.color.r, m.color.g, m.color.b]);
+  fill('aPbr', [m.roughness, m.metalness]);
+  const e = m.emissiveIntensity;
+  fill('aEmis', [m.emissive.r * e, m.emissive.g * e, m.emissive.b * e]);
+  if (kind === 'phys') {
+    fill('aCc', [m.clearcoat, m.clearcoatRoughness]);
+    fill('aSh', [m.sheenColor.r * m.sheen, m.sheenColor.g * m.sheen, m.sheenColor.b * m.sheen, m.sheenRoughness]);
+  }
+}
+function skinRig(root) {
+  root.updateMatrixWorld(true);
+  const bones = [], boneIdx = new Map(), byMat = new Map();
+  const uber = { std: null, phys: null };
+  root.traverse((o) => {
+    if (!o.isMesh || !o.visible || Array.isArray(o.material) || o.isSkinnedMesh) return;
+    const m = o.material;
+    if (TEXTURED.some((k) => m[k])) return;            // (textured: left as it is)
+    const bone = o.parent;
+    if (!boneIdx.has(bone)) { boneIdx.set(bone, bones.length); bones.push(bone); }
+    const kind = plainKind(m);
+    const key = kind ? (uber[kind] || (uber[kind] = uberMaterial(kind))) : m;
+    if (!byMat.has(key)) byMat.set(key, []);
+    byMat.get(key).push(o);
+  });
+  if (!bones.length) return;
+  const skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
+  for (const [mat, meshes] of byMat) {
+    const geos = meshes.map((o) => {
+      const src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', src.getAttribute('position'));
+      g.setAttribute('normal', src.getAttribute('normal'));
+      src.dispose();
+      o.updateMatrix();
+      g.applyMatrix4(o.matrix);                        // in its part's frame
+      const n = g.getAttribute('position').count, bi = boneIdx.get(o.parent);
+      const si = new Uint16Array(n * 4), sw = new Uint8Array(n * 4);
+      for (let i = 0; i < n; i++) { si[i * 4] = bi; sw[i * 4] = 255; }
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+      g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true));
+      if (mat !== o.material) uberAttrs(g, o.material, mat.isMeshPhysicalMaterial ? 'phys' : 'std', n);
+      return g;
+    });
+    const merged = mergeGeometries(geos);
+    for (const g of geos) g.dispose();
+    if (!merged) continue;
+    const geo = mergeVertices(merged);
+    merged.dispose();
+    const sk = new THREE.SkinnedMesh(geo, oneBone(mat));
+    // the parts' positions are in their own frames: bound with no offset, the
+    // bones' world matrices place them (the bounds would not follow the pose)
+    sk.bind(skeleton, new THREE.Matrix4());
+    sk.frustumCulled = false;
+    sk.customDepthMaterial = mat.userData.depth ? oneBone(mat.userData.depth) : (skinDepth || (skinDepth = oneBone(new THREE.MeshDepthMaterial())));
+    for (const o of meshes) { o.parent.remove(o); o.geometry.dispose(); if (o.material !== mat) o.material.dispose(); }
+    root.add(sk);
+  }
 }
 
 export function heroIndex(id) {

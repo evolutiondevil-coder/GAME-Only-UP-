@@ -160,6 +160,9 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 const scene = new THREE.Scene();
+// (the scene itself never moves: so each frame only the objects that move work
+// out their matrices again, not all of the thousands a map has; see RealWorld.freeze)
+scene.matrixAutoUpdate = false;
 const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 1500);
 
 let composer = null;

@@ -551,6 +551,18 @@ export class RealWorld {
     this.activeCp = -1;
   }
 
+  // Meshes that never move: their matrices are worked out once here, not
+  // again each frame (on the long maps a few thousand of them each frame were
+  // a good part of a phone's frame). Only for what is built not to move.
+  freeze(list) {
+    for (const o of list) {
+      if (!o.matrixAutoUpdate) continue;
+      o.updateMatrix();
+      o.matrixAutoUpdate = false;
+      o.updateMatrixWorld(true);
+    }
+  }
+
   // which way is "out" for the flag on a checkpoint
   flagOut(c) {
     const R = Math.hypot(c.x, c.z) || 1;
@@ -888,6 +900,7 @@ export class RealWorld {
       fl.clothMat.color.setHex(fl.target ? 0xd6402a : 0xdedad2);
       fl.flash = Math.max(0, fl.flash - dt * 1.5);
       fl.lamp.material.opacity = fl.current ? 0.75 + 0.25 * Math.sin(this.time * 3) : 0;
+      fl.lamp.visible = !!fl.current;   // (a lamp that is out is not drawn at all)
       fl.lamp.scale.setScalar(1.0 + fl.flash * 4);
     }
     this.goal.sh.t.value = this.time;

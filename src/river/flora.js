@@ -70,8 +70,17 @@ export function buildFlora(scene, world) {
   const forest = new Forest(rnd);
   const sOf = (x, z) => C.project(x, z).s;
   const band = (s) => Math.floor(s / 150);
-  const trunks = new Map();   // band -> geometries
-  const addTrunk = (s, g) => { const k = band(s); if (!trunks.has(k)) trunks.set(k, []); trunks.get(k).push(g); };
+  // the bark, merged per band of the river; and a coarse copy of each band
+  // for far away (fewer sides, every other ring)
+  const trunks = new Map();   // band -> { hi: [geometries], lo: [geometries] }
+  const addTrunk = (s, path, radius, seg, seed) => {
+    const k = band(s);
+    if (!trunks.has(k)) trunks.set(k, { hi: [], lo: [] });
+    const t = trunks.get(k);
+    t.hi.push(tube(path, radius, seg, seed));
+    const half = path.filter((p, i) => i % 2 === 0 || i === path.length - 1);
+    t.lo.push(tube(half.length > 1 ? half : path, radius, Math.max(4, Math.ceil(seg / 3)), seed));
+  };
 
   // the route: no plant may stand in the way of a platform or a bridge
   const blockers = [];
@@ -104,19 +113,19 @@ export function buildFlora(scene, world) {
     const seed = t.x * 0.37 + t.z * 0.11;
     if (t.kind === 'giant') {
       // the great tree: a massive trunk, buttress roots, limbs and a wide crown
-      addTrunk(s, tube(line(t.x, t.z, t.y0, t.y1 + 1.5, 12, 0.3, seed), (u) => t.r * (1.08 - 0.32 * u) + 0.9 * Math.max(0, 0.12 - u) * 4, 22, seed));
+      addTrunk(s, line(t.x, t.z, t.y0, t.y1 + 1.5, 12, 0.3, seed), (u) => t.r * (1.08 - 0.32 * u) + 0.9 * Math.max(0, 0.12 - u) * 4, 22, seed);
       const W = t.y0 + 2;
       for (let k = 0; k < 8; k++) {
         const a = k * TAU / 8 + seed;
         const p0 = V(t.x + Math.cos(a) * t.r * 0.7, W + 1.8, t.z + Math.sin(a) * t.r * 0.7);
         const p1 = V(t.x + Math.cos(a) * (t.r + 1.6), W - 0.2, t.z + Math.sin(a) * (t.r + 1.6));
         const p2 = V(t.x + Math.cos(a) * (t.r + 2.6), W - 1.5, t.z + Math.sin(a) * (t.r + 2.6));
-        addTrunk(s, tube([p0, p1, p2], (u) => 0.75 - 0.4 * u, 8, seed + k));
+        addTrunk(s, [p0, p1, p2], (u) => 0.75 - 0.4 * u, 8, seed + k);
       }
       for (let k = 0; k < 5; k++) {
         const a = k * TAU / 5 + seed * 2;
         const y = t.y1 - 1.5 + (k % 2) * 1.2;
-        addTrunk(s, tube(branch(t.x + Math.cos(a) * t.r * 0.6, y, t.z + Math.sin(a) * t.r * 0.6, a, 7.5, 3.2, 5), (u) => 0.75 - 0.45 * u, 9, seed + k * 3));
+        addTrunk(s, branch(t.x + Math.cos(a) * t.r * 0.6, y, t.z + Math.sin(a) * t.r * 0.6, a, 7.5, 3.2, 5), (u) => 0.75 - 0.45 * u, 9, seed + k * 3);
       }
       forest.add('crown', t.x, t.y1 + 5.2, t.z, 5.6, 'near' + band(s), 1, 1);
       forest.add('crown', t.x + 3, t.y1 + 3.6, t.z - 2, 3.4, 'near' + band(s), 1, 1);
@@ -124,17 +133,17 @@ export function buildFlora(scene, world) {
       continue;
     }
     if (t.kind === 'tall') {
-      addTrunk(s, tube(line(t.x, t.z, t.y0, t.y1, 9, 0.2, seed), (u) => t.r * (1.05 - 0.4 * u), 14, seed));
+      addTrunk(s, line(t.x, t.z, t.y0, t.y1, 9, 0.2, seed), (u) => t.r * (1.05 - 0.4 * u), 14, seed);
       forest.add('crown', t.x, t.y1 - 0.2, t.z, 3.2, 'near' + band(s));
       continue;
     }
     const dead = t.kind === 'snag' || nearBig(t);
     const n = Math.max(4, Math.round((t.y1 - t.y0) / 2));
-    addTrunk(s, tube(line(t.x, t.z, t.y0, t.y1, n, 0.25 + (dead ? 0.2 : 0), seed), (u) => t.r * (1.1 - (dead ? 0.55 : 0.4) * u), 9, seed));
+    addTrunk(s, line(t.x, t.z, t.y0, t.y1, n, 0.25 + (dead ? 0.2 : 0), seed), (u) => t.r * (1.1 - (dead ? 0.55 : 0.4) * u), 9, seed);
     // a couple of branches near the top
     for (let k = 0; k < (dead ? 3 : 2); k++) {
       const a = seed * 3 + k * 2.4, y = t.y1 - 1.5 - k * (dead ? 1.6 : 1.1);
-      addTrunk(s, tube(branch(t.x, y, t.z, a, dead ? 2.2 : 1.8, dead ? 1.0 : 1.2, 3), (u) => t.r * (0.42 - 0.3 * u), 6, seed + k));
+      addTrunk(s, branch(t.x, y, t.z, a, dead ? 2.2 : 1.8, dead ? 1.0 : 1.2, 3), (u) => t.r * (0.42 - 0.3 * u), 6, seed + k);
     }
     if (!dead) {
       const sc = 1.5 + t.r * 1.6;
@@ -255,10 +264,15 @@ export function buildFlora(scene, world) {
 
   // ---------------------------------------------------------------- bark: merged per stretch
   const bark = lib.get('bark');
-  for (const geos of trunks.values()) {
-    const m = new THREE.Mesh(merge(geos), bark);
+  world.barkLod = [];
+  for (const { hi, lo } of trunks.values()) {
+    const m = new THREE.Mesh(merge(hi), bark);
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
+    const g = m.geometry;
+    g.computeBoundingBox();
+    const b = g.boundingBox;
+    world.barkLod.push({ m, hi: g, lo: merge(lo), cx: (b.min.x + b.max.x) / 2, cz: (b.min.z + b.max.z) / 2, hx: (b.max.x - b.min.x) / 2, hz: (b.max.z - b.min.z) / 2, far: false });
   }
   if (decoRocks.length) {
     const geos = decoRocks.map((r, i) => {
@@ -274,4 +288,7 @@ export function buildFlora(scene, world) {
   world.foliage = fol;
   // small plants are left out of the picture far away (see RiverWorld.cull)
   world.smallPlants = forest.build(scene, fol.material).filter((m, i) => [...forest.groups.values()][i].area[0] === 'b');
+  // far groups of trees: the coarse model of each kind (Forest.updateLod)
+  forest.setupLod({ far: world.quality === 'low' ? 130 : 170 });
+  world.forest = forest;
 }

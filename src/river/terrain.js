@@ -4,6 +4,7 @@
 // by slope and by height above the water.
 import * as THREE from 'three';
 import { PLAN, smooth } from './course.js';
+import { chunkLevels, TerrainLod } from '../real/terrainLod.js';
 
 // ---------------------------------------------------------------- noise
 function hash2(i, j) {
@@ -196,11 +197,15 @@ export class Terrain {
     const C = this.course;
     const i0 = Math.floor((x0 - M) / CH), i1 = Math.ceil((x1 + M) / CH);
     const j0 = Math.floor((z0 - M) / CH), j1 = Math.ceil((z1 + M) / CH);
+    // (the chunks near the river in levels of detail: coarser far from the camera)
+    this.lod = new TerrainLod();
     const add = (X, Z, size, r) => {
-      const m = new THREE.Mesh(this.chunk(X, Z, size, r), mat);
+      const levels = this.chunk(X, Z, size, r, res[2]);
+      const m = new THREE.Mesh(levels[0], mat);
       m.receiveShadow = true;
       scene.add(m);
       this.meshes.push(m);
+      this.lod.add(m, levels, X + size / 2, Z + size / 2, size / 2);
     };
     // far from the river the chunks are joined 3 × 3 (fewer draw calls)
     const B = 3;
@@ -222,10 +227,12 @@ export class Terrain {
       if (far && subs.length > 2) add(I * CH, J * CH, CH * B, res[2]);
       else for (const c of subs) add(c.i * CH, c.j * CH, CH, c.r);
     }
+    this.lod.join(scene, mat, CH);
     return this.meshes;
   }
 
-  chunk(X0, Z0, size, step) {
+  // a chunk's mesh in its levels of detail (the finest first, down to `coarse` m)
+  chunk(X0, Z0, size, step, coarse = step) {
     const n = Math.round(size / step) + 1, m = n + 2;
     // heights on the chunk plus a ring around it, for smooth normals across chunks
     const H = new Float32Array(m * m), Wl = new Float32Array(m * m), Sx = new Float32Array(m * m);
@@ -241,48 +248,7 @@ export class Terrain {
       }
       hint = -1;
     }
-    const at = (i, j) => (j + 1) * m + (i + 1);
-    const pos = [], nor = [], mix = [], idx = [];
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = X0 + i * step, z = Z0 + j * step, o = at(i, j), h = H[o];
-      const dx = (H[at(i + 1, j)] - H[at(i - 1, j)]) / (2 * step);
-      const dz = (H[at(i, j + 1)] - H[at(i, j - 1)]) / (2 * step);
-      let nx = -dx, ny = 1, nz = -dz;
-      const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
-      pos.push(x, h, z);
-      nor.push(nx, ny, nz);
-      mix.push(...this.mixAt(x, z, h, ny, Wl[o], Sx[o]));
-    }
-    const Hc = (k) => pos[k * 3 + 1];
-    for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < n; i++) {
-      const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
-      // split along the shorter diagonal of the height (fewer folds)
-      if (Math.abs(Hc(a) - Hc(d)) < Math.abs(Hc(b) - Hc(c))) idx.push(a, c, d, a, d, b);
-      else idx.push(a, c, b, b, c, d);
-    }
-    // a skirt around the border hides cracks to coarser neighbours
-    const border = [];
-    for (let i = 0; i < n - 1; i++) border.push(i);
-    for (let j = 0; j < n - 1; j++) border.push(j * n + n - 1);
-    for (let i = n - 1; i > 0; i--) border.push((n - 1) * n + i);
-    for (let j = n - 1; j > 0; j--) border.push(j * n);
-    const base = pos.length / 3, drop = 2 + step * 1.5;
-    for (const v of border) {
-      pos.push(pos[v * 3], pos[v * 3 + 1] - drop, pos[v * 3 + 2]);
-      nor.push(nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2]);
-      mix.push(mix[v * 4], mix[v * 4 + 1], mix[v * 4 + 2], mix[v * 4 + 3]);
-    }
-    for (let k = 0; k < border.length; k++) {
-      const a = border[k], b = border[(k + 1) % border.length], c = base + k, d = base + ((k + 1) % border.length);
-      idx.push(a, b, c, b, d, c, a, c, b, b, c, d);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('aMix', new THREE.Float32BufferAttribute(mix, 4));
-    g.setIndex(idx);
-    g.computeBoundingSphere();
-    return g;
+    return chunkLevels(H, n, X0, Z0, step, coarse, (x, z, h, ny, o) => this.mixAt(x, z, h, ny, Wl[o], Sx[o]));
   }
 
   // grass / rock / mud weights and wetness at a vertex

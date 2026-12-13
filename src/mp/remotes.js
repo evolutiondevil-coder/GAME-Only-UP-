@@ -167,7 +167,7 @@ export class Remotes {
   dispose(e) {
     const v = e.view;
     this.scene.remove(v.holder);
-    v.holder.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material.dispose) o.material.dispose(); } });
+    v.holder.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material.dispose) o.material.dispose(); if (o.skeleton) o.skeleton.dispose(); } });
     if (v.shadow) { this.scene.remove(v.shadow); v.shadow.geometry.dispose(); v.shadow.material.dispose(); }
     for (const x of [v.guide, v.targetRing]) if (x) { this.scene.remove(x); x.geometry.dispose(); x.material.dispose(); }
     for (const b of v.bursts) { this.scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); }

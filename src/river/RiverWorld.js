@@ -14,6 +14,7 @@ import { modelParts } from '../real/models.js';
 import { RIVER_MODELS } from './riverModels.js';
 import { buildFlora } from './flora.js';
 import { RiverCameraSolid } from './camSolid.js';
+import { swapLod } from '../real/terrainLod.js';
 import { mulberry32 } from '../rng.js';
 
 const TAU = Math.PI * 2;
@@ -82,6 +83,8 @@ export class RiverWorld extends RealWorld {
     this.buildSplashes();
     this.camSolid = new RiverCameraSolid(this);
     this.collectFar();
+    // (the land, the woods, the water and the platforms' merged meshes never move)
+    this.freeze([...this.farList.map((f) => f.o), ...(this.smallPlants || []), ...this.water.ringMeshes, ...this.terrain.lod.blocks.map((b) => b.mesh)]);
   }
 
   // Far down the valley the haze hides the land completely. The pieces that
@@ -90,7 +93,7 @@ export class RiverWorld extends RealWorld {
   // to draw than the short one did. (The mountains all round stay: they draw
   // the skyline.)
   collectFar() {
-    const skip = new Set([...(this.smallPlants || []), ...this.splashes.map((sp) => sp.ring)]);
+    const skip = new Set([...(this.smallPlants || []), ...this.splashes.map((sp) => sp.ring), ...this.water.ringMeshes]);
     this.farList = [];
     for (const o of this.scene.children) {
       if (!o.isMesh || !o.frustumCulled || !o.visible || skip.has(o)) continue;
@@ -109,9 +112,9 @@ export class RiverWorld extends RealWorld {
     // exp2 fog: past 2.5 / density it is 99.8 % fog colour
     const D = 2.5 / Math.max(1e-4, this.fog.density);
     // the small things (trees, rocks, stretches of bank) go already where the
-    // fog is 96 % thick, on low quality at 85 %: from the top the long valley
-    // below is a great deal to draw
-    const Ds = (this.quality === 'low' ? 1.38 : this.quality === 'high' ? 2.5 : 1.8) / Math.max(1e-4, this.fog.density);
+    // fog is 96 % thick, on low quality at 85 %, on high at 98.8 %: from the
+    // top the long valley below is a great deal to draw
+    const Ds = (this.quality === 'low' ? 1.38 : this.quality === 'high' ? 2.1 : 1.8) / Math.max(1e-4, this.fog.density);
     for (const f of this.farList) {
       const dx = f.x - cam.x, dy = f.y - cam.y, dz = f.z - cam.z, lim = (f.r < 150 ? Ds : D) + f.r;
       f.o.visible = dx * dx + dy * dy + dz * dz < lim * lim;
@@ -551,29 +554,42 @@ export class RiverWorld extends RealWorld {
 
   // ------------------------------------------------------------------ per frame
   // Far away the small things are left out: moving platforms past 140 m,
-  // grass, ferns and reeds past about 110 m. A few pixels each, but many
-  // draw calls together.
-  cull(f) {
+  // the flags past 190 m (the next one is never more than 120 m on), grass,
+  // ferns and reeds past about 110 m, the foam round posts and stones past
+  // 160 m. A few pixels each, but many draw calls together.
+  // (the flags and the foam by what the camera sees: f is the hero, who can
+  // be far from the camera, as when watching a friend)
+  cull(f, cam = f) {
     const R = this.quality === 'low' ? 100 : 140;
     for (const d of this.dyn) {
       const c = d.c, x = c.kind === 'wheel' ? c.ax : c.x, z = c.kind === 'wheel' ? c.az : c.z;
       const dx = x - f.x, dz = z - f.z;
       d.group.visible = dx * dx + dz * dz < R * R;
     }
-    if (this.smallPlants) {
-      for (const m of this.smallPlants) {
-        const b = m.boundingSphere;
-        if (!b) continue;
-        const r = b.radius + 110;
-        m.visible = (b.center.x - f.x) ** 2 + (b.center.z - f.z) ** 2 < r * r;
-      }
+    const RF = this.quality === 'low' ? 150 : 190;
+    for (const fl of this.flags) {
+      const p = fl.g.position, dx = p.x - cam.x, dz = p.z - cam.z;
+      fl.g.visible = dx * dx + dz * dz < RF * RF;
     }
+    const near = (list, R, c) => {
+      for (const m of list) {
+        const b = m.isInstancedMesh ? m.boundingSphere : m.geometry.boundingSphere;
+        if (!b) continue;
+        const r = b.radius + R;
+        m.visible = (b.center.x - c.x) ** 2 + (b.center.z - c.z) ** 2 < r * r;
+      }
+    };
+    if (this.smallPlants) near(this.smallPlants, 110, f);
+    near(this.water.ringMeshes, 160, cam);
   }
 
   updateExtras(dt, camera, focus) {
     const f = focus || camera.position;
-    this.cull(f);
+    this.cull(f, camera.position);
     this.fogCull(camera.position);
+    this.terrain.lod.update(camera.position);
+    this.forest.updateLod(camera.position);
+    swapLod(this.barkLod, camera.position, this.quality === 'low' ? 130 : 170);
     this.water.update(dt, this.time);
     // the wheel turns with its boards
     const w = this.wheel;
