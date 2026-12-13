@@ -634,6 +634,7 @@ function buildProgressTicks() {
 
 // ---------------------------------------------------------------- run state
 function spawnAt(cpIndex) {
+  G.footY = null;
   const cp = level.checkpoints[cpIndex];
   const heading = Math.atan2(cp.nx - cp.x, cp.nz - cp.z);
   placePlayer(player, cp.x, cp.y, cp.z, heading);
@@ -825,7 +826,7 @@ function respawnPoint() {
   return { x: c.x, y: c.y, z: c.z, facing: Math.atan2(c.nx - c.x, c.nz - c.z) };
 }
 function spawnAtPoint() {
-  G.rescue = null; G.low = null;
+  G.rescue = null; G.low = null; G.footY = null;
   if (G.pcp && G.mode !== 'hardcore') {
     const p = G.pcp;
     placePlayer(player, p.x, p.y, p.z, p.facing);
@@ -852,7 +853,7 @@ function respawn(water = false, o = {}) {
   G.respawnT = water ? 0.45 : 0.28;
   $('fade').classList.add('on');
   if (!o.noCount && !o.team) G.falls++;
-  toast(o.team || t(water ? 'splash' : o.burn ? 'burned' : 'fell'), true);
+  toast(o.team || t(water ? 'splash' : o.burn ? 'burned' : o.floor ? floorWord() : 'fell'), true);
   if (water) sound.splash(); else if (!o.burn) sound.fall();
   vibrate(40);
   if (G.mp && !o.team) G.mp.onRespawn();
@@ -1241,7 +1242,9 @@ function handleEvent(e) {
     case 'zipOff':
       jungleAudio.zipOff(e.end); break;
     case 'grab':
-      sound.grab(); vibrate(14); break;
+      sound.grab(); vibrate(14);
+      seriesFall(e.c, e.c.y + e.c.hy);
+      break;
     case 'climb':
       sound.climb(); break;
     case 'climbed':
@@ -1252,13 +1255,16 @@ function handleEvent(e) {
       if (e.impact > 16) vibrate(Math.min(60, e.impact * 2));
       if (SKY && e.impact > 16) addShake(SKY_CFG.SHAKE.LAND * Math.min(1.4, e.impact / 24));
       if (e.drop >= 30 && G.mode !== 'practice') ach.unlock('freefall');
-      if (e.drop > FALL_MSG_DROP && G.respawnT < 0) {
+      // down on the floor again from the 10th step on: straight back (counted as a fall there)
+      const floorBack = onFloorBack(e.c);
+      if (!floorBack && e.drop > FALL_MSG_DROP && G.respawnT < 0) {
         G.falls++;
         toast(`${t('fell')} −${Math.round(e.drop)} m`, true);
         sound.fall();
         if (scoreOn()) { score.fall(G.prog); if (G.mp) G.mp.onFallScore(); }
-      }
+      } else if (!floorBack) seriesFall(e.c, player.y);
       if (scoreOn()) score.land(e.c, player.x, player.z);
+      if (floorBack) respawn(false, { floor: true });
       // the player's landing effect (cosmetics.js)
       if (e.impact > 4.5 && G.respawnT < 0) landing(sparkles, profile.look.land, player.x, player.y, player.z, Math.min(1, e.impact / 18), heroTop());
       break;
@@ -1315,6 +1321,8 @@ function physicsStep(dt) {
   for (let i = 0; i < player.events.length; i++) handleEvent(player.events[i]);
   if (G.state !== 'playing') return;
   if (scoreOn()) score.step(dt, player);
+  // (the last firm footing: a fall for the series is measured from it)
+  if (player.grounded && player.ground && G.respawnT < 0) G.footY = player.y;
   if (pwOn()) powerStep(dt);
   if (G.mp) G.mp.step(dt);
   if (G.rescue) return;
@@ -1413,6 +1421,43 @@ function physicsStep(dt) {
     }
   }
   if (scoreOn()) score.progress(pg);
+}
+
+// The climbs that start on a floor (the tower, the giant's house, the volcano;
+// in the house also the floor of each room above): back down on it from the
+// 10th step above it on, you are taken straight back to the start (or to your
+// flag) instead of walking all the way to the first step.
+const FLOOR_STEP = 10;
+const floorFrom = new Map();   // floor collider id -> the way walked to the 10th step above it
+if (!ROUTE && level.path) {
+  const cp0 = level.checkpoints[0], P = level.path;
+  for (const c of cols) {
+    const top = c.y + c.hy;
+    if (!(c.kind === 'ground' && Math.abs(top - cp0.y) < 1.5) && c.kind !== 'slab') continue;
+    // the first step of the way above this floor, and the 10th after it
+    let i = 0;
+    while (i < P.length && cols[P[i].ids[0]].y + cols[P[i].ids[0]].hy < top + 0.3) i++;
+    if (i + FLOOR_STEP < P.length) floorFrom.set(c.id, P[i + FLOOR_STEP].R);
+  }
+}
+function onFloorBack(c) {
+  const from = c ? floorFrom.get(c.id) : undefined;
+  if (from === undefined || G.prog < from - 0.01) return false;
+  if (G.state !== 'playing' || G.respawnT >= 0 || G.rescue || (G.mp && G.mp.held())) return false;
+  // (only up: never back to a flag on a floor below this one)
+  return respawnPoint().y >= c.y + c.hy - 0.5;
+}
+// where the floor sends you: your own point, the start or the flag
+const floorWord = () => (G.pcp && G.mode !== 'hardcore' ? 'floorPoint' : G.cp > 0 ? 'floorFlag' : 'floorStart');
+
+// A fall ends the series, however far: down on a platform already climbed (or
+// on the floor, or hanging from an old ledge) at least FALL_LOSS m under where
+// you last stood. (A new platform lower down is the way on, not a fall; the
+// long falls are counted as falls too, above.)
+function seriesFall(c, y) {
+  if (!scoreOn() || G.respawnT >= 0 || G.footY == null || !c) return;
+  if (G.footY - y < SCORE.FALL_LOSS || score.isNew(c)) return;
+  if (score.series > 0) { score.fall(G.prog); if (G.mp) G.mp.onFallScore(); }
 }
 
 // The paraglider: a glide down is on purpose, so it never sends you back to the
@@ -1518,6 +1563,7 @@ function stepRescue(dt) {
   player.grounded = false;
   if (u >= 1) {
     placePlayer(player, R.to.x, R.to.y + 0.05, R.to.z, R.to.facing);
+    G.footY = null;
     G.rescue = null;
     fxView.pop(player.x, player.y + heroTop() * 0.52, player.z, Math.max(0.7, heroTop() / 1.75));
     sound.pop();

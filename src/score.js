@@ -7,8 +7,9 @@
 //   huge one. A bonus on top.
 // - The series: new platforms one after another, each within WINDOW seconds
 //   of the last. The longer it runs, the higher the multiplier (up to ×5) for
-//   all the points that follow. A fall, or too long without a new platform,
-//   ends it.
+//   all the points that follow. A fall (any drop of FALL_LOSS m or more onto
+//   what was already climbed), or too long without a new platform, ends it:
+//   the multiplier starts again from ×1.
 // - The comeback: after a fall, climbing back to where you fell from is worth
 //   a bonus for the way you had to do again.
 // - A new flag, a new zone, a find (probe, crystal, idol), the finish and a
@@ -36,6 +37,7 @@ export const SCORE = Object.freeze({
   AIR_MIN: 0.35,     // s in the air: a real jump
   BACK_MIN: 15,      // m: a fall that cost at least this much has a comeback
   BACK_BASE: 50, BACK_K: 2, BACK_MAX: 600,
+  FALL_LOSS: 3,      // m: down this far onto a platform already climbed is a fall (the series ends)
 });
 // colliders that are not platforms of the climb
 const NOT_STEP = new Set(['ground', 'spire']);
@@ -119,6 +121,12 @@ export class Score {
   }
 
   isSeen(id) { return !!(this.seen[id >> 3] & (1 << (id & 7))); }
+
+  /** would standing on c be a new platform of the climb (points, one more in the series)? */
+  isNew(c) {
+    const id = c && c.id;
+    return Number.isInteger(id) && id >= 0 && id < this.n && !this.isSeen(id) && !NOT_STEP.has(c.kind);
+  }
 
   touch(c, clean) {
     const id = c.id;
