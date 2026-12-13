@@ -783,6 +783,9 @@ export class JungleWorld extends RealWorld {
     const fol = foliageMaterial();
     this.foliage = fol;
     this.plants = forest.build(this.scene, fol.material);
+    // (the plants too go where the fog hides them: from the menu's flight along
+    // the water three quarters of them stood past the fog and were drawn all the same)
+    for (const m of this.plants) this.farOf(m, true);
     this.buildPalms(palms);
   }
   buildPalms(list) {
@@ -840,7 +843,17 @@ export class JungleWorld extends RealWorld {
       inst.computeBoundingSphere();
       inst.receiveShadow = true;
       this.scene.add(inst);
+      this.farOf(inst, true);
     }
+  }
+  /** a mesh or a batch of plants to hide past the fog (small: hidden a little sooner, where the fog is nearly whole) */
+  farOf(o, small = false) {
+    let bs;
+    if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); bs = o.boundingSphere; } else { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); bs = g.boundingSphere; }
+    if (!bs || !Number.isFinite(bs.radius)) return;
+    o.updateMatrixWorld();
+    const c = bs.center.clone().applyMatrix4(o.matrixWorld);
+    this.farList.push({ o, x: c.x, y: c.y, z: c.z, r: bs.radius * o.matrixWorld.getMaxScaleOnAxis(), small });
   }
 
   // ------------------------------------------------------------------ fireflies (the gorge, the temple at dusk) and butterflies (the canopy)
@@ -953,9 +966,12 @@ export class JungleWorld extends RealWorld {
   // ------------------------------------------------------------------ per frame
   // the far things (land, water, boughs) go where the fog covers them
   fogCull(cam) {
-    const D = 2.5 / Math.max(1e-4, this.fog.density);
+    // exp2 fog: past 2.5 / density it is 99.8 % fog colour; the plants already
+    // where it is 96 % (on low 85 %, on high all but whole), as on the river
+    const k = 1 / Math.max(1e-4, this.fog.density);
+    const D = 2.5 * k, Ds = (this.low ? 1.38 : this.quality === 'high' ? 2.5 : 1.8) * k;
     for (const f of this.farList) {
-      const dx = f.x - cam.x, dz = f.z - cam.z, lim = D + f.r;
+      const dx = f.x - cam.x, dz = f.z - cam.z, lim = (f.small ? Ds : D) + f.r;
       f.o.visible = dx * dx + dz * dz < lim * lim;
     }
   }

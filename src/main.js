@@ -53,6 +53,7 @@ import { GhostRecorder, GhostView, encode, HZ as GHOST_HZ } from './ghost.js';
 import { Achievements, ACH } from './achievements.js';
 import { MP } from './mp/mp.js';
 import { Score, SCORE } from './score.js';
+import { createMenuRes } from './menuRes.js';
 import { Profile, COS, KINDS, levelOf, titleOf, wearHat, keepHat, Sparkles, trail, landing, preview as looksPreview, itemOf } from './cosmetics.js';
 import {
   POWERS, POWER, CLIMB_POWERS, PK_VERSION, PK_RESPAWN, PK_RADIUS, emptyEffects, sanitizeEffects, grant, active, consume, tickEffects,
@@ -91,6 +92,7 @@ if (!['normal', 'hardcore', 'practice'].includes(settings.mode)) settings.mode =
 if (![1, 0.75, 0.5].includes(+settings.practiceSpeed)) settings.practiceSpeed = 1;
 const saveSettings = () => baseStore.save('settings', settings);
 let booted = false;
+let bootGone = false;            // the loading screen has faded: the menu is all there is
 setLang(settings.lang);
 document.body.classList.toggle('big-text', !!settings.bigText);
 if (settings.menuSize !== 'compact') settings.menuSize = 'big';
@@ -185,11 +187,17 @@ function setupComposer() {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 }
+// the flight behind the menu: a little less resolution where it cannot keep up (menuRes.js)
+const menuRes = createMenuRes(() => {
+  renderer.setPixelRatio(pixelRatio());
+  if (composer) { composer.setPixelRatio(pixelRatio()); composer.setSize(window.innerWidth, window.innerHeight); }
+});
 function pixelRatio() {
   const dpr = window.devicePixelRatio || 1;
-  if (settings.quality === 'low') return Math.min(dpr, 1);
-  if (settings.quality === 'medium') return Math.min(dpr, 1.5);
-  return Math.min(dpr, 2);
+  const k = menuRes.scale();
+  if (settings.quality === 'low') return Math.min(dpr, 1) * k;
+  if (settings.quality === 'medium') return Math.min(dpr, 1.5) * k;
+  return Math.min(dpr, 2) * k;
 }
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -1818,7 +1826,8 @@ if (SKY) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = (now - last) / 1000;
+  const frameMs = now - last;
+  let dt = frameMs / 1000;
   last = now;
   if (!(dt > 0)) dt = 0;
   if (dt > 0.1) dt = 0.1;
@@ -2065,6 +2074,7 @@ function frame(now) {
     sound.beatLock(steady ? G.T : null);
   }
   const attract = G.state === 'menu' && !G.heroView;
+  menuRes.frame(attract && bootGone, frameMs);
   if (SKY) world.T = G.state === 'menu' ? G.menuT : G.T;
   // the jungle: the liana or the zip line's handle follows the hero's hands
   if (JUNGLE) { world.holdState = G.state === 'menu' ? null : player.hold; world.heroPos = jungleHero; jungleHero.x = rx; jungleHero.y = ry; jungleHero.z = rz; }
@@ -2793,7 +2803,7 @@ function boot() {
     // (barely see-through while it waits: the browser then draws the menu and
     // the world under it already, and the fade does not start with a stall)
     $('boot').classList.add('ready');
-    setTimeout(() => { fitUI(); $('boot').classList.add('gone'); }, hold);
+    setTimeout(() => { fitUI(); $('boot').classList.add('gone'); bootGone = true; }, hold);
     // the Android app: a new version on GitHub? (asked in a menu, never mid-climb)
     if (canUpdate && settings.autoUpdate !== false) setTimeout(() => checkForUpdate(false), hold + 2500);
   });

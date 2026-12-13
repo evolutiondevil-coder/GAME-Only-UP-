@@ -170,6 +170,7 @@ export class RealCityWorld extends RealWorld {
     const lay = cityLayout(level, rng(9173));
     this.center = lay.center;
     this.statics = new Map();
+    this.farList = [];
     this.forest = new Forest(mulberry32(4243));
     this.buildGround();
     this.buildStreet();
@@ -196,7 +197,8 @@ export class RealCityWorld extends RealWorld {
     this.flushStatics();
     const fol = foliageMaterial();
     this.foliage = fol;
-    this.forest.build(scene, fol.material);
+    // (the street trees too go where the fog hides them)
+    for (const m of this.forest.build(scene, fol.material)) this.farOf(m);
     this.buildTraffic();
     this.buildCheckpoints();
     this.buildGoal();
@@ -228,7 +230,7 @@ export class RealCityWorld extends RealWorld {
           g.computeBoundingSphere();
           const b = g.boundingSphere;
           this.cull.items.push({ o: m, x: b.center.x, y: b.center.y, z: b.center.z, r: b.radius, d: null, k: 1.5 });
-        }
+        } else this.farOf(m);
       }
     }
     this.statics.clear();
@@ -965,8 +967,28 @@ export class RealCityWorld extends RealWorld {
     this.goal = { cloth, sh, beacon };
   }
 
+  /** a batch to hide once it lies wholly in the fog (the buildings stay to the
+   * horizon, but past 2.5 / density the fog is 99.8 % whole: from the menu's
+   * flight over the roofs some ninety batches were drawn there all the same) */
+  farOf(o) {
+    let bs;
+    if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); bs = o.boundingSphere; } else { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); bs = g.boundingSphere; }
+    if (!bs || !Number.isFinite(bs.radius)) return;
+    o.updateMatrixWorld();
+    const c = bs.center.clone().applyMatrix4(o.matrixWorld);
+    this.farList.push({ o, x: c.x, y: c.y, z: c.z, r: bs.radius * o.matrixWorld.getMaxScaleOnAxis() });
+  }
+  fogCull(cam) {
+    const D = 2.5 / Math.max(1e-4, this.fog.density);
+    for (const f of this.farList) {
+      const dx = f.x - cam.x, dy = f.y - cam.y, dz = f.z - cam.z, lim = D + f.r;
+      f.o.visible = dx * dx + dy * dy + dz * dz < lim * lim;
+    }
+  }
+
   // ------------------------------------------------------------------ per frame
   updateExtras(dt, camera) {
+    this.fogCull(camera.position);
     this.zLit.value = 0.12 + 0.3 * Math.min(1, Math.max(0, (this.hs - CS(560)) / CS(300)));
     this.avMat.opacity = this.avPtsMat.opacity = (this.time % 1.5) < 0.5 ? 1 : 0.08;
     const cam = camera.position;
