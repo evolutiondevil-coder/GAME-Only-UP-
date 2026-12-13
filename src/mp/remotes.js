@@ -57,6 +57,29 @@ export function makeBeam() {
 const lerp = (a, b, k) => a + (b - a) * k;
 const lerpAng = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
+// Someone on a moving platform (a lift, a spinning disc, a train) is drawn
+// where they stand on it, carried by the platform as it is NOW here: their
+// snapshots say where they are on it (g: its number, the place in its own
+// frame), so the delay does not leave them sunk into a lift going up or
+// floating over one going down. Too far from where they said they are (the
+// platform is in another state here, a crumbling step already gone): as sent.
+const PLAT_FAR = 2.5;   // m between the two before the platform is not trusted
+const SNAP_BACK = 10;   // 1/s: a jump between the two ways of placing them fades out
+
+/** a point in a platform's own frame (lx, ly, lz) in the world, as the platform is now */
+export function platToWorld(c, lx, ly, lz, out) {
+  const yaw = c.yaw || 0, cs = Math.cos(yaw), sn = Math.sin(yaw);
+  out.x = c.x + cs * lx + sn * lz; out.y = c.y + ly; out.z = c.z - sn * lx + cs * lz;
+  return out;
+}
+
+/** where a player stands on a platform, in its own frame (for a snapshot): [lx, ly, lz, facing] */
+export function worldToPlat(c, x, y, z, f) {
+  const yaw = c.yaw || 0, cs = Math.cos(yaw), sn = Math.sin(yaw);
+  const rx = x - c.x, rz = z - c.z;
+  return [cs * rx - sn * rz, y - c.y, sn * rx + cs * rz, f - yaw];
+}
+
 export class Remotes {
   /**
    * @param {THREE.Scene} scene
@@ -90,6 +113,7 @@ export class Remotes {
         j: 0, dj: 0, events: [], wasGround: true, lastVy: 0, seen: 0, visible: false,
         ghost: false, beam: null, beamKind: '', emoT: 0,
         look: null, lv: 0, trailAcc: {}, glider: null, gliderK: 0,
+        plat: -1, offX: 0, offY: 0, offZ: 0, pdX: 0, pdY: 0, pdZ: 0,
       };
       tag.style.setProperty('--c', e.color);
       this.map.set(p.id, e);
@@ -162,6 +186,7 @@ export class Remotes {
   reset() {
     for (const e of this.map.values()) {
       e.buf.length = 0; e.cur = null; e.events.length = 0;
+      e.plat = -1; e.offX = e.offY = e.offZ = e.pdX = e.pdY = e.pdZ = 0;
       e.view.holder.visible = false; if (e.view.shadow) e.view.shadow.visible = false;
       if (e.glider) { e.glider.visible = false; e.gliderK = 0; }
       e.tag.classList.remove('on', 'sos', 'it');
@@ -193,15 +218,18 @@ export class Remotes {
     const k = Math.max(0, Math.min(0.25, (now - a.ts) / 1000));
     const air = !(a.fl & F.GROUND) && !(a.fl & F.HANG);
     const o = this.tmpP || (this.tmpP = {});
-    o.x = a.x + a.vx * k; o.z = a.z + a.vz * k; o.y = a.y + (air ? a.vy * k : 0);
+    const P = this.platOf(a);
+    if (P) { platToWorld(P, a.g[1], a.g[2], a.g[3], o); o.x += a.vx * k; o.z += a.vz * k; }
+    else { o.x = a.x + a.vx * k; o.z = a.z + a.vz * k; o.y = a.y + (air ? a.vy * k : 0); }
     o.vx = a.vx; o.vy = a.vy; o.vz = a.vz;
     o.fl = a.fl; o.ts = a.ts; o.grounded = !!(a.fl & F.GROUND);
     return o;
   }
 
   /**
-   * a snapshot from a player: s = { ts, x, y, z, f, vx, vy, vz, fl, hk, j, dj, pg }
-   * (j / dj: how many jumps / double jumps so far: the hero jumps when they go up)
+   * a snapshot from a player: s = { ts, x, y, z, f, vx, vy, vz, fl, hk, j, dj, pg, g }
+   * (j / dj: how many jumps / double jumps so far: the hero jumps when they go up;
+   *  g: on a moving platform, [its number, lx, ly, lz, facing] in its own frame, or null)
    */
   push(id, s) {
     const e = this.map.get(id);
@@ -223,6 +251,20 @@ export class Remotes {
 
   /** where a player is now, as drawn (null if not known) */
   pos(id) { const e = this.map.get(id); return e && e.cur; }
+
+  /**
+   * the moving platform a snapshot stands on, if it can be trusted here:
+   * there, solid, and not far from where they said they were
+   */
+  platOf(sn) {
+    const g = sn.g;
+    if (!g) return null;
+    const c = this.cols[g[0]];
+    if (!c || !c.dynamic || !c.solid) return null;
+    const q = platToWorld(c, g[1], g[2], g[3], this.tmpW || (this.tmpW = {}));
+    const dx = q.x - sn.x, dy = q.y - sn.y, dz = q.z - sn.z;
+    return dx * dx + dy * dy + dz * dz < PLAT_FAR * PLAT_FAR ? c : null;
+  }
 
   /**
    * @param {number} dt seconds
@@ -256,6 +298,8 @@ export class Remotes {
         k = c ? (rt - a.ts) / Math.max(1, c.ts - a.ts) : 0;
       }
       const s = e.cur || (e.cur = { x: 0, y: 0, z: 0, facing: 0, vx: 0, vy: 0, vz: 0, grounded: true, hang: null, hangK: 0, glide: false, fl: 0, pg: 0 });
+      // on the same moving platform at both ends: where they stand on it, carried by it as it is now
+      const Pa = this.platOf(a), P = Pa && (!c || (c.g && c.g[0] === a.g[0] && this.platOf(c))) ? Pa : null;
       if (c) {
         s.x = lerp(a.x, c.x, k); s.y = lerp(a.y, c.y, k); s.z = lerp(a.z, c.z, k);
         s.facing = lerpAng(a.f, c.f, k);
@@ -270,6 +314,36 @@ export class Remotes {
         const still = rt - a.ts > 400;
         s.vx = still ? 0 : a.vx; s.vy = still ? 0 : a.vy; s.vz = still ? 0 : a.vz;
       }
+      // (dX..: the platform's way less the world's way, at this moment)
+      let dX = 0, dY = 0, dZ = 0;
+      if (P) {
+        const W = this.tmpW || (this.tmpW = {});
+        if (c) {
+          platToWorld(P, lerp(a.g[1], c.g[1], k), lerp(a.g[2], c.g[2], k), lerp(a.g[3], c.g[3], k), W);
+          s.facing = lerpAng(a.g[4], c.g[4], k) + (P.yaw || 0);
+        } else {
+          platToWorld(P, a.g[1], a.g[2], a.g[3], W);
+          const over = Math.min(0.2, Math.max(0, (rt - a.ts) / 1000));
+          W.x += a.vx * over; W.z += a.vz * over;
+          s.facing = a.g[4] + (P.yaw || 0);
+        }
+        dX = W.x - s.x; dY = W.y - s.y; dZ = W.z - s.z;
+      }
+      // stepping on or off a platform: the two ways of placing them differ by the delay's
+      // worth of its motion; the hero glides across that instead of jumping
+      const pid = P ? P.id : -1;
+      if (pid !== e.plat) {
+        e.offX += e.pdX - dX; e.offY += e.pdY - dY; e.offZ += e.pdZ - dZ;
+        if (e.offX * e.offX + e.offY * e.offY + e.offZ * e.offZ > PLAT_FAR * PLAT_FAR) e.offX = e.offY = e.offZ = 0;
+        e.plat = pid;
+      }
+      e.pdX = dX; e.pdY = dY; e.pdZ = dZ;
+      if (e.offX || e.offY || e.offZ) {
+        const f = Math.exp(-dt * SNAP_BACK);
+        e.offX *= f; e.offY *= f; e.offZ *= f;
+        if (Math.abs(e.offX) + Math.abs(e.offY) + Math.abs(e.offZ) < 0.002) e.offX = e.offY = e.offZ = 0;
+      }
+      s.x += dX + e.offX; s.y += dY + e.offY; s.z += dZ + e.offZ;
       const n = c && k > 0.5 ? c : a;
       s.fl = n.fl; s.pg = n.pg;
       // a spirit (Together: fallen, waiting for a friend): see-through, with a beam over it

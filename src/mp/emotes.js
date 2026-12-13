@@ -1,7 +1,8 @@
 // Emotes and quick phrases in a multiplayer run: a button opens a small panel
 // of eight; the choice shows as a bubble over your hero for everyone in the
 // room (in each player's own language: only the key travels), and the hero
-// waves or cheers. On a keyboard: keys 1-8.
+// waves or cheers. On a keyboard: keys 1-8. Under them, in a race or a
+// battle: a hand up for a friend behind you (your flag for theirs, mp.js).
 import { Vector3 } from 'three';
 
 export const EMOTES = [
@@ -19,7 +20,9 @@ const GAP = 1.1;   // s between two emotes of one player
 
 export class Emotes {
   /**
-   * @param {object} o { btn, wheel, self: the bubble over your own hero, t, send(k), onLocal(k) }
+   * @param {object} o { btn, wheel, self: the bubble over your own hero, t, send(k), onLocal(k),
+   *   hands(): the friends behind you that you may give a hand (your flag) to, [{ id, name, color, pg, wait }],
+   *   or null where there is no such thing (the mode); hand(id): give it }
    */
   constructor(o) {
     this.o = o;
@@ -27,12 +30,22 @@ export class Emotes {
     this.selfT = 0;
     this.vec = new Vector3();
     const w = o.wheel;
-    w.innerHTML = EMOTES.map((x, i) => `<button data-k="${x.k}"><i>${x.e}</i><span></span><u>${i + 1}</u></button>`).join('');
+    w.innerHTML = EMOTES.map((x, i) => `<button data-k="${x.k}"><i>${x.e}</i><span></span><u>${i + 1}</u></button>`).join('')
+      + '<div class="emo-hands"></div>';
     w.querySelectorAll('button').forEach((b) => b.addEventListener('pointerdown', (ev) => {
       ev.preventDefault(); ev.stopPropagation();
       this.pick(b.dataset.k);
       this.close();
     }));
+    // a hand up: one of the friends behind you (built anew each time the panel opens)
+    this.handsEl = w.querySelector('.emo-hands');
+    this.handsEl.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      const b = ev.target.closest('button[data-id]');
+      if (!b || b.disabled || !o.hand) return;
+      o.hand(+b.dataset.id);
+      this.close();
+    });
     o.btn.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); this.toggle(); });
     // a tap anywhere else closes the panel
     window.addEventListener('pointerdown', (ev) => { if (this.isOpen && !w.contains(ev.target) && ev.target !== o.btn) this.close(); }, true);
@@ -42,7 +55,7 @@ export class Emotes {
   }
 
   labels() {
-    this.o.wheel.querySelectorAll('button').forEach((b) => { b.querySelector('span').textContent = this.o.t('emo_' + b.dataset.k); });
+    this.o.wheel.querySelectorAll('button[data-k]').forEach((b) => { b.querySelector('span').textContent = this.o.t('emo_' + b.dataset.k); });
   }
 
   get isOpen() { return this.o.wheel.classList.contains('on'); }
@@ -52,6 +65,7 @@ export class Emotes {
   open() {
     const w = this.o.wheel, r = this.o.btn.getBoundingClientRect();
     this.labels();
+    this.renderHands();
     w.classList.add('on');
     // under the button, its right edge under the button's (or above it, near the bottom of the screen)
     const ww = w.offsetWidth, wh = w.offsetHeight;
@@ -62,6 +76,17 @@ export class Emotes {
   }
 
   close() { this.o.wheel.classList.remove('on'); }
+
+  /** the row "give a hand": the friends behind you, or why there is nobody */
+  renderHands() {
+    const el = this.handsEl, list = this.o.hands ? this.o.hands() : null;
+    el.style.display = list ? '' : 'none';
+    if (!list) return;
+    const t = this.o.t;
+    const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    el.innerHTML = `<b>🤝 ${t('handT')}</b><small>${t(list.length ? 'handD' : 'handNone')}</small>`
+      + list.map((p) => `<button data-id="${p.id}" style="--c:${p.color}"${p.wait ? ' disabled' : ''}><i></i><span>${esc(p.name)}</span><em>${p.wait ? '…' : p.pg + ' m'}</em></button>`).join('');
+  }
 
   /** show / hide the button (in a multiplayer run only) */
   show(on) {

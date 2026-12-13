@@ -78,6 +78,7 @@ export const ACH = [
   { id: 'mp_hits', icon: '🎯', bg: ['Точен мерник', 'Удари приятели с атаки 15 пъти.'], en: ['Sharp aim', 'Hit friends with attacks 15 times.'], goal: 15, stat: 'mphits' },
   { id: 'mp_rope', icon: '🪢', bg: ['Свързани', 'Стигнете до върха с целия отбор в режим „Въже“.'], en: ['Tied together', 'Get the whole team to the top in Roped mode.'] },
   { id: 'mp_rescue', icon: '🛟', bg: ['Спасител', 'Спаси паднал приятел в режим „Заедно“ 3 пъти.'], en: ['Lifeguard', 'Save a fallen friend in Together mode 3 times.'], goal: 3, stat: 'mprescue' },
+  { id: 'mp_hand', icon: '🚩', bg: ['Добро сърце', 'Дай знамето си на приятел зад теб 3 пъти.'], en: ['Kind heart', 'Give your flag to a friend behind you 3 times.'], goal: 3, stat: 'mphand' },
   { id: 'mp_tag', icon: '🏷️', bg: ['Неуловим', 'Спечели гоненица срещу приятели.'], en: ['Untouchable', 'Win a game of tag against friends.'] },
 ];
 

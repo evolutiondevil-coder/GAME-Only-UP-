@@ -1068,6 +1068,14 @@ function mpCheckpoint(i) {
   sound.checkpoint();
   vibrate([12, 40, 12]);
 }
+// a friend's flag, taken: there now (as "to the flag" from the pause menu; a comeback
+// waiting from an earlier fall is not won by it)
+function mpToFlag() {
+  if (G.state !== 'playing' || G.respawnT >= 0) return;
+  if (score.back) score.back = null;
+  spawnAtPoint();
+  if (G.mp) G.mp.onRespawn();
+}
 // an attack capsule or a shield taken (battle)
 function mpPicked(sp, type) {
   fxView.popColor(sp.x, sp.y, sp.z, POWER[type].color, 0.55);
@@ -2776,6 +2784,9 @@ const mp = new MP({
   makePickups: (spots) => new PickupView(scene, spots),
   loadGhost: () => loadGhost('normal') || loadGhost('hardcore'),
   startRun: startMpRun, leaveRun: leaveMpRun, finishRun: mpFinish, setCheckpoint: mpCheckpoint, picked: mpPicked, hitToast: mpHitToast,
+  toFlag: mpToFlag,
+  // (the mouse out of pointer lock without a pause: to pick from a panel)
+  freeMouse: () => { if (document.pointerLockElement) { input.mouseLocked = false; document.exitPointerLock(); } },
   heroView: view, watch: mpWatch, teamFall: mpTeamFall,
   // points and looks (score.js, cosmetics.js)
   score, profile, sparkles, fmtPts,

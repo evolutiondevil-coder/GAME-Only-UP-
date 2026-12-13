@@ -822,6 +822,36 @@ body:not(.playing) #mp-it { display: none; }
 #mp-spirit .btn { min-height: 38px; padding: 6px 16px; font-size: 12px; letter-spacing: 1px; pointer-events: auto; }
 body.paused #mp-spirit { visibility: hidden; }
 
+/* a hand up: a friend's flag offered (yes / no), then taken (go there now) */
+#mp-hand { position: fixed; left: 50%; top: calc(64px + var(--sat)); transform: translateX(-50%); z-index: 7; display: none; flex-direction: column;
+  align-items: center; gap: 6px; padding: 10px 18px 12px; border-radius: 16px; background: rgba(8, 10, 26, 0.84); border: 1.5px solid var(--c, #ffd34d);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); text-align: center; max-width: min(340px, calc(100vw - 24px)); overflow: hidden; pointer-events: auto; }
+#mp-hand.on { display: flex; animation: cdIn .25s ease-out both; }
+#mp-hand b { font-size: 15px; color: #fff; padding: 0 18px; }
+#mp-hand small { font-size: 12px; opacity: 0.85; line-height: 1.3; }
+#mp-hand .mh-row { display: flex; gap: 8px; }
+#mp-hand .btn { min-height: 38px; padding: 6px 16px; font-size: 12px; letter-spacing: 1px; gap: 6px; }
+#mp-hand .btn u { text-decoration: none; font-size: 10px; opacity: 0.55; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; }
+body.touch #mp-hand .btn u { display: none; }
+#mp-hand #mp-hand-go, #mp-hand.got #mp-hand-yes, #mp-hand.got #mp-hand-no { display: none; }
+#mp-hand.got #mp-hand-go { display: inline-flex; }
+#mp-hand .mh-x { position: absolute; right: 6px; top: 4px; width: 28px; height: 28px; border: 0; background: none; color: #fff; opacity: 0.6; font-size: 20px; cursor: pointer; }
+#mp-hand:not(.got) .mh-x { display: none; }
+#mp-hand-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--c, #ffd34d); transform-origin: 0 50%;
+  animation: handBar var(--t, 15s) linear both; }
+@keyframes handBar { to { transform: scaleX(0); } }
+body.paused #mp-hand, body.spec #mp-hand { visibility: hidden; }
+body.paused #mp-hand-bar { animation-play-state: paused; }
+/* the row "give a hand" in the emotes panel */
+#emo-wheel .emo-hands { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 2px 0; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+#emo-wheel .emo-hands b { width: 100%; font-size: 12px; }
+#emo-wheel .emo-hands small { width: 100%; font-size: 10px; opacity: 0.7; margin-top: -3px; }
+#emo-wheel .emo-hands button { flex-direction: row; gap: 6px; padding: 6px 10px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--c); max-width: 100%; }
+#emo-wheel .emo-hands button i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+#emo-wheel .emo-hands button span { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
+#emo-wheel .emo-hands button em { font-style: normal; font-size: 11px; opacity: 0.75; font-variant-numeric: tabular-nums; }
+#emo-wheel .emo-hands button:disabled { opacity: 0.45; }
+
 /* watching a friend */
 #mp-spec { position: fixed; left: 50%; bottom: calc(18px + var(--sab)); transform: translateX(-50%); z-index: 6; display: none; align-items: center; gap: 8px;
   padding: 6px 8px 6px 16px; border-radius: 18px; background: rgba(8, 10, 26, 0.75); border: 1px solid var(--c, #fff); pointer-events: auto; }

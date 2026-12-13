@@ -33,7 +33,7 @@
 import * as THREE from 'three';
 import { Session } from './net/session.js';
 import { WsTransport, LanTransport, lan, onLan } from './net/transports.js';
-import { Remotes, F, colorOf, ghostly } from './remotes.js';
+import { Remotes, F, colorOf, ghostly, worldToPlat } from './remotes.js';
 import { Emotes, EMOTES, EMOTE } from './emotes.js';
 import { ropeStep, ropeEdge, RopeView, ROPE } from './rope.js';
 import { MAX_PLAYERS } from './net/room.js';
@@ -64,6 +64,11 @@ const TAG_DUR = +((/[?&]tagdur=(\d+)/.exec(location.search) || [0, 180])[1]);   
 const TAG_HEAD = 3;              // s: the first chaser waits, the others run
 const TAG_BACK = 3;              // s: no tagging straight back
 const TAG_R = 1.05, TAG_DY = 1.6;
+// a hand up: your flag for a friend behind you (a race, a battle)
+const HAND_MODES = new Set(['race', 'battle']);
+const HAND_T = 15;               // s to say yes or no
+const HAND_AGAIN = 20;           // s before the same friend can be asked again after a no
+const HAND_GO_T = 8;             // s the "go there now" button stays after a yes
 // (not firm footing to come back to: it springs, sinks, crumbles or blinks away)
 const LOOSE = new Set(['bounce', 'boost', 'crumble', 'sink', 'blink', 'lift']);
 
@@ -119,7 +124,10 @@ export class MP {
       btn: $('emo-btn'), wheel: $('emo-wheel'), self: $('emo-self'), t: (k) => this.t(k),
       send: (k) => { if (this.connected) this.ses.send({ t: 'emo', k }); },
       onLocal: (k, x) => { if (x.anim) this.api.heroView.startEmote(x.anim); },
+      hands: () => this.handTargets(), hand: (id) => this.offerHand(id),
     }) : null;
+    this.handOut = new Map();  // id -> { i, until }: my hand to a friend (waiting for the answer, or turned down)
+    this.handIn = null;        // a friend's hand to me: { from, i, t, got }
     this.bind();
   }
 
@@ -204,6 +212,8 @@ export class MP {
     ses.on('sos', (m) => { if (this.inRun && m.r === this.run.id && this.myFin == null) this.feed(`🆘 ${esc(this.nameOf(m.from))} ${this.t('mpSos')}`); });
     ses.on('tag', (m) => this.applyTag(m));
     ses.on('look', (m) => this.onLook(m));
+    ses.on('hand', (m) => this.onHand(m));
+    ses.on('handr', (m) => this.onHandReply(m));
     ses.on('sbrk', (m) => this.onTeamBreak(m));
     ses.on('left', (m) => { const s = this.ps.get(m.from); if (s && this.run && m.r === this.run.id) { s.r = 0; this.checkTeam(); } });
     ses.start();
@@ -627,6 +637,7 @@ export class MP {
     this.jumps = 0; this.djumps = 0; this.snapT = 0;
     this.drive = null; this.cool.boost = this.cool.catch = 0; this.pad = -1; this.padT = 0;
     this.atkTaken = {}; this.hits = 0; this.fogT = 0; this.teamDone = false; this.saves = 0;
+    this.handOut.clear(); this.closeHand();
     for (const s of this.ps.values()) { s.fin = null; s.pg = 0; s.pad = -1; s.sc = null; if (s.r !== run.id) s.r = 0; }
     this.ps.set(this.me, { r: run.id, pg: 0, cp: 0, pad: -1, fin: null, fl: 0, ts: 0, sc: null });
     this.remotes.reset();
@@ -651,6 +662,7 @@ export class MP {
     this.drive = null;
     this.stopWatch(false);
     if (this.spirit) this.clearSpirit();
+    this.closeHand(true);
     this.teardownMode();
     if (this.emotes) this.emotes.show(false);
     $('mp-hud').classList.remove('on');
@@ -987,6 +999,149 @@ export class MP {
     if (!shown) this.feed(`${esc(this.nameOf(m.from))}: ${esc(this.emotes ? this.emotes.text(m.k) : x.e)}`);
   }
 
+  // ------------------------------------------------------------------ a hand up
+  // Ahead of a friend in a race or a battle, you can give them your flag (the
+  // last one you passed, where you come back after a fall). They are asked:
+  // yes and it is their flag too (where they come back, or go to now), no and
+  // nothing changes.
+
+  /** may I give a hand in this run at all? (my flag: not the start) */
+  canHand() {
+    return this.inRun && this.connected && HAND_MODES.has(this.run.mode) && !this.frozen() && this.G.cp > 0;
+  }
+
+  /** the friends behind me that my flag would help, [{ id, name, color, pg, wait }]; null: not in this mode */
+  handTargets() {
+    if (!this.inRun || !HAND_MODES.has(this.run.mode)) return null;
+    if (!this.canHand()) return [];
+    const my = Math.floor(this.api.progNow()), cp = this.G.cp, now = performance.now();
+    const out = [];
+    for (const id of this.runIds()) {
+      if (id === this.me) continue;
+      const s = this.ps.get(id);
+      if (!s || s.fin != null || !this.fresh(id) || s.pg >= my || s.cp >= cp) continue;
+      const o = this.handOut.get(id);
+      const wait = !!(o && o.until > now && o.i >= cp);
+      out.push({ id, name: this.nameOf(id), color: colorOf(id), pg: s.pg, wait });
+    }
+    return out.sort((a, b) => b.pg - a.pg);
+  }
+
+  /** my flag to a friend behind me (they say yes or no) */
+  offerHand(id) {
+    const t = this.handTargets();
+    if (!t || !t.some((x) => x.id === id && !x.wait)) return;
+    this.handOut.set(id, { i: this.G.cp, until: performance.now() + (HAND_T + 2) * 1000 });
+    this.ses.send({ t: 'hand', to: id, r: this.run.id, i: this.G.cp });
+    this.click();
+    this.feed(`🤝 ${this.t('handSent')} ${esc(this.nameOf(id))}…`);
+  }
+
+  /** a friend gives me a hand: is it any use? then ask */
+  onHand(m) {
+    if (m.to !== undefined && m.to !== this.me) return;
+    const from = m.from, cps = this.api.level.checkpoints;
+    if (!Number.isInteger(from) || from === this.me || !this.inRun || m.r !== this.run.id || !HAND_MODES.has(this.run.mode)) return;
+    const i = m.i;
+    const no = (why) => this.ses.send({ t: 'handr', to: from, r: this.run.id, i, ok: false, why });
+    if (!Number.isInteger(i) || i < 1 || i >= cps.length - 1) return;
+    if (this.myFin != null) { no('fin'); return; }
+    if (i <= this.G.cp) { no('have'); return; }
+    // (a new hand while another waits: the older one is answered no)
+    if (this.handIn && !this.handIn.got && this.handIn.from !== from) this.answerHand(false, 'busy');
+    this.handIn = { from, i, t: HAND_T, got: false };
+    this.renderHand();
+    this.api.sound.bubble();
+    this.api.vibrate([15, 40, 15]);
+  }
+
+  /** my answer to the hand I was given (ok: yes) */
+  answerHand(ok, why) {
+    const h = this.handIn;
+    if (!h || h.got) return;
+    const run = this.run;
+    if (ok && (!this.inRun || this.myFin != null || h.i <= this.G.cp)) {
+      // (meanwhile I got there on my own)
+      this.api.toast(this.t('handPast'));
+      ok = false; why = 'have';
+    }
+    if (this.connected && run) this.ses.send({ t: 'handr', to: h.from, r: run.id, i: h.i, ok, ...(why ? { why } : {}) });
+    if (!ok) { this.closeHand(true); return; }
+    this.api.setCheckpoint(h.i);
+    const me = this.ps.get(this.me);
+    if (me) me.cp = h.i;
+    this.feed(`🚩 ${esc(this.nameOf(h.from))} ${this.t('handGave')}`);
+    h.got = true; h.t = HAND_GO_T;
+    this.renderHand();
+  }
+
+  /** the answer to my hand */
+  onHandReply(m) {
+    if (m.to !== undefined && m.to !== this.me) return;
+    if (!Number.isInteger(m.from) || !this.run || m.r !== this.run.id) return;
+    const o = this.handOut.get(m.from), who = this.nameOf(m.from);
+    if (m.ok) {
+      this.handOut.delete(m.from);
+      this.feed(`🤝 ${esc(who)} ${this.t('handOk')}`);
+      this.api.toast(`🤝 ${who} ${this.t('handOk')}`);
+      this.api.sound.checkpoint();
+      this.api.ach.add('mphand');
+      return;
+    }
+    // (turned down: not that flag again for a while; "already past it" or busy: no wait)
+    if (o) o.until = m.why === 'no' || m.why === 'time' ? performance.now() + HAND_AGAIN * 1000 : 0;
+    const k = { have: 'handHave', fin: 'handFin', time: 'handTime', busy: 'handBusy' }[m.why] || 'handNo2';
+    this.feed(`🤝 ${esc(who)} ${this.t(k)}`);
+  }
+
+  /** the card: the hand offered (yes / no, the time left), or taken (go there now) */
+  renderHand() {
+    const el = $('mp-hand'), h = this.handIn;
+    if (!el) return;
+    if (!h) { el.classList.remove('on'); return; }
+    const cps = this.api.level.checkpoints, mine = cps[Math.min(this.G.cp, cps.length - 1)], c = cps[h.i];
+    const ahead = c && mine ? Math.max(0, Math.round((c.dist != null && mine.dist != null ? c.dist - mine.dist : c.y - mine.y))) : 0;
+    const key = h.got ? 'got' : 'ask';
+    if (el.dataset.k !== key + h.from + ':' + h.i) {
+      el.dataset.k = key + h.from + ':' + h.i;
+      el.style.setProperty('--c', colorOf(h.from));
+      el.style.setProperty('--t', (h.got ? HAND_GO_T : HAND_T) + 's');
+      el.classList.toggle('got', h.got);
+      $('mp-hand-t').textContent = h.got ? `🚩 ${this.t('handGot')}` : `🤝 ${this.nameOf(h.from)} ${this.t('handFrom')}`;
+      $('mp-hand-d').textContent = h.got ? this.t('handGotD') : this.t('handWhat').replace('{m}', ahead);
+      // (the bar of time left: started again)
+      const bar = $('mp-hand-bar');
+      bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = '';
+    }
+    el.classList.add('on');
+  }
+
+  closeHand(quiet = false) {
+    if (!quiet && this.handIn && !this.handIn.got) { this.answerHand(false, 'no'); return; }
+    this.handIn = null;
+    const el = $('mp-hand');
+    if (el) { el.classList.remove('on'); el.dataset.k = ''; }
+  }
+
+  /** "go there now": to the flag I was given */
+  handGo() {
+    const h = this.handIn;
+    if (!h || !h.got || !this.inRun || this.myFin != null) return;
+    if (this.G.cp === h.i) this.api.toFlag();
+    this.closeHand(true);
+  }
+
+  /** every frame: the time to answer runs out */
+  handStep(dt) {
+    const h = this.handIn;
+    if (!h) return;
+    if (this.G.state === 'paused') return;
+    h.t -= dt;
+    if (h.t > 0) return;
+    if (h.got) this.closeHand(true);
+    else this.answerHand(false, 'time');
+  }
+
   // ------------------------------------------------------------------ watching a friend
   /** the others still climbing in this run, highest first */
   climbers() {
@@ -1263,9 +1418,15 @@ export class MP {
       this.renderIt();
     }
     const d = m.d;
+    if (!d.slice(0, 7).every(Number.isFinite)) return;
+    // on a moving platform: its number, where on it (cm), which way (rad/100)
+    const gg = m.g;
+    const g = Array.isArray(gg) && gg.length >= 5 && Number.isInteger(gg[0]) && gg[0] >= 0 && gg[0] < this.api.level.colliders.length
+      && gg.slice(1, 5).every(Number.isFinite) && Math.abs(gg[1]) < 5000 && Math.abs(gg[2]) < 5000 && Math.abs(gg[3]) < 5000
+      ? [gg[0], gg[1] / 100, gg[2] / 100, gg[3] / 100, gg[4] / 100] : null;
     this.remotes.push(id, {
       ts: m.ts, x: d[0] / 100, y: d[1] / 100, z: d[2] / 100, f: d[3] / 100, vx: d[4] / 100, vy: d[5] / 100, vz: d[6] / 100,
-      fl: s.fl, hk: (m.hk | 0) / 100, j: m.j | 0, dj: m.dj | 0, pg: s.pg,
+      fl: s.fl, hk: (m.hk | 0) / 100, j: m.j | 0, dj: m.dj | 0, pg: s.pg, g,
     });
   }
 
@@ -1313,12 +1474,20 @@ export class MP {
       if (me) me.pg = pg;
       const sc = this.scoring() ? this.myStats() : null;
       if (me) me.sc = sc;
+      // on a moving platform (or hanging from one): where on it, so the others draw me on it
+      const pc = p.hang ? p.hang.c : p.grounded ? p.ground : null;
+      let g = null;
+      if (pc && pc.dynamic && pc.solid && Number.isInteger(pc.id)) {
+        const l = worldToPlat(pc, p.x, p.y, p.z, p.facing);
+        g = [pc.id, cm(l[0]), cm(l[1]), cm(l[2]), Math.round(l[3] * 100)];
+      }
       this.ses.send({
         t: 's', ts: Math.round(this.now()), r: this.run.id,
         d: [cm(p.x), cm(p.y), cm(p.z), Math.round(p.facing * 100), cm(p.vx), cm(p.vy), cm(p.vz)],
         fl, hk: p.hang ? Math.round((p.hang.k || 0) * 100) : 0, j: this.jumps, dj: this.djumps, pg, cp: G.cp, pad: this.pad,
         ...(this.tag ? { tg: [this.tag.it, this.tag.n, this.tag.at] } : {}),
         ...(sc ? { sc } : {}),
+        ...(g ? { g } : {}),
       });
     }
     // battle capsules and lift pads
@@ -1379,6 +1548,8 @@ export class MP {
     }
     // Together: the team's series
     this.teamSeries();
+    // a hand up: the time to answer
+    this.handStep(dt);
     // the standings, 4 times a second
     this.boardT -= dt;
     if (this.boardT <= 0) { this.boardT = 0.25; this.renderBoard(); }
@@ -1488,6 +1659,27 @@ export class MP {
     on('mp-spec-next', () => this.watch(1));
     on('mp-spec-close', () => this.stopWatch(true));
     on('mp-spirit-back', () => this.spiritOver());
+    on('mp-hand-yes', () => this.answerHand(true));
+    on('mp-hand-no', () => this.closeHand());
+    on('mp-hand-go', () => this.handGo());
+    on('mp-hand-x', () => this.closeHand(true));
+    // a hand up from the keyboard: H opens the panel with the friends behind (the mouse is let go
+    // to pick one), Y yes, N no (G: go there now)
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyH' && !e.repeat && this.emotes && this.inRun && this.G.state === 'playing' && this.handTargets()) {
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+        if (this.emotes.isOpen) { this.emotes.close(); return; }
+        if (this.api.freeMouse) this.api.freeMouse();
+        this.emotes.open();
+        return;
+      }
+      const h = this.handIn;
+      if (!h || e.repeat || this.G.state !== 'playing') return;
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+      if (!h.got && e.code === 'KeyY') this.answerHand(true);
+      else if (!h.got && e.code === 'KeyN') this.closeHand();
+      else if (h.got && e.code === 'KeyG') this.handGo();
+    });
     // emotes from the keyboard: 1-8
     window.addEventListener('keydown', (e) => {
       if (!this.inRun || e.repeat || !/^Digit[1-8]$/.test(e.code) || !(this.G.state === 'playing' || this.spec)) return;
