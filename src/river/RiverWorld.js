@@ -9,7 +9,9 @@ import { rod } from '../real/platforms.js';
 import { PLAN, RS, smooth } from './course.js';
 import { Terrain, vnoise } from './terrain.js';
 import { RiverWater, curtainMaterial, flowSpeed } from './water.js';
-import { riverParts, registerRiverMaterials, boulder, rockBlock } from './props.js';
+import { riverParts, registerRiverMaterials, boulder, rockBlock, tileOf } from './props.js';
+import { modelParts } from '../real/models.js';
+import { RIVER_MODELS } from './riverModels.js';
 import { buildFlora } from './flora.js';
 import { RiverCameraSolid } from './camSolid.js';
 import { mulberry32 } from '../rng.js';
@@ -166,20 +168,10 @@ export class RiverWorld extends RealWorld {
     scene.add(frame);
     const spin = new THREE.Group();
     frame.add(spin);
-    const parts = [];
-    for (const z of [-1.18, 1.18]) {
-      parts.push({ g: new THREE.TorusGeometry(R, 0.1, 6, 48).translate(0, 0, z), m: 'wood' });
-      parts.push({ g: new THREE.TorusGeometry(R * 0.55, 0.06, 5, 32).translate(0, 0, z), m: 'wood' });
-      for (let k = 0; k < 8; k++) {
-        const a = k * TAU / 8 + TAU / 16;
-        parts.push({ uv: false, g: rod(new THREE.Vector3(0, 0, z), new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R, z), 0.07, 6), m: 'wood' });
-      }
-    }
-    parts.push({ g: new THREE.CylinderGeometry(0.34, 0.34, 2.7, 12).rotateX(Math.PI / 2), m: 'bark' });
-    const byMat = new Map();
-    for (const p of parts) { if (!byMat.has(p.m)) byMat.set(p.m, []); byMat.get(p.m).push(p.g); }
-    for (const [m, gs] of byMat) {
-      const mesh = new THREE.Mesh(merge(gs.map((g) => projectUV(g.toNonIndexed ? g.toNonIndexed() : g, [2.4, 1.0]))), lib.get(m));
+    // the modelled wheel (R 3 m, its axle along z here): flat rims with bolts,
+    // square spokes, a hub with iron bands
+    for (const p of modelParts(RIVER_MODELS.millwheel, tileOf, [R / 3, R / 3, R / 3])) {
+      const mesh = new THREE.Mesh(p.geo, lib.get(p.mat));
       mesh.castShadow = true; mesh.receiveShadow = true;
       spin.add(mesh);
     }
@@ -224,21 +216,13 @@ export class RiverWorld extends RealWorld {
     }
     const base = g0 - 0.4, wallH = 4.4;
     this.millHouse = { x: hc.x, z: hc.z, cos: Math.cos(hyaw), sin: Math.sin(hyaw), hx: 3.5, hz: 4.2, y0: base - 1.3, y1: base + wallH + 2.8 };
-    fixed.push({ g: place(box(7, wallH + 1.2, 8.4, 0.06, lib.tile('stone')), hc.x, base + (wallH + 1.2) / 2 - 1.2, hc.z, hyaw), m: 'stone' });
-    // gable roof
-    const roofY = base + wallH;
-    for (const sd of [-1, 1]) {
-      const rg = box(4.3, 0.18, 9.2, 0.03, lib.tile('wood'));
-      rg.rotateZ(-sd * 0.62);
-      fixed.push({ g: place(rg, hc.x + Math.cos(hyaw) * sd * 1.75, roofY + 1.25, hc.z - Math.sin(hyaw) * sd * 1.75, hyaw), m: 'wood::6a4a3a' });
+    // the modelled house (7 x 8.4 m, walls 4.4 m over the base, a gable roof),
+    // its door and windows towards the river
+    for (const p of modelParts(RIVER_MODELS.millhouse, tileOf)) {
+      p.geo.rotateY(hyaw + (side > 0 ? 0 : Math.PI));
+      p.geo.translate(hc.x, base, hc.z);
+      fixed.push({ g: p.geo, m: p.mat });
     }
-    // door and windows: dark recesses
-    const face = (lx, ly, w, h) => {
-      const x = hc.x + Math.cos(hyaw) * (-side * 3.52) + Math.sin(hyaw) * lx, z = hc.z - Math.sin(hyaw) * (-side * 3.52) + Math.cos(hyaw) * lx;
-      fixed.push({ g: place(box(0.08, h, w, 0.01, [1, 1]), x, base + ly, z, hyaw), m: 'wood::3a2a20' });
-    };
-    face(0, 1.1, 1.2, 2.1);
-    face(-2.4, 2.2, 0.9, 0.9); face(2.4, 2.2, 0.9, 0.9);
     // the flume: a wooden channel from the house to above the wheel
     const yF = c0.ay + 2.35;
     const kEnd = side * 3.4;

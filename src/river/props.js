@@ -2,10 +2,18 @@
 // trunks, floating logs and rafts, lily pads, mushrooms, wooden decks, rope
 // bridge planks and the boards of the mill wheel. Parts are built in the
 // platform's own frame (centre at the origin, yaw 0), like the tower's.
+// The made things (posts, decks, bridge planks, raft lashings, the pier, the
+// landing stage, the wheel boards) are modelled: art/sculta/river.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, cylinder, merge, place, projectUV } from '../real/geometry.js';
 import { rod } from '../real/platforms.js';
+import { modelParts } from '../real/models.js';
+import { MAT_INFO } from '../real/textures.js';
+import { RIVER_MODELS as M } from './riverModels.js';
+
+// metres one texture repeat covers, for a material key
+export const tileOf = (key) => (MAT_INFO[key.split(':')[0]] || MAT_INFO.painted).tile;
 
 const TAU = Math.PI * 2;
 const hash = (id, k) => { const x = Math.sin(id * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -107,11 +115,11 @@ export function logGeo(r, len, seed, tileKeyBark, lib) {
   return { side, caps: [capA, capB] };
 }
 
-// a flat round deck of planks with a rim
-export function deckParts(parts, r, top, thick, plankKey = 'wood') {
-  parts.push({ geo: place(cylinder(r, thick, 0.03, [2.4, 1.0], 36), 0, top - thick / 2, 0), mat: plankKey });
-  const ring = new THREE.TorusGeometry(r - 0.06, 0.07, 6, 40).rotateX(Math.PI / 2).translate(0, top - thick - 0.02, 0);
-  parts.push({ geo: ring, mat: 'bark::7a6650' });
+// a flat round deck of planks on two joists in a rim (modelled at r 2.4 m and
+// 0.16 m thick, fitted here)
+export function deckParts(parts, r, top, thick) {
+  const s = r / 2.4;
+  parts.push(...modelParts(M.deck, tileOf, [s, thick / 0.16, s], [0, top, 0]));
 }
 
 export function piles(parts, list, top, bottom, r = 0.13) {
@@ -202,6 +210,8 @@ export function registerRiverMaterials(lib) {
   reg('mushStalk', new THREE.MeshStandardMaterial({ color: 0xe7dcc4, roughness: 0.8 }));
   reg('rope', new THREE.MeshStandardMaterial({ color: 0x8a7350, roughness: 0.95 }));
   reg('iron', new THREE.MeshStandardMaterial({ color: 0x3a3a3c, roughness: 0.55, metalness: 0.8 }));
+  // the glass of the pier's lantern
+  reg('lamp', new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffb347, emissiveIntensity: 1.1, roughness: 0.3 }));
 }
 
 // Parts of one platform. `ctx` knows which cores are trees and which is the rock pillar.
@@ -241,10 +251,11 @@ export function riverParts(ctx) {
         P(place(rockBlock(c.hx * 2 + 0.05, Math.max(0.5, H), c.hz * 2 + 0.05, seed, 0.06), 0, top - Math.max(0.5, H) / 2, 0), c.behindFalls ? 'rock::c4bcaa:0.42' : 'rock::9a948a');
         break;
       case 'post': {
-        P(place(cylinder(c.r, H - 0.06, 0.03, lib.tile('bark'), 14, hash(c.id, 1), hash(c.id, 2), false), 0, -0.03, 0), 'bark::a08e78');
-        P(place(new THREE.CircleGeometry(c.r - 0.02, 14).rotateX(-Math.PI / 2), 0, top - 0.005, 0), 'rings');
-        // a rope tied round it
-        P(new THREE.TorusGeometry(c.r + 0.01, 0.035, 5, 16).rotateX(Math.PI / 2).translate(0, top - 0.35, 0), 'rope');
+        // the post fitted to its height; the band and the rope round its top
+        // keep their size
+        const s = c.r / 0.8;
+        parts.push(...modelParts(M.post, tileOf, [s, H / 2.4, s]));
+        parts.push(...modelParts(M.postring, tileOf, [s, 1, s], [0, top, 0]));
         break;
       }
       case 'stump': {
@@ -289,9 +300,9 @@ export function riverParts(ctx) {
           P(place(side, x, top - lr, 0), 'bark::b09a80');
           for (const cp of caps) P(place(cp, x, top - lr, 0), 'rings');
         }
-        for (const zz of [-c.hz * 0.7, c.hz * 0.7]) {
-          P(box(c.hx * 2 + 0.1, 0.06, 0.16, 0.02, [1, 1]).translate(0, top - lr * 2 + 0.06, zz), 'rope');
-        }
+        // two lashings over the logs and round under them (modelled for
+        // logs of r 0.265 m, 2.6 m across)
+        parts.push(...modelParts(M.raft, tileOf, [c.hx / 1.3, c.hx / 1.3, c.hz / 1.45], [0, top - 0.25 * c.hx / 1.3, 0]));
         c.roll = 0.025;
         break;
       }
@@ -337,8 +348,8 @@ export function riverParts(ctx) {
       }
       case 'checkpoint': {
         if (c.dock) {
-          // the start: a wooden landing stage
-          P(place(box(c.hx * 2, 0.14, c.hz * 2, 0.02, [2.4, 1.0]), 0, top - 0.07, 0), 'wood');
+          // the start: a wooden landing stage (modelled for 5.2 x 4.6 m)
+          parts.push(...modelParts(M.dock, tileOf, [c.hx / 2.6, 1, c.hz / 2.3], [0, top, 0]));
           const list = [];
           for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) list.push([sx * (c.hx - 0.2), sz * (c.hz - 0.2)]);
           piles(parts, list, top - 0.14, bottom, 0.15);
@@ -394,15 +405,10 @@ export function riverParts(ctx) {
         break;
       }
       case 'bridge': {
-        // planks across, two stringers below, hand ropes at both sides
-        const n = Math.max(2, Math.round(c.hz * 2 / 0.32));
-        const pl = (c.hz * 2) / n;
-        for (let k = 0; k < n; k++) {
-          const zz = -c.hz + pl * (k + 0.5);
-          P(place(box(c.hx * 2, 0.07, pl - 0.04, 0.012, [2.4, 1.0], hash(c.id, k), 0), 0, top - 0.035, zz), 'wood');
-        }
+        // planks across, two stringers below (modelled for 1.12 x 1.4 m, top
+        // at 0.08), hand ropes at both sides
+        parts.push(...modelParts(M.bridge, tileOf, [c.hx / 0.56, 1, c.hz / 0.7], [0, top - 0.08, 0]));
         for (const sx of [-1, 1]) {
-          P(place(box(0.1, 0.09, c.hz * 2 + 0.04, 0.01, [2.4, 1.0]), sx * (c.hx - 0.12), top - 0.115, 0), 'bark::8c7a66');
           P(rod(new THREE.Vector3(sx * (c.hx + 0.04), top + 0.95, -c.hz - 0.03), new THREE.Vector3(sx * (c.hx + 0.04), top + 0.95, c.hz + 0.03), 0.022, 5), 'rope');
           P(rod(new THREE.Vector3(sx * (c.hx + 0.02), top - 0.05, c.hz), new THREE.Vector3(sx * (c.hx + 0.04), top + 0.95, c.hz), 0.014, 4), 'rope');
           P(rod(new THREE.Vector3(sx * (c.hx + 0.02), top + 0.02, -c.hz), new THREE.Vector3(sx * (c.hx + 0.04), top + 0.5, c.hz), 0.01, 4), 'rope');
@@ -410,22 +416,21 @@ export function riverParts(ctx) {
         break;
       }
       case 'wheel': {
-        // a board of the mill wheel, hung between the two rims
-        P(place(box(c.hx * 2, c.hy * 2, c.hz * 2, 0.02, [2.4, 1.0]), 0, 0, 0), 'wood');
+        // a board of the mill wheel (two planks strapped with iron), hung
+        // between the two rims
+        parts.push(...modelParts(M.wheelboard, tileOf, [c.hx / 0.85, c.hy / 0.1, c.hz / 0.6]));
         for (const sz of [-1, 1]) {
           P(rod(new THREE.Vector3(0, 0, sz * (c.hz - 0.05)), new THREE.Vector3(0, 0, sz * 1.18), 0.04, 6), 'iron');
-          P(place(box(c.hx * 2 - 0.1, 0.06, 0.06, 0.01, [1, 1]), 0, -c.hy - 0.03, sz * (c.hz - 0.15)), 'iron');
         }
         break;
       }
       case 'pier': {
-        P(place(box(c.hx * 2, 0.14, c.hz * 2, 0.02, [2.4, 1.0]), 0, top - 0.07, 0), 'wood');
+        // planks, a mooring bollard and a post with a lantern (modelled for
+        // 2.2 x 8.4 m)
+        parts.push(...modelParts(M.pier, tileOf, [c.hx / 1.1, 1, c.hz / 4.2], [0, top, 0]));
         const list = [];
         for (let z = -c.hz + 0.3; z <= c.hz - 0.2; z += 1.4) for (const sx of [-1, 1]) list.push([sx * (c.hx - 0.15), z]);
         piles(parts, list, top - 0.14, bottom, 0.13);
-        // a mooring bollard and a lantern post
-        P(place(cylinder(0.12, 0.5, 0.03, [1, 1], 10), c.hx - 0.25, top + 0.25, c.hz - 0.8), 'iron');
-        P(place(cylinder(0.06, 2.4, 0.01, [1, 1], 8), -c.hx + 0.2, top + 1.2, -c.hz + 0.6), 'bark::8c7a66');
         break;
       }
       default:

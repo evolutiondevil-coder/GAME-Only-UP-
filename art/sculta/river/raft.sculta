@@ -1,0 +1,8 @@
+# Rope lashings for the river raft: five logs of r 0.265 m along y, 2.6 m
+# across, top at z 0.25. Each lashing runs over the logs, dipping between
+# them, then round the sides and back underneath.
+units("m")
+def tz(x) = -0.015 + 0.29 * sqrt(max(0.0, 1 - pow((x + 1.04 - 0.52 * min(4, max(0, floor((x + 1.3) / 0.52)))) / 0.29, 2)))
+def lash(y) = tube([(-1.3 + 2.6 * i / 26, y, tz(-1.3 + 2.6 * i / 26)) for i in range(27)] + [(1.33, y, -0.02), (1.33, y, -0.29), (-1.33, y, -0.29), (-1.33, y, -0.02)], r=0.034, closed=true)
+lashes = [lash(-0.95), lash(0.95)]
+  | mat("rope")

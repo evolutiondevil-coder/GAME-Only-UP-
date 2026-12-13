@@ -1,0 +1,12 @@
+# The round plank deck of a river platform: r 2.4 m, top at z 0 (the game puts
+# it on the platform and scales it). 24 planks with gaps, cut round, on two
+# joists, in a wooden rim.
+units("m")
+deck = box(4.9, 0.175, 0.12, at=[(0.04 * (rand(i, 1) - 0.5), -2.3 + 0.2 * i, -0.06) for i in range(24)])
+  | intersect(cyl(2.36, 0.4, segs=48))
+  | mat("wood|rows:0")
+joists = box(0.14, 4.5, 0.1, at=[(-1.1, 0, -0.17), (1.1, 0, -0.17)])
+  | intersect(cyl(2.3, 1, segs=32))
+  | mat("bark::8c7a66")
+rim = pipe(2.42, 2.34, 0.13, segs=48, at=(0, 0, -0.085))
+  | mat("bark::7a6650")
