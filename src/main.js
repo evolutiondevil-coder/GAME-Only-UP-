@@ -465,13 +465,13 @@ function comboEnd() {
   if (combo.n >= JUNGLE_CFG.COMBO.MIN) comboShow(0);
   combo.n = 0; combo.last = null; combo.idle = 0;
 }
-// the combo's counter on the screen (big, for a moment)
+// the combo's counter on the screen (at the top, next to the points)
 let comboEl = null;
 function comboShow(n) {
   if (!comboEl) {
     comboEl = document.createElement('div');
     comboEl.id = 'combo';
-    $('hud').appendChild(comboEl);
+    document.querySelector('#hud .hud-tr').appendChild(comboEl);   // at the top, left of the points
   }
   if (n) {
     comboEl.innerHTML = `<small>${t('combo')}</small>×${n}`;
