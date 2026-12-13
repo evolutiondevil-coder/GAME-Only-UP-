@@ -69,6 +69,8 @@
   <div id="hint"></div>
   <div id="mp-hud"><div id="mp-board"></div><div id="mp-feed"></div></div>
 </div>
+<!-- frames per second (settings: graphics and sound) -->
+<div id="fps" class="hidden"><b id="fps-v">–</b> FPS<small id="fps-d"></small></div>
 <!-- multiplayer: the others' name tags, a hit of fog, the countdown -->
 <div id="mp-tags"></div>
 <div id="emo-self"></div>
@@ -226,6 +228,7 @@
         </div>
         <label class="set tog"><span data-i18n="sound"></span><input type="checkbox" id="set-sfx"><i></i></label>
         <label class="set tog"><span data-i18n="music"></span><input type="checkbox" id="set-music"><i></i></label>
+        <label class="set tog"><span data-i18n="showFps"></span><input type="checkbox" id="set-fps"><i></i></label>
       </div>
       <div class="settings" data-tab="access">
         <label class="set tog"><span data-i18n="guide"></span><input type="checkbox" id="set-guide"><i></i></label>

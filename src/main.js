@@ -76,7 +76,7 @@ const DEFAULTS = {
   sfx: true, music: true, vibrate: true, guide: true, lang: 'bg', mode: 'normal',
   world: 'real', map: 'tower', hero: 'alex', autoCam: true,
   ghost: true, splits: true, practiceSpeed: 1, contrast: false, bigText: false, vib: 0.6, seenHelp: false, cfgV: 3,
-  powerups: true, shake: true, autoUpdate: true, mpName: '', mpMode: 'race', ghostPick: 'me',
+  powerups: true, shake: true, autoUpdate: true, fps: false, mpName: '', mpMode: 'race', ghostPick: 'me',
   // the title menu: large on phones and tablets, compact (all five maps in a row) on computers
   menuSize: isTouch ? 'big' : 'compact',
 };
@@ -1879,9 +1879,35 @@ if (SKY) {
   const ids = level.path.map((s) => s.ids[0]);
   for (const i of ids) { SKY_MID.x += cols[i].x / ids.length; SKY_MID.z += cols[i].z / ids.length; }
 }
+// ---------------------------------------------------------------- FPS counter
+// Turned on in the settings (graphics and sound): every half second the
+// frames drawn per second, the slowest frame of that half second (as frames
+// per second: a stutter shows there) and the average time of a frame.
+const fpsM = { n: 0, ms: 0, worst: 0 };
+function showFps() {
+  $('fps').classList.toggle('hidden', !settings.fps);
+  $('fps').classList.remove('mid', 'low');
+  $('fps-v').textContent = '–'; $('fps-d').textContent = '';   // until the first half second is measured
+  fpsM.n = fpsM.ms = fpsM.worst = 0;
+}
+function fpsFrame(ms) {
+  if (!settings.fps) return;
+  if (!(ms > 0) || ms > 1000) return;   // the first frame, or back from the background
+  fpsM.n++; fpsM.ms += ms; fpsM.worst = Math.max(fpsM.worst, ms);
+  if (fpsM.ms < 500) return;
+  const fps = Math.round(fpsM.n * 1000 / fpsM.ms);
+  $('fps-v').textContent = fps;
+  $('fps-d').textContent = `${t('fpsMin')} ${Math.round(1000 / fpsM.worst)} · ${(fpsM.ms / fpsM.n).toFixed(1)} ms`;
+  const el = $('fps');
+  el.classList.toggle('mid', fps < 50 && fps >= 30);
+  el.classList.toggle('low', fps < 30);
+  fpsM.n = fpsM.ms = fpsM.worst = 0;
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   const frameMs = now - last;
+  fpsFrame(frameMs);
   let dt = frameMs / 1000;
   last = now;
   if (!(dt > 0)) dt = 0;
@@ -2447,6 +2473,7 @@ function syncSettingsUI() {
   $('set-contrast').checked = settings.contrast;
   $('set-bigtext').checked = settings.bigText;
   $('set-shake').checked = settings.shake !== false;
+  $('set-fps').checked = !!settings.fps;
   $('set-autoupd').checked = settings.autoUpdate !== false;
   // a friend's ghost to race (from a multiplayer room, on this map)
   const fg = friendGhosts();
@@ -2576,6 +2603,7 @@ function bindUI() {
   tog('set-contrast', 'contrast', applyContrast);
   tog('set-bigtext', 'bigText', () => { document.body.classList.toggle('big-text', settings.bigText); fitUI(); });
   tog('set-shake', 'shake', () => { if (!settings.shake) shakeK = 0; });
+  tog('set-fps', 'fps', showFps);
   tog('set-autoupd', 'autoUpdate');
   $('btn-upd-check').addEventListener('click', () => checkForUpdate(true));
   $('set-fghost').addEventListener('click', (e) => {
@@ -2868,6 +2896,7 @@ function boot() {
   bindHeroDrag();
   relayout();
   applyContrast();
+  showFps();
   booted = true;
   refreshTitle();
   showPickedMap(false);

@@ -1051,3 +1051,13 @@ body.world-real .panel h2.ab-logo { background-image: linear-gradient(90deg, #ff
   .ab-foot { flex-direction: column; align-items: stretch; }
   .ab-foot .btn { flex: none; }
 }
+
+/* frames per second, on top of everything (settings: graphics and sound) */
+#fps { position: fixed; left: 50%; top: calc(1px + var(--sat)); transform: translateX(-50%); z-index: 60; pointer-events: none;
+  padding: 2px 8px; border-radius: 7px; background: rgba(0, 0, 0, 0.55); color: #39ffb0; font: 700 12px/1 ui-monospace, Menlo, Consolas, monospace;
+  white-space: nowrap; text-shadow: 0 1px 2px #000; }
+#fps.hidden { display: none; }
+#fps b { font-size: 14px; }
+#fps small { margin-left: 7px; font-size: 10px; font-weight: 600; color: #d8dde8; }
+#fps.mid { color: #ffd34d; }
+#fps.low { color: #ff5a7a; }
