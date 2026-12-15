@@ -4,7 +4,7 @@
 //   • the water: a murmur that grows as you come down to it;
 //   • the temple's low hum near the end;
 //   • a liana caught and let go, the whirr of a zip line's trolley,
-//     a monkey's chatter as it throws you, a golden idol, the combo.
+//     a monkey's chatter as it throws you, a golden idol.
 import { JUNGLE } from './jungleConfig.js';
 import { jungleZoneAt } from './jungleConfig.js';
 
@@ -165,14 +165,5 @@ export class JungleAudio {
     [67, 71, 74, 79, 83].forEach((n, i) => s.tone('triangle', NOTE(n), NOTE(n) * 1.01, 0.5, 0.07, i * 0.06));
     s.tone('sine', NOTE(91), NOTE(91), 0.7, 0.03, 0.32);
     s.noiseHit(6000, 1.5, 0.4, 0.05, 0.3);
-  }
-  // the combo: one note higher each time
-  combo(n) {
-    const s = this.s;
-    if (!s.ctx) return;
-    const k = Math.min(14, n - JUNGLE.COMBO.MIN), scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31, 33];
-    const m = 72 + scale[k];
-    s.tone('triangle', NOTE(m), NOTE(m), 0.2, 0.07);
-    s.tone('sine', NOTE(m + 12), NOTE(m + 12), 0.16, 0.025, 0.03);
   }
 }

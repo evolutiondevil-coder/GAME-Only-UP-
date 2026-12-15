@@ -443,14 +443,13 @@ function checkIdols() {
   });
 }
 // the jungle's combo: landings (and catches of lianas and zip lines) one after
-// another without stopping; from a few on, each one is counted out loud
+// another without stopping; from a few on, each one is shown (no sound)
 const combo = { n: 0, last: null, idle: 0, best: 0 };
 function comboHit(key) {
   if (!JUNGLE || G.state !== 'playing' || key === combo.last) return;
   combo.last = key; combo.idle = 0; combo.n++;
   if (combo.n >= JUNGLE_CFG.COMBO.MIN) {
     combo.best = Math.max(combo.best, combo.n);
-    jungleAudio.combo(combo.n);
     comboShow(combo.n);
     if (combo.n >= 15 && G.mode !== 'practice') ach.unlock('jg_combo');
   }
@@ -1693,8 +1692,8 @@ function scoreEvent(e) {
   if (e.t === 'pts') {
     const what = { clean: ['✨', 'scClean'], flag: ['🚩', 'scFlag'], zone: ['🗺️', 'scZone'], find: ['💎', 'scFind'] }[e.why];
     if (!what) return;
+    // shown, not heard: a sound on (nearly) every landing grows tiresome
     scPop(`<b>+${fmtPts(e.v)}</b> ${what[0]} ${t(what[1])}`, e.why);
-    if (e.why === 'clean') sound.clean();
   } else if (e.t === 'tier') {
     scPop(`<b>${fmtMult(e.m)}</b> ${t('scTier')}`, 'tier');
     sound.tier(SCORE.TIERS.findIndex(([, k]) => k === e.m));
