@@ -121,7 +121,8 @@ export function lathe(pts, seg = 22, sx = 1, sz = 1) {
 export function limbGeo(len, r0, r1, bulge = 0, bAt = 0.3, seg = 16, sz = 1) {
   const pts = [];
   for (let i = 0; i <= 3; i++) { const a = (i / 3) * Math.PI / 2; pts.push([r1 * Math.sin(a), -len - r1 * 0.7 * Math.cos(a)]); }
-  const n = 10;
+  // (without a bulge the side is a straight taper: one band draws it the same)
+  const n = bulge ? 10 : 1;
   for (let i = 1; i < n; i++) {
     const t = 1 - i / n;
     pts.push([r0 + (r1 - r0) * t + bulge * Math.exp(-Math.pow((t - bAt) / 0.28, 2)), -len * t]);
@@ -129,8 +130,14 @@ export function limbGeo(len, r0, r1, bulge = 0, bAt = 0.3, seg = 16, sz = 1) {
   for (let i = 0; i <= 3; i++) { const a = Math.PI / 2 - (i / 3) * Math.PI / 2; pts.push([r0 * Math.sin(a), r0 * 0.7 * Math.cos(a)]); }
   return lathe(pts, seg, 1, sz);
 }
-export const sphere = (r, sx = 1, sy = 1, sz = 1, w = 20, h = 14) => new THREE.SphereGeometry(r, w, h).scale(sx, sy, sz);
-export const rbox = (w, h, d, r, s = 2) => new RoundedBoxGeometry(w, h, d, s, r);
+// (a small sphere, under 2.5 cm, needs fewer segments to look as round; a
+// bevel of a few millimetres one step: every triangle of a hero is drawn
+// twice a frame, for the picture and for the shadow)
+export const sphere = (r, sx = 1, sy = 1, sz = 1, w = 0, h = 0) => {
+  const small = r * Math.max(sx, sy, sz) < 0.025;
+  return new THREE.SphereGeometry(r, w || (small ? 14 : 20), h || (small ? 10 : 14)).scale(sx, sy, sz);
+};
+export const rbox = (w, h, d, r, s = r <= 0.003 ? 1 : 2) => new RoundedBoxGeometry(w, h, d, s, r);
 export const torus = (R, r, rs = 8, ts = 32, arc = TAU) => new THREE.TorusGeometry(R, r, rs, ts, arc);
 // a ring lying flat round a body part (sz: its depth against its width)
 export const hring = (R, r, sz = 1, rs = 8, ts = 32) => torus(R, r, rs, ts).rotateX(Math.PI / 2).scale(1, 1, sz);
@@ -1122,7 +1129,7 @@ const UBER_VS = (phys) => (sh) => {
   }
   sh.fragmentShader = fs;
 };
-function uberMaterial(kind) {
+export function uberMaterial(kind) {
   const m = kind === 'phys'
     ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 0, clearcoat: 1, sheen: 1, sheenColor: 0xffffff })
     : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
@@ -1131,7 +1138,7 @@ function uberMaterial(kind) {
   return m;
 }
 // the per-vertex values of a plain material (n vertices)
-function uberAttrs(g, m, kind, n) {
+export function uberAttrs(g, m, kind, n) {
   const fill = (k, vals) => { const a = new Float32Array(n * vals.length); for (let i = 0; i < n; i++) a.set(vals, i * vals.length); g.setAttribute(k, new THREE.BufferAttribute(a, vals.length)); };
   fill('color', [m.color.r, m.color.g, m.color.b]);
   fill('aPbr', [m.roughness, m.metalness]);

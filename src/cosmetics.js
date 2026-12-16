@@ -10,6 +10,8 @@ import * as THREE from 'three';
 import { LOOKS_MODELS } from './looks/looksModels.js';
 import { BACK_MODELS } from './back/backModels.js';
 import { modelParts } from './real/models.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { uberMaterial, uberAttrs } from './characters.js';
 
 export const MAX_LV = 100;
 // to 50 each level asks a little more; after it, each the same
@@ -192,11 +194,30 @@ function lookMat(key) {
   const [r, m] = KIND[kind] || [0.6, 0];
   return mat(c, r, m);
 }
-/** a modelled look as a group of meshes (one per material) */
-export function lookModel(name, set = LOOKS_MODELS) {
-  const g = new THREE.Group();
-  for (const q of modelParts(set[name], () => [1, 1])) g.add(new THREE.Mesh(q.geo, lookMat(q.mat)));
-  return g;
+/** a modelled look as one mesh: the materials' colour, roughness, metalness and glow
+ *  ride on the vertices of one material (the heroes' own, characters.js), so
+ *  a hat or a thing on the back is one draw (and one more for its shadow), not
+ *  one for each of its materials */
+const _merged = new Map();
+export function lookMerged(name, set = LOOKS_MODELS) {
+  const key = (set === LOOKS_MODELS ? 'l:' : 'b:') + name;
+  let geo = _merged.get(key);
+  if (!geo) {
+    const geos = modelParts(set[name], () => [1, 1]).map((q) => {
+      const m = lookMat(q.mat), g = new THREE.BufferGeometry();
+      g.setAttribute('position', q.geo.getAttribute('position'));
+      g.setAttribute('normal', q.geo.getAttribute('normal'));
+      uberAttrs(g, m, 'std', g.getAttribute('position').count);
+      m.dispose(); q.geo.dispose();
+      return g;
+    });
+    geo = mergeVertices(mergeGeometries(geos));
+    geos.forEach((g) => g.dispose());
+    _merged.set(key, geo);
+  }
+  // (a copy for each wearer: the cape's is bent every frame, and a hat taken
+  // off gives its geometry back)
+  return new THREE.Mesh(geo.clone(), uberMaterial('std'));
 }
 
 /** a hat for the unit head (y up, z forward); null for none */
@@ -207,27 +228,27 @@ export function makeHat(id) {
     case 'cap': case 'beanie': case 'phones': case 'cowboy': case 'tophat': case 'viking': case 'crown':
     case 'pirate': case 'chef': case 'sombrero': case 'grad': case 'bunny': case 'tiara': case 'jester':
     case 'antlers': case 'wizard': case 'samurai': case 'dragon':
-      g.add(lookModel(id));
+      g.add(lookMerged(id));
       break;
     case 'propeller': {
-      g.add(lookModel('propeller'));
-      const p = lookModel('propblade');
+      g.add(lookMerged('propeller'));
+      const p = lookMerged('propblade');
       p.position.y = 1.29;
       g.add(p);
       g.userData.anim = (t) => { p.rotation.y = t * 14; };
       break;
     }
     case 'party': {
-      const m = lookModel('party');
+      const m = lookMerged('party');
       m.rotation.z = -0.16; m.position.x = 0.12;
       g.add(m);
       break;
     }
     case 'flame': {
-      g.add(lookModel('flame'));
+      g.add(lookMerged('flame'));
       const tips = [];
       for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2, tip = lookModel('flametip');
+        const a = (i / 8) * Math.PI * 2, tip = lookMerged('flametip');
         tip.position.set(Math.sin(a) * 1.0, 0.6, Math.cos(a) * 1.0);
         tip.rotation.set(Math.cos(a) * -0.18, a, Math.sin(a) * 0.18);
         g.add(tip); tips.push(tip);
@@ -364,7 +385,7 @@ export function wearOutfit(view, id) {
 // the shoulder blades. A wing is one side (the right), the left its mirror; on
 // the animals the wings stand up from the back and the rest lies along it.
 const WINGS = { angel: 'angelwing', bat: 'batwing', butterfly: 'butterfly', phoenix: 'phoenixwing' };
-const backMesh = (name) => lookModel(name, BACK_MODELS);
+const backMesh = (name) => lookMerged(name, BACK_MODELS);
 export function makeBack(id) {
   const g = new THREE.Group();
   g.userData.anim = null;
@@ -824,6 +845,7 @@ export function makeGlider(chute = 'classic', wing = 'para') {
     for (const o of [...g.children]) { g.remove(o); o.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); }
     can = null;
     round = w === 'umbrella';
+    const rest = [];   // (everything but the canopy: one mesh, see lookMerged)
     for (const q of modelParts(LOOKS_MODELS[WING_MODEL[w]], () => [1, 1])) {
       if (q.mat.startsWith('canopy::')) {
         const p = q.geo.attributes.position, uv = new Float32Array(p.count * 2);
@@ -839,10 +861,19 @@ export function makeGlider(chute = 'classic', wing = 'para') {
         can = new THREE.Mesh(q.geo, new THREE.MeshStandardMaterial({ map: tex(g.chuteId), roughness: 0.7, emissive: 0x18344a, emissiveIntensity: 0.35, side: round || w === 'kite' ? THREE.DoubleSide : THREE.FrontSide }));
         g.add(can);
       } else {
-        const m = lookMat(q.mat);
-        if (w !== 'para') m.side = THREE.DoubleSide;
-        g.add(new THREE.Mesh(q.geo, m));
+        const m = lookMat(q.mat), r = new THREE.BufferGeometry();
+        r.setAttribute('position', q.geo.getAttribute('position'));
+        r.setAttribute('normal', q.geo.getAttribute('normal'));
+        uberAttrs(r, m, 'std', r.getAttribute('position').count);
+        m.dispose(); q.geo.dispose();
+        rest.push(r);
       }
+    }
+    if (rest.length) {
+      const geo = mergeVertices(mergeGeometries(rest)), m = uberMaterial('std');
+      rest.forEach((r) => r.dispose());
+      if (w !== 'para') m.side = THREE.DoubleSide;
+      g.add(new THREE.Mesh(geo, m));
     }
     g.canopy = can;
   };
