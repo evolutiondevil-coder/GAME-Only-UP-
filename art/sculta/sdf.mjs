@@ -28,6 +28,11 @@ export const rcone = (a, b, ra, rb) => (x, y, z) => {
   if (Math.sign(yv) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - ra;
   return (Math.sqrt(x2 * a2 * il2) + yv * rr) * il2 - ra;
 };
+// a box of half sizes h with its edges rounded by r
+export const rbox = (c, h, r) => (x, y, z) => {
+  const qx = Math.abs(x - c[0]) - h[0] + r, qy = Math.abs(y - c[1]) - h[1] + r, qz = Math.abs(z - c[2]) - h[2] + r;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r;
+};
 export const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
 export const U = (k, ...s) => (x, y, z) => s.reduce((d, g) => smin(d, g(x, y, z), k), Infinity);
 export const cut = (k, a, b) => (x, y, z) => -smin(-a(x, y, z), b(x, y, z), k);   // a without b
@@ -35,8 +40,10 @@ export const mirror = (g) => (x, y, z) => g(Math.abs(x), y, z);                 
 
 // ------------------------------------------------------------- slicing
 // sd: (x, y, z) in the game's frame; axis: 'y' (slices across y) or 'z';
-// box: [[x0, x1], [y0, y1], [z0, z1]] round the part; n: points round each slice
-export function slices(sd, axis, box, n, levels) {
+// box: [[x0, x1], [y0, y1], [z0, z1]] round the part; n: points round each slice.
+// opt.front (0..0.9): more points towards the front (+v); opt.dense(t): how
+// closely to stack the slices at t (1 = evenly; default: denser at the ends)
+export function slices(sd, axis, box, n, levels, opt = {}) {
   const ax = axis === 'y' ? 1 : 2, [u0, u1] = box[0], [v0, v1] = axis === 'y' ? box[2] : box[1];
   const at = (t, u, v) => (axis === 'y' ? sd(u, t, v) : sd(u, v, t));
   const G = 48;
@@ -56,15 +63,26 @@ export function slices(sd, axis, box, n, levels) {
     if (inside(t)) { if (lo === null) lo = t; hi = t; }
   }
   const out = [];
-  for (let k = 0; k < levels; k++) {
-    // denser near the ends, where the surface turns
-    const s = (1 - Math.cos(Math.PI * (k + 0.5) / levels)) / 2;
-    const t = lo + (hi - lo) * s;
+  // where the slices go: denser near the ends, where the surface turns (or by opt.dense)
+  const ts = [];
+  if (opt.dense) {
+    const N = 2000, cum = [0];
+    // (and closer at the ends too, where the surface turns)
+    const end = (s) => 1 + 2.5 * (Math.exp(-((s / 0.05) ** 2)) + Math.exp(-(((1 - s) / 0.05) ** 2)));
+    for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + opt.dense(lo + (hi - lo) * (i - 0.5) / N) * end((i - 0.5) / N));
+    for (let k = 0, i = 0; k < levels; k++) {
+      const want = cum[N] * (k + 0.5) / levels;
+      while (cum[i + 1] < want) i++;
+      ts.push(lo + (hi - lo) * (i + (want - cum[i]) / (cum[i + 1] - cum[i])) / N);
+    }
+  } else for (let k = 0; k < levels; k++) ts.push(lo + (hi - lo) * (1 - Math.cos(Math.PI * (k + 0.5) / levels)) / 2);
+  const fr = opt.front || 0;
+  for (const t of ts) {
     const c = inside(t);
     if (!c) continue;
     const poly = [];
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2, du = Math.sin(a), dv = Math.cos(a);
+      const q = (i / n) * Math.PI * 2, a = q - fr * Math.sin(q), du = Math.sin(a), dv = Math.cos(a);
       let r0 = 0, r1 = 0.002;
       while (at(t, c[0] + du * r1, c[1] + dv * r1) < 0 && r1 < 1) { r0 = r1; r1 *= 1.25; }
       for (let it = 0; it < 30; it++) { const m = (r0 + r1) / 2; if (at(t, c[0] + du * m, c[1] + dv * m) < 0) r0 = m; else r1 = m; }
@@ -97,8 +115,8 @@ export function loftOf(sl, axis) {
 export function partWriter(dir, who, gen) {
   mkdirSync(dir, { recursive: true });
   return (name, note, pieces) => {
-    const body = pieces.map(({ v, sd, sl, axis, box, n, levels, mat }) =>
-      `${v} = ${loftOf(sl || slices(sd, axis, box, n, levels), axis)}\n  | mat("${mat}")`).join('\n');
+    const body = pieces.map(({ v, sd, sl, axis, box, n, levels, mat, opt }) =>
+      `${v} = ${loftOf(sl || slices(sd, axis, box, n, levels, opt), axis)}\n  | mat("${mat}")`).join('\n');
     writeFileSync(new URL(name + '.sculta', dir), `# ${who}: ${note}\n# (written by art/sculta/${gen})\nunits("m")\n${body}\n`);
   };
 }
