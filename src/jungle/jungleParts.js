@@ -296,9 +296,11 @@ export function jungleParts(ctx) {
         break;
       }
       case 'fungus': {
-        // a shelf fungus on a dead tree: the tree stands under its back edge
-        const back = -c.r * 0.55;
-        P(cylinder(c.r * 0.5, top - 0.2 - (W - c.y - 1.2), 0.03, lib.tile('bark'), 12, hash(c.id, 1), hash(c.id, 2)).translate(back, (top - 0.2 + W - c.y - 1.2) / 2, 0), 'bark::6a5e4a');
+        // a big fungus on a dead tree: the tree stands under it, a little to the
+        // back, and ends inside the cap (its top hidden under the cap's dome,
+        // whose rim is well below the platform's top)
+        const back = -c.r * 0.15, tt = top - c.r * 0.32 + 0.06, tb = W - c.y - 1.2;
+        P(cylinder(c.r * 0.5, tt - tb, 0.03, lib.tile('bark'), 12, hash(c.id, 1), hash(c.id, 2)).translate(back, (tt + tb) / 2, 0), 'bark::6a5e4a');
         const cap = new THREE.SphereGeometry(c.r, 22, 8, 0, TAU, 0, Math.PI / 2).scale(1, 0.32, 1).translate(0, top - c.r * 0.32, 0);
         const p = cap.attributes.position;
         for (let i = 0; i < p.count; i++) if (p.getY(i) > top - 0.03) p.setY(i, top - 0.01);
