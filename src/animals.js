@@ -7,6 +7,8 @@
 // springy landing. The body height and tilt come from the legs, so the paws
 // stay on the ground while walking.
 import * as THREE from 'three';
+import { CAT_MODELS } from './cat/catModels.js';
+import { modelParts } from './real/models.js';
 import { lathe, limbGeo, sphere, rbox, add, fabric, std, zoned, gloss, glowMat, loft, loftZ, tube, torus, hring, cyl } from './characters.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -190,14 +192,29 @@ export function buildPincho() {
 }
 
 // ---------------------------------------------------------------- Panther
+// The cat's body, head, ears, legs, paws and tail are modelled
+// (art/sculta/cat-gen.mjs, packed into src/cat/catModels.js), a part for each
+// bone, in that bone's frame.
+function catPart(name, mat) {
+  return new THREE.Mesh(modelParts(CAT_MODELS[name], () => [1, 1])[0].geo, mat);
+}
+function catLeg(body, x, y, z, upN, a, lowN, b, mat) {
+  const u = new THREE.Group(); u.position.set(x, y, z); body.add(u);
+  u.add(catPart(upN, mat));
+  const l = new THREE.Group(); l.position.y = -a; u.add(l);
+  l.add(catPart(lowN, mat));
+  const p = new THREE.Group(); p.position.y = -b; l.add(p);
+  p.add(catPart('paw', mat));
+  return { u, l, p, a, b };
+}
 // A sleek black cat: blue-violet sheen, big glowing emerald eyes with slit
 // pupils, a dark collar with glowing emerald circuit lines and a medallion,
 // tall ears and a long tail curling at the tip.
 export function buildPanther() {
   const fur = zoned(new THREE.MeshPhysicalMaterial({
-    color: 0x0f0f1a, roughness: 0.55, metalness: 0, sheen: 0.85, sheenRoughness: 0.34, sheenColor: new THREE.Color(0x5250b8),
+    color: 0x0b0b12, roughness: 0.6, metalness: 0, sheen: 0.6, sheenRoughness: 0.38, sheenColor: new THREE.Color(0x3a3a7a),
     clearcoat: 0.15, clearcoatRoughness: 0.6,
-  }), [{ c: 0x1f2140, m: 'smoothstep(0.55, 1.0, sin(p.z * 140.0 + sin(p.y * 90.0 + p.x * 40.0) * 2.2) * sin(p.y * 70.0 - p.x * 30.0))', k: 0.55 }]);
+  }), [{ c: 0x191a33, m: 'smoothstep(0.55, 1.0, sin(p.z * 140.0 + sin(p.y * 90.0 + p.x * 40.0) * 2.2) * sin(p.y * 70.0 - p.x * 30.0))', k: 0.55 }]);
   const pad = std(0x2c2230, 0.6);
   const inner = fabric(0x3c2440, 0.7, 0.5);
   const EM = 0x19e07a;
@@ -209,33 +226,16 @@ export function buildPanther() {
   const glow = glowMat(0x2bff9a, 2.6);
 
   const r = quadRig({
-    scale: 0.9, lookH: 0.78, frameH: 0.95, camScale: 0.52, cat: true,
+    scale: 0.9, lookH: 0.74, frameH: 0.9, camScale: 0.52, cat: true,
     zF: 0.2, jYF: -0.05, zH: 0.22, jYH: -0.02, pawH: 0.028,
     neckRest: 0.85, headRest: -0.85, tailRest: 2.35,
   });
   const b = r.body;
-  // a long supple body: deep chest, a slim waist, rounded haunches
-  add(b, loftZ([
-    { z: -0.29, w: 0.03, y: 0.03, up: 0.03, dn: 0.03 },
-    { z: -0.268, w: 0.066, y: 0.024, up: 0.064, dn: 0.064 },
-    { z: -0.2, w: 0.082, y: 0.018, up: 0.078, dn: 0.076 },
-    { z: -0.09, w: 0.07, y: 0.02, up: 0.074, dn: 0.058 },
-    { z: 0.03, w: 0.074, y: 0.01, up: 0.074, dn: 0.074 },
-    { z: 0.15, w: 0.08, y: 0.0, up: 0.074, dn: 0.096 },
-    { z: 0.235, w: 0.072, y: 0.004, up: 0.07, dn: 0.09 },
-    { z: 0.285, w: 0.054, y: 0.014, up: 0.054, dn: 0.07 },
-    { z: 0.312, w: 0.026, y: 0.02, up: 0.026, dn: 0.032 },
-  ], 28), fur);
-  for (const sx of [-1, 1]) {
-    add(b, sphere(0.058, 0.5, 1.1, 1.0, 18, 12), fur, sx * 0.058, -0.035, 0.2, 0.25);
-    add(b, sphere(0.086, 0.62, 1.05, 1.18, 18, 12), fur, sx * 0.058, 0.0, -0.2);
-  }
+  // a long supple body: deep chest, a slim tucked waist, round haunches (modelled)
+  b.add(catPart('torso', fur));
   // neck with the collar: a dark band, glowing circuit lines, a medallion with a power sign
   const neck = new THREE.Group(); neck.position.set(0, 0.04, 0.24); b.add(neck);
-  add(neck, loft([
-    { y: -0.05, w: 0.058, f: 0.07, b: 0.056 }, { y: 0.0, w: 0.056, f: 0.064, b: 0.054 },
-    { y: 0.07, w: 0.05, f: 0.054, b: 0.048 }, { y: 0.13, w: 0.046, f: 0.048, b: 0.046, cap: 0.02 },
-  ], 24), fur);
+  neck.add(catPart('neck', fur));
   const band = zoned(gloss(0x10141a, 0.35, 0.6, 0.6), [
     { c: 0x2bff9a, e: 2.4, m: 'zIn(p.y, 0.0485, 0.0515) * step(0.18, fract(atan(p.x, p.z) * 1.4))' },
     { c: 0x2bff9a, e: 2.4, m: 'zIn(fract(atan(p.x, p.z) * 1.4), 0.17, 0.19) * zIn(p.y, 0.0415, 0.0515)' },
@@ -249,13 +249,9 @@ export function buildPanther() {
   add(neck, torus(0.0068, 0.0013, 5, 20, Math.PI * 1.55).rotateZ(Math.PI / 2 + Math.PI * 0.225), glow, 0, 0.039, 0.071, -0.1);
   add(neck, rbox(0.0026, 0.009, 0.002, 0.001), glow, 0, 0.044, 0.0712, -0.1);
   // head: round skull, broad cheeks, a short muzzle, huge emerald eyes, tall ears
-  const head = new THREE.Group(); head.position.y = 0.13; head.scale.setScalar(1.32); neck.add(head);
-  add(head, sphere(0.07, 1.06, 0.92, 0.98, 24, 18), fur, 0, 0.022, 0);
-  add(head, sphere(0.05, 1.28, 0.78, 0.9, 20, 14), fur, 0, -0.008, 0.018);
-  add(head, sphere(0.038, 1.08, 0.72, 0.78, 18, 12), fur, 0, -0.019, 0.04);
-  add(head, sphere(0.015, 1, 0.8, 0.9), fur, 0, -0.038, 0.054);                    // chin
+  const head = new THREE.Group(); head.position.y = 0.13; head.scale.setScalar(1.4); neck.add(head);
+  head.add(catPart('head', fur));                                                 // skull, cheeks, muzzle, chin (modelled)
   for (const sx of [-1, 1]) {
-    add(head, sphere(0.0175, 1, 0.82, 0.82), fur, sx * 0.015, -0.023, 0.064);      // whisker pads
     add(head, sphere(0.0235, 1, 0.9, 0.5, 20, 14), eyeM, sx * 0.032, 0.025, 0.054, 0, sx * 0.4, 0);
     add(head, sphere(0.0155, 1, 0.9, 0.36, 16, 10), irisM, sx * 0.0355, 0.025, 0.0612, 0, sx * 0.4, 0);
     add(head, sphere(0.0055, 0.75, 3.4, 0.32, 10, 8), pupil, sx * 0.0365, 0.025, 0.0648, 0, sx * 0.4, 0);
@@ -265,7 +261,8 @@ export function buildPanther() {
     for (let k = 0; k < 3; k++) {
       add(head, limbGeo(0.07, 0.0009, 0.0005, 0, 0.5, 4), whisker, sx * 0.026, -0.022 - k * 0.005, 0.066, 0.1 * (k - 1), 0, sx * (Math.PI / 2 + 0.12 - k * 0.12));
     }
-    const e = ear(0.046, 0.095, 0.34, fur, true, inner);
+    const e = new THREE.Group();
+    e.add(catPart('ear', fur), catPart('earin', inner));
     e.position.set(sx * 0.044, 0.06, -0.012); e.rotation.set(-0.12, 0, -sx * 0.32);
     e.children.forEach((m) => m.rotateY(-sx * 0.3));
     head.add(e); r.ears.push(e);
@@ -276,15 +273,18 @@ export function buildPanther() {
   // long slender legs and neat round paws
   const ru = { F: 0.05, H: -0.5 }, rl = { F: -0.05, H: 0.95 };
   for (const [side, sx] of [['L', 1], ['R', -1]]) {
-    r.legs[side + 'F'] = { ...leg(b, sx * 0.058, r.jYF, r.zF,
-      { len: 0.165, r0: 0.042, r1: 0.029, bulge: 0.004, mat: fur },
-      { len: 0.165, r0: 0.027, r1: 0.022, mat: fur }, { r: 0.031, mat: fur }), ru: ru.F, rl: rl.F };
-    r.legs[side + 'H'] = { ...leg(b, sx * 0.058, r.jYH, -r.zH,
-      { len: 0.195, r0: 0.064, r1: 0.034, bulge: 0.01, mat: fur },
-      { len: 0.205, r0: 0.029, r1: 0.022, mat: fur }, { r: 0.031, mat: fur }), ru: ru.H, rl: rl.H };
+    // (the lengths: as modelled, art/sculta/cat-gen.mjs)
+    r.legs[side + 'F'] = { ...catLeg(b, sx * 0.058, r.jYF, r.zF, 'fupper', 0.14, 'flower', 0.14, fur), ru: ru.F, rl: rl.F };
+    r.legs[side + 'H'] = { ...catLeg(b, sx * 0.058, r.jYH, -r.zH, 'hupper', 0.165, 'hlower', 0.175, fur), ru: ru.H, rl: rl.H };
   }
   // a long tail with a curl at the tip
-  r.tail = tail(b, 9, 0.062, 0.027, 0.016, fur, 0, 0.06, -0.28);
+  r.tail = [];
+  for (let i = 0, p = b; i < 9; i++) {
+    const g = new THREE.Group();
+    g.position.set(0, i ? -0.062 : 0.06, i ? 0 : -0.28);
+    g.add(catPart('tail' + i, fur)).children[0].userData.keep = true;
+    p.add(g); r.tail.push(g); p = g;
+  }
   return r;
 }
 

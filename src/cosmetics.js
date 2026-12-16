@@ -190,7 +190,7 @@ export function makeHat(id) {
 // is at and above that line, how wide, how deep and how high.
 const HAT_AT = {
   alex: { line: 0.14 }, mira: { line: 0.14 }, ivo: { line: 0.135 }, shade: { line: 0.135 }, spark: { line: 0.13 },
-  orbit: { line: 0.17 }, pincho: { line: 0.06, rx: 0.3, zmax: 0.04, s: 0.92 }, panther: { line: 0.055, rx: 0.3, zmax: 0.04, s: 0.86 },
+  orbit: { line: 0.17 }, pincho: { line: 0.06, rx: 0.3, zmax: 0.04, s: 0.92 }, panther: { line: 0.06, rx: 0.3, zmax: 0.04, s: 0.78 },
 };
 /** where the hero's head is, above the hat line (cached on the rig) */
 function headFit(rig, heroId) {
