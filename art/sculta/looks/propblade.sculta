@@ -1,0 +1,11 @@
+# The propeller of the propeller beanie (turns about z at the origin): a hub
+# and two twisted blades.
+units("m")
+hub = sphere(0.085, segs=12, rings=6)
+  | mat("plastic::ffc928")
+blade_a = box(0.48, 0.15, 0.025, at=(0.29, 0, 0), rot=(18, 0, 0))
+  | add(sphere(0.075, segs=8, rings=4, at=(0.53, 0, 0)) | scale(1, 1, 0.17))
+  | mat("plastic::e8323c")
+blade_b = box(0.48, 0.15, 0.025, at=(-0.29, 0, 0), rot=(-18, 0, 0))
+  | add(sphere(0.075, segs=8, rings=4, at=(-0.53, 0, 0)) | scale(1, 1, 0.17))
+  | mat("plastic::2f7fe0")

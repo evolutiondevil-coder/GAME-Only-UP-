@@ -989,6 +989,12 @@ body.world-real .lk-next b, body.world-real .lk.on small { color: #a8650a; }
 .mp-tag.tg-silver { box-shadow: 0 0 0 1.5px #d9e2ec, 0 0 10px rgba(220, 230, 240, 0.6); }
 .mp-tag.tg-gold { box-shadow: 0 0 0 1.5px #ffd23f, 0 0 12px rgba(255, 210, 63, 0.7); }
 .mp-tag.tg-diamond { box-shadow: 0 0 0 1.5px #8ff3ff, 0 0 14px rgba(140, 240, 255, 0.85); }
+.mp-tag.tg-ruby { box-shadow: 0 0 0 1.5px #ff3b5c, 0 0 12px rgba(255, 40, 80, 0.75); }
+.mp-tag.tg-emerald { box-shadow: 0 0 0 1.5px #2bff9a, 0 0 12px rgba(40, 255, 150, 0.75); }
+.mp-tag.tg-fire { box-shadow: 0 0 0 2px #ff7a1a, 0 0 14px rgba(255, 110, 20, 0.9), 0 -4px 14px rgba(255, 200, 60, 0.7); animation: tg-fire 0.5s ease-in-out infinite alternate; }
+@keyframes tg-fire { 0% { box-shadow: 0 0 0 2px #ff7a1a, 0 0 12px rgba(255, 110, 20, 0.8), 0 -3px 10px rgba(255, 200, 60, 0.6); } 100% { box-shadow: 0 0 0 2px #ffb23d, 0 0 18px rgba(255, 90, 20, 1), 0 -6px 16px rgba(255, 220, 90, 0.85); } }
+.mp-tag.tg-cosmic { background: linear-gradient(120deg, rgba(40, 10, 90, 0.85), rgba(10, 30, 90, 0.85), rgba(90, 10, 80, 0.85)); background-size: 300% 100%; box-shadow: 0 0 0 2px #b88cff, 0 0 18px rgba(180, 120, 255, 0.9); animation: tg-cosmic 4s linear infinite; }
+@keyframes tg-cosmic { 0% { background-position: 0% 0; filter: hue-rotate(0deg); } 100% { background-position: 300% 0; filter: hue-rotate(360deg); } }
 .mp-tag.tg-legend { box-shadow: 0 0 0 2px #ff9a3d, 0 0 16px rgba(255, 120, 60, 0.9); animation: tg-legend 2.4s linear infinite; }
 @keyframes tg-legend { 0% { filter: hue-rotate(0deg); } 100% { filter: hue-rotate(360deg); } }
 #mp-board b small { display: block; font-size: 9.5px; font-weight: 700; color: #ffe27a; text-align: right; }

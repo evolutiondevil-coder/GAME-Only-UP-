@@ -26,6 +26,7 @@ export class PlayerView {
   constructor(scene, { lights = true, blob = true, guideColor = 0x29f6ff, hero = 'alex', ghostMat = null } = {}) {
     this.scene = scene;
     this.holder = new THREE.Group();
+    this.holder.rotation.order = 'YXZ';   // (the turn first, then a flip about the hero's own side axis)
     scene.add(this.holder);
     this.pose = {};
     for (const j of JOINTS) this.pose[j] = 0;
@@ -93,7 +94,7 @@ export class PlayerView {
       for (const m of mats) m.dispose();
     }
     this.heroId = id;
-    this.rig = buildHero(id);
+    this.rig = buildHero(id, this.outfit);
     if (this.ghostMat) {
       const old = new Set();
       this.rig.root.traverse((o) => { if (o.isMesh) { old.add(o.material); o.material = this.ghostMat; o.castShadow = o.receiveShadow = false; o.renderOrder = 5; } });
@@ -115,32 +116,88 @@ export class PlayerView {
   onJump() { this.crouchV -= 1.5; }
   onLand(impact) { this.crouchV += Math.min(5.5, 1.2 + impact * 0.22); this.tuck = 0; }
   // the finish: hop for joy with the arms up (the animals bounce and wag)
-  startCheer() { this.cheer = 0; this.cheerEnd = 0; }
+  // (kind: the player's look, cosmetics.js 'cheer': hops, a dance, a bow, ...)
+  startCheer(kind = 'hop') {
+    this.cheer = 0; this.cheerEnd = 0;
+    // (the animals have no arms to dance, flex or bow with: they hop)
+    this.cheerKind = this.rig && this.rig.quad && (kind === 'dance' || kind === 'flex' || kind === 'bow') ? 'hop' : kind;
+  }
   stopCheer() { this.cheer = -1; this.cheerEnd = 0; }
+  // the looks screen: a few seconds of a celebration
+  previewCheer(kind) { this.startCheer(kind); this.cheerEnd = 4.2; }
   // an emote in multiplayer: a wave of the hand, or a short cheer (the animals: always the cheer)
   startEmote(kind) {
     if (kind === 'wave' && !this.rig.quad) { this.wave = 2.2; return; }
-    if (this.cheer < 0) { this.cheer = 0; this.cheerEnd = 2.1; }
+    if (this.cheer < 0) { this.cheer = 0; this.cheerEnd = 2.1; this.cheerKind = 'hop'; }
   }
   // where in the cheer: c how deep the crouch, a how high in the air (0..1),
   // hop the height off the ground, spin the turn on the third hop
   cheerPhase() {
-    const t = this.cheer, T0 = 0.55, per = 0.68, H = this.rig.quad ? 0.32 : 0.45;
-    if (t < T0) return { yes: true, c: 0.45 * Math.min(1, t / 0.12), a: 0, hop: 0, spin: 0 };
-    const k = Math.floor((t - T0) / per), u = (t - T0) / per - k;
+    const t = this.cheer, T0 = 0.55, per = 0.68, H = this.rig.quad ? 0.32 : 0.45, K = this.cheerKind || 'hop';
+    if (t < T0) return { yes: true, c: 0.45 * Math.min(1, t / 0.12), a: 0, hop: 0, spin: 0, flip: 0 };
+    const u0 = t - T0;
+    if (K === 'flip') {
+      // a backflip every turn: down, up high, over backwards, land
+      const P = 1.2, k = Math.floor(u0 / P), u = u0 / P - k;
+      const w = clamp((u - 0.22) / 0.62, 0, 1), sm = w * w * w * (w * (w * 6 - 15) + 10);
+      const c = u < 0.22 ? 0.6 * Math.min(1, u / 0.12) : u > 0.84 ? 0.6 * (1 - (u - 0.84) / 0.16) : 0;
+      return { yes: false, c, a: Math.sin(Math.PI * w), hop: H * 2.2 * 4 * w * (1 - w), spin: 0, flip: -sm * Math.PI * 2, k, tuck: Math.sin(Math.PI * w) };
+    }
+    if (K === 'spin') return { yes: false, c: 0, a: 0.6, hop: 0.03 * Math.abs(Math.sin(u0 * 4)), spin: u0 * Math.PI * 2 / 0.85 * Math.min(1, u0 / 0.4), flip: 0, k: 0 };
+    if (K === 'dance' || K === 'flex' || K === 'bow') return { yes: false, c: 0, a: 0, hop: K === 'dance' ? 0.05 * Math.abs(Math.sin(u0 * 7.5)) : 0, spin: 0, flip: 0, k: 0, u: u0 };
+    const k = Math.floor(u0 / per), u = u0 / per - k;
     const w = clamp((u - 0.2) / 0.68, 0, 1), a = Math.sin(Math.PI * w);
     const c = u < 0.2 ? 0.55 : u > 0.88 ? (0.55 * (u - 0.88)) / 0.12 : 0;
     const sm = w * w * (3 - 2 * w);
-    return { yes: false, c, a, hop: H * 4 * w * (1 - w), spin: k === 2 ? sm * Math.PI * 2 : 0, k };
+    return { yes: false, c, a, hop: H * 4 * w * (1 - w), spin: k === 2 ? sm * Math.PI * 2 : 0, flip: 0, k };
   }
 
   cheerPose(time) {
     const T = {};
     for (const j of JOINTS) T[j] = 0;
     const q = this.cheerPhase(), c = q.c, a = q.a;
+    const K = this.cheerKind || 'hop', u = q.u || 0;
     if (q.yes) {
       // "Yes!": one fist pumped up, the other pulled down
       Object.assign(T, { shRx: -2.35, shRz: -0.3, elR: -1.85, shLx: 0.3, shLz: 0.2, elL: -1.5, lean: 0.12, neck: -0.12, twist: -0.18 });
+    } else if (K === 'dance') {
+      // to a beat: arms pumping in turn, hips swaying, knees bouncing
+      const b = Math.sin(u * 7.5), h = Math.sin(u * 3.75);
+      Object.assign(T, {
+        shLx: -1.2 - 1.1 * Math.max(0, b), shRx: -1.2 - 1.1 * Math.max(0, -b), shLz: 0.5, shRz: -0.5,
+        elL: -1.3 + 0.6 * b, elR: -1.3 - 0.6 * b, roll: 0.16 * h, hipTwist: 0.3 * h, twist: -0.22 * h,
+        thL: -0.25 * Math.max(0, h), knL: 0.35 + 0.3 * Math.abs(b), thR: -0.25 * Math.max(0, -h), knR: 0.35 + 0.3 * Math.abs(b), anL: -0.2, anR: -0.2,
+        lean: 0.06, neck: -0.1 + 0.12 * Math.abs(b),
+      });
+      return T;
+    } else if (K === 'flex') {
+      // both arms up and curled: muscles, again and again
+      const p = 0.5 + 0.5 * Math.sin(u * 5);
+      Object.assign(T, {
+        shLx: -1.35 - 0.2 * p, shRx: -1.35 - 0.2 * p, shLz: 1.05, shRz: -1.05, elL: -1.7 - 0.5 * p, elR: -1.7 - 0.5 * p,
+        lean: -0.08 * p, neck: -0.2, thL: -0.12, thR: -0.12, knL: 0.2, knR: 0.2, anL: -0.05, anR: -0.05,
+      });
+      return T;
+    } else if (K === 'bow') {
+      // a deep bow, a hand on the heart, the other arm out wide; up, and again
+      const P = 2.0, w = (u % P) / P, d = w < 0.5 ? Math.sin(Math.PI * w / 0.5 / 2) : w < 0.75 ? 1 : 1 - (w - 0.75) / 0.25;
+      const e = d * d * (3 - 2 * d);
+      Object.assign(T, {
+        lean: 0.05 + 1.0 * e, neck: 0.15 * e, shRx: -0.75, shRz: 0.45, elR: -1.75,
+        shLx: -0.4 * e, shLz: 0.25 + 0.95 * e, elL: -0.2, thL: -0.15 * e, thR: -0.15 * e, knL: 0.1, knR: 0.1,
+      });
+      return T;
+    } else if (K === 'spin') {
+      // a pirouette: arms up in an arch, one foot drawn up to the knee
+      Object.assign(T, { shLx: -2.85, shRx: -2.85, shLz: 0.25, shRz: -0.25, elL: -0.6, elR: -0.6, thR: -0.55, knR: 1.5, anR: 0.3, thL: 0, knL: 0.05, lean: -0.04, neck: -0.15 });
+      return T;
+    } else if (K === 'flip') {
+      // the tuck over the top of the flip, arms thrown up as it starts
+      const tk = q.tuck || 0;
+      Object.assign(T, {
+        shLx: -2.6 + 1.6 * tk, shRx: -2.6 + 1.6 * tk, shLz: 0.4, shRz: -0.4, elL: -0.3 - 1.0 * tk, elR: -0.3 - 1.0 * tk,
+        thL: -1.5 * tk, thR: -1.5 * tk, knL: 2.0 * tk, knR: 2.0 * tk, anL: 0.3 * tk, anR: 0.3 * tk, lean: 0.4 * tk, neck: -0.2 * tk,
+      });
     } else {
       // both arms up in a V, waving at the top of each hop
       const wave = Math.sin(time * 13) * 0.14 * a;
@@ -253,19 +310,27 @@ export class PlayerView {
 
   update(dt, s, groundY, time) {
     const r = this.rig;
-    let hop = 0, spin = 0;
+    let hop = 0, spin = 0, flip = 0;
     if (this.wave > 0) this.wave = Math.max(0, this.wave - dt);
     // (an emote's cheer: over after a while, or at once when the hero runs or jumps)
-    if (this.cheerEnd && (this.cheer >= this.cheerEnd || !s.grounded || Math.hypot(s.vx, s.vz) > 1.2)) { this.cheer = -1; this.cheerEnd = 0; }
+    if (this.cheerEnd && (this.cheer >= this.cheerEnd || (!this.turntable && (!s.grounded || Math.hypot(s.vx, s.vz) > 1.2)))) { this.cheer = -1; this.cheerEnd = 0; }
     if (this.cheer >= 0) {
       this.cheer += dt;
       const q = this.cheerPhase();
-      hop = q.hop; spin = q.spin;
+      hop = q.hop; spin = q.spin; flip = q.flip || 0;
     }
     this.holder.position.set(s.x, s.y + hop, s.z);
     this.holder.rotation.y = (this.turntable ? this.turnYaw : s.facing) + spin;
+    // (a backflip turns the hero over about the middle of the body)
+    this.holder.rotation.x = flip;
+    if (flip) {
+      const hc = r.quad ? 0.3 : 0.95, yaw = this.holder.rotation.y, dz = -hc * Math.sin(flip);
+      this.holder.position.x += dz * Math.sin(yaw); this.holder.position.z += dz * Math.cos(yaw);
+      this.holder.position.y += hc * (1 - Math.cos(flip));
+    }
     const speed = Math.hypot(s.vx, s.vz);
     const st = { ...s, speed };
+    this.speedNow = this.turntable ? 0 : speed; this.airNow = !s.grounded && !s.hang && !this.turntable;
 
     // springs in small fixed steps: stable even after a long frame
     for (let rem = Math.min(dt, 0.1); rem > 1e-6; rem -= 1 / 240) {

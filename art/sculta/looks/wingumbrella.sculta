@@ -1,0 +1,19 @@
+# An umbrella for gliding (the paraglider's frame: top at the origin, the hands
+# on the handle at (+-0.14, 0, -1.25)): a round canopy of eight panels (the
+# player's colours, painted on in the game) sagging between eight ribs, a
+# ferrule on top, a long shaft and a crossbar handle.
+units("m")
+_R = 1.15
+def cz(r, a) = -0.05 - 0.5 * pow(r / _R, 1.8) - 0.07 * pow(r / _R, 4) * abs(sin(4 * a))
+canopy = sheet([[(r * sin(a), -r * cos(a), cz(r, a)) for a in [2 * pi * i / 64 for i in range(64)]] for r in [0.04, 0.2, 0.4, 0.6, 0.8, 0.95, 1.05, 1.15]], t=0.006, closed=true)
+  | mat("canopy::ffffff")
+ribs = [tube([(r * sin(k * pi / 4), -r * cos(k * pi / 4), cz(r, k * pi / 4) - 0.012) for r in [0.04, 0.3, 0.6, 0.9, 1.15]], r=0.009, segs=6) for k in range(8)]
+  | add([tube([(0, 0, -0.32), (0.55 * sin(k * pi / 4), -0.55 * cos(k * pi / 4), cz(0.55, 0) - 0.02)], r=0.006, segs=6) for k in range(8)])
+  | add([sphere(0.016, segs=6, rings=4, at=(1.15 * sin(k * pi / 4), -1.15 * cos(k * pi / 4), cz(1.15, 0) - 0.015)) for k in range(8)])
+  | mat("metal::c9d1d9")
+shaft = tube([(0, 0, 0.12), (0, 0, -1.25)], r=0.014, segs=8)
+  | add(cone(0.02, 0.004, 0.12, segs=8, at=(0, 0, 0.1)))
+  | mat("metal::8a9098")
+handle = cyl(0.026, 0.36, segs=10, axis=x, at=(0, 0, -1.25))
+  | add([sphere(0.03, segs=8, rings=5, at=(s * 0.18, 0, -1.25)) for s in [-1, 1]])
+  | mat("leather::4a2a18")

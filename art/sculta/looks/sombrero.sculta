@@ -1,0 +1,18 @@
+# A sombrero on a unit head (hat line z 0, radius 1, front -y): a very wide
+# straw brim rolled up at the edge, a tall rounded crown, red and green bands
+# and little pompoms all round the brim.
+units("m")
+brim = revolve([(1.0, 0.1), (1.6, 0.05), (2.0, 0.1), (2.24, 0.3), (2.3, 0.46), (2.24, 0.46), (2.15, 0.28), (1.95, 0.17), (1.6, 0.13), (1.0, 0.19)], segs=40)
+  | mat("felt::e4bd72")
+crown = revolve([(0, 0.1), (1.05, 0.1), (1.01, 0.6), (0.88, 1.1), (0.66, 1.5), (0.4, 1.7), (0, 1.74)], segs=28)
+  | mat("felt::d8ae62")
+red = pipe(1.07, 1.0, 0.16, segs=28, at=(0, 0, 0.3))
+  | add(torus(1.8, 0.035, segs=40, rings=4, at=(0, 0, 0.11)))
+  | mat("cloth::d8283a")
+green = pipe(1.05, 0.98, 0.1, segs=28, at=(0, 0, 0.45))
+  | add(torus(2.05, 0.03, segs=40, rings=4, at=(0, 0, 0.17)))
+  | mat("cloth::1f9a4a")
+poms_a = [icosphere(0.075, subdiv=1, at=(2.28 * sin(a * pi / 8), -2.28 * cos(a * pi / 8), 0.36)) for a in range(0, 16, 2)]
+  | mat("fur::ff4fa3")
+poms_b = [icosphere(0.075, subdiv=1, at=(2.28 * sin(a * pi / 8), -2.28 * cos(a * pi / 8), 0.36)) for a in range(1, 16, 2)]
+  | mat("fur::ffd23f")

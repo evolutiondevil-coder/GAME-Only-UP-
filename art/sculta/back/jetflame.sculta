@@ -1,0 +1,7 @@
+# The flame of a jetpack nozzle (its top at the origin, burning down -z): a
+# blue-white core in an orange plume.
+units("m")
+plume = revolve([(0, 0), (0.05, 0), (0.06, -0.08), (0.045, -0.2), (0.02, -0.32), (0, -0.38)], segs=12)
+  | mat("glow::ff7a1a")
+core = revolve([(0, 0.005), (0.03, 0.005), (0.032, -0.06), (0.018, -0.15), (0, -0.2)], segs=10)
+  | mat("glow::bfe8ff")

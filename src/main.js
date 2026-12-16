@@ -55,7 +55,7 @@ import { MP } from './mp/mp.js';
 import { MAX_PLAYERS } from './mp/net/room.js';
 import { Score, SCORE } from './score.js';
 import { createMenuRes } from './menuRes.js';
-import { Profile, COS, KINDS, levelOf, titleOf, wearHat, keepHat, Sparkles, trail, landing, preview as looksPreview, itemOf } from './cosmetics.js';
+import { Profile, COS, KINDS, levelOf, titleOf, wearHat, keepHat, wearBack, wearOutfit, Sparkles, trail, landing, preview as looksPreview, itemOf } from './cosmetics.js';
 import {
   POWERS, POWER, CLIMB_POWERS, PK_VERSION, PK_RESPAWN, PK_RADIUS, emptyEffects, sanitizeEffects, grant, active, consume, tickEffects,
   applyMods, worldRate, placePickups, PickupView, EffectsView, iconURL,
@@ -362,8 +362,11 @@ const profile = new Profile(baseStore);
 const sparkles = new Sparkles(scene);
 const trailAcc = { acc: 0 };
 view.castsShadow = realShadows;
+wearOutfit(view, profile.look.outfit);
 wearHat(view, profile.look.hat);
+wearBack(view, profile.look.back);
 fxView.setChute(profile.look.chute);
+fxView.setWing(profile.look.wing);
 
 const player = createPlayer(0, 0, 0);
 const inp = { mx: 0, mz: 0, jumpPressed: false, jumpHeld: false };
@@ -1109,7 +1112,7 @@ function mpHitToast(k, who) {
 function startCele() {
   player.vx = player.vz = 0;
   copyPrev();
-  view.startCheer();
+  view.startCheer(profile.look.cheer);
   $('hud').classList.add('hidden');
   $('btn-pause').classList.add('hidden');
   $('pcp-btn').classList.add('hidden');
@@ -1129,7 +1132,9 @@ function startCele() {
   G.cele = { t: 0, dur: 5.2, yaw, d: rig.curDist, aim: 0, done: false, face: player.facing, faceT: yaw };
   // the sky road: the hero rides the weather balloon up; the camera draws back to the curve of the Earth
   if (SKY) Object.assign(G.cele, { dur: 10, lift: 0, v: 0 });
-  fireworks.show(player.x, player.y, player.z, { x: -Math.sin(yaw), z: -Math.cos(yaw) }, 4.8);
+  const mega = profile.look.cheer === 'mega';
+  fireworks.show(player.x, player.y, player.z, { x: -Math.sin(yaw), z: -Math.cos(yaw) }, mega ? 5.4 : 4.8, mega);
+  if (mega) { landing(sparkles, 'gold', player.x, player.y, player.z, 1, heroTop()); landing(sparkles, 'confetti', player.x, player.y, player.z, 1, heroTop()); }
   // the marker over the goal has done its work (it would only stand in the way)
   if (world.goalGroup) world.goalGroup.visible = false;
   if (VOLCANO) world.eruptAt(world.time);   // the volcano erupts for you
@@ -1781,7 +1786,7 @@ function winScore(rec) {
 
 // ---------------------------------------------------------------- the looks (on the hero screen)
 let looksKind = 'hat', looksOpen = false, lookPrev = 0;
-const chuteShown = () => looksOpen && looksKind === 'chute';
+const chuteShown = () => looksOpen && (looksKind === 'chute' || looksKind === 'wing');
 function heroProfile() {
   const i = profile.info, L = getLang();
   $('hp-lv').textContent = i.lv;
@@ -1816,12 +1821,17 @@ function pickLook(id) {
   // show it: a hat is on the hero already; a trail or a landing plays round them; the paraglider opens a moment
   const h = view.holder.position;
   if (looksKind === 'trail' || looksKind === 'land') looksPreview(sparkles, looksKind, id, h.x, h.y, h.z, heroTop());
-  if (looksKind === 'chute') lookPrev = 2.2;
+  if (looksKind === 'chute' || looksKind === 'wing') lookPrev = 2.2;
+  if (looksKind === 'cheer') { lookPrev = 0; view.previewCheer(id); }
   mp.sendLook();
 }
 function applyLook() {
+  wearOutfit(view, profile.look.outfit);
   wearHat(view, profile.look.hat);
+  wearBack(view, profile.look.back);
+  shadowHero();
   fxView.setChute(profile.look.chute);
+  fxView.setWing(profile.look.wing);
 }
 
 // ---------------------------------------------------------------- camera
@@ -2886,7 +2896,7 @@ window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); 
 
 // Test hook, only with ?debug in the URL (used by the automated browser tests).
 if (/[?&]debug\b/.test(location.search)) {
-  window.__ns = { mp, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, get composer() { return composer; } };
+  window.__ns = { mp, applyLookDbg: () => applyLook(), glidePrev: () => { lookPrev = 3; }, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, get composer() { return composer; } };
 }
 
 // ---------------------------------------------------------------- boot

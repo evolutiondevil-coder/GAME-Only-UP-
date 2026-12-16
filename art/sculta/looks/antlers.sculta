@@ -1,0 +1,15 @@
+# Antlers on a unit head (hat line z 0, radius 1, front -y): a brown headband
+# and two branching antlers with three tines each, a rough burr at the base.
+units("m")
+band = arc_tube(center=(0, 0, 0), rx=1.06, rz=1.0, start=6, end=174, r=0.06, segs=6)
+  | mat("leather::5a3a22")
+def antler(s) = [tube([(s * 0.48, 0.05, 0.82), (s * 0.72, 0.15, 1.3), (s * 0.95, 0.28, 1.75), (s * 1.02, 0.42, 2.12)], r=0.1, segs=8),
+  tube([(s * 0.7, 0.14, 1.25), (s * 0.58, -0.12, 1.58), (s * 0.55, -0.28, 1.75)], r=0.08, segs=7),
+  tube([(s * 0.92, 0.26, 1.68), (s * 0.82, 0.05, 1.98), (s * 0.78, -0.05, 2.12)], r=0.075, segs=7),
+  tube([(s * 0.99, 0.38, 1.98), (s * 1.22, 0.36, 2.2), (s * 1.34, 0.36, 2.3)], r=0.07, segs=7),
+  sphere(0.1, segs=8, rings=5, at=(s * 1.02, 0.42, 2.12)), sphere(0.08, segs=8, rings=5, at=(s * 0.55, -0.28, 1.75)),
+  sphere(0.075, segs=8, rings=5, at=(s * 0.78, -0.05, 2.12)), sphere(0.07, segs=8, rings=5, at=(s * 1.34, 0.36, 2.3))]
+antlers = antler(1) + antler(-1)
+  | mat("horn::a8774a")
+burrs = [torus(0.12, 0.05, segs=12, rings=5, at=(s * 0.5, 0.06, 0.86), rot=(0, s * 25, 0)) for s in [-1, 1]]
+  | mat("horn::6e4a2a")

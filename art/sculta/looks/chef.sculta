@@ -1,0 +1,11 @@
+# A chef's toque on a unit head (hat line z 0, radius 1, front -y): a pleated
+# white band and a big soft puffed top.
+units("m")
+band = pipe(1.06, 0.98, 0.56, segs=28, at=(0, 0, 0.28))
+  | mat("cloth::f4f4ef")
+pleats = [cyl(0.04, 0.56, segs=5, at=(1.07 * sin(a * pi / 12), -1.07 * cos(a * pi / 12), 0.28)) for a in range(24)]
+  | mat("cloth::e6e6e0")
+puff = [icosphere(0.6, subdiv=2, at=(0.56 * sin(a * pi / 3 + 0.3), -0.56 * cos(a * pi / 3 + 0.3), 1.0)) for a in range(6)]
+  | add(icosphere(0.72, subdiv=2, at=(0, 0, 1.25)))
+  | add(cyl(0.98, 0.5, segs=28, at=(0, 0, 0.68)))
+  | mat("cloth::fbfbf8")

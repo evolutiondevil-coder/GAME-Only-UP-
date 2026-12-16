@@ -8,13 +8,16 @@
 // Kept in the device's storage ('profile'), for every map at once.
 import * as THREE from 'three';
 import { LOOKS_MODELS } from './looks/looksModels.js';
+import { BACK_MODELS } from './back/backModels.js';
 import { modelParts } from './real/models.js';
 
-export const MAX_LV = 50;
+export const MAX_LV = 100;
+// to 50 each level asks a little more; after it, each the same
+const XP50 = 1500 * 49 + 500 * 49 * 48, FLAT = 50000;
 /** experience from level lv to the next */
-export const need = (lv) => 1500 + 1000 * (lv - 1);
+export const need = (lv) => (lv < 50 ? 1500 + 1000 * (lv - 1) : FLAT);
 /** experience needed to reach level lv */
-export const xpAt = (lv) => 1500 * (lv - 1) + 500 * (lv - 1) * (lv - 2);
+export const xpAt = (lv) => (lv <= 50 ? 1500 * (lv - 1) + 500 * (lv - 1) * (lv - 2) : XP50 + FLAT * (lv - 50));
 /** the level for an amount of experience: { lv, into, need } */
 export function levelOf(xp) {
   xp = Math.max(0, +xp || 0);
@@ -28,39 +31,75 @@ export const TITLES = [
   [1, 'Новак', 'Rookie'], [3, 'Катерач', 'Climber'], [6, 'Скачач', 'Jumper'], [10, 'Изследовател', 'Explorer'],
   [15, 'Покорител', 'Conqueror'], [20, 'Майстор на скока', 'Jump master'], [25, 'Небесен бегач', 'Sky runner'],
   [30, 'Легенда', 'Legend'], [40, 'Безсмъртен', 'Immortal'], [50, 'Върхът', 'The Summit'],
+  [60, 'Покорител на облаците', 'Cloud conqueror'], [70, 'Звезден скачач', 'Star jumper'], [80, 'Пазител на кулата', 'Keeper of the tower'],
+  [90, 'Митичен', 'Mythic'], [100, 'Безкраен', 'Infinite'],
 ];
 export const titleOf = (lv, lang) => { let r = TITLES[0]; for (const x of TITLES) if (lv >= x[0]) r = x; return lang === 'en' ? r[2] : r[1]; };
 
-// the looks: [id, level, icon, bg, en]
+// the looks: [id, level, icon, bg, en]; every level from 2 to 100 brings
+// something (every tenth from 50 on, something big)
 const L = (id, lv, icon, bg, en) => ({ id, lv, icon, bg, en });
 export const COS = {
   hat: [
     L('none', 1, '🚫', 'Без шапка', 'No hat'), L('cap', 2, '🧢', 'Каскет', 'Cap'), L('beanie', 6, '🧶', 'Шапка с помпон', 'Bobble hat'),
     L('party', 9, '🥳', 'Парти шапка', 'Party hat'), L('phones', 12, '🎧', 'Слушалки', 'Headphones'), L('cowboy', 15, '🤠', 'Каубойска шапка', 'Cowboy hat'),
     L('tophat', 19, '🎩', 'Цилиндър', 'Top hat'), L('viking', 23, '⚔️', 'Викингски шлем', 'Viking helmet'), L('crown', 27, '👑', 'Корона', 'Crown'),
-    L('halo', 30, '😇', 'Ореол', 'Halo'), L('flame', 40, '🔥', 'Огнена корона', 'Crown of fire'),
+    L('halo', 30, '😇', 'Ореол', 'Halo'), L('pirate', 32, '🏴‍☠️', 'Пиратска шапка', 'Pirate hat'), L('flame', 40, '🔥', 'Огнена корона', 'Crown of fire'),
+    L('chef', 42, '👨‍🍳', 'Готварска шапка', 'Chef hat'), L('sombrero', 48, '🌵', 'Сомбреро', 'Sombrero'), L('propeller', 53, '🚁', 'Шапка с перка', 'Propeller cap'),
+    L('grad', 58, '🎓', 'Абсолвентска шапка', 'Graduation cap'), L('bunny', 62, '🐰', 'Зайчешки уши', 'Bunny ears'), L('tiara', 68, '💍', 'Диадема', 'Tiara'),
+    L('jester', 73, '🃏', 'Шутовска шапка', 'Jester hat'), L('antlers', 78, '🦌', 'Еленови рога', 'Antlers'), L('wizard', 85, '🧙', 'Магьоснишка шапка', 'Wizard hat'),
+    L('samurai', 96, '🏯', 'Самурайски шлем', 'Samurai helmet'), L('dragon', 98, '🐉', 'Драконов шлем', 'Dragon helmet'),
   ],
   trail: [
     L('none', 1, '🚫', 'Без следа', 'No trail'), L('spark', 3, '✨', 'Искри', 'Sparks'), L('bubble', 7, '🫧', 'Мехурчета', 'Bubbles'),
     L('fire', 13, '🔥', 'Пламъци', 'Flames'), L('stars', 17, '⭐', 'Звезди', 'Stars'), L('hearts', 21, '💖', 'Сърца', 'Hearts'),
-    L('rainbow', 26, '🌈', 'Дъга', 'Rainbow'), L('neon', 35, '💠', 'Неон', 'Neon'),
+    L('rainbow', 26, '🌈', 'Дъга', 'Rainbow'), L('leaves', 31, '🍃', 'Листа', 'Leaves'), L('neon', 35, '💠', 'Неон', 'Neon'),
+    L('snow', 41, '❄️', 'Снежинки', 'Snowflakes'), L('notes', 49, '🎵', 'Ноти', 'Music notes'), L('butterfly', 56, '🦋', 'Пеперуди', 'Butterflies'),
+    L('pixels', 63, '👾', 'Пиксели', 'Pixels'), L('lightning', 71, '⚡', 'Мълнии', 'Lightning'), L('petals', 79, '🌸', 'Цветчета', 'Blossoms'),
+    L('comet', 88, '☄️', 'Комета', 'Comet'),
   ],
   land: [
     L('none', 1, '🚫', 'Без ефект', 'No effect'), L('puff', 4, '💨', 'Облаче прах', 'Dust puff'), L('stars', 8, '🌟', 'Звездички', 'Starburst'),
     L('confetti', 14, '🎊', 'Конфети', 'Confetti'), L('hearts', 18, '💗', 'Сърчица', 'Hearts'), L('shock', 22, '⚡', 'Ударна вълна', 'Shockwave'),
-    L('gold', 28, '🪙', 'Златни монети', 'Gold coins'),
+    L('gold', 28, '🪙', 'Златни монети', 'Gold coins'), L('splash', 34, '💦', 'Плясък', 'Splash'), L('flowers', 43, '🌼', 'Цветя', 'Flowers'),
+    L('ice', 51, '🧊', 'Лед', 'Ice'), L('lava', 59, '🌋', 'Лава', 'Lava'), L('notes', 67, '🎶', 'Музика', 'Music'),
+    L('pixels', 75, '🕹️', 'Пикселен взрив', 'Pixel burst'), L('rainbow', 83, '🌈', 'Дъгов кръг', 'Rainbow ring'), L('meteor', 93, '☄️', 'Метеор', 'Meteor'),
   ],
   chute: [
     L('classic', 1, '🪂', 'Класически', 'Classic'), L('sunset', 5, '🌅', 'Залез', 'Sunset'), L('forest', 11, '🌲', 'Гора', 'Forest'),
     L('royal', 16, '💜', 'Кралски', 'Royal'), L('rainbow', 24, '🌈', 'Дъга', 'Rainbow'), L('night', 33, '🌌', 'Нощно небе', 'Night sky'),
+    L('candy', 36, '🍭', 'Бонбон', 'Candy'), L('ocean', 52, '🌊', 'Океан', 'Ocean'), L('aurora', 64, '🌠', 'Северно сияние', 'Aurora'),
+    L('galaxy', 76, '🪐', 'Галактика', 'Galaxy'), L('phoenix', 87, '🔥', 'Феникс', 'Phoenix'), L('legend', 97, '🏆', 'Легендарен', 'Legendary'),
+  ],
+  wing: [
+    L('para', 1, '🪂', 'Парапланер', 'Paraglider'), L('dragon', 70, '🐲', 'Драконови криле', 'Dragon wings'), L('leaf', 86, '🍃', 'Голям лист', 'Giant leaf'),
+    L('umbrella', 92, '☂️', 'Чадър', 'Umbrella'), L('kite', 94, '🪁', 'Хвърчило', 'Kite'),
+  ],
+  back: [
+    L('none', 1, '🚫', 'Нищо', 'Nothing'), L('cape', 25, '🦸', 'Наметало', 'Cape'), L('backpack', 39, '🎒', 'Раница', 'Backpack'),
+    L('angel', 50, '👼', 'Ангелски криле', 'Angel wings'), L('guitar', 55, '🎸', 'Китара', 'Guitar'), L('bat', 65, '🦇', 'Прилепови криле', 'Bat wings'),
+    L('quiver', 72, '🏹', 'Колчан', 'Quiver'), L('butterfly', 77, '🦋', 'Крилца на пеперуда', 'Butterfly wings'), L('jetpack', 80, '🚀', 'Реактивна раница', 'Jetpack'),
+    L('sword', 84, '🗡️', 'Катана', 'Katana'), L('phoenix', 95, '🔥', 'Криле на феникс', 'Phoenix wings'),
+  ],
+  outfit: [
+    L('own', 1, '👕', 'Собствен', 'Own colours'), L('fire', 29, '🔥', 'Огнен', 'Fire'), L('ocean', 38, '🌊', 'Океан', 'Ocean'),
+    L('forest', 46, '🌲', 'Горски', 'Forest'), L('candy', 54, '🍬', 'Бонбонен', 'Candy'), L('gold', 60, '🏆', 'Златен', 'Gold'),
+    L('royal', 66, '👑', 'Кралски', 'Royal'), L('shadow', 74, '🌑', 'Сянка', 'Shadow'), L('snow', 81, '⛄', 'Снежен', 'Snow'),
+    L('neon', 91, '💡', 'Неонов', 'Neon'), L('cosmic', 100, '🌌', 'Космически', 'Cosmic'),
+  ],
+  cheer: [
+    L('hop', 1, '🙌', 'Скок от радост', 'Happy hops'), L('dance', 37, '💃', 'Танц', 'Dance'), L('flex', 47, '💪', 'Мускули', 'Flex'),
+    L('bow', 57, '🙇', 'Поклон', 'Bow'), L('spin', 69, '🌀', 'Пирует', 'Spin'), L('flip', 82, '🤸', 'Салто', 'Backflip'),
+    L('mega', 90, '🎆', 'Мега заря', 'Mega fireworks'),
   ],
   tag: [
     L('plain', 1, '🏷️', 'Обикновена', 'Plain'), L('silver', 10, '🥈', 'Сребърна', 'Silver'), L('gold', 20, '🥇', 'Златна', 'Gold'),
-    L('diamond', 30, '💎', 'Диамантена', 'Diamond'), L('legend', 45, '🌟', 'Легендарна', 'Legendary'),
+    L('diamond', 30, '💎', 'Диамантена', 'Diamond'), L('ruby', 44, '❤️', 'Рубинена', 'Ruby'), L('legend', 45, '🌟', 'Легендарна', 'Legendary'),
+    L('emerald', 61, '💚', 'Изумрудена', 'Emerald'), L('fire', 89, '🔥', 'Огнена', 'Fiery'), L('cosmic', 99, '🌌', 'Космическа', 'Cosmic'),
   ],
 };
-export const KINDS = ['hat', 'trail', 'land', 'chute', 'tag'];
-export const DEFAULT_LOOK = { hat: 'none', trail: 'none', land: 'none', chute: 'classic', tag: 'plain' };
+export const KINDS = ['hat', 'outfit', 'back', 'trail', 'land', 'chute', 'wing', 'cheer', 'tag'];
+export const DEFAULT_LOOK = { hat: 'none', outfit: 'own', back: 'none', trail: 'none', land: 'none', chute: 'classic', wing: 'para', cheer: 'hop', tag: 'plain' };
 export const itemOf = (kind, id) => (COS[kind] || []).find((x) => x.id === id) || null;
 
 /** a look from anywhere (a friend's message, an old save): only known things, each allowed at that level */
@@ -81,6 +120,21 @@ export const CHUTES = {
   royal: ['#5b2a86', '#f2c14e', '#7d3cbf', '#f2c14e', '#5b2a86', '#f2c14e', '#7d3cbf', '#f2c14e'],
   rainbow: ['#ff4d4d', '#ff9f3d', '#ffe14d', '#5ee06b', '#3dc8ff', '#5b6bff', '#b45bff', '#ff5bc8'],
   night: ['#0d1033', '#2b2f7a', '#0d1033', '#29f6ff', '#0d1033', '#2b2f7a', '#0d1033', '#ff2bd6'],
+  candy: ['#ff8fc7', '#ffffff', '#8fe3ff', '#ffffff', '#fff08f', '#ffffff', '#b98fff', '#ffffff'],
+  ocean: ['#04395e', '#0a7bb5', '#38c3e8', '#e8fbff', '#04395e', '#0a7bb5', '#38c3e8', '#e8fbff'],
+  aurora: ['#0b1a2e', '#2bf5a5', '#0b1a2e', '#3dd8ff', '#0b1a2e', '#b65bff', '#0b1a2e', '#2bf5a5'],
+  galaxy: ['#14062b', '#3b1670', '#7a2fb8', '#ff6bd6', '#14062b', '#3b1670', '#2a5bd6', '#9be7ff'],
+  phoenix: ['#7a0d0d', '#d62a12', '#ff7a1a', '#ffc23d', '#fff2a8', '#ffc23d', '#ff7a1a', '#d62a12'],
+  legend: ['#1a1408', '#f2c14e', '#1a1408', '#ffffff', '#1a1408', '#f2c14e', '#1a1408', '#ff4d6d'],
+};
+
+// The outfits: the colours of a hero's clothes (characters.js paints them,
+// a: the main colour, b: the trim); the animals take the trim on their collar.
+export const OUTFITS = {
+  fire: { a: 0xc81e1e, b: 0xffb21a }, ocean: { a: 0x0e4d8c, b: 0x3fe0ff }, forest: { a: 0x2f5d2a, b: 0xb68a3c },
+  candy: { a: 0xff7ab8, b: 0x7fe8d8 }, gold: { a: 0xd9a521, b: 0x2a2018, metal: true }, royal: { a: 0x4b1f86, b: 0xf2c14e },
+  shadow: { a: 0x15161a, b: 0xb3122e }, snow: { a: 0xeef3f8, b: 0x6fc4ff }, neon: { a: 0x121418, b: 0x39ff8e, glow: true },
+  cosmic: { a: 0x1b0f45, b: 0xff5bd8, glow: true, stars: true },
 };
 
 // ---------------------------------------------------------------- the profile
@@ -130,7 +184,7 @@ const glow = (color, k = 1.6) => new THREE.MeshStandardMaterial({ color: 0x00000
 // the modelled materials: "kind::rrggbb" -> [roughness, metalness]
 const KIND = {
   cloth: [0.82, 0], cord: [0.7, 0], strap: [0.75, 0], wool: [0.95, 0], fur: [1, 0], paper: [0.62, 0], felt: [0.9, 0], leather: [0.5, 0], plastic: [0.38, 0.1],
-  metal: [0.32, 0.85], gold: [0.24, 0.95], gem: [0.12, 0.1], pearl: [0.3, 0], velvet: [0.88, 0], horn: [0.55, 0], char: [0.8, 0.2],
+  metal: [0.32, 0.85], gold: [0.24, 0.95], gem: [0.12, 0.1], pearl: [0.3, 0], velvet: [0.88, 0], horn: [0.55, 0], char: [0.8, 0.2], leaf: [0.6, 0],
 };
 function lookMat(key) {
   const [kind, hex] = key.split('::'), c = parseInt(hex, 16);
@@ -139,9 +193,9 @@ function lookMat(key) {
   return mat(c, r, m);
 }
 /** a modelled look as a group of meshes (one per material) */
-export function lookModel(name) {
+export function lookModel(name, set = LOOKS_MODELS) {
   const g = new THREE.Group();
-  for (const q of modelParts(LOOKS_MODELS[name], () => [1, 1])) g.add(new THREE.Mesh(q.geo, lookMat(q.mat)));
+  for (const q of modelParts(set[name], () => [1, 1])) g.add(new THREE.Mesh(q.geo, lookMat(q.mat)));
   return g;
 }
 
@@ -151,8 +205,18 @@ export function makeHat(id) {
   g.userData.anim = null;
   switch (id) {
     case 'cap': case 'beanie': case 'phones': case 'cowboy': case 'tophat': case 'viking': case 'crown':
+    case 'pirate': case 'chef': case 'sombrero': case 'grad': case 'bunny': case 'tiara': case 'jester':
+    case 'antlers': case 'wizard': case 'samurai': case 'dragon':
       g.add(lookModel(id));
       break;
+    case 'propeller': {
+      g.add(lookModel('propeller'));
+      const p = lookModel('propblade');
+      p.position.y = 1.29;
+      g.add(p);
+      g.userData.anim = (t) => { p.rotation.y = t * 14; };
+      break;
+    }
     case 'party': {
       const m = lookModel('party');
       m.rotation.z = -0.16; m.position.x = 0.12;
@@ -246,6 +310,7 @@ export function wearHat(view, id) {
   }
   view.hatId = id;
   view.hatHero = view.heroId;
+  view.hatRig = rig;
   // a hero with a hat of their own (Ivo's hard hat) takes it off for the player's
   // (merged into the hero's skinned body, characters.js, its group is a bone:
   // shrunk to nothing to hide it)
@@ -263,42 +328,225 @@ export function wearHat(view, id) {
   view.hatObj = h;
   if (view.castsShadow) h.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 }
-/** keep the hat on after the hero changed (setHero builds a new body) */
+/** keep the hat (and the thing on the back) on after the hero changed
+ *  (setHero builds a new body), and move them */
 export function keepHat(view, time) {
-  if (view.hatId && view.hatId !== 'none' && (view.hatHero !== view.heroId || (view.hatObj && !view.hatObj.parent))) wearHat(view, view.hatId);
+  if (view.hatId && view.hatId !== 'none' && (view.hatHero !== view.heroId || view.hatRig !== view.rig)) wearHat(view, view.hatId);
   const h = view.hatObj;
   if (h && h.userData.anim) h.userData.anim(time);
+  if (view.backId && view.backId !== 'none' && view.backRig !== view.rig) wearBack(view, view.backId);
+  const b = view.backObj;
+  if (b && b.userData.anim) b.userData.anim(time, view);
+}
+function dropObj(o) {
+  if (!o) return;
+  o.parent && o.parent.remove(o);
+  o.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } });
+}
+
+/** a hero's clothes in an outfit's colours (characters.js paints them as the
+ *  body is built: a new body, then the hat and the back again) */
+export function wearOutfit(view, id) {
+  const o = OUTFITS[id] ? id : 'own';
+  if ((view.outfit || 'own') === o) return;
+  view.outfit = o;
+  if (view.rig && view.heroId) {
+    const hat = view.hatId, back = view.backId;
+    view.setHero(view.heroId);
+    if (hat) wearHat(view, hat);
+    if (back) wearBack(view, back);
+  }
+}
+
+// ---------------------------------------------------------------- on the back
+// Modelled (art/sculta/back/, src/back/backModels.js) in metres for a person's
+// back: x across, y up, -z away from the back, the origin on the back between
+// the shoulder blades. A wing is one side (the right), the left its mirror; on
+// the animals the wings stand up from the back and the rest lies along it.
+const WINGS = { angel: 'angelwing', bat: 'batwing', butterfly: 'butterfly', phoenix: 'phoenixwing' };
+const backMesh = (name) => lookModel(name, BACK_MODELS);
+export function makeBack(id) {
+  const g = new THREE.Group();
+  g.userData.anim = null;
+  g.userData.up = !!WINGS[id];
+  if (WINGS[id]) {
+    const piv = [];
+    for (const sx of [1, -1]) {
+      const side = new THREE.Group(), p = new THREE.Group();
+      side.scale.x = sx; side.position.x = 0.05 * sx;
+      p.add(backMesh(WINGS[id]));
+      side.add(p); g.add(side); piv.push(p);
+    }
+    const fast = id === 'butterfly' ? 2.2 : 1;
+    let ph = 0, last = 0;
+    g.userData.anim = (t, v) => {
+      const air = v && v.airNow ? 1 : 0, dt = Math.min(0.1, Math.max(0, t - last));
+      last = t;
+      ph += dt * fast * (air ? 9 : 2.2);
+      const a = (air ? 0.12 : 0.32) + (air ? 0.38 : 0.1) * Math.sin(ph);
+      for (const p of piv) p.rotation.y = a;
+    };
+    return g;
+  }
+  switch (id) {
+    case 'cape': {
+      const m = backMesh('cape');
+      g.add(m);
+      const parts = [];
+      m.traverse((o) => { if (o.isMesh) parts.push({ a: o.geometry.attributes.position, b: o.geometry.attributes.position.array.slice() }); });
+      let k = 0, last = 0;
+      g.userData.anim = (t, v) => {
+        const dt = Math.min(0.1, Math.max(0, t - last));
+        last = t;
+        const want = v ? Math.min(1, (v.speedNow || 0) / 6) * 0.85 + (v.airNow ? 0.35 : 0) : 0;
+        k += (want - k) * Math.min(1, dt * 4);
+        const flat = g.userData.flat;
+        for (const { a, b } of parts) {
+          for (let i = 0; i < a.count; i++) {
+            const y = b[i * 3 + 1], z = b[i * 3 + 2], d = Math.max(0, 0.14 - y);
+            const f = (flat ? 0.04 : 0.12 + k * (0.35 + 0.9 * d)) * d + 0.025 * d * Math.sin(t * (3 + 6 * k) - d * 6);
+            a.array[i * 3 + 1] = y + d * (1 - Math.cos(f)) * 0.9;
+            a.array[i * 3 + 2] = z - Math.sin(f) * d * 1.2;
+          }
+          a.needsUpdate = true;
+        }
+      };
+      break;
+    }
+    case 'jetpack': {
+      g.add(backMesh('jetpack'));
+      const fl = [];
+      for (const sx of [-1, 1]) {
+        const f = backMesh('jetflame');
+        f.position.set(sx * 0.095, -0.26, -0.13);
+        g.add(f); fl.push(f);
+      }
+      let k = 0, last = 0;
+      g.userData.anim = (t, v) => {
+        const dt = Math.min(0.1, Math.max(0, t - last));
+        last = t;
+        k += ((v && v.airNow ? 1 : 0.12) - k) * Math.min(1, dt * 8);
+        fl.forEach((f, i) => { const s = k * (0.85 + 0.25 * Math.sin(t * 37 + i * 2)); f.scale.set(0.8 + 0.3 * k, Math.max(0.01, s), 0.8 + 0.3 * k); f.visible = k > 0.05; });
+      };
+      break;
+    }
+    case 'backpack': case 'guitar': case 'quiver': case 'sword':
+      g.add(backMesh(id));
+      break;
+    default: return null;
+  }
+  return g;
+}
+// where the back is: on a person between the shoulder blades (measured on the
+// hero's own body and clothes), on an animal on top of the body
+function backFit(rig, heroId) {
+  if (rig.backFit && rig.backFit.id === heroId) return rig.backFit;
+  const quad = !!rig.quad, bone = quad ? rig.body : rig.spine;
+  let zMin = Infinity, yMax = -Infinity, z0 = Infinity, z1 = -Infinity;
+  const v = new THREE.Vector3();
+  const take = (x, y, z) => {
+    if (quad) { if (Math.abs(x) < 0.04) { yMax = Math.max(yMax, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } }
+    else if (Math.abs(x) < 0.09 && y > 0.17 && y < 0.33) zMin = Math.min(zMin, z);
+  };
+  rig.root.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const p = o.geometry.attributes.position;
+    if (o.isSkinnedMesh) {
+      const si = o.geometry.attributes.skinIndex, k = o.skeleton.bones.indexOf(bone);
+      if (k < 0 || !si) return;
+      for (let i = 0; i < p.count; i++) if (si.getX(i) === k) take(p.getX(i), p.getY(i), p.getZ(i));
+    } else if (o.parent === bone) {
+      o.updateMatrix();
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); take(v.x, v.y, v.z); }
+    }
+  });
+  const s = quad ? (heroId === 'panther' ? 0.5 : 0.55) : 1;
+  rig.backFit = quad
+    ? { id: heroId, pos: new THREE.Vector3(0, (yMax > -1e9 ? yMax : 0.1) - 0.005, z0 < z1 ? z0 + (z1 - z0) * 0.55 : 0), s, quad }
+    : { id: heroId, pos: new THREE.Vector3(0, 0.25, (zMin < 1e9 ? zMin : -0.12) + 0.006), s, quad };
+  return rig.backFit;
+}
+/** put something on a hero's back (PlayerView); 'none' takes it off */
+export function wearBack(view, id) {
+  dropObj(view.backObj);
+  view.backObj = null;
+  view.backId = id;
+  view.backRig = view.rig;
+  const rig = view.rig;
+  if (!id || id === 'none' || !rig) return;
+  const b = makeBack(id);
+  if (!b) return;
+  const f = backFit(rig, view.heroId);
+  b.position.copy(f.pos);
+  b.scale.setScalar(f.s);
+  if (f.quad && !b.userData.up) { b.rotation.x = Math.PI / 2; b.userData.flat = true; if (id === 'cape') b.scale.x *= 0.7; }
+  (f.quad ? rig.body : rig.spine).add(b);
+  if (view.ghostMat) b.traverse((o) => { if (o.isMesh) { o.material.dispose(); o.material = view.ghostMat; } });
+  view.backObj = b;
+  if (view.castsShadow) b.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 }
 
 // ---------------------------------------------------------------- particles
 // One pool of soft sprites for every trail and landing effect in the scene
-// (one draw call): a dot, a star, a heart and a square in one small picture.
+// (one draw call), drawn from one small picture of 3 x 3 shapes: a dot, a
+// star, a heart, a square, a leaf, a snowflake, a note, a butterfly and a
+// flower.
 function atlas() {
   const S = 64, cv = document.createElement('canvas');
-  cv.width = cv.height = S * 2;
+  cv.width = cv.height = S * 3;
   const g = cv.getContext('2d');
+  const at = (i, f) => { g.save(); g.translate((i % 3) * S + S / 2, Math.floor(i / 3) * S + S / 2); g.fillStyle = '#fff'; g.strokeStyle = '#fff'; f(); g.restore(); };
   // 0: a soft dot
-  const r = g.createRadialGradient(S / 2, S / 2, 1, S / 2, S / 2, S / 2 - 2);
-  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,0.85)'); r.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = r; g.fillRect(0, 0, S, S);
-  g.fillStyle = '#fff';
+  at(0, () => {
+    const r = g.createRadialGradient(0, 0, 1, 0, 0, S / 2 - 2);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,0.85)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r; g.fillRect(-S / 2, -S / 2, S, S);
+  });
   // 1: a star
-  g.save(); g.translate(S * 1.5, S / 2); g.beginPath();
-  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 - Math.PI / 2, rr = i % 2 ? 11 : 28; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
-  g.closePath(); g.fill(); g.restore();
+  at(1, () => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 - Math.PI / 2, rr = i % 2 ? 11 : 28; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.fill(); });
   // 2: a heart
-  g.save(); g.translate(S / 2, S * 1.5 + 4); g.beginPath();
-  g.moveTo(0, 20); g.bezierCurveTo(-30, -2, -20, -26, 0, -12); g.bezierCurveTo(20, -26, 30, -2, 0, 20);
-  g.fill(); g.restore();
-  // 3: a square (confetti, neon)
-  g.fillRect(S + 14, S + 14, S - 28, S - 28);
+  at(2, () => { g.translate(0, 4); g.beginPath(); g.moveTo(0, 20); g.bezierCurveTo(-30, -2, -20, -26, 0, -12); g.bezierCurveTo(20, -26, 30, -2, 0, 20); g.fill(); });
+  // 3: a square (confetti, neon, pixels)
+  at(3, () => g.fillRect(-18, -18, 36, 36));
+  // 4: a leaf with its vein
+  at(4, () => {
+    g.rotate(-0.6); g.beginPath(); g.moveTo(0, -27); g.quadraticCurveTo(22, -6, 0, 27); g.quadraticCurveTo(-22, -6, 0, -27); g.fill();
+    g.globalCompositeOperation = 'destination-out'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -20); g.lineTo(0, 22); g.stroke();
+  });
+  // 5: a snowflake
+  at(5, () => {
+    g.lineWidth = 4.5; g.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      g.save(); g.rotate((i / 6) * Math.PI * 2); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -26);
+      g.moveTo(0, -15); g.lineTo(-8, -22); g.moveTo(0, -15); g.lineTo(8, -22); g.stroke(); g.restore();
+    }
+  });
+  // 6: a music note
+  at(6, () => {
+    g.beginPath(); g.ellipse(-8, 16, 11, 8, -0.4, 0, Math.PI * 2); g.fill();
+    g.fillRect(1, -24, 5, 40);
+    g.beginPath(); g.moveTo(6, -24); g.quadraticCurveTo(22, -14, 16, 2); g.quadraticCurveTo(16, -10, 6, -12); g.fill();
+  });
+  // 7: a butterfly
+  at(7, () => {
+    for (const sx of [-1, 1]) {
+      g.beginPath(); g.ellipse(sx * 13, -8, 13, 15, sx * 0.5, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(sx * 10, 13, 9, 10, -sx * 0.4, 0, Math.PI * 2); g.fill();
+    }
+    g.globalCompositeOperation = 'destination-out'; g.fillRect(-1.5, -22, 3, 44);
+  });
+  // 8: a flower with five petals
+  at(8, () => {
+    for (let i = 0; i < 5; i++) { g.save(); g.rotate((i / 5) * Math.PI * 2); g.beginPath(); g.ellipse(0, -14, 9, 14, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
+    g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(0, 0, 5, 0, Math.PI * 2); g.lineWidth = 3; g.stroke();
+  });
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
 export class Sparkles {
-  constructor(scene, max = 700) {
+  constructor(scene, max = 1000) {
     this.max = max;
     const g = new THREE.BufferGeometry();
     this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 3);
@@ -319,7 +567,7 @@ export class Sparkles {
         uniform float uScale;
         void main() {
           vC = color; vA = alpha;
-          vOff = vec2(mod(cell, 2.0), 1.0 - floor(cell / 2.0)) * 0.5;
+          vOff = vec2(mod(cell, 3.0), 2.0 - floor(cell / 3.0)) / 3.0;
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           gl_PointSize = size * uScale / max(0.1, -mv.z);
           gl_Position = projectionMatrix * mv;
@@ -328,7 +576,7 @@ export class Sparkles {
         uniform sampler2D map;
         varying vec3 vC; varying float vA; varying vec2 vOff;
         void main() {
-          vec2 uv = vOff + vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) * 0.5;
+          vec2 uv = vOff + vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) / 3.0;
           vec4 t = texture2D(map, uv);
           float a = t.a * vA;
           if (a < 0.02) discard;
@@ -396,6 +644,10 @@ export class Sparkles {
 const rnd = (a, b) => a + Math.random() * (b - a);
 const RAINBOW = ['#ff4d4d', '#ff9f3d', '#ffe14d', '#5ee06b', '#3dc8ff', '#7b6bff', '#ff5bc8'];
 const CONFETTI = ['#ff4d6d', '#ffd23f', '#3fc8ff', '#7cff6b', '#c48bff', '#ff9a3d'];
+const LEAVES = ['#5fae3a', '#8fcf4a', '#e0a53a', '#c8622a'];
+const NOTES = ['#ffffff', '#ffe14d', '#7fe8ff', '#ff8fd0'];
+const BUTTERFLY = ['#ff9a3d', '#5bb8ff', '#ffd84d', '#ff6bc1', '#b88cff'];
+const PIXELS = ['#ff3b6b', '#ffd23f', '#3bff8a', '#3bc8ff', '#b85bff'];
 
 /**
  * A trail behind a hero in the air or running fast.
@@ -419,6 +671,22 @@ export function trail(fx, kind, s, dt, o, h = 1.75, time = 0) {
       case 'hearts': fx.emit(x, y, z, rnd(-0.25, 0.25), rnd(0.2, 0.6), rnd(-0.25, 0.25), rnd(0.55, 0.85), 0.16 * k, Math.random() < 0.5 ? '#ff5b9e' : '#ff8cc0', 2, -0.2, 1.3); break;
       case 'rainbow': fx.emit(x, y, z, rnd(-0.15, 0.15), rnd(-0.1, 0.2), rnd(-0.15, 0.15), 0.7, 0.16 * k, RAINBOW[Math.floor(time * 10) % RAINBOW.length], 0, 0, 1.5, 0.3); break;
       case 'neon': fx.emit(x, y, z, rnd(-0.2, 0.2), rnd(-0.2, 0.2), rnd(-0.2, 0.2), rnd(0.4, 0.65), 0.11 * k, Math.random() < 0.5 ? '#29f6ff' : '#ff2bd6', 3, 0, 1.0); break;
+      case 'leaves': fx.emit(x, y, z, rnd(-0.5, 0.5), rnd(-0.1, 0.3), rnd(-0.5, 0.5), rnd(0.7, 1.1), 0.17 * k, LEAVES[Math.floor(Math.random() * LEAVES.length)], 4, 0.9, 1.4); break;
+      case 'snow': fx.emit(x, y, z, rnd(-0.3, 0.3), rnd(-0.2, 0.1), rnd(-0.3, 0.3), rnd(0.8, 1.2), 0.15 * k, Math.random() < 0.7 ? '#ffffff' : '#bfe6ff', 5, 0.5, 1.6); break;
+      case 'notes': fx.emit(x, y, z, rnd(-0.3, 0.3), rnd(0.3, 0.8), rnd(-0.3, 0.3), rnd(0.6, 0.9), 0.18 * k, NOTES[Math.floor(Math.random() * NOTES.length)], 6, -0.2, 1.4); break;
+      case 'butterfly': if (Math.random() < 0.55) fx.emit(x, y, z, rnd(-0.6, 0.6), rnd(0.1, 0.6), rnd(-0.6, 0.6), rnd(0.8, 1.2), 0.2 * k, BUTTERFLY[Math.floor(Math.random() * BUTTERFLY.length)], 7, -0.1, 1.2); break;
+      case 'pixels': fx.emit(x, y, z, 0, 0, 0, rnd(0.35, 0.6), 0.1 * k, PIXELS[Math.floor(time * 7 + Math.random() * 2) % PIXELS.length], 3, 0.8, 0); break;
+      case 'lightning': {
+        const c = Math.random() < 0.3 ? '#ffffff' : '#9fd8ff';
+        fx.emit(x, y, z, rnd(-1.5, 1.5), rnd(-1.5, 1.5), rnd(-1.5, 1.5), rnd(0.12, 0.25), 0.07 * k, c, 3, 0, 6);
+        if (Math.random() < 0.25) fx.emit(x, y, z, 0, 0, 0, 0.12, 0.45 * k, '#7fc4ff', 0, 0, 0, 1.5);
+        break;
+      }
+      case 'petals': fx.emit(x, y, z, rnd(-0.5, 0.5), rnd(-0.2, 0.2), rnd(-0.5, 0.5), rnd(0.8, 1.2), 0.14 * k, Math.random() < 0.6 ? '#ffb7d5' : '#fff0f6', 8, 0.6, 1.5); break;
+      case 'comet':
+        fx.emit(s.x, s.y + 0.65 * k, s.z, rnd(-0.1, 0.1), rnd(-0.1, 0.1), rnd(-0.1, 0.1), 0.55, 0.42 * k, Math.random() < 0.5 ? '#9fe8ff' : '#ffffff', 0, 0, 2.2, -0.8);
+        if (Math.random() < 0.5) fx.emit(x, y, z, rnd(-0.4, 0.4), rnd(-0.4, 0.4), rnd(-0.4, 0.4), rnd(0.5, 0.8), 0.12 * k, '#c9a8ff', 1, 0, 1.4);
+        break;
       default: return;
     }
   }
@@ -448,6 +716,32 @@ export function landing(fx, kind, x, y, z, k = 0.5, h = 1.75) {
       break;
     case 'gold':
       for (let i = 0; i < n; i++) fx.emit(x, y + 0.1 * s, z, rnd(-1.4, 1.4) * s, rnd(3, 5) * s, rnd(-1.4, 1.4) * s, rnd(0.8, 1.1), 0.15 * s, i % 3 ? '#ffd34d' : '#fff2a8', i % 4 ? 0 : 1, 9, 0.8);
+      break;
+    case 'splash':
+      ring(0, '#bfeaff', 1.6, 0.45, 0.22, 0.4, 0, 3);
+      for (let i = 0; i < n; i++) fx.emit(x + rnd(-0.15, 0.15) * s, y + 0.05, z + rnd(-0.15, 0.15) * s, rnd(-1.3, 1.3) * s, rnd(2.5, 4.2) * s, rnd(-1.3, 1.3) * s, rnd(0.5, 0.8), 0.1 * s, i % 3 ? '#7fd4ff' : '#ffffff', 0, 10, 0.5);
+      break;
+    case 'flowers': ring(8, (i) => ['#ff7ab8', '#ffd84d', '#ffffff', '#b88cff'][i % 4], 1.6, 0.9, 0.22, 1.6, 1.2, 2.5); ring(4, '#6fc24a', 1.2, 0.8, 0.16, 1.2, 1.5, 2.5, 8); break;
+    case 'ice':
+      ring(5, (i) => (i % 2 ? '#e8f8ff' : '#9fe0ff'), 2.4, 0.7, 0.22, 1.4, 2, 3);
+      ring(3, '#cff2ff', 1.2, 0.5, 0.09, 3.5, 9, 1, n);
+      break;
+    case 'lava':
+      ring(0, '#ff5a1a', 1.8, 0.5, 0.3, 0.3, 0, 3);
+      for (let i = 0; i < n; i++) fx.emit(x, y + 0.1 * s, z, rnd(-1.2, 1.2) * s, rnd(2.5, 4.5) * s, rnd(-1.2, 1.2) * s, rnd(0.6, 0.9), 0.13 * s, i % 3 ? '#ff7a1a' : '#ffd23f', 0, 9, 0.5, -0.3);
+      break;
+    case 'notes': ring(6, (i) => NOTES[i % NOTES.length], 1.4, 1.0, 0.26, 2.2, -0.3, 2, Math.round(n * 0.6)); break;
+    case 'pixels':
+      for (let i = 0; i < n + 8; i++) fx.emit(x, y + 0.15 * s, z, rnd(-2, 2) * s, rnd(1.5, 4) * s, rnd(-2, 2) * s, rnd(0.5, 0.8), 0.12 * s, PIXELS[i % PIXELS.length], 3, 8, 1.5);
+      break;
+    case 'rainbow':
+      for (let j = 0; j < RAINBOW.length; j++) ring(0, RAINBOW[j], 1.4 + j * 0.35, 0.6, 0.16, 0.2, 0, 2.5, 18);
+      break;
+    case 'meteor':
+      ring(0, '#ffb23d', 5, 0.4, 0.34, 0, 0, 5, n + 10);
+      ring(0, '#ff5a1a', 2.6, 0.6, 0.4, 0.6, 0, 3);
+      for (let i = 0; i < n; i++) fx.emit(x, y + 0.1 * s, z, rnd(-2.2, 2.2) * s, rnd(3, 6) * s, rnd(-2.2, 2.2) * s, rnd(0.7, 1.0), 0.14 * s, i % 2 ? '#ffd23f' : '#ff7a1a', i % 3 ? 0 : 1, 10, 0.6, -0.4);
+      fx.emit(x, y + 0.3 * s, z, 0, 0.4, 0, 0.35, 1.6 * s, '#fff2c8', 0, 0, 0, 1.2);
       break;
     default:
   }
@@ -504,29 +798,62 @@ export function placeGlider(g, view, k, time, seed = 0) {
   g.position.copy(_ga).sub(_gb);
 }
 /** a paraglider (modelled: the top of the wing at the group's origin, the
- *  lines ending at the hands, (+-0.14, -1.25, 0)) */
-export function makeGlider(chute = 'classic') {
+ *  lines ending at the hands, (+-0.14, -1.25, 0)), or another wing of the
+ *  same frame (cosmetics 'wing'): dragon wings, a leaf, an umbrella, a kite.
+ *  The canopies painted in the player's colours take them by cell: across
+ *  the span (the paraglider, the kite) or round the middle (the umbrella). */
+const WING_MODEL = { para: 'glider', dragon: 'wingdragon', leaf: 'wingleaf', umbrella: 'wingumbrella', kite: 'wingkite' };
+function angleTexture(cols) {
+  const cv = document.createElement('canvas');
+  cv.width = 8 * 32; cv.height = 8;
+  const g = cv.getContext('2d');
+  for (let i = 0; i < 8; i++) { g.fillStyle = cols[i % cols.length]; g.fillRect(i * 32, 0, 32, 8); }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+export function makeGlider(chute = 'classic', wing = 'para') {
   const g = new THREE.Group();
-  let can = null;
-  for (const q of modelParts(LOOKS_MODELS.glider, () => [1, 1])) {
-    if (q.mat.startsWith('canopy::')) {
-      // the colours by cell: u along the arc of the span
-      const p = q.geo.attributes.position, uv = new Float32Array(p.count * 2);
-      for (let i = 0; i < p.count; i++) {
-        uv[i * 2] = Math.min(1, Math.max(0, (Math.atan2(p.getX(i), p.getY(i) + GLIDE_R) / GLIDE_TH + 1) / 2));
-        uv[i * 2 + 1] = 0.5;
+  let can = null, round = false;
+  const tex = (id) => (round ? angleTexture : canopyTexture)(CHUTES[id] || CHUTES.classic);
+  g.chuteId = chute;
+  g.setWing = (w) => {
+    w = WING_MODEL[w] ? w : 'para';
+    if (g.wingId === w) return;
+    g.wingId = w;
+    for (const o of [...g.children]) { g.remove(o); o.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); }
+    can = null;
+    round = w === 'umbrella';
+    for (const q of modelParts(LOOKS_MODELS[WING_MODEL[w]], () => [1, 1])) {
+      if (q.mat.startsWith('canopy::')) {
+        const p = q.geo.attributes.position, uv = new Float32Array(p.count * 2);
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+          let u;
+          if (round) u = ((Math.atan2(x, z) / (Math.PI * 2) + 0.5) + 1 / 16) % 1;     // by the angle round the shaft
+          else if (w === 'kite') u = Math.min(1, Math.max(0, (x / 1.3 + 1) / 2));
+          else u = Math.min(1, Math.max(0, (Math.atan2(x, y + GLIDE_R) / GLIDE_TH + 1) / 2)); // along the arc of the span
+          uv[i * 2] = u; uv[i * 2 + 1] = 0.5;
+        }
+        q.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        can = new THREE.Mesh(q.geo, new THREE.MeshStandardMaterial({ map: tex(g.chuteId), roughness: 0.7, emissive: 0x18344a, emissiveIntensity: 0.35, side: round || w === 'kite' ? THREE.DoubleSide : THREE.FrontSide }));
+        g.add(can);
+      } else {
+        const m = lookMat(q.mat);
+        if (w !== 'para') m.side = THREE.DoubleSide;
+        g.add(new THREE.Mesh(q.geo, m));
       }
-      q.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      can = new THREE.Mesh(q.geo, new THREE.MeshStandardMaterial({ map: canopyTexture(CHUTES[chute] || CHUTES.classic), roughness: 0.7, emissive: 0x18344a, emissiveIntensity: 0.35 }));
-      g.add(can);
-    } else g.add(new THREE.Mesh(q.geo, lookMat(q.mat)));
-  }
-  g.canopy = can;
+    }
+    g.canopy = can;
+  };
   g.setChute = (id) => {
+    g.chuteId = id;
+    if (!can) return;
     const m = can.material;
     if (m.map) m.map.dispose();
-    m.map = canopyTexture(CHUTES[id] || CHUTES.classic);
+    m.map = tex(id);
     m.needsUpdate = true;
   };
+  g.setWing(wing);
   return g;
 }

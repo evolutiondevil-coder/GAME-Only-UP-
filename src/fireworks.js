@@ -88,16 +88,17 @@ export class Fireworks {
   // A show around (x, y, z): rockets rise from a ring of spots in front of
   // the camera's view of the hero (dir: from the hero towards the far side,
   // unit vector on the ground), for `dur` seconds.
-  show(x, y, z, dir, dur = 4.2) {
+  // (mega: the player's "mega fireworks" look: twice the rockets, three big ones)
+  show(x, y, z, dir, dur = 4.2, mega = false) {
     this.clear();
     const rx = -dir.z, rz = dir.x;
-    const count = 11;
+    const count = mega ? 24 : 11, bigs = mega ? 3 : 1;
     for (let i = 0; i < count; i++) {
-      const last = i === count - 1;
+      const last = i >= count - bigs;
       const back = 9 + Math.random() * 9, side = (Math.random() * 2 - 1) * (last ? 2 : 11);
       this.rockets.push({
-        t: last ? dur - 0.9 : 0.15 + (i / (count - 1)) * (dur - 1.4) + Math.random() * 0.25,
-        x: x + dir.x * back + rx * side, y: y - 1.5, z: z + dir.z * back + rz * side,
+        t: last ? dur - 0.9 - (count - 1 - i) * 0.45 : 0.15 + (i / (count - 1)) * (dur - 1.4) + Math.random() * 0.25,
+        x: x + dir.x * back + rx * (last && mega ? (count - 1 - i - 1) * 6 : side), y: y - 1.5, z: z + dir.z * back + rz * (last && mega ? (count - 1 - i - 1) * 6 : side),
         h: (last ? 17 : 11 + Math.random() * 6), big: last,
       });
     }

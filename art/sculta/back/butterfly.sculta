@@ -1,0 +1,15 @@
+# One pair of butterfly wings' right side (the left is its mirror), back frame
+# (x across, y away from the back, z up, metres): a big upper and a smaller
+# lower wing, black edged, bright blue inside, with white spots.
+units("m")
+def ell(cx, cz, rx, rz, a, n) = [(cx + rx * cos(k * 2 * pi / n) * cos(a) - rz * sin(k * 2 * pi / n) * sin(a), cz + rx * cos(k * 2 * pi / n) * sin(a) + rz * sin(k * 2 * pi / n) * cos(a)) for k in range(n)]
+rim = [extrude2d(ell(0.24, 0.17, 0.27, 0.17, 0.5, 28), z0=-0.006, z1=0.006), extrude2d(ell(0.18, -0.11, 0.18, 0.12, -0.55, 24), z0=-0.006, z1=0.006)]
+  | rot(90, 0, 0)
+  | move(0.02, 0.07, 0.02)
+  | mat("velvet::111114")
+blue = [extrude2d(ell(0.22, 0.155, 0.22, 0.13, 0.5, 28), z0=-0.009, z1=0.009), extrude2d(ell(0.165, -0.1, 0.14, 0.085, -0.55, 24), z0=-0.009, z1=0.009)]
+  | rot(90, 0, 0)
+  | move(0.02, 0.07, 0.02)
+  | mat("plastic::1e9bff")
+spots = [cyl(r, 0.022, segs=10, axis=y, at=(0.02 + x, 0.07, 0.02 + z)) for (x, z, r) in [(0.42, 0.3, 0.03), (0.36, 0.36, 0.022), (0.46, 0.2, 0.02), (0.27, -0.2, 0.02)]]
+  | mat("pearl::ffffff")

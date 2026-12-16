@@ -347,6 +347,8 @@ export class EffectsView {
 
   // the paraglider's colours (the player's look)
   setChute(id) { if (this.chuteId !== id) { this.chuteId = id; this.glider.setChute(id); } }
+  // its shape (the player's look: a paraglider, dragon wings, ...)
+  setWing(id) { this.glider.setWing(id); }
 
   // the player's own respawn point (practice point or pocket flag)
   setFlag(pt) {

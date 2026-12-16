@@ -1,0 +1,14 @@
+# A wizard's hat on a unit head (hat line z 0, radius 1, front -y): a wide
+# brim, a tall cone that bends back at the tip, a gold band, stars and a moon.
+units("m")
+brim = revolve([(0.98, 0.08), (1.4, 0.06), (1.8, -0.02), (1.84, 0.02), (1.4, 0.13), (0.98, 0.16)], segs=32)
+  | mat("velvet::2b2f8f")
+def rr(t) = 1.04 * pow(1 - t, 1.15) + 0.03
+cone_ = loft([(0.1 + 2.5 * i / 14, [(rr(i / 14) * cos(k * pi / 10), 0.9 * pow(i / 14, 3) + rr(i / 14) * sin(k * pi / 10)) for k in range(20)]) for i in range(15)])
+  | mat("velvet::30359e")
+band = pipe(1.05, 0.95, 0.2, segs=28, at=(0, 0, 0.22))
+  | mat("gold::f2c14e")
+def star(r) = extrude2d([(r * (0.71 + 0.29 * cos(k * pi)) * sin(k * pi / 5), r * (0.71 + 0.29 * cos(k * pi)) * cos(k * pi / 5)) for k in range(10)], z0=-0.02, z1=0.02)
+stars = [star(0.13) | rot(90, 0, 0) | rot(0, 0, a) | move(rr(h / 2.5 - 0.04) * 1.02 * sin(a * pi / 180), -rr(h / 2.5 - 0.04) * 1.02 * cos(a * pi / 180) + 0.9 * pow(h / 2.5 - 0.04, 3), h) for (a, h) in [(-25, 0.6), (30, 1.0), (-40, 1.35), (15, 1.75), (60, 0.55), (-70, 0.95)]]
+  | add(extrude2d([(0.16 * cos(a * pi / 12), 0.16 * sin(a * pi / 12)) for a in range(-6, 7)] + [(-0.03 + 0.12 * cos(a * pi / 12), 0.12 * sin(a * pi / 12)) for a in range(6, -7, -1)], z0=-0.02, z1=0.02) | rot(90, 0, 0) | move(0, -0.88, 0.62))
+  | mat("gold::ffd84d")

@@ -1,0 +1,13 @@
+# A hero's cape, on the back (the frame of every back item: x across, y away
+# from the back, z up, metres; the origin on the back between the shoulder
+# blades): red velvet hanging from the shoulders, wider at the hem, in soft
+# folds, a gold trim along the top and two gold clasps. (It flies out behind a
+# running hero: cosmetics.js bends it.)
+units("m")
+def cw(d) = 0.19 + 0.2 * d
+def cy(u, d) = 0.02 + 0.07 * d * (1 - u * u) + 0.018 * d * sin(u * pi * 3.0)
+cloth = sheet([[(u * cw(d), cy(u, d), 0.14 - 1.05 * d) for u in [-1 + 2 * i / 14 for i in range(15)]] for d in [j / 10 for j in range(11)]], t=0.012)
+  | mat("velvet::b3122e")
+trim = tube([(u * 0.19, 0.035, 0.142) for u in [-1 + 2 * i / 10 for i in range(11)]], r=0.016, segs=6)
+  | add([sphere(0.03, segs=8, rings=5, at=(s * 0.19, 0.02, 0.14)) for s in [-1, 1]])
+  | mat("gold::f2c14e")

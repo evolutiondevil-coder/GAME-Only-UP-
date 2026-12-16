@@ -1,0 +1,20 @@
+# A katana in its scabbard across the back (back frame: x across, y away from
+# the back, z up, metres), the hilt up over the left shoulder: a black
+# lacquered scabbard with gold collars, a gold guard, a wrapped hilt and a
+# red cord.
+units("m")
+saya = tube([(0, 0.004 * (0.55 + z) * (0.55 + z) * 10, z) for z in [-0.6, -0.45, -0.3, -0.15, 0, 0.15, 0.27]], r=0.022, segs=10)
+  | rot(0, 38, 0) | move(0, 0.06, -0.06)
+  | mat("plastic::1a1418")
+gold = [cyl(0.025, 0.02, segs=10, at=(0, 0.004 * (0.55 + z) * (0.55 + z) * 10, z)) for z in [0.25, -0.58]]
+  | add(cyl(0.055, 0.012, segs=16, at=(0, 0.024, 0.29)))
+  | add(sphere(0.022, segs=8, rings=5, at=(0, 0.026, 0.53)))
+  | rot(0, 38, 0) | move(0, 0.06, -0.06)
+  | mat("gold::d9a93a")
+hilt = tube([(0, 0.024, 0.3), (0, 0.026, 0.52)], r=0.018, segs=8)
+  | rot(0, 38, 0) | move(0, 0.06, -0.06)
+  | mat("cord::14141e")
+wrap = [box(0.03, 0.04, 0.012, at=(0, 0.024, 0.32 + 0.03 * i), rot=(0, 45, 0)) for i in range(7)]
+  | add(tube([(0, 0.03, 0.2), (0.05, -0.02, 0.1), (0.02, -0.03, -0.05)], r=0.007, segs=6))
+  | rot(0, 38, 0) | move(0, 0.06, -0.06)
+  | mat("cord::b3122e")

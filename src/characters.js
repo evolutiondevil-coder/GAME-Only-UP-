@@ -12,6 +12,7 @@
 // whose panels, stripes, seams and lights are painted in the material from the
 // position on the body ("zones"), so a two-tone hoodie costs no extra mesh.
 import * as THREE from 'three';
+import { OUTFITS } from './cosmetics.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildPincho, buildPanther } from './animals.js';
@@ -79,6 +80,7 @@ export function zoned(mat, zones, cut = null) {
   const cols = zones.map((z) => new THREE.Color(z.c));
   const id = ++zoneId;
   mat.userData.zoned = true;
+  mat.userData.zoneCols = cols;
   mat.onBeforeCompile = (sh) => {
     let code = 'vec3 zEm = vec3(0.0);\n{ vec3 p = vZP; float ax = abs(p.x);\n' + (cut ? `if (${cut} > 0.5) discard;\n` : '');
     zones.forEach((z, i) => {
@@ -996,13 +998,66 @@ function buildSpark() {
 
 const BUILDERS = { alex: buildAlex, mira: buildMira, ivo: buildIvo, orbit: buildOrbit, shade: buildShade, spark: buildSpark, pincho: buildPincho, panther: buildPanther };
 
-export function buildHero(id) {
+export function buildHero(id, outfit = null) {
   const b = BUILDERS[id] || buildAlex;
   const r = b();
+  if (outfit && OUTFITS[outfit]) dress(r.root, id, OUTFITS[outfit]);
   compact(r.root);
   skinRig(r.root);
   r.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return r;
+}
+
+// ---------------------------------------------------------------- outfits
+// The colours of each hero's clothes (as built above): a, the main colour, and
+// b, the trim. An outfit (cosmetics.js OUTFITS) paints them in its own two,
+// each shade kept as far from its role's first colour as it was (lighter,
+// darker, greyer); skin, hair, eyes and the rest stay as they are. The
+// animals have only their collars.
+const DRESS = {
+  alex: { a: [0x1f2433], b: [0xd8641f] },
+  mira: { a: [0x17a39c, 0x1f8fa8], b: [0xf07a22] },
+  ivo: { a: [0xff6d12], b: [0xd9f23a, 0xf2b705, 0xe8b820] },
+  orbit: { a: [0xdfe1e4, 0xe9ebee, 0xeceef0], b: [0xff8a2a, 0x3fd0ff] },
+  shade: { a: [0x24262d], b: [0x8c1a2e] },
+  spark: { a: [0xf0f2f5], b: [0x00f0ff, 0x7ff8ff] },
+  pincho: { a: [], b: [0xe0141f, 0x9a0c16] },
+  panther: { a: [], b: [0x2bff9a] },
+};
+const _h0 = {}, _h1 = {}, _hc = new THREE.Color();
+function near(c, hex) {
+  _hc.setHex(hex);
+  return Math.abs(c.r - _hc.r) + Math.abs(c.g - _hc.g) + Math.abs(c.b - _hc.b) < 0.012;
+}
+// the colour c of role list (first: the base) in the outfit's colour
+function repaint(c, list, to) {
+  _hc.setHex(list[0]).getHSL(_h0);
+  c.getHSL(_h1);
+  const t = new THREE.Color(to).getHSL({});
+  const s = _h0.s > 0.05 ? t.s * Math.min(1.6, _h1.s / _h0.s) : t.s;
+  c.setHSL(t.h, Math.min(1, s), Math.min(0.96, Math.max(0.03, t.l + (_h1.l - _h0.l) * 0.7)));
+}
+function dress(root, id, o) {
+  const d = DRESS[id];
+  if (!d) return;
+  const done = new Set();
+  const role = (c) => (d.a.some((h) => near(c, h)) ? 'a' : d.b.some((h) => near(c, h)) ? 'b' : null);
+  root.traverse((m) => {
+    if (!m.isMesh || done.has(m.material)) return;
+    const mat = m.material;
+    done.add(mat);
+    let hit = null;
+    const paint = (c) => { const r = role(c); if (!r) return; repaint(c, d[r], o[r]); hit = hit === 'a' ? 'a' : r; };
+    if (mat.emissive && mat.emissive.getHex() && !mat.color.getHex()) {
+      const r = role(mat.emissive);       // a glow (Spark's lights, the cat's circuits)
+      if (r) repaint(mat.emissive, d[r], o[r]);
+    } else if (mat.color) paint(mat.color);
+    for (const c of mat.userData.zoneCols || []) paint(c);
+    if (!hit) return;
+    if (mat.sheenColor && mat.sheen > 0 && hit) mat.sheenColor.copy(mat.color).lerp(new THREE.Color(1, 1, 1), 0.35);
+    if (o.metal && hit === 'a') { mat.metalness = Math.max(mat.metalness, 0.75); mat.roughness = Math.min(mat.roughness, 0.35); }
+    if (o.glow && hit === 'b' && mat.emissive) { mat.emissive.copy(mat.color); mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 0.9); }
+  });
 }
 
 // ---------------------------------------------------------------- a few draws

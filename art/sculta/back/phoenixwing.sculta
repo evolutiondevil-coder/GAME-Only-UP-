@@ -1,0 +1,15 @@
+# One of the phoenix wings (the right; the left is its mirror), back frame (x
+# across, y away from the back, z up, metres): long pointed feathers of fire,
+# deep red at the root, orange, then gold at the tips, all glowing.
+units("m")
+def fe(L, w) = extrude2d([(0, 0), (w * 0.5, 0.15 * L), (w * 0.42, 0.6 * L), (w * 0.12, 0.88 * L), (0, L), (-w * 0.2, 0.8 * L), (-w * 0.5, 0.45 * L), (-w * 0.45, 0.12 * L)], z0=-0.006, z1=0.006)
+def ax(t) = 0.03 + 0.85 * t
+def az(t) = 0.06 + 0.72 * t - 0.4 * t * t
+arm = tube([(ax(t), 0.06 + 0.06 * t, az(t)) for t in [0, 0.25, 0.5, 0.75, 1]], r=0.03, segs=8)
+  | mat("glow::d62a12")
+prim = [fe(0.62 + 0.2 * i / 6, 0.085) | rot(90, 0, 0) | rot(0, 180 - (10 + 40 * i / 6), 0) | move(ax(0.5 + 0.5 * i / 6), 0.09, az(0.5 + 0.5 * i / 6)) for i in range(7)]
+  | mat("glow::ffb52e")
+sec = [fe(0.42 + 0.1 * i / 6, 0.1) | rot(90, 0, 0) | rot(0, 180 - (-8 + 16 * i / 6), 0) | move(ax(0.06 + 0.5 * i / 6), 0.105, az(0.06 + 0.5 * i / 6)) for i in range(7)]
+  | mat("glow::ff6a1a")
+cov = [fe(0.24, 0.09) | rot(90, 0, 0) | rot(0, 180 - (0 + 34 * i / 8), 0) | move(ax(0.08 + 0.85 * i / 8), 0.12, az(0.08 + 0.85 * i / 8) + 0.02) for i in range(9)]
+  | mat("glow::d62a12")

@@ -1,0 +1,18 @@
+# One of the angel wings (the right; the left is its mirror), back frame (x
+# across, y away from the back, z up, metres), from its root on the back: a
+# gold-tipped arm and three layers of white feathers, the long flight
+# feathers at the tip.
+units("m")
+def fe(L, w) = extrude2d([(0, 0), (w * 0.5, 0.12 * L), (w * 0.5, 0.72 * L), (w * 0.32, 0.93 * L), (0, L), (-w * 0.32, 0.93 * L), (-w * 0.5, 0.72 * L), (-w * 0.5, 0.12 * L)], z0=-0.006, z1=0.006)
+def ax(t) = 0.03 + 0.8 * t
+def az(t) = 0.06 + 0.62 * t - 0.36 * t * t
+def at(t, a) = (ax(t), 0.06 + 0.06 * t, az(t) + a)
+arm = tube([at(0, 0), at(0.25, 0), at(0.5, 0), at(0.75, 0), at(1, 0)], r=0.03, segs=8)
+  | add(sphere(0.035, segs=8, rings=5, at=at(1, 0)))
+  | mat("pearl::f6f1e4")
+prim = [fe(0.5 + 0.15 * i / 6, 0.09) | rot(90, 0, 0) | rot(0, 180 - (8 + 34 * i / 6), 0) | move(ax(0.55 + 0.45 * i / 6), 0.09, az(0.55 + 0.45 * i / 6)) for i in range(7)]
+  | mat("pearl::fbfaf6")
+sec = [fe(0.36 + 0.08 * i / 6, 0.1) | rot(90, 0, 0) | rot(0, 180 - (-6 + 14 * i / 6), 0) | move(ax(0.06 + 0.5 * i / 6), 0.105, az(0.06 + 0.5 * i / 6)) for i in range(7)]
+  | mat("pearl::eeeae0")
+cov = [fe(0.2, 0.09) | rot(90, 0, 0) | rot(0, 180 - (0 + 30 * i / 8), 0) | move(ax(0.08 + 0.85 * i / 8), 0.12, az(0.08 + 0.85 * i / 8) + 0.02) for i in range(9)]
+  | mat("pearl::ffffff")

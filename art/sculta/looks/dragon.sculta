@@ -1,0 +1,20 @@
+# A dragon helmet on a unit head (hat line z 0, radius 1, front -y): a green
+# scaled dome, a crest of bone spikes from the brow down the back, two great
+# horns swept back, spiked fins at the sides and a glowing red gem on the brow.
+units("m")
+dome = revolve([(0, 1.1), (0.35, 1.08), (0.7, 0.96), (0.95, 0.72), (1.08, 0.4), (1.1, 0.1), (1.1, 0), (0, 0)], segs=28)
+  | mat("metal::2f6b3c")
+scales = [sphere(0.13, segs=6, rings=3) | scale(1, 1, 0.55) | move(1.08 * sin((j % 16) * pi / 8 + 0.2 * ((j // 16) % 2)) * cos((j // 16) * 0.42), -1.08 * cos((j % 16) * pi / 8 + 0.2 * ((j // 16) % 2)) * cos((j // 16) * 0.42), 0.22 + 1.0 * sin((j // 16) * 0.42)) for j in range(48)]
+  | mat("metal::27593a")
+spikes = [cone(0.17 - 0.012 * i, 0.0, 0.52 - 0.035 * i, segs=8, at=(0, 0, 0)) | move(0, 0, 0.24) | rot(-(-35 + 20 * i), 0, 0) | move(0, 0, 0) | move(0, 1.07 * sin((-35 + 20 * i) * pi / 180), 1.02 * cos((-35 + 20 * i) * pi / 180) - 0.02) for i in range(7)]
+  | mat("horn::efe0b8")
+def hr(t) = 0.24 * (1 - 0.88 * t)
+def horn(s) = loft([(1.5 * i / 10, [(s * 0.4 * i / 10 + hr(i / 10) * cos(k * pi / 6), 1.0 * pow(i / 10, 2) + hr(i / 10) * sin(k * pi / 6)) for k in range(12)]) for i in range(11)])
+horns = [horn(1) | rot(-12, 22, 0) | move(0.55, -0.1, 0.7), horn(-1) | rot(-12, -22, 0) | move(-0.55, -0.1, 0.7)]
+  | mat("horn::d8c49a")
+fins = [extrude2d([(0, -0.12), (0.62, 0.3), (0.42, 0.06), (0.82, -0.02), (0.36, -0.14), (0.6, -0.34), (0.1, -0.25)], z0=-0.025, z1=0.025) | rot(90, 0, 0) | rot(0, 0, 90) | move(s * 1.1, 0.0, 0.45) for s in [-1, 1]]
+  | add(pipe(1.14, 1.06, 0.16, segs=28, at=(0, 0, 0.1)))
+  | mat("gold::c99a3a")
+gem = sphere(0.12, segs=10, rings=6, at=(0, -1.12, 0.32))
+  | scale(1, 0.6, 1)
+  | mat("glow::ff3b1a")

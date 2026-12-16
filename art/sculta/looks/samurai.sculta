@@ -1,0 +1,23 @@
+# A samurai's kabuto on a unit head (hat line z 0, radius 1, front -y): a
+# black lacquered bowl with gold ribs, a neck guard of three flared plates laced
+# in blue, side flaps turned back, a small peak and gold crescent horns.
+units("m")
+bowl = revolve([(0, 1.12), (0.35, 1.1), (0.7, 0.98), (0.95, 0.72), (1.08, 0.38), (1.1, 0.12), (1.1, 0), (0, 0)], segs=24)
+  | mat("plastic::1b1c22")
+ribs = [arc_tube(center=(0, 0, 0), rx=1.12, rz=1.13, start=10, end=170, r=0.03, segs=6) | rot(0, 0, a) for a in [0, 30, 60, 90, 120, 150]]
+  | add(sphere(0.11, segs=10, rings=5, at=(0, 0, 1.14)))
+  | mat("gold::c99a3a")
+_cut = box(3.4, 1.8, 3, at=(0, -1.55, 0))
+plates = [revolve([(1.08 + 0.18 * i, 0.12 - 0.22 * i), (1.13 + 0.18 * i, 0.12 - 0.22 * i), (1.36 + 0.18 * i, -0.14 - 0.22 * i), (1.31 + 0.18 * i, -0.14 - 0.22 * i), (1.08 + 0.18 * i, 0.12 - 0.22 * i)], segs=28) | cut(_cut) for i in [0, 2]]
+  | mat("plastic::1b1c22")
+lace = [revolve([(1.08 + 0.18 * i, 0.12 - 0.22 * i), (1.13 + 0.18 * i, 0.12 - 0.22 * i), (1.36 + 0.18 * i, -0.14 - 0.22 * i), (1.31 + 0.18 * i, -0.14 - 0.22 * i), (1.08 + 0.18 * i, 0.12 - 0.22 * i)], segs=28) | cut(_cut) for i in [1]]
+  | mat("cord::1f3c8a")
+flaps = [box(0.06, 0.42, 0.34, at=(s * 1.16, -0.52, 0.18), rot=(0, 0, s * 38)) for s in [-1, 1]]
+  | add(sheet([[(x, -1.08 - 0.12 * j / 3, 0.05 - 0.02 * j / 3) for x in [-0.8 + 1.6 * i / 8 for i in range(9)]] for j in range(4)], t=0.04))
+  | mat("plastic::23252d")
+horns = extrude2d([(1.0 * cos(a * pi / 180), 1.0 * sin(a * pi / 180)) for a in range(195, 346, 10)] + [(0.82 * cos(a * pi / 180), 0.26 + 0.82 * sin(a * pi / 180)) for a in range(340, 199, -10)], z0=-0.02, z1=0.02)
+  | scale(0.85, 0.85, 1)
+  | rot(90, 0, 0)
+  | move(0, -1.1, 1.18)
+  | add(cyl(0.14, 0.04, segs=16, axis=y, at=(0, -1.12, 0.42)))
+  | mat("gold::f2c14e")

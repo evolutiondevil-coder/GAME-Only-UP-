@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { PlayerView } from '../playerView.js';
 import { groundBelow } from '../physics.js';
-import { wearHat, keepHat, trail, landing, makeGlider, placeGlider } from '../cosmetics.js';
+import { wearHat, keepHat, wearBack, wearOutfit, trail, landing, makeGlider, placeGlider } from '../cosmetics.js';
 
 export const COLORS = ['#ff5d6c', '#3fc8ff', '#ffd23f', '#7cff6b', '#c48bff', '#ff9a3d'];
 export const colorOf = (id) => COLORS[(Math.max(1, id) - 1) % COLORS.length];
@@ -148,8 +148,12 @@ export class Remotes {
 
   applyLook(e, look, lv) {
     e.look = look; e.lv = lv;
-    if (e.view.hatId !== look.hat) { wearHat(e.view, look.hat); this.castShadows(e); if (e.ghost) ghostly(e.view, true); }
-    if (e.glider) e.glider.setChute(look.chute);
+    const v = e.view, was = v.rig;
+    wearOutfit(v, look.outfit);
+    if (v.rig !== was || v.hatId !== look.hat) wearHat(v, look.hat);
+    if (v.rig !== was || v.backId !== look.back) wearBack(v, look.back);
+    if (v.rig !== was || v.hatId !== look.hat || v.backId !== look.back) { this.castShadows(e); if (e.ghost) ghostly(v, true); }
+    if (e.glider) { e.glider.setWing(look.wing); e.glider.setChute(look.chute); }
     const el = e.tag.querySelector('.lv');
     el.textContent = lv; el.style.display = lv > 0 ? '' : 'none';
     for (const c of [...e.tag.classList]) if (c.startsWith('tg-')) e.tag.classList.remove(c);
@@ -404,7 +408,7 @@ export class Remotes {
   glide(e, s, dt, time, hh) {
     const on = s.glide && !e.ghost;
     if (!on && !e.glider) return;
-    if (!e.glider) { e.glider = makeGlider((e.look && e.look.chute) || 'classic'); e.glider.visible = false; this.scene.add(e.glider); }
+    if (!e.glider) { e.glider = makeGlider((e.look && e.look.chute) || 'classic', (e.look && e.look.wing) || 'para'); e.glider.visible = false; this.scene.add(e.glider); }
     e.gliderK += ((on ? 1 : 0) - e.gliderK) * Math.min(1, dt * (on ? 10 : 7));
     const g = e.glider;
     g.visible = e.gliderK > 0.02 && e.visible;
