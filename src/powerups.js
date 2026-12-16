@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './rng.js';
 import { extentAlong } from './level.js';
-import { makeGlider } from './cosmetics.js';
+import { makeGlider, placeGlider } from './cosmetics.js';
 
 export const PK_VERSION = 2;          // bump when placement changes (invalidates saved "taken" state)
 export const PK_RESPAWN = 120;        // a taken capsule comes back after this many seconds of run time
@@ -381,12 +381,8 @@ export class EffectsView {
     }
     this.gliderK += ((gliding ? 1 : 0) - this.gliderK) * Math.min(1, dt * (gliding ? 10 : 7));
     this.glider.visible = this.gliderK > 0.02;
-    if (this.glider.visible) {
-      const k = this.gliderK, sc = Math.max(0.55, heroH / 1.75);
-      this.glider.position.set(s.x, s.y + heroH + (close ? 0.62 : 1.2) * sc, s.z);
-      this.glider.rotation.set(Math.sin(time * 2.3) * 0.05, s.facing, Math.sin(time * 1.7) * 0.07);
-      this.glider.scale.set(sc * (0.3 + 0.7 * k), sc * k, sc * (0.3 + 0.7 * k));
-    }
+    // (hung from where the hero holds it: this.hero, the player's PlayerView)
+    if (this.glider.visible) placeGlider(this.glider, this.hero, this.gliderK, time);
     this.bubble.visible = !!bubble;
     if (bubble) {
       const sc = Math.max(0.7, heroH / 1.75) * (1.05 + Math.sin(time * 7) * 0.03) * Math.min(1, bubble.t * 6);

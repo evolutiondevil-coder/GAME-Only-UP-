@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { PlayerView } from '../playerView.js';
 import { groundBelow } from '../physics.js';
-import { wearHat, keepHat, trail, landing, makeGlider } from '../cosmetics.js';
+import { wearHat, keepHat, trail, landing, makeGlider, placeGlider } from '../cosmetics.js';
 
 export const COLORS = ['#ff5d6c', '#3fc8ff', '#ffd23f', '#7cff6b', '#c48bff', '#ff9a3d'];
 export const colorOf = (id) => COLORS[(Math.max(1, id) - 1) % COLORS.length];
@@ -409,10 +409,7 @@ export class Remotes {
     const g = e.glider;
     g.visible = e.gliderK > 0.02 && e.visible;
     if (!g.visible) return;
-    const k = e.gliderK, sc = Math.max(0.55, hh / 1.75);
-    g.position.set(s.x, s.y + hh + 1.2 * sc, s.z);
-    g.rotation.set(Math.sin(time * 2.3 + e.id) * 0.05, s.facing, Math.sin(time * 1.7 + e.id) * 0.07);
-    g.scale.set(sc * (0.3 + 0.7 * k), sc * k, sc * (0.3 + 0.7 * k));
+    placeGlider(g, e.view, e.gliderK, time, e.id);
   }
 
   placeTag(e, s, camera, w, h, dist, now) {

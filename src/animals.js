@@ -8,65 +8,13 @@
 // stay on the ground while walking.
 import * as THREE from 'three';
 import { CAT_MODELS } from './cat/catModels.js';
+import { DOG_MODELS } from './dog/dogModels.js';
 import { modelParts } from './real/models.js';
-import { lathe, limbGeo, sphere, rbox, add, fabric, std, zoned, gloss, glowMat, loft, loftZ, tube, torus, hring, cyl } from './characters.js';
+import { lathe, limbGeo, sphere, rbox, add, fabric, std, zoned, gloss, glowMat, tube, torus, hring, cyl } from './characters.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const LEGS = ['LF', 'RF', 'LH', 'RH'];
-
-// an ear: a flattened cone with convex sides, its edges cupped forward and
-// its tip leaning back; the inside a lighter panel
-function earGeo(r, h, flat, cup) {
-  const g = new THREE.ConeGeometry(r, h, 20, 6, true).translate(0, h / 2, 0);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const t = clamp(p.getY(i) / h, 0, 1), w = 1 + 0.42 * Math.sin(Math.PI * t) * (1 - 0.5 * t);
-    const x = p.getX(i) * w;
-    p.setXYZ(i, x, p.getY(i), p.getZ(i) * flat * w + cup * r * (x / r) ** 2 * (1 - t) - 0.12 * h * t * t);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-function ear(r, h, flat, mat, inner, innerMat) {
-  const g = new THREE.Group();
-  add(g, earGeo(r, h, flat, 0.55), mat);
-  if (inner) add(g, earGeo(r * 0.68, h * 0.74, flat * 0.4, 0.45).translate(0, h * 0.14, r * flat * 0.6), innerMat);
-  return g;
-}
-
-// A leg: upper and lower segment hanging from a joint, and a paw with toes.
-function leg(body, x, y, z, up, low, paw) {
-  const u = new THREE.Group(); u.position.set(x, y, z); body.add(u);
-  add(u, limbGeo(up.len, up.r0, up.r1, up.bulge || 0, 0.3, 16), up.mat);
-  const l = new THREE.Group(); l.position.y = -up.len; u.add(l);
-  add(l, limbGeo(low.len, low.r0, low.r1, low.bulge || 0, 0.3, 14), low.mat);
-  const p = new THREE.Group(); p.position.y = -low.len; l.add(p);
-  const r = paw.r;
-  add(p, sphere(r, 1, 0.5, 1.15, 18, 10), paw.mat, 0, -r * 0.4, r * 0.32);
-  for (const tx of [-0.72, -0.25, 0.25, 0.72]) {
-    const tz = r * (0.95 - Math.abs(tx) * 0.25);
-    add(p, sphere(r * 0.36, 1, 0.8, 1.05, 12, 8), paw.mat, tx * r * 0.82, -r * 0.5, tz);
-    if (paw.nail) add(p, new THREE.ConeGeometry(r * 0.09, r * 0.3, 6).rotateX(Math.PI / 2 + 0.6), paw.nail, tx * r * 0.82, -r * 0.62, tz + r * 0.32);
-  }
-  return { u, l, p, a: up.len, b: low.len };
-}
-
-// A tail: a chain of tapering segments.
-function tail(body, n, len, r0, r1, mat, x, y, z) {
-  const segs = [];
-  let p = body;
-  for (let i = 0; i < n; i++) {
-    const g = new THREE.Group();
-    g.position.set(i ? 0 : x, i ? -len : y, i ? 0 : z);
-    const k0 = r0 + (r1 - r0) * (i / n), k1 = r0 + (r1 - r0) * ((i + 1) / n);
-    add(g, limbGeo(len, k0, k1, 0, 0.5, 12), mat).userData.keep = true;
-    p.add(g);
-    segs.push(g);
-    p = g;
-  }
-  return segs;
-}
 
 // the rig every four-legged hero returns
 function quadRig(o) {
@@ -115,29 +63,10 @@ export function buildPincho() {
     `zLt(p.z, -0.27) * zLt(p.y, 0.01)`,
     `zLt(p.y, -0.045) * zLt(p.z, -0.14) * zLt(ax, 0.05)`,
   ]);
-  add(b, loftZ([
-    { z: -0.305, w: 0.03, y: 0.035, up: 0.03, dn: 0.03 },
-    { z: -0.285, w: 0.07, y: 0.025, up: 0.065, dn: 0.065 },
-    { z: -0.22, w: 0.094, y: 0.012, up: 0.083, dn: 0.08 },
-    { z: -0.12, w: 0.086, y: 0.014, up: 0.078, dn: 0.058 },
-    { z: -0.02, w: 0.09, y: 0.005, up: 0.082, dn: 0.09 },
-    { z: 0.1, w: 0.1, y: -0.006, up: 0.088, dn: 0.14 },
-    { z: 0.2, w: 0.1, y: -0.005, up: 0.085, dn: 0.145 },
-    { z: 0.27, w: 0.088, y: 0.0, up: 0.078, dn: 0.125 },
-    { z: 0.315, w: 0.062, y: 0.006, up: 0.06, dn: 0.09 },
-    { z: 0.34, w: 0.03, y: 0.01, up: 0.03, dn: 0.045 },
-  ], 28), trunkM);
-  for (const sx of [-1, 1]) {
-    add(b, sphere(0.07, 0.48, 1.12, 1.0, 18, 12), trunkM, sx * 0.074, -0.04, 0.2, 0.25);     // shoulders
-    add(b, sphere(0.094, 0.58, 1.05, 1.12, 18, 12), trunkM, sx * 0.066, -0.004, -0.2);       // haunches
-  }
+  b.add(partOf(DOG_MODELS, 'torso', trunkM));                                       // (modelled)
   // a long arched neck, a thick bright red collar with a gold tag
   const neck = new THREE.Group(); neck.position.set(0, 0.06, 0.24); b.add(neck);
-  add(neck, loft([
-    { y: -0.06, w: 0.078, f: 0.094, b: 0.074, z: -0.005 }, { y: 0.0, w: 0.074, f: 0.086, b: 0.068 },
-    { y: 0.07, w: 0.064, f: 0.07, b: 0.062, z: 0.002 }, { y: 0.14, w: 0.058, f: 0.06, b: 0.058, z: 0.0 },
-    { y: 0.2, w: 0.052, f: 0.052, b: 0.056, z: -0.006, cap: 0.025 },
-  ], 24), coatM([`zGt(p.z, 0.028) * zGt(p.y, 0.095) * zLt(ax, 0.042)`]));
+  neck.add(partOf(DOG_MODELS, 'neck', coatM([`zGt(p.z, 0.028) * zGt(p.y, 0.095) * zLt(ax, 0.042)`])));
   add(neck, lathe([[0.066, -0.017], [0.073, -0.015], [0.076, -0.008], [0.076, 0.008], [0.073, 0.015], [0.066, 0.017]], 40, 1, 1.12), collar, 0, 0.065, 0.006, 0.12);
   add(neck, lathe([[0.0765, -0.0035], [0.0775, 0], [0.0765, 0.0035]], 40, 1, 1.12), std(0x9a0c16, 0.5), 0, 0.065, 0.006, 0.12);
   add(neck, cyl(0.015, 0.015, 0.004, 16).rotateX(Math.PI / 2), gold, 0, 0.032, 0.1, -0.2);
@@ -149,17 +78,7 @@ export function buildPincho() {
     blob([0.028, 0.069, 0.04], [0.011, 0.008, 0.012]),
     `zLt(p.y, -0.03) * zGt(p.z, -0.03)`,
   ]);
-  add(head, loftZ([
-    { z: -0.08, w: 0.026, y: 0.03, up: 0.026, dn: 0.026 },
-    { z: -0.062, w: 0.056, y: 0.026, up: 0.054, dn: 0.05 },
-    { z: -0.025, w: 0.068, y: 0.024, up: 0.064, dn: 0.058 },
-    { z: 0.015, w: 0.066, y: 0.018, up: 0.06, dn: 0.058 },
-    { z: 0.05, w: 0.05, y: 0.006, up: 0.046, dn: 0.05 },
-    { z: 0.085, w: 0.036, y: -0.004, up: 0.032, dn: 0.04 },
-    { z: 0.125, w: 0.029, y: -0.009, up: 0.025, dn: 0.032 },
-    { z: 0.156, w: 0.021, y: -0.012, up: 0.02, dn: 0.024 },
-    { z: 0.17, w: 0.012, y: -0.012, up: 0.012, dn: 0.014 },
-  ], 26), headM);
+  head.add(partOf(DOG_MODELS, 'head', headM));                                     // (modelled)
   add(head, sphere(0.019, 1.15, 0.78, 0.85, 16, 10), nose, 0, -0.004, 0.168);
   for (const sx of [-1, 1]) {
     // a smiling mouth line, dark almond eyes with a coat-coloured lid, the ears
@@ -167,7 +86,8 @@ export function buildPincho() {
     add(head, sphere(0.0165, 1, 0.86, 0.72, 16, 12), eye, sx * 0.036, 0.037, 0.051, 0, sx * 0.55, 0);
     add(head, sphere(0.0042), shine, sx * 0.041, 0.043, 0.0625);
     add(head, new THREE.SphereGeometry(0.0178, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.36).scale(1, 0.86, 0.76), headM, sx * 0.036, 0.0372, 0.051, 0.6, sx * 0.55, 0);
-    const e = ear(0.05, 0.14, 0.3, headM, true, earIn);
+    const e = new THREE.Group();
+    e.add(partOf(DOG_MODELS, 'ear', headM), partOf(DOG_MODELS, 'earin', earIn));
     e.position.set(sx * 0.044, 0.062, -0.022); e.rotation.set(-0.08, 0, -sx * 0.22);
     e.children.forEach((m) => m.rotateY(-sx * 0.35));
     head.add(e); r.ears.push(e);
@@ -179,34 +99,55 @@ export function buildPincho() {
   const hindLow = coatM(['zLt(p.y, -0.12)', 'zLt(p.z, -0.008)']);
   for (const [side, sx] of [['L', 1], ['R', -1]]) {
     const hindUp = coatM([`zLt(p.x * ${sx}.0, -0.014) * zLt(p.y, -0.07)`, `zLt(p.z, -0.035) * zLt(p.y, -0.16)`]);
-    r.legs[side + 'F'] = { ...leg(b, sx * 0.07, r.jYF, r.zF,
-      { len: 0.2, r0: 0.044, r1: 0.027, bulge: 0.006, mat: trunkM },
-      { len: 0.22, r0: 0.025, r1: 0.02, mat: foreLow }, { r: 0.03, mat: tan, nail }), ru: ru.F, rl: rl.F };
-    r.legs[side + 'H'] = { ...leg(b, sx * 0.066, r.jYH, -r.zH,
-      { len: 0.22, r0: 0.064, r1: 0.033, bulge: 0.012, mat: hindUp },
-      { len: 0.28, r0: 0.028, r1: 0.02, mat: hindLow }, { r: 0.03, mat: tan, nail }), ru: ru.H, rl: rl.H };
+    const D = DOG_MODELS;
+    r.legs[side + 'F'] = { ...modelLeg(D, b, sx * 0.07, r.jYF, r.zF,
+      { n: 'fupper', len: 0.2, mat: trunkM }, { n: 'flower', len: 0.22, mat: foreLow }, { n: 'paw', mat: tan }), ru: ru.F, rl: rl.F };
+    r.legs[side + 'H'] = { ...modelLeg(D, b, sx * 0.066, r.jYH, -r.zH,
+      { n: 'hupper', len: 0.22, mat: hindUp }, { n: 'hlower', len: 0.28, mat: hindLow }, { n: 'paw', mat: tan }), ru: ru.H, rl: rl.H };
+    // the nails, in front of the toes (art/sculta/dog-gen.mjs TOES)
+    for (const L of ['F', 'H']) for (const t of [-0.72, -0.25, 0.25, 0.72]) {
+      add(r.legs[side + L].p, new THREE.ConeGeometry(0.0028, 0.01, 6).rotateX(Math.PI / 2 + 0.6), nail, t * 0.025, -0.022, 0.0525 - Math.abs(t) * 0.011);
+    }
   }
   // a short tail carried high, tan underneath
-  r.tail = tail(b, 3, 0.05, 0.026, 0.013, trunkM, 0, 0.1, -0.29);
+  r.tail = modelTail(DOG_MODELS, b, 3, 0.05, trunkM, 0, 0.1, -0.29);
   return r;
 }
 
 // ---------------------------------------------------------------- Panther
-// The cat's body, head, ears, legs, paws and tail are modelled
-// (art/sculta/cat-gen.mjs, packed into src/cat/catModels.js), a part for each
-// bone, in that bone's frame.
-function catPart(name, mat) {
-  return new THREE.Mesh(modelParts(CAT_MODELS[name], () => [1, 1])[0].geo, mat);
+// The animals' bodies, heads, ears, legs, paws and tails are modelled
+// (art/sculta/cat-gen.mjs and dog-gen.mjs, packed into src/cat/catModels.js
+// and src/dog/dogModels.js), a part for each bone, in that bone's frame.
+function partOf(models, name, mat) {
+  return new THREE.Mesh(modelParts(models[name], () => [1, 1])[0].geo, mat);
 }
-function catLeg(body, x, y, z, upN, a, lowN, b, mat) {
+const catPart = (name, mat) => partOf(CAT_MODELS, name, mat);
+// a leg of modelled parts: up/low { n: part, len, mat }, paw { n, mat }
+function modelLeg(models, body, x, y, z, up, low, paw) {
   const u = new THREE.Group(); u.position.set(x, y, z); body.add(u);
-  u.add(catPart(upN, mat));
-  const l = new THREE.Group(); l.position.y = -a; u.add(l);
-  l.add(catPart(lowN, mat));
-  const p = new THREE.Group(); p.position.y = -b; l.add(p);
-  p.add(catPart('paw', mat));
-  return { u, l, p, a, b };
+  u.add(partOf(models, up.n, up.mat));
+  const l = new THREE.Group(); l.position.y = -up.len; u.add(l);
+  l.add(partOf(models, low.n, low.mat));
+  const p = new THREE.Group(); p.position.y = -low.len; l.add(p);
+  p.add(partOf(models, paw.n, paw.mat));
+  return { u, l, p, a: up.len, b: low.len };
 }
+const catLeg = (body, x, y, z, upN, a, lowN, b, mat) =>
+  modelLeg(CAT_MODELS, body, x, y, z, { n: upN, len: a, mat }, { n: lowN, len: b, mat }, { n: 'paw', mat });
+// a modelled tail: n bones, each len down the one before
+function modelTail(models, body, n, len, mat, x, y, z) {
+  const segs = [];
+  for (let i = 0, p = body; i < n; i++) {
+    const g = new THREE.Group();
+    g.position.set(0, i ? -len : y, i ? 0 : z);
+    if (!i) g.position.x = x;
+    const m = partOf(models, 'tail' + i, mat);
+    m.userData.keep = true;
+    g.add(m); p.add(g); segs.push(g); p = g;
+  }
+  return segs;
+}
+
 // A sleek black cat: blue-violet sheen, big glowing emerald eyes with slit
 // pupils, a dark collar with glowing emerald circuit lines and a medallion,
 // tall ears and a long tail curling at the tip.
@@ -278,13 +219,7 @@ export function buildPanther() {
     r.legs[side + 'H'] = { ...catLeg(b, sx * 0.058, r.jYH, -r.zH, 'hupper', 0.165, 'hlower', 0.175, fur), ru: ru.H, rl: rl.H };
   }
   // a long tail with a curl at the tip
-  r.tail = [];
-  for (let i = 0, p = b; i < 9; i++) {
-    const g = new THREE.Group();
-    g.position.set(0, i ? -0.062 : 0.06, i ? 0 : -0.28);
-    g.add(catPart('tail' + i, fur)).children[0].userData.keep = true;
-    p.add(g); r.tail.push(g); p = g;
-  }
+  r.tail = modelTail(CAT_MODELS, b, 9, 0.062, fur, 0, 0.06, -0.28);
   return r;
 }
 

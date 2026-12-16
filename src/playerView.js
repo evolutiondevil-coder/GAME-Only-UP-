@@ -210,7 +210,7 @@ export class PlayerView {
     } else if (s.glide) {
       // paraglider: hands up on the lines, legs dangling and swinging a little
       const sw = Math.sin(time * 2.4) * 0.1;
-      Object.assign(T, { shLx: -2.6, shRx: -2.6, shLz: 0.42, shRz: -0.42, elL: -0.55, elR: -0.55,
+      Object.assign(T, { shLx: -2.75, shRx: -2.75, shLz: 0.17, shRz: -0.17, elL: -0.35, elR: -0.35,
         thL: 0.12 + sw, knL: 0.35, anL: 0.25, thR: 0.02 - sw, knR: 0.25, anR: 0.25, lean: 0.12, neck: -0.12 });
       return T;
     } else if (this.turntable) {

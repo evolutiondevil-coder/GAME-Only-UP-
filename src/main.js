@@ -261,6 +261,7 @@ if (realShadows) view.holder.traverse((o) => { if (o.isMesh) { o.castShadow = tr
 const pkSpots = placePickups(level);
 const pickups = new PickupView(scene, pkSpots);
 const fxView = new EffectsView(scene);
+fxView.hero = view;   // (the paraglider hangs from the player's hero)
 // the finish: fireworks over the goal (glowing at night, bright colours by day)
 const fireworks = new Fireworks(scene, { additive: WORLD === 'neon' });
 const rig = new CameraRig(camera);
@@ -2135,6 +2136,8 @@ function frame(now) {
   let gb = groundBelow(cols, rx, ry + 0.05, rz);
   if (RIVER) gb = Math.max(gb, course.W(course.project(rx, rz, course.hint).s));
   else if (JUNGLE) gb = Math.max(gb, jungleFloor(rx, rz).y);
+  // (on the hero screen, while the paraglider is shown, a person holds its lines)
+  if (G.heroView && !view.rig.quad && (lookPrev > 0 || chuteShown())) vs.glide = true;
   view.update(dt, vs, gb, world.time);
   keepHat(view, world.time);
   // the player's trail (cosmetics.js), and every trail and landing effect in the scene
@@ -2144,9 +2147,7 @@ function frame(now) {
   // power-up visuals (and the paraglider shown on the looks screen)
   const inRun = G.state === 'playing' || G.state === 'paused';
   if (lookPrev > 0) lookPrev -= realDt;
-  // (on the hero screen the hero turns on the spot: the canopy turns with them)
-  const fxS = !inRun && G.heroView ? { ...vs, facing: view.holder.rotation.y } : vs;
-  fxView.update(dt, world.time, fxS, (inRun && player.gliding) || (G.heroView && (lookPrev > 0 || chuteShown())), heroTop(), inRun ? G.rescue : null, !inRun && G.heroView);
+  fxView.update(dt, world.time, vs, (inRun && player.gliding) || (G.heroView && (lookPrev > 0 || chuteShown())), heroTop(), inRun ? G.rescue : null, !inRun && G.heroView);
   const noGrabPk = innateGrab();
   const sf = G.spec && mp.specTarget();   // (watching a friend: the world around them)
   focus.x = sf ? sf.x : rx; focus.y = sf ? sf.y : ry; focus.z = sf ? sf.z : rz;

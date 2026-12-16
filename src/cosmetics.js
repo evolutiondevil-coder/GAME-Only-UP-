@@ -190,7 +190,7 @@ export function makeHat(id) {
 // is at and above that line, how wide, how deep and how high.
 const HAT_AT = {
   alex: { line: 0.14 }, mira: { line: 0.14 }, ivo: { line: 0.135 }, shade: { line: 0.135 }, spark: { line: 0.13 },
-  orbit: { line: 0.17 }, pincho: { line: 0.06, rx: 0.3, zmax: 0.04, s: 0.92 }, panther: { line: 0.06, rx: 0.3, zmax: 0.04, s: 0.78 },
+  orbit: { line: 0.17 }, pincho: { line: 0.07, rx: 0.3, zmax: 0.04, s: 0.86 }, panther: { line: 0.06, rx: 0.3, zmax: 0.04, s: 0.78 },
 };
 /** where the hero's head is, above the hat line (cached on the rig) */
 function headFit(rig, heroId) {
@@ -476,6 +476,32 @@ export function canopyTexture(cols = CHUTES.classic) {
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+// Where a hero holds the paraglider's lines (in the world): between the
+// hands (up on the lines while gliding), or on an animal's back, behind the
+// shoulders.
+const _ga = new THREE.Vector3(), _gb = new THREE.Vector3();
+export function gliderAnchor(view, out) {
+  const r = view.rig;
+  if (r.quad) {
+    r.body.updateWorldMatrix(true, false);
+    return r.body.localToWorld(out.set(0, 0.09, 0.02));
+  }
+  const L = r.arms.L.hand, R = r.arms.R.hand;
+  L.updateWorldMatrix(true, false); R.updateWorldMatrix(true, false);
+  L.getWorldPosition(_ga); R.getWorldPosition(_gb);
+  return out.addVectors(_ga, _gb).multiplyScalar(0.5);
+}
+/** place a paraglider over a hero (PlayerView): the ends of its lines where
+ *  the hero holds them, turned with the hero; k: how far it has opened */
+export function placeGlider(g, view, k, time, seed = 0) {
+  const sc = view.rig.quad ? 0.55 : 1;
+  gliderAnchor(view, _ga);
+  g.rotation.set(Math.sin(time * 2.3 + seed) * 0.05, view.holder.rotation.y, Math.sin(time * 1.7 + seed) * 0.07);
+  g.scale.set(sc * (0.3 + 0.7 * k), sc * k, sc * (0.3 + 0.7 * k));
+  // the lines end 1.25 below the wing's top: hang it from there
+  _gb.set(0, -1.25 * g.scale.y, 0).applyEuler(g.rotation);
+  g.position.copy(_ga).sub(_gb);
 }
 /** a paraglider (modelled: the top of the wing at the group's origin, the
  *  lines ending at the hands, (+-0.14, -1.25, 0)) */
