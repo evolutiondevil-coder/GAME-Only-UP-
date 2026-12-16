@@ -1,0 +1,14 @@
+# A baseball cap for a unit head: the head is a circle of radius 1 at the hat
+# line (z 0) under a dome about 0.95 high; the front is -y. Six panels with
+# stitched seams, a button on top, a curved visor and a sweatband.
+units("m")
+_p = [(1.07, 0), (1.07, 0.16), (1.04, 0.38), (0.94, 0.62), (0.76, 0.83), (0.5, 0.97), (0.24, 1.04), (0, 1.06)]
+crown = revolve(_p, segs=24)
+  | mat("cloth::d8283a")
+seams = [tube([(r * sin(a * pi / 3) * 1.005, -r * cos(a * pi / 3) * 1.005, z + 0.012) for (r, z) in _p], r=0.022, segs=4) for a in range(6)]
+  | add(sphere(0.085, segs=10, rings=5, at=(0, 0, 1.06)))
+  | mat("cloth::b01e2e")
+visor = sheet([[(x, -(sqrt(max(0.0, 1.07 * 1.07 - x * x)) * (1 - j / 5) + (0.86 + 0.62 * sqrt(max(0.0, 1 - pow(x / 0.97, 2)))) * j / 5) - 0.02 * (1 - j / 5), 0.1 - 0.1 * j / 5 - 0.16 * pow(x / 0.97, 2) * j / 5) for x in [-0.95 + 1.9 * i / 10 for i in range(11)]] for j in range(6)], t=0.06)
+  | mat("cloth::c0202f")
+band = pipe(1.075, 1.0, 0.1, at=(0, 0, 0.05))
+  | mat("cloth::8a1220")

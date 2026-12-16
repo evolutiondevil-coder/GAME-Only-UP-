@@ -1,0 +1,8 @@
+# One flame of the crown of fire (stands at the origin, 0.9 tall): an orange
+# outer flame with a wavy edge and a yellow core.
+units("m")
+outer = revolve([(0, 0), (0.18, 0.05), (0.22, 0.2), (0.18, 0.42), (0.1, 0.66), (0.03, 0.84), (0, 0.92)], segs=10)
+  | mat("glow::ff6a1a")
+core = revolve([(0, 0.02), (0.12, 0.08), (0.14, 0.2), (0.1, 0.38), (0.04, 0.56), (0, 0.62)], segs=8)
+  | move(0, -0.06, 0)
+  | mat("glow::ffc23d")

@@ -2144,7 +2144,9 @@ function frame(now) {
   // power-up visuals (and the paraglider shown on the looks screen)
   const inRun = G.state === 'playing' || G.state === 'paused';
   if (lookPrev > 0) lookPrev -= realDt;
-  fxView.update(dt, world.time, vs, (inRun && player.gliding) || (G.heroView && (lookPrev > 0 || chuteShown())), heroTop(), inRun ? G.rescue : null, !inRun && G.heroView);
+  // (on the hero screen the hero turns on the spot: the canopy turns with them)
+  const fxS = !inRun && G.heroView ? { ...vs, facing: view.holder.rotation.y } : vs;
+  fxView.update(dt, world.time, fxS, (inRun && player.gliding) || (G.heroView && (lookPrev > 0 || chuteShown())), heroTop(), inRun ? G.rescue : null, !inRun && G.heroView);
   const noGrabPk = innateGrab();
   const sf = G.spec && mp.specTarget();   // (watching a friend: the world around them)
   focus.x = sf ? sf.x : rx; focus.y = sf ? sf.y : ry; focus.z = sf ? sf.z : rz;

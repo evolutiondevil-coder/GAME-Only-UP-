@@ -7,6 +7,8 @@
 //
 // Kept in the device's storage ('profile'), for every map at once.
 import * as THREE from 'three';
+import { LOOKS_MODELS } from './looks/looksModels.js';
+import { modelParts } from './real/models.js';
 
 export const MAX_LV = 50;
 /** experience from level lv to the next */
@@ -119,114 +121,62 @@ export class Profile {
 }
 
 // ---------------------------------------------------------------- hats
+// The hats are modelled (art/sculta/looks/, packed by tools/models.mjs into
+// src/looks/looksModels.js) for a "unit head": the head is a circle of radius
+// 1 at the hat line (y 0), its top about 0.95 above it, the front +z. Each is
+// fitted to the hero's own head when worn (headFit below).
 const mat = (color, rough = 0.6, metal = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
 const glow = (color, k = 1.6) => new THREE.MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: k, roughness: 0.4 });
-const put = (g, geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
-  const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o;
+// the modelled materials: "kind::rrggbb" -> [roughness, metalness]
+const KIND = {
+  cloth: [0.82, 0], cord: [0.7, 0], strap: [0.75, 0], wool: [0.95, 0], fur: [1, 0], paper: [0.62, 0], felt: [0.9, 0], leather: [0.5, 0], plastic: [0.38, 0.1],
+  metal: [0.32, 0.85], gold: [0.24, 0.95], gem: [0.12, 0.1], pearl: [0.3, 0], velvet: [0.88, 0], horn: [0.55, 0], char: [0.8, 0.2],
 };
-// a dome over the top of the head (the skull: about 0.09 wide, 0.11 tall, 0.1 deep from its centre)
-const dome = (r, h, cut = 0.5) => new THREE.SphereGeometry(r, 28, 12, 0, Math.PI * 2, 0, Math.PI * cut).scale(1, h, 1.08);
-function stripes(a, b, n = 6) {
-  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
-  const g = cv.getContext('2d');
-  for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? b : a; g.fillRect(0, (i * 64) / n, 64, 64 / n + 1); }
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+function lookMat(key) {
+  const [kind, hex] = key.split('::'), c = parseInt(hex, 16);
+  if (kind === 'glow') return glow(c, 2.0);
+  const [r, m] = KIND[kind] || [0.6, 0];
+  return mat(c, r, m);
+}
+/** a modelled look as a group of meshes (one per material) */
+export function lookModel(name) {
+  const g = new THREE.Group();
+  for (const q of modelParts(LOOKS_MODELS[name], () => [1, 1])) g.add(new THREE.Mesh(q.geo, lookMat(q.mat)));
+  return g;
 }
 
-/** a hat, built round a skull centred at the origin (y up, z forward) */
+/** a hat for the unit head (y up, z forward); null for none */
 export function makeHat(id) {
   const g = new THREE.Group();
   g.userData.anim = null;
   switch (id) {
-    case 'cap': {
-      const red = mat(0xd8283a, 0.75);
-      put(g, dome(0.103, 0.95, 0.5), red, 0, 0.035, -0.004);
-      put(g, new THREE.CylinderGeometry(0.1, 0.1, 0.008, 28, 1, false, -Math.PI / 2, Math.PI).scale(0.95, 1, 0.85), red, 0, 0.04, 0.05, -0.12);
-      put(g, new THREE.SphereGeometry(0.012, 10, 6), mat(0xffffff, 0.5), 0, 0.133, -0.004);
+    case 'cap': case 'beanie': case 'phones': case 'cowboy': case 'tophat': case 'viking': case 'crown':
+      g.add(lookModel(id));
       break;
-    }
-    case 'beanie': {
-      const wool = mat(0x2f6fd6, 0.95), white = mat(0xf4f4f4, 0.95);
-      put(g, dome(0.106, 1.18, 0.52), wool, 0, 0.03, -0.004);
-      put(g, new THREE.TorusGeometry(0.104, 0.017, 8, 32).rotateX(Math.PI / 2).scale(1, 1, 1.08), white, 0, 0.035, -0.004);
-      put(g, new THREE.IcosahedronGeometry(0.034, 1), white, 0, 0.165, -0.01);
-      break;
-    }
     case 'party': {
-      const cone = new THREE.MeshStandardMaterial({ map: stripes('#ff4fa3', '#ffe14d'), roughness: 0.6 });
-      put(g, new THREE.ConeGeometry(0.058, 0.2, 24, 1, true), cone, 0.02, 0.19, 0.0, 0, 0, -0.18);
-      put(g, new THREE.IcosahedronGeometry(0.022, 1), mat(0x37d6ff, 0.8), 0.038, 0.295, 0.0);
-      put(g, new THREE.TorusGeometry(0.057, 0.007, 6, 24).rotateX(Math.PI / 2), mat(0x37d6ff, 0.8), 0.003, 0.091, 0, 0, 0, -0.18);
+      const m = lookModel('party');
+      m.rotation.z = -0.16; m.position.x = 0.12;
+      g.add(m);
       break;
     }
-    case 'phones': {
-      const dark = mat(0x22252c, 0.4, 0.3), acc = mat(0x29f6ff, 0.35, 0.2, { emissive: 0x0a6670, emissiveIntensity: 0.6 });
-      put(g, new THREE.TorusGeometry(0.108, 0.011, 8, 32, Math.PI).scale(1, 1.1, 1), dark, 0, 0.0, -0.005);
-      for (const sx of [-1, 1]) {
-        put(g, new THREE.CylinderGeometry(0.038, 0.038, 0.03, 20).rotateZ(Math.PI / 2), dark, sx * 0.1, -0.005, -0.005);
-        put(g, new THREE.CylinderGeometry(0.026, 0.026, 0.006, 20).rotateZ(Math.PI / 2), acc, sx * 0.118, -0.005, -0.005);
-      }
-      break;
-    }
-    case 'cowboy': {
-      const felt = mat(0x8a5a2b, 0.85), band = mat(0x3a2414, 0.7);
-      const brim = new THREE.LatheGeometry([[0.0, 0], [0.12, 0.0], [0.16, 0.012], [0.185, 0.04], [0.188, 0.046]].map(([x, y]) => new THREE.Vector2(x, y)), 36);
-      brim.scale(1, 1, 0.92);
-      put(g, brim, new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.85, side: THREE.DoubleSide }), 0, 0.05, 0);
-      put(g, new THREE.CylinderGeometry(0.072, 0.088, 0.1, 24).scale(1, 1, 0.9), felt, 0, 0.1, 0);
-      put(g, new THREE.SphereGeometry(0.073, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.35, 0.9), felt, 0, 0.15, 0);
-      put(g, new THREE.CylinderGeometry(0.089, 0.089, 0.018, 24).scale(1, 1, 0.9), band, 0, 0.062, 0);
-      break;
-    }
-    case 'tophat': {
-      const blk = mat(0x15151a, 0.5, 0.1), red = mat(0xb5121b, 0.6);
-      put(g, new THREE.CylinderGeometry(0.125, 0.125, 0.008, 32).scale(1, 1, 0.92), blk, 0, 0.055, 0);
-      put(g, new THREE.CylinderGeometry(0.074, 0.07, 0.17, 28).scale(1, 1, 0.92), blk, 0, 0.143, 0);
-      put(g, new THREE.CylinderGeometry(0.0715, 0.0715, 0.022, 28).scale(1, 1, 0.92), red, 0, 0.073, 0);
-      break;
-    }
-    case 'viking': {
-      const metal = mat(0x9aa3ad, 0.35, 0.8), gold = mat(0xd9a53a, 0.35, 0.8), horn = mat(0xefe3c8, 0.6);
-      put(g, dome(0.11, 1.0, 0.5), metal, 0, 0.03, -0.004);
-      put(g, new THREE.TorusGeometry(0.109, 0.012, 8, 32).rotateX(Math.PI / 2).scale(1, 1, 1.08), gold, 0, 0.034, -0.004);
-      put(g, new THREE.BoxGeometry(0.014, 0.12, 0.012), gold, 0, 0.09, 0.1, 0.35);
-      for (const sx of [-1, 1]) {
-        const c = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(sx * 0.06, 0.03, 0), new THREE.Vector3(sx * 0.1, 0.09, 0.01), new THREE.Vector3(sx * 0.1, 0.15, 0.02)]);
-        const tube = new THREE.TubeGeometry(c, 12, 0.02, 8, false);
-        // taper the horn to its tip
-        const p = tube.attributes.position, n = 9;
-        for (let i = 0; i <= 12; i++) {
-          const k = 1 - (i / 12) * 0.85, ctr = c.getPoint(i / 12);
-          for (let j = 0; j < n; j++) {
-            const v = i * n + j;
-            p.setXYZ(v, ctr.x + (p.getX(v) - ctr.x) * k, ctr.y + (p.getY(v) - ctr.y) * k, ctr.z + (p.getZ(v) - ctr.z) * k);
-          }
-        }
-        tube.computeVertexNormals();
-        put(g, tube, horn, sx * 0.09, 0.06, -0.01);
-      }
-      break;
-    }
-    case 'crown': case 'flame': {
-      const fire = id === 'flame';
-      const gold = fire ? mat(0x2a1a14, 0.4, 0.6) : mat(0xf2c14e, 0.25, 0.95);
-      put(g, new THREE.CylinderGeometry(0.088, 0.084, 0.045, 32, 1, true).scale(1, 1, 1.05), new THREE.MeshStandardMaterial({ color: gold.color, roughness: gold.roughness, metalness: gold.metalness, side: THREE.DoubleSide }), 0, 0.09, 0);
+    case 'flame': {
+      g.add(lookModel('flame'));
       const tips = [];
       for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const tip = put(g, new THREE.ConeGeometry(fire ? 0.022 : 0.016, fire ? 0.07 : 0.045, fire ? 8 : 4), fire ? glow(i % 2 ? 0xff6a1a : 0xffc23d, 2.2) : gold,
-          Math.sin(a) * 0.086, fire ? 0.14 : 0.13, Math.cos(a) * 0.09);
-        tips.push(tip);
-        if (!fire && i % 2 === 0) put(g, new THREE.SphereGeometry(0.009, 10, 8), mat(i % 4 ? 0x2a7bff : 0xe0102e, 0.15, 0.2), Math.sin(a) * 0.09, 0.09, Math.cos(a) * 0.094);
+        const a = (i / 8) * Math.PI * 2, tip = lookModel('flametip');
+        tip.position.set(Math.sin(a) * 1.0, 0.6, Math.cos(a) * 1.0);
+        tip.rotation.set(Math.cos(a) * -0.18, a, Math.sin(a) * 0.18);
+        g.add(tip); tips.push(tip);
       }
-      if (fire) g.userData.anim = (t) => tips.forEach((o, i) => { o.scale.set(1, 0.75 + 0.35 * Math.abs(Math.sin(t * 9 + i * 1.7)), 1); });
+      g.userData.anim = (t) => tips.forEach((o, i) => { o.scale.set(1, 0.72 + 0.4 * Math.abs(Math.sin(t * 9 + i * 1.7)), 1); });
       break;
     }
     case 'halo': {
-      const ring = put(g, new THREE.TorusGeometry(0.085, 0.011, 10, 40).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe68a }), 0, 0.2, 0);
-      const soft = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.026, 8, 40).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe68a, transparent: true, opacity: 0.22, depthWrite: false }));
-      ring.add(soft);
-      g.userData.anim = (t) => { ring.position.y = 0.2 + Math.sin(t * 2.2) * 0.01; ring.rotation.y = t * 0.6; };
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.1, 12, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe68a }));
+      const soft = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.26, 10, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe68a, transparent: true, opacity: 0.22, depthWrite: false }));
+      ring.add(soft); g.add(ring);
+      g.userData.anim = (t) => { ring.position.y = 1.55 + Math.sin(t * 2.2) * 0.08; ring.rotation.y = t * 0.6; };
+      g.userData.anim(0);
       break;
     }
     default: return null;
@@ -234,13 +184,57 @@ export function makeHat(id) {
   return g;
 }
 
-// where a hat sits on each hero (head frame): the skull's centre, the size,
-// and a tilt (the animals carry their heads pitched forward)
+// Each hero's hat line (in the head's frame, metres up), and a tilt for the
+// animals, who carry their heads pitched forward; zmax leaves the snout out.
+// The rest is measured on the hero's own head (hair and all): where the head
+// is at and above that line, how wide, how deep and how high.
 const HAT_AT = {
-  alex: { y: 0.112, z: -0.004, s: 1.08 }, mira: { y: 0.11, z: -0.004, s: 1.08 }, ivo: { y: 0.112, z: -0.004, s: 1.1 },
-  orbit: { y: 0.135, z: 0.0, s: 1.62 }, shade: { y: 0.11, z: -0.006, s: 1.08 }, spark: { y: 0.105, z: 0.0, s: 1.05 },
-  pincho: { y: 0.055, z: 0.01, s: 0.78, rx: 0.55 }, panther: { y: 0.055, z: 0.0, s: 0.7, rx: 0.6 },
+  alex: { line: 0.14 }, mira: { line: 0.14 }, ivo: { line: 0.135 }, shade: { line: 0.135 }, spark: { line: 0.13 },
+  orbit: { line: 0.17 }, pincho: { line: 0.06, rx: 0.3, zmax: 0.04, s: 0.92 }, panther: { line: 0.055, rx: 0.3, zmax: 0.04, s: 0.86 },
 };
+/** where the hero's head is, above the hat line (cached on the rig) */
+function headFit(rig, heroId) {
+  if (rig.hatFit && rig.hatFit.id === heroId) return rig.hatFit;
+  const a = HAT_AT[heroId] || HAT_AT.alex, t = a.rx || 0, ct = Math.cos(t), st = Math.sin(t);
+  const head = rig.head, v = new THREE.Vector3();
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = -Infinity;
+  const pts = [];
+  const take = (x, y, z) => {
+    // into the hat's frame (tilted with it)
+    const yy = y * ct + z * st, zz = -y * st + z * ct;
+    if (yy < a.line || (a.zmax != null && zz > a.zmax)) return;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, zz); z1 = Math.max(z1, zz); top = Math.max(top, yy);
+    pts.push(x, yy, zz);
+  };
+  rig.root.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const p = o.geometry.attributes.position;
+    if (o.isSkinnedMesh) {
+      // the head's own vertices (not the ears' or a hat's of its own): in the head's frame already
+      const si = o.geometry.attributes.skinIndex, k = o.skeleton.bones.indexOf(head);
+      if (k < 0 || !si) return;
+      for (let i = 0; i < p.count; i++) if (si.getX(i) === k) take(p.getX(i), p.getY(i), p.getZ(i));
+    } else if (o.parent === head) {
+      o.updateMatrix();
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); take(v.x, v.y, v.z); }
+    }
+  });
+  if (!(top > a.line)) { x0 = -0.09; x1 = 0.09; z0 = -0.1; z1 = 0.1; top = a.line + 0.09; }
+  const M = 1.05, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = (x1 - x0) / 2 * M, rz = (z1 - z0) / 2 * M;
+  // the hat's dome is about an ellipsoid (half-widths 1, height 0.95 over the
+  // unit circle): high enough for the top of the head, then grown evenly
+  // (up to a quarter) until it covers every point of head and hair above the line
+  let sy = Math.max((rx + rz) / 2, (top - a.line) * M / 0.95), k = 1;
+  for (let i = 0; i < pts.length; i += 3) {
+    const nx = (pts[i] - cx) / rx, nz = (pts[i + 2] - cz) / rz, ny = (pts[i + 1] - a.line) / (sy * 0.95);
+    k = Math.max(k, Math.sqrt(nx * nx + nz * nz + ny * ny));
+  }
+  k = Math.min(k, 1.25) * (a.s || 1);
+  // back into the head's frame
+  const pos = new THREE.Vector3(cx, a.line * ct - cz * st, a.line * st + cz * ct);
+  rig.hatFit = { id: heroId, pos, scale: new THREE.Vector3(rx * k, sy * k, rz * k), rx: t };
+  return rig.hatFit;
+}
 
 /** put a hat on a hero (PlayerView); id 'none' takes it off */
 export function wearHat(view, id) {
@@ -253,15 +247,17 @@ export function wearHat(view, id) {
   view.hatId = id;
   view.hatHero = view.heroId;
   // a hero with a hat of their own (Ivo's hard hat) takes it off for the player's
+  // (merged into the hero's skinned body, characters.js, its group is a bone:
+  // shrunk to nothing to hide it)
   const own = !id || id === 'none';
-  if (rig && rig.ownHat) for (const m of rig.ownHat) m.visible = own;
+  if (rig && rig.ownHat) for (const m of rig.ownHat) { m.visible = own; m.scale.setScalar(own ? 1 : 1e-4); }
   if (own || !rig || !rig.head) return;
   const h = makeHat(id);
   if (!h) return;
-  const a = HAT_AT[view.heroId] || HAT_AT.alex;
-  h.position.set(0, a.y, a.z);
-  h.scale.setScalar(a.s);
-  h.rotation.x = a.rx || 0;
+  const f = headFit(rig, view.heroId);
+  h.position.copy(f.pos);
+  h.scale.copy(f.scale);
+  h.rotation.x = f.rx;
   if (view.ghostMat) h.traverse((o) => { if (o.isMesh) { o.material.dispose(); o.material = view.ghostMat; } });
   rig.head.add(h);
   view.hatObj = h;
@@ -469,32 +465,36 @@ export function preview(fx, kind, id, x, y, z, h = 1.75) {
 }
 
 // ---------------------------------------------------------------- the paraglider
+// the wing's cells (art/sculta/glider-gen.mjs): CELLS across, coloured from
+// the middle out, the same on both sides
+const CELLS = 14, GLIDE_R = 1.32, GLIDE_TH = 0.95;
 export function canopyTexture(cols = CHUTES.classic) {
   const cv = document.createElement('canvas');
-  cv.width = 256; cv.height = 32;
+  cv.width = CELLS * 32; cv.height = 8;
   const g = cv.getContext('2d');
-  for (let i = 0; i < 8; i++) { g.fillStyle = cols[i % cols.length]; g.fillRect(i * 32, 0, 32, 32); }
+  for (let i = 0; i < CELLS; i++) { g.fillStyle = cols[Math.min(i, CELLS - 1 - i) % cols.length]; g.fillRect(i * 32, 0, 32, 8); }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-/** a paraglider (the canopy's arc top at the group's origin) */
+/** a paraglider (modelled: the top of the wing at the group's origin, the
+ *  lines ending at the hands, (+-0.14, -1.25, 0)) */
 export function makeGlider(chute = 'classic') {
   const g = new THREE.Group();
-  const R = 1.25;
-  const can = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.62, 24, 1, true, -0.85, 1.7),
-    new THREE.MeshStandardMaterial({ map: canopyTexture(CHUTES[chute] || CHUTES.classic), side: THREE.DoubleSide, roughness: 0.6, emissive: 0x18344a, emissiveIntensity: 0.6 }));
-  can.rotation.x = -Math.PI / 2;
-  can.position.y = -R;
-  const lines = [];
-  for (const a of [-0.85, -0.3, 0.3, 0.85]) {
-    const ex = Math.sin(a) * R, ey = Math.cos(a) * R - R;
-    lines.push(ex, ey, 0, Math.sign(a) * 0.14, -1.25, 0);
+  let can = null;
+  for (const q of modelParts(LOOKS_MODELS.glider, () => [1, 1])) {
+    if (q.mat.startsWith('canopy::')) {
+      // the colours by cell: u along the arc of the span
+      const p = q.geo.attributes.position, uv = new Float32Array(p.count * 2);
+      for (let i = 0; i < p.count; i++) {
+        uv[i * 2] = Math.min(1, Math.max(0, (Math.atan2(p.getX(i), p.getY(i) + GLIDE_R) / GLIDE_TH + 1) / 2));
+        uv[i * 2 + 1] = 0.5;
+      }
+      q.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      can = new THREE.Mesh(q.geo, new THREE.MeshStandardMaterial({ map: canopyTexture(CHUTES[chute] || CHUTES.classic), roughness: 0.7, emissive: 0x18344a, emissiveIntensity: 0.35 }));
+      g.add(can);
+    } else g.add(new THREE.Mesh(q.geo, lookMat(q.mat)));
   }
-  const lg = new THREE.BufferGeometry();
-  lg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-  const ln = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xe8f4ff, transparent: true, opacity: 0.7 }));
-  g.add(can, ln);
   g.canopy = can;
   g.setChute = (id) => {
     const m = can.material;

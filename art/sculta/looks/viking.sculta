@@ -1,0 +1,15 @@
+# A Viking helmet on a unit head (hat line z 0, radius 1, front -y): a steel
+# dome with a ridge and crossing bands, rivets, a brow band, a nose guard and
+# two curved horns.
+units("m")
+dome = revolve([(0, 1.08), (0.3, 1.06), (0.62, 0.96), (0.88, 0.74), (1.04, 0.44), (1.09, 0.1), (1.09, 0), (0, 0)], segs=24)
+  | mat("metal::9aa3ad")
+bands = [arc_tube(center=(0, 0, 0), rx=1.1, rz=1.1, start=8, end=172, r=0.05, segs=6) | rot(0, 0, a) for a in [0, 90]]
+  | add(pipe(1.14, 1.04, 0.22, segs=24, at=(0, 0, 0.1)))
+  | add(box(0.16, 0.08, 0.62, at=(0, -1.12, -0.18)) | rot(-4, 0, 0))
+  | mat("metal::c89a3a")
+rivets = [sphere(0.04, segs=6, rings=3, at=(1.15 * sin(a * pi / 6), -1.15 * cos(a * pi / 6), 0.1)) for a in range(12)]
+  | mat("metal::e0c070")
+def horn(s) = loft([(1.1 * i / 10, [(s * (0.7 * pow(i / 10, 2)) + 0.2 * (1 - 0.88 * i / 10) * cos(k * pi / 6), 0.2 * (1 - 0.88 * i / 10) * sin(k * pi / 6)) for k in range(12)]) for i in range(11)])
+horns = [horn(1) | rot(0, 42, 0) | move(0.92, 0, 0.42), horn(-1) | rot(0, -42, 0) | move(-0.92, 0, 0.42)]
+  | mat("horn::efe3c8")

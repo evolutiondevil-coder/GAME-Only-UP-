@@ -1,0 +1,12 @@
+# A knitted bobble hat for a unit head (hat line z 0, radius 1, front -y): a
+# turned-up ribbed cuff, knit ribs up the dome, a fluffy pompom.
+units("m")
+_p = [(1.06, 0.3), (1.05, 0.5), (0.98, 0.75), (0.84, 0.98), (0.6, 1.16), (0.3, 1.26), (0, 1.29)]
+dome = revolve([(0, 0.28), (1.06, 0.28)] + _p, segs=24)
+  | mat("wool::2f6fd6")
+cuff = pipe(1.12, 0.98, 0.34, segs=24, at=(0, 0, 0.14))
+  | add([cyl(0.05, 0.34, segs=4, at=(1.12 * sin(a * pi / 14), -1.12 * cos(a * pi / 14), 0.14)) for a in range(28)])
+  | mat("wool::2a63c2")
+pompom = icosphere(0.27, subdiv=1, at=(0, 0, 1.47))
+  | add([icosphere(0.12, subdiv=0, at=(0.24 * sin(a * 2.4) * sin(a * 0.9 + 0.5), 0.24 * cos(a * 2.4) * sin(a * 0.9 + 0.5), 1.47 + 0.24 * cos(a * 0.9 + 0.5))) for a in range(6)])
+  | mat("fur::f4f4f4")

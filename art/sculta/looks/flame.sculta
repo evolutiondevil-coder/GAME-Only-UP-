@@ -1,0 +1,7 @@
+# The crown of fire on a unit head (hat line z 0, radius 1, front -y): a
+# charred band with glowing cracks; the flames (flametip) stand on it.
+units("m")
+band = pipe(1.06, 0.98, 0.46, segs=24, at=(0, 0, 0.4))
+  | mat("char::2a1a14")
+cracks = [box(0.03, 0.03, 0.3, at=(1.065 * sin(a * pi / 6 + 0.3), -1.065 * cos(a * pi / 6 + 0.3), 0.4), rot=(0, 18 * (a % 3 - 1), a * 30 + 17)) for a in range(12)]
+  | mat("glow::ff6a1a")

@@ -1,0 +1,15 @@
+# A party hat on top of a unit head (hat line z 0, radius 1; the head's top
+# about 0.95): a striped cone sitting on the crown, a paper trim, a pompom.
+units("m")
+_b = 0.62
+_h = 1.85
+def r(t) = _b * (1 - t) + 0.035 * t
+stripes_a = [cone(r(i / 7), r((i + 1) / 7), _h / 7, segs=24, at=(0, 0, 0.7 + _h * (i + 0.5) / 7)) for i in [0, 2, 4, 6]]
+  | mat("paper::ff4fa3")
+stripes_b = [cone(r(i / 7), r((i + 1) / 7), _h / 7, segs=24, at=(0, 0, 0.7 + _h * (i + 0.5) / 7)) for i in [1, 3, 5]]
+  | mat("paper::ffe14d")
+trim = torus(_b + 0.02, 0.06, segs=28, rings=5, at=(0, 0, 0.72))
+  | mat("paper::37d6ff")
+pompom = icosphere(0.15, subdiv=1, at=(0, 0, 0.7 + _h + 0.08))
+  | add([icosphere(0.075, subdiv=0, at=(0.13 * sin(a * 2.4) * sin(a * 0.9 + 0.5), 0.13 * cos(a * 2.4) * sin(a * 0.9 + 0.5), 0.7 + _h + 0.08 + 0.13 * cos(a * 0.9 + 0.5))) for a in range(7)])
+  | mat("fur::37d6ff")

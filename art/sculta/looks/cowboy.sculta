@@ -1,0 +1,15 @@
+# A cowboy hat on a unit head (hat line z 0, radius 1, front -y): a crown with
+# a dent all round its top and two pinches at the front, a wide brim turned up at the sides, a leather
+# band with a buckle.
+units("m")
+crown = revolve([(0, 0), (1.04, 0), (1.02, 0.4), (0.97, 0.8), (0.9, 1.04), (0.74, 1.16), (0.5, 1.13), (0.24, 1.0), (0, 0.96)], segs=24)
+  | scale(1, 1.12, 1)
+  | cut(sphere(0.3, segs=14, rings=7, at=[(0.78, -0.86, 1.1), (-0.78, -0.86, 1.1)]))
+  | mat("felt::8a5a2b")
+brim = sheet([[((1.02 + 0.82 * j / 5) * sin(a * pi / 16), -(1.02 + 0.82 * j / 5) * cos(a * pi / 16) * 1.12, 0.02 + pow(j / 5, 2) * (0.06 + 0.38 * pow(sin(a * pi / 16), 2))) for a in range(32)] for j in range(6)], t=0.05, closed=true)
+  | mat("felt::7d5126")
+band = revolve([(1.045, 0.02), (1.05, 0.02), (1.04, 0.22), (1.035, 0.22)], segs=24)
+  | scale(1, 1.12, 1)
+  | mat("leather::3a2414")
+buckle = box(0.18, 0.04, 0.16, at=(0.62, -0.95, 0.12), rot=(0, 0, -33))
+  | mat("metal::d9b45a")
