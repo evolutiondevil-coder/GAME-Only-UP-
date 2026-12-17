@@ -18,7 +18,7 @@
 //   • fire crystals hidden beside the way.
 import { mulberry32 } from '../rng.js';
 import { PAT, TAU } from '../config.js';
-import { collider, extentAlong, boundOf as baseBound, cursorOf, KIND_COLORS } from '../level.js';
+import { collider, extentAlong, boundOf as baseBound, cursorOf, KIND_COLORS, sweepHit } from '../level.js';
 import { VOLCANO, coneR, domeR, volcanoZoneAt } from './volcanoConfig.js';
 import { makeVolcanoBounds } from './volcanoPhys.js';
 
@@ -234,6 +234,7 @@ export function generateVolcano(opts = {}) {
     return true;
   };
   const clash = (b, exclude) => {
+    for (const a of arms) if (armHit(a, b)) return true;   // (the arms the stones hang from: below)
     for (const o of reserved) {
       if (b.y0 >= o.y1 || o.y0 >= b.y1) continue;
       const dx = b.x - o.x, dz = b.z - o.z, rr2 = b.r + o.r;
@@ -248,7 +249,42 @@ export function generateVolcano(opts = {}) {
     }
     return false;
   };
-  const conflicts = (parts, zi, exclude) => parts.some((p) => { const b = boundOf(p); return !fits(b, zi) || clash(b, exclude); });
+  // each swinging stone hangs from an arm: a bough (or a spur of basalt) out of the
+  // slope, or out of the dome in the crater; nothing may be put across it
+  const arms = [];
+  const armOf = (c) => {
+    const d = Math.hypot(c.ox, c.oz) || 1, ux = c.ox / d, uz = c.oz / d;
+    const y = c.oy + 1.4;
+    let rIn;
+    if (c.zone === 4) {
+      if (domeR(y + 1.5) < 3) return null;          // over the top of the dome: nothing to hang from
+      rIn = Math.max(0, domeR(y) - 3);
+    } else {
+      if (y + 1.5 > RIM - 1) return null;            // up at the rim: no slope above it
+      rIn = coneR(y) - 8;                            // (well into the slope, past its gullies)
+    }
+    if (d - rIn > (c.zone === 4 ? 42 : 28)) return null;
+    return { x0: c.ox, z0: c.oz, x1: ux * rIn, z1: uz * rIn, y0: c.oy - 0.5, y1: c.oy + 2.6, y: y, r: 0.7 };
+  };
+  const armHit = (a, b, m = 0.3) => {
+    if (b.y0 >= a.y1 || a.y0 >= b.y1) return false;
+    const vx = a.x1 - a.x0, vz = a.z1 - a.z0, l2 = vx * vx + vz * vz || 1;
+    const t = Math.max(0, Math.min(1, ((b.x - a.x0) * vx + (b.z - a.z0) * vz) / l2));
+    return Math.hypot(b.x - (a.x0 + vx * t), b.z - (a.z0 + vz * t)) < b.r + a.r + m;
+  };
+  const armClear = (p, exclude) => {
+    const a = armOf(p);
+    if (!a) return false;
+    for (const o of reserved) if (armHit(a, o, 0)) return false;
+    for (const c of cols) if (!SKIP.has(c.kind) && !exclude.has(c.id) && armHit(a, c.bnd)) return false;
+    for (const k of arms) if (armHit(a, { x: (k.x0 + k.x1) / 2, z: (k.z0 + k.z1) / 2, r: Math.hypot(k.x1 - k.x0, k.z1 - k.z0) / 2 + k.r, y0: k.y0, y1: k.y1 })) return false;
+    return true;
+  };
+  const conflicts = (parts, zi, exclude) => parts.some((p) => {
+    const b = boundOf(p);
+    if (!fits(b, zi) || clash(b, exclude)) return true;
+    return p.kind === 'pendulum' && !armClear(p, exclude);
+  });
 
   // ------------------------------------------------------------ the start: a flag on the jungle floor
   const R0 = target(0, 0);
@@ -265,11 +301,46 @@ export function generateVolcano(opts = {}) {
   };
   const commit = (parts, type, cursor, o = {}) => {
     for (const p of parts) add(p);
+    for (const p of parts) if (p.kind === 'pendulum') { const a = armOf(p); arms.push(a); p.arm = [a.x1, a.y, a.z1]; }
     path.push({ ids: parts.map((p) => p.id), type, ...(o.entry ? { entry: o.entry.id, exit: o.entry.id } : {}) });
     cur = cursor;
     curIds = new Set(parts.map((p) => p.id));
   };
 
+  // the steps right before and after a swinging pan keep out of its swing
+  const swingOK = (parts, ids = curIds) => {
+    for (const id of ids) {
+      const q = cols[id];
+      if (!q) continue;
+      for (const p of parts) {
+        if (q.kind === 'pendulum' && sweepHit(q, p)) return false;
+        if (p.kind === 'pendulum' && sweepHit(p, q)) return false;
+      }
+    }
+    return true;
+  };
+  // the last way out: a calmer swing (down to about a quarter) that clears the step
+  const calmOK = (parts, ids = curIds) => {
+    const pairs = [];
+    for (const id of ids) {
+      const q = cols[id];
+      if (!q) continue;
+      for (const p of parts) {
+        if (q.kind === 'pendulum') pairs.push([q, p]);
+        if (p.kind === 'pendulum') pairs.push([p, q]);
+      }
+    }
+    const amp0 = pairs.map(([q]) => q.amp);
+    for (let k = 0; k < 9; k++) {
+      if (pairs.every(([q, p]) => !sweepHit(q, p))) {
+        for (const [q] of pairs) if (q.bnd) q.bnd = boundOf(q);
+        return true;
+      }
+      for (const [q, p] of pairs) if (sweepHit(q, p)) q.amp *= 0.85;
+    }
+    pairs.forEach(([q], i) => { q.amp = amp0[i]; });
+    return false;
+  };
   const place = (type, zi) => {
     for (let attempt = 0; attempt < 30; attempt++) {
       let t = type;
@@ -277,7 +348,25 @@ export function generateVolcano(opts = {}) {
       // (a plain one tries the same directions again, from straight on)
       const dir = chooseDir(cur, zi, attempt >= 12 && t !== type ? attempt - 12 : attempt, rnd, ctx.aim);
       const cand = build(t, cur, dir, zi, rnd, ctx);
-      if (!conflicts(cand.parts, zi, curIds)) return { ...cand, type: t };
+      if (!conflicts(cand.parts, zi, curIds) && swingOK(cand.parts)) return { ...cand, type: t };
+    }
+    // (hemmed in by the swing of a pan close by: its exact swing, not the circle round it)
+    const prevPend = cols.filter((c) => c.kind === 'pendulum' && Math.hypot(c.ox - cur.x, c.oz - cur.z) < 18 && Math.abs(c.oy - cur.top) < 16).map((c) => c.id);
+    const near = new Set([...curIds, ...prevPend]);
+    if (prevPend.length) {
+      const both = near;
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const t = type === 'checkpoint' ? type : PLAIN[zi][attempt % PLAIN[zi].length];
+        const dir = chooseDir(cur, zi, attempt, rnd, ctx.aim);
+        const cand = build(t, cur, dir, zi, rnd, ctx);
+        if (!conflicts(cand.parts, zi, both) && swingOK(cand.parts, both)) return { ...cand, type: t };
+      }
+    }
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const t = type === 'checkpoint' ? type : PLAIN[zi][attempt % PLAIN[zi].length];
+      const dir = chooseDir(cur, zi, attempt, rnd, ctx.aim);
+      const cand = build(t, cur, dir, zi, rnd, ctx);
+      if (!conflicts(cand.parts, zi, near) && calmOK(cand.parts, near)) return { ...cand, type: t };
     }
     if (opts.debug) {
       const dir = chooseDir(cur, zi, 0, rnd, ctx.aim);
@@ -329,7 +418,7 @@ export function generateVolcano(opts = {}) {
       const yMax = cur.top - PL.SAFE - 0.15;          // the highest the lava comes
       const y0 = yMax - amp;
       const pb = { x: cx, z: cz, r: r + 1.6, y0: y0 - 2, y1: yMax + 4.5 };
-      if (!fits(pb, zi) || clash(pb, curIds)) continue;
+      if (!fits(pb, zi) || clash(pb, curIds) || !swingOK([{ shape: 'cyl', kind: 'static', x: cx, z: cz, r: pb.r, y: (pb.y0 + pb.y1) / 2, hy: (pb.y1 - pb.y0) / 2 }])) continue;
       const P = { id: pools.length, x: cx, z: cz, r, y0, amp, period: rr(PL.PERIOD[0], PL.PERIOD[1]), phase: rnd() * TAU, zone: zi, mode };
       // where the way leaves the pool: across it, turned back along the mountain
       const ex = cx + (dx * 0.55 + tx * 0.45) * (r - 1.6), ez = cz + (dz * 0.55 + tz * 0.45) * (r - 1.6);
@@ -384,7 +473,7 @@ export function generateVolcano(opts = {}) {
           const o = { shape: 'cyl', r: rad, hy, x: px, y: top - hy, z: pz, zone: zi, type: role, pool: P.id };
           if (role === 'sinkcol') Object.assign(o, { kind: 'sink', dynamic: true, pattern: PAT.CRUMBLE, sinkDelay: V.SINK.DELAY, sinkV: V.SINK.V, sinkBack: V.SINK.BACK, wl: yMax });
           const c = collider(o);
-          if (!inside(c) || clash(boundOf(c), local)) continue;
+          if (!inside(c) || clash(boundOf(c), local) || !swingOK([c])) continue;
           placed = c;
         }
         if (!placed) { ok = false; break; }
@@ -450,7 +539,7 @@ export function generateVolcano(opts = {}) {
         shape: 'cyl', r: R, hy: 0.3, x: ex, y: eTop - 0.3, z: ez, zone: zi, kind: 'lift', type: o.type || 'geyser', fr, fy1: landTop + 1.0,
       });
       const eb = boundOf(emitter);
-      if (!fits(eb, zi) || clash(eb, curIds)) continue;
+      if (!fits(eb, zi) || clash(eb, curIds) || !swingOK([emitter])) continue;
       // land beside the column, on along the way
       const nd = chooseDir({ ...cursorOf(emitter), top: landTop }, zi, 0, rnd);
       const lr = rr(1.5, 1.8), d = fr + rr(0.5, 0.65) + lr;
@@ -458,7 +547,7 @@ export function generateVolcano(opts = {}) {
         shape: 'cyl', r: lr, hy: 0.6, x: ex + nd.x * d, y: landTop - 0.6, z: ez + nd.z * d, zone: zi, type: 'ledge',
       });
       const lb = boundOf(land);
-      if (!fits(lb, zi) || clash(lb, curIds)) continue;
+      if (!fits(lb, zi) || clash(lb, curIds) || !swingOK([land])) continue;
       commit([emitter], o.type || 'geyser', cursorOf(emitter));
       fields.push({
         x: ex, z: ez, fr, fy0: eTop, fy1: landTop + 1.0, id: emitter.id, zone: zi,

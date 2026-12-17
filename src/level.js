@@ -94,6 +94,33 @@ export function boundOf(c) {
   return { x, z, r, y0, y1: y1 + HEADROOM };
 }
 
+// Does a swinging pan (with its rod and chains) pass through collider c? The pan
+// sweeps a strip across its pivot (len·sin(amp) each way) from its lowest point
+// up to the pivot: the steps right before and after it must keep out of it.
+export function sweepHit(p, c, margin = 0.35) {
+  if (c === p) return false;
+  const hang = p.hang || 0;
+  const y0 = p.ay - p.hy - hang, y1 = p.oy;
+  let cy0 = c.y - c.hy, cy1 = c.y + c.hy;
+  const moving = c.kind !== 'static' && c.kind !== 'checkpoint' && c.dynamic;
+  if (moving) { const b = boundOf(c); cy0 = b.y0; cy1 = b.y1 - HEADROOM; }
+  if (cy0 >= y1 || cy1 <= y0) return false;
+  const A = Math.sin(p.amp) * p.len, R = p.r + margin;
+  for (let i = 0; i <= 12; i++) {
+    const t = -A + (2 * A * i) / 12, px = p.ax + p.wnx * t, pz = p.az + p.wnz * t;
+    let d;
+    if (moving) { const b = boundOf(c); d = Math.hypot(px - b.x, pz - b.z) - b.r; }
+    else if (c.shape === 'cyl') d = Math.hypot(px - c.x, pz - c.z) - c.r;
+    else {
+      const cs = Math.cos(c.yaw || 0), sn = Math.sin(c.yaw || 0), dx = px - c.x, dz = pz - c.z;
+      const lx = cs * dx - sn * dz, lz = sn * dx + cs * dz;
+      d = Math.hypot(Math.max(0, Math.abs(lx) - c.hx), Math.max(0, Math.abs(lz) - c.hz));
+    }
+    if (d < R) return true;
+  }
+  return false;
+}
+
 export function cursorOf(c) {
   return { x: c.x, z: c.z, top: c.y + c.hy, shape: c.shape, hx: c.hx, hz: c.hz, r: c.r, yaw: c.yaw };
 }

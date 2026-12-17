@@ -11,7 +11,7 @@
 // plates, benches, dumbbells, treadmills, plyo boxes, tyres, punch bags...
 import { mulberry32 } from '../rng.js';
 import { PAT, TAU } from '../config.js';
-import { collider, extentAlong, boundOf as baseBound, cursorOf, KIND_COLORS } from '../level.js';
+import { collider, extentAlong, boundOf as baseBound, cursorOf, KIND_COLORS, sweepHit } from '../level.js';
 import { GYM, gymZoneAt, ROOF_Y } from './gymConfig.js';
 import { furnish } from './gymRooms.js';
 
@@ -303,6 +303,9 @@ export function generateGym(opts = {}) {
     if (zi === 4 && b.y0 < ROOF_Y - 0.01) return false;
     return true;
   };
+  // the cord each pivot hangs on, up to the ceiling: nothing may be put across it
+  const cords = [];
+  const cordOf = (c) => ({ x: c.ox, z: c.oz, r: c.zone === 4 ? 1.4 : 0.35, y0: c.oy - 0.3, y1: c.zone < 4 ? GYM.ZONES[c.zone + 1].y0 - GYM.SLAB : c.oy + 0.5 });
   const clash = (b, exclude) => {
     for (const c of cols) {
       if (SKIP.has(c.kind) || exclude.has(c.id)) continue;
@@ -316,9 +319,14 @@ export function generateGym(opts = {}) {
       const dx = b.x - o.x, dz = b.z - o.z, rr2 = b.r + o.r + 0.5;
       if (dx * dx + dz * dz < rr2 * rr2) return true;
     }
+    for (const k of cords) {
+      if (b.y0 >= k.y1 || k.y0 >= b.y1) continue;
+      const dx = b.x - k.x, dz = b.z - k.z, rr2 = b.r + k.r + 0.2;
+      if (dx * dx + dz * dz < rr2 * rr2) return true;
+    }
     return false;
   };
-  const conflicts = (parts, zi, exclude) => parts.some((p) => { const b = boundOf(p); return !fits(b, zi) || clash(b, exclude); });
+  const conflicts = (parts, zi, exclude) => parts.some((p) => { const b = boundOf(p); return !fits(b, zi) || clash(b, exclude) || (p.kind === 'pendulum' && (b.y0 < Z[zi] + 0.3 || clash(cordOf(p), exclude))); });
 
   // ------------------------------------------------------------ the start: a flag on the floor of the first hall
   const start = add(collider({
@@ -335,19 +343,54 @@ export function generateGym(opts = {}) {
   };
   const commit = (parts, type, cursor, o = {}) => {
     for (const p of parts) add(p);
+    for (const p of parts) if (p.kind === 'pendulum') cords.push(cordOf(p));
     path.push({ ids: parts.filter((p) => !o.only || o.only.includes(p)).map((p) => p.id), type, ...(o.entry ? { entry: o.entry.id, exit: o.entry.id } : {}) });
     cur = cursor;
     prevIds = curIds;
     curIds = new Set(parts.map((p) => p.id));
   };
 
+  // the steps right before and after a swinging pan keep out of its swing
+  const swingOK = (parts, ids = curIds) => {
+    for (const id of ids) {
+      const q = cols[id];
+      if (!q) continue;
+      for (const p of parts) {
+        if (q.kind === 'pendulum' && sweepHit(q, p)) return false;
+        if (p.kind === 'pendulum' && sweepHit(p, q)) return false;
+      }
+    }
+    return true;
+  };
+  // the last way out: a calmer swing (down to about a quarter) that clears the step
+  const calmOK = (parts, ids = curIds) => {
+    const pairs = [];
+    for (const id of ids) {
+      const q = cols[id];
+      if (!q) continue;
+      for (const p of parts) {
+        if (q.kind === 'pendulum') pairs.push([q, p]);
+        if (p.kind === 'pendulum') pairs.push([p, q]);
+      }
+    }
+    const amp0 = pairs.map(([q]) => q.amp);
+    for (let k = 0; k < 9; k++) {
+      if (pairs.every(([q, p]) => !sweepHit(q, p))) {
+        for (const [q] of pairs) if (q.bnd) q.bnd = boundOf(q);
+        return true;
+      }
+      for (const [q, p] of pairs) if (sweepHit(q, p)) q.amp *= 0.85;
+    }
+    pairs.forEach(([q], i) => { q.amp = amp0[i]; });
+    return false;
+  };
   const place = (type, zi) => {
     for (let attempt = 0; attempt < 30; attempt++) {
       let t = type;
       if (attempt >= 12 && t !== 'checkpoint') t = PLAIN[zi][attempt % PLAIN[zi].length];
       const dir = chooseDir(cur, zi, attempt, rnd, ctx.aim);
       const cand = build(t, cur, dir, zi, rnd, ctx);
-      if (!conflicts(cand.parts, zi, curIds)) return { ...cand, type: t };
+      if (!conflicts(cand.parts, zi, curIds) && swingOK(cand.parts)) return { ...cand, type: t };
     }
     // (hemmed in by the swing of the step before last: out of its reach the way it came)
     const both = new Set([...curIds, ...prevIds]);
@@ -355,7 +398,13 @@ export function generateGym(opts = {}) {
       const t = type === 'checkpoint' ? type : PLAIN[zi][attempt % PLAIN[zi].length];
       const dir = chooseDir(cur, zi, attempt, rnd, ctx.aim);
       const cand = build(t, cur, dir, zi, rnd, ctx);
-      if (!conflicts(cand.parts, zi, both)) return { ...cand, type: t };
+      if (!conflicts(cand.parts, zi, both) && swingOK(cand.parts, both)) return { ...cand, type: t };
+    }
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const t = type === 'checkpoint' ? type : PLAIN[zi][attempt % PLAIN[zi].length];
+      const dir = chooseDir(cur, zi, attempt, rnd, ctx.aim);
+      const cand = build(t, cur, dir, zi, rnd, ctx);
+      if (!conflicts(cand.parts, zi, both) && calmOK(cand.parts, both)) return { ...cand, type: t };
     }
     if (opts.debug) {
       for (let attempt = 0; attempt < 30; attempt += 5) {
@@ -388,14 +437,14 @@ export function generateGym(opts = {}) {
         shape: 'cyl', r: R, hy: 0.25, x: ex, y: eTop - 0.25, z: ez, zone: zi, kind: 'lift', type: 'draft', fr, fy1: landTop + 1.0,
       });
       const eb = boundOf(emitter);
-      if (!fits({ ...eb, y1: eTop + 2 }, zi) || clash(eb, curIds)) continue;
+      if (!fits({ ...eb, y1: eTop + 2 }, zi) || clash(eb, curIds) || !swingOK([emitter])) continue;
       const lg = rr(0.5, 0.65), d = fr + lg + lr;
       const land = collider({
         shape: 'cyl', r: lr, hy: 0.35, x: ex + ax * d, y: landTop - 0.35, z: ez + az * d, zone: zi + 1,
         kind: 'checkpoint', type: 'checkpoint', pattern: PAT.CHECK,
       });
       const lb = boundOf(land);
-      if (!fits(lb, zi + 1) || clash(lb, curIds)) continue;
+      if (!fits(lb, zi + 1) || clash(lb, curIds) || !swingOK([land])) continue;
       commit([emitter], 'draft', cursorOf(emitter));
       fields.push({ x: ex, z: ez, fr, fy0: eTop, fy1: landTop + 1.0, id: emitter.id, zone: zi });
       commit([land], 'checkpoint', cursorOf(land));

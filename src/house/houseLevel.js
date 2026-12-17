@@ -10,7 +10,7 @@
 // bottle caps, sugar cubes, spoons, books, coins, toy blocks, crayons...
 import { mulberry32 } from '../rng.js';
 import { PAT, TAU } from '../config.js';
-import { collider, extentAlong, boundOf as baseBound, cursorOf, KIND_COLORS } from '../level.js';
+import { collider, extentAlong, boundOf as baseBound, cursorOf, KIND_COLORS, sweepHit } from '../level.js';
 import { HOUSE, houseZoneAt, roofIn, roofOut } from './houseConfig.js';
 import { furnish } from './houseRooms.js';
 
@@ -291,9 +291,15 @@ export function generateHouse(opts = {}) {
     if (zi === 4) {
       if (Math.hypot(b.x, b.z) + b.r > 140) return false;
       if (Math.abs(b.x) - b.r < H + W + 1 && b.y0 < roofOut(Math.max(0, Math.abs(b.z) - b.r)) + 0.4) return false;
+      // the last steps keep out from under the top (the goal's disc round the mast, up to 6 m)
+      if (b.y1 > HOUSE.SUMMIT - 4 && Math.hypot(b.x - K.X, b.z - K.Z) - b.r < 6.5) return false;
     }
     return true;
   };
+  // the cord each pivot hangs on, up to the ceiling (or its balloons, outside):
+  // nothing may be put across it
+  const cords = [];
+  const cordOf = (c) => ({ x: c.ox, z: c.oz, r: c.zone === 4 ? 1.4 : 0.35, y0: c.oy - 0.3, y1: c.zone <= 2 ? HOUSE.ZONES[c.zone + 1].y0 - HOUSE.SLAB : c.zone === 3 ? roofIn(Math.abs(c.oz)) - 0.3 : c.oy + 6 });
   const clash = (b, exclude) => {
     for (const c of cols) {
       if (SKIP.has(c.kind) || exclude.has(c.id)) continue;
@@ -307,9 +313,14 @@ export function generateHouse(opts = {}) {
       const dx = b.x - o.x, dz = b.z - o.z, rr2 = b.r + o.r + 0.5;
       if (dx * dx + dz * dz < rr2 * rr2) return true;
     }
+    for (const k of cords) {
+      if (b.y0 >= k.y1 || k.y0 >= b.y1) continue;
+      const dx = b.x - k.x, dz = b.z - k.z, rr2 = b.r + k.r + 0.2;
+      if (dx * dx + dz * dz < rr2 * rr2) return true;
+    }
     return false;
   };
-  const conflicts = (parts, zi, exclude) => parts.some((p) => { const b = boundOf(p); return !fits(b, zi) || clash(b, exclude); });
+  const conflicts = (parts, zi, exclude) => parts.some((p) => { const b = boundOf(p); return !fits(b, zi) || clash(b, exclude) || (p.kind === 'pendulum' && clash(cordOf(p), exclude)); });
 
   // ------------------------------------------------------------ the start: a flag on the kitchen floor
   const start = add(collider({
@@ -326,18 +337,71 @@ export function generateHouse(opts = {}) {
   };
   const commit = (parts, type, cursor, o = {}) => {
     for (const p of parts) add(p);
+    for (const p of parts) if (p.kind === 'pendulum') cords.push(cordOf(p));
     path.push({ ids: parts.filter((p) => !o.only || o.only.includes(p)).map((p) => p.id), type, ...(o.entry ? { entry: o.entry.id, exit: o.entry.id } : {}) });
     cur = cursor;
     curIds = new Set(parts.map((p) => p.id));
   };
 
+  // the steps right before and after a swinging pan keep out of its swing
+  const swingOK = (parts, ids = curIds) => {
+    for (const id of ids) {
+      const q = cols[id];
+      if (!q) continue;
+      for (const p of parts) {
+        if (q.kind === 'pendulum' && sweepHit(q, p)) return false;
+        if (p.kind === 'pendulum' && sweepHit(p, q)) return false;
+      }
+    }
+    return true;
+  };
+  // the last way out: a calmer swing (down to about a quarter) that clears the step
+  const calmOK = (parts, ids = curIds) => {
+    const pairs = [];
+    for (const id of ids) {
+      const q = cols[id];
+      if (!q) continue;
+      for (const p of parts) {
+        if (q.kind === 'pendulum') pairs.push([q, p]);
+        if (p.kind === 'pendulum') pairs.push([p, q]);
+      }
+    }
+    const amp0 = pairs.map(([q]) => q.amp);
+    for (let k = 0; k < 9; k++) {
+      if (pairs.every(([q, p]) => !sweepHit(q, p))) {
+        for (const [q] of pairs) if (q.bnd) q.bnd = boundOf(q);
+        return true;
+      }
+      for (const [q, p] of pairs) if (sweepHit(q, p)) q.amp *= 0.85;
+    }
+    pairs.forEach(([q], i) => { q.amp = amp0[i]; });
+    return false;
+  };
   const place = (type, zi) => {
     for (let attempt = 0; attempt < 30; attempt++) {
       let t = type;
       if (attempt >= 12 && t !== 'checkpoint') t = PLAIN[zi][attempt % PLAIN[zi].length];
       const dir = chooseDir(cur, zi, attempt, rnd, ctx.aim);
       const cand = build(t, cur, dir, zi, rnd, ctx);
-      if (!conflicts(cand.parts, zi, curIds)) return { ...cand, type: t };
+      if (!conflicts(cand.parts, zi, curIds) && swingOK(cand.parts)) return { ...cand, type: t };
+    }
+    // (hemmed in by the swing of a pan close by: its exact swing, not the circle round it)
+    const prevPend = cols.filter((c) => c.kind === 'pendulum' && Math.hypot(c.ox - cur.x, c.oz - cur.z) < 18 && Math.abs(c.oy - cur.top) < 16).map((c) => c.id);
+    const near = new Set([...curIds, ...prevPend]);
+    if (prevPend.length) {
+      const both = near;
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const t = type === 'checkpoint' ? type : PLAIN[zi][attempt % PLAIN[zi].length];
+        const dir = chooseDir(cur, zi, attempt, rnd, ctx.aim);
+        const cand = build(t, cur, dir, zi, rnd, ctx);
+        if (!conflicts(cand.parts, zi, both) && swingOK(cand.parts, both)) return { ...cand, type: t };
+      }
+    }
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const t = type === 'checkpoint' ? type : PLAIN[zi][attempt % PLAIN[zi].length];
+      const dir = chooseDir(cur, zi, attempt, rnd, ctx.aim);
+      const cand = build(t, cur, dir, zi, rnd, ctx);
+      if (!conflicts(cand.parts, zi, near) && calmOK(cand.parts, near)) return { ...cand, type: t };
     }
     if (opts.debug) {
       for (let attempt = 0; attempt < 30; attempt += 5) {
@@ -377,14 +441,14 @@ export function generateHouse(opts = {}) {
         shape: 'cyl', r: R, hy: 0.25, x: ex, y: eTop - 0.25, z: ez, zone: zi, kind: 'lift', type: 'draft', fr, fy1: landTop + 1.0,
       });
       const eb = boundOf(emitter);
-      if (!fits({ ...eb, y1: eTop + 2 }, zi) || clash(eb, curIds)) continue;
+      if (!fits({ ...eb, y1: eTop + 2 }, zi) || clash(eb, curIds) || !swingOK([emitter])) continue;
       const lg = rr(0.5, 0.65), d = fr + lg + lr;
       const land = collider({
         shape: 'cyl', r: lr, hy: 0.35, x: ex + ax * d, y: landTop - 0.35, z: ez + az * d, zone: zi + 1,
         kind: 'checkpoint', type: 'checkpoint', pattern: PAT.CHECK,
       });
       const lb = boundOf(land);
-      if (!fits(lb, zi + 1) || clash(lb, curIds)) continue;
+      if (!fits(lb, zi + 1) || clash(lb, curIds) || !swingOK([land])) continue;
       commit([emitter], 'draft', cursorOf(emitter));
       fields.push({ x: ex, z: ez, fr, fy0: eTop, fy1: landTop + 1.0, id: emitter.id, zone: zi });
       commit([land], 'checkpoint', cursorOf(land));

@@ -120,6 +120,7 @@ export class VolcanoWorld extends RealWorld {
       d.ropes = d.group.children.find((o) => ropeMats.has(o.material)) || null;
       if (d.ropes) d.ropes.matrixAutoUpdate = false;
     }
+    this.buildArms();
     this.buildCheckpoints();
     for (const f of this.flags) this.cull.items.push({ o: f.g, x: f.g.position.x, y: f.g.position.y + 1.8, z: f.g.position.z, r: 2.5, d: null, small: true });
     this.buildGoal();
@@ -926,6 +927,47 @@ export class VolcanoWorld extends RealWorld {
       u.uFog.value.copy(this.fogOut);
       u.uFogD.value = s.fogD * 0.55;
       u.uGlow.value = 0.25 * crater + this.flash * 0.6;
+    }
+  }
+
+  // the arm each swinging stone hangs from: a bough (lianas) or a spur of basalt
+  // (chains), out of the slope or the dome to just over its pivot. They stand
+  // still: one merged mesh for each, no shadows of their own
+  buildArms() {
+    const UPV = new THREE.Vector3(0, 1, 0);
+    const limb = (a, b, ra, rb, seg) => {
+      const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+      const g = new THREE.CylinderGeometry(rb, ra, len, seg, 1, true);
+      const q = new THREE.Quaternion().setFromUnitVectors(UPV, d.normalize());
+      return g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)));
+    };
+    const geos = { bough: [], spur: [], liana: [], chain: [] };
+    for (const c of this.level.colliders) {
+      if (c.kind !== 'pendulum' || !c.arm) continue;
+      const vine = c.type === 'vine';
+      const tip = new THREE.Vector3(c.ox, c.oy + (vine ? 0.3 : 0.45), c.oz);
+      const root = new THREE.Vector3(c.arm[0], c.arm[1], c.arm[2]);
+      const dx = tip.x - root.x, dz = tip.z - root.z, L = Math.hypot(dx, dz) || 1;
+      // a little past the pivot, so the ropes meet the arm, not its end
+      const end = tip.clone().add(new THREE.Vector3(dx / L * 0.6, 0.05, dz / L * 0.6));
+      if (vine) {
+        // a bough: bent up a little in the middle, thinner towards its end, a twig at the end
+        const mid = root.clone().lerp(end, 0.55).add(new THREE.Vector3(0, 0.7, 0));
+        geos.bough.push(limb(root, mid, 0.62, 0.42, 7), limb(mid, end, 0.42, 0.26, 7));
+        geos.bough.push(limb(end, end.clone().add(new THREE.Vector3(dx / L * 0.9, 0.9, dz / L * 0.9)), 0.2, 0.06, 5));
+        geos.liana.push(new THREE.TorusGeometry(0.33, 0.08, 4, 9).rotateY(Math.atan2(dx, dz)).translate(tip.x, tip.y, tip.z));
+      } else {
+        // a spur of basalt: a six-sided beam, an iron ring for the chains under its end
+        geos.spur.push(limb(root, end, 0.75, 0.5, 6));
+        geos.chain.push(new THREE.TorusGeometry(0.42, 0.09, 4, 10).rotateY(Math.atan2(dx, dz)).translate(tip.x, tip.y - 0.05, tip.z));
+      }
+    }
+    const mats = { bough: 'bark::8a7a60', spur: 'rock::3a3634', liana: 'liana', chain: 'chain' };
+    for (const [k, list] of Object.entries(geos)) {
+      if (!list.length) continue;
+      const m = new THREE.Mesh(merge(list), this.lib.get(mats[k]));
+      m.receiveShadow = true;
+      this.scene.add(m);
     }
   }
 

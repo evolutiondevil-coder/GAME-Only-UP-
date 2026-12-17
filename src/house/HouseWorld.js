@@ -29,6 +29,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const H = HOUSE.HALF, W = HOUSE.WALL;
 const UP = new THREE.Vector3(0, 1, 0);
+const _ph = new THREE.Vector3(), _pd = new THREE.Vector3();
 // the floors between the rooms (kitchen | living room | children's room | attic),
 // and how close to one the camera must be to see past it (through its vent)
 const FLOORS = HOUSE.ZONES.slice(1, 4).map((z) => z.y0 - HOUSE.SLAB / 2);
@@ -262,25 +263,34 @@ export class HouseWorld {
       const group = new THREE.Group();
       const d = { c, group, tumble: 0 };
       if (c.kind === 'pendulum') {
-        // the pan stays level; the rod (or the rope) swings from its pivot
-        const pan = new THREE.Group(), swing = new THREE.Group();
+        // the pan tilts a little as it swings; its chains (or cords) hang from a
+        // ring above it and are fixed to it, so they always meet its rim; one rod
+        // (or rope) runs from the pivot down to the ring, set every frame from the
+        // pivot to wherever the ring is (the pivot itself stands still: buildPulleys)
+        const pan = new THREE.Group(), cable = new THREE.Group();
+        const len = c.len, wx = c.wnx, wz = c.wnz, arch = Math.min(2.6, len * 0.3);
+        const brass = c.type === 'pendulum';
+        const mat = brass ? 'metal:brass' : 'matte:#3a3028', rr = brass ? 0.07 : 0.05;
+        const top = c.hy, hook = new THREE.Vector3(0, top + arch, 0);
         const pb = new Batcher(matOf);
         for (const p of parts) pb.add(p.mat, p.geo);
+        for (let i = 0; i < 3; i++) {
+          const a = Math.atan2(wz, wx) + (i * 2 * Math.PI) / 3 + Math.PI / 6;
+          const e = new THREE.Vector3(Math.cos(a) * c.r * 0.84, top, Math.sin(a) * c.r * 0.84);
+          const L = hook.distanceTo(e), mid = hook.clone().add(e).multiplyScalar(0.5);
+          const g = new THREE.CylinderGeometry(rr, rr, L, 5);
+          g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, hook.clone().sub(e).normalize()));
+          pb.add(mat, g.translate(mid.x, mid.y, mid.z));
+          // a clip where it holds the rim
+          pb.add(brass ? 'metal:brass' : 'metal:iron', new THREE.BoxGeometry(0.22, 0.2, 0.22).translate(e.x, e.y + 0.07, e.z));
+        }
+        pb.add(brass ? 'metal:brass' : 'metal:iron', new THREE.TorusGeometry(0.2, 0.06, 5, 10).rotateY(Math.atan2(wx, wz)).translate(0, hook.y + 0.12, 0));
         pb.build(pan, { cast: true });
-        const sb = new Batcher(matOf);
-        const len = c.len, wx = c.wnx, wz = c.wnz, arch = 3.6;
-        const rodMat = c.type === 'pendulum' ? 'metal:brass' : 'matte:#3a3028';
-        const rr = c.type === 'pendulum' ? 0.12 : 0.06;
-        sb.add(rodMat, new THREE.CylinderGeometry(rr, rr, len - arch, 6).translate(0, -(len - arch) / 2, 0));
-        // a hoop over the pan: its feet on the rim at the sides, high over the middle
-        const pts = [];
-        for (let i = 0; i <= 16; i++) { const t = (i / 16) * Math.PI; pts.push(new THREE.Vector3(wx * c.r * 0.96 * Math.cos(t), -len + arch * Math.sin(t), wz * c.r * 0.96 * Math.cos(t))); }
-        sb.add(rodMat, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, rr * 0.9, 5));
-        sb.add(c.type === 'pendulum' ? 'metal:brass' : 'metal:iron', box(0.5, 0.5, 1.2, 0.08, [1, 1]).rotateY(Math.atan2(wx, wz) + Math.PI / 2));
-        sb.build(swing, { cast: true });
-        swing.position.set(c.ox, c.oy, c.oz);
-        group.add(swing, pan);
-        d.swing = swing; d.pan = pan;
+        const cb = new Batcher(matOf);
+        cb.add(mat, new THREE.CylinderGeometry(rr * 1.6, rr * 1.6, 1, 6).translate(0, 0.5, 0));   // a unit rod, stretched to fit
+        cb.build(cable, { cast: true });
+        group.add(cable, pan);
+        d.cable = cable; d.pan = pan; d.hook = hook.clone().setY(hook.y + 0.3);
         d.axis = new THREE.Vector3(-wz, 0, wx).normalize();
       } else {
         const holder = new THREE.Group();
@@ -326,6 +336,31 @@ export class HouseWorld {
       b.add('metal:iron', new THREE.TorusGeometry(0.55, 0.14, 6, 16).rotateY(yaw + Math.PI / 2).translate(c.ax, c.pulley - 0.3, c.az));
     }
     b.build(this.scene, { cast: true });
+    // each pendulum's pivot block, hanging from the ceiling on a cord
+    // (plain shapes, no shadows: one light draw for them all)
+    const hb = new Batcher((k) => this.platMat(k));
+    for (const d of this.dyn) {
+      const c = d.c;
+      if (c.kind !== 'pendulum') continue;
+      const brass = c.type === 'pendulum';
+      hb.add(brass ? 'metal:brass' : 'metal:iron', new THREE.BoxGeometry(0.5, 0.5, 1.2).rotateY(Math.atan2(c.wnx, c.wnz) + Math.PI / 2).translate(c.ox, c.oy, c.oz));
+      const ceil = c.zone <= 2 ? HOUSE.ZONES[c.zone + 1].y0 - HOUSE.SLAB : roofIn(Math.abs(c.oz)) - 0.3, y0 = c.oy + 0.25;
+      if (ceil <= y0) {
+        // outside, over the roof: there is no ceiling, so it hangs from a bunch of balloons
+        const top = y0 + 2.6, cols = ['plastic:#e8483a', 'plastic:#f2c414', 'plastic:#3a8ae8'];
+        hb.add('matte:#3a3028', new THREE.CylinderGeometry(0.03, 0.03, top - y0, 4, 1, true).translate(c.ox, (y0 + top) / 2, c.oz));
+        for (let i = 0; i < 3; i++) {
+          const a = i * 2.1 + c.ox, bx = c.ox + Math.cos(a) * 0.55, bz = c.oz + Math.sin(a) * 0.55, by = top + 0.9 + (i % 2) * 0.35;
+          const s = new THREE.Vector3(bx - c.ox, by - top, bz - c.oz), L = s.length();
+          hb.add('matte:#3a3028', new THREE.CylinderGeometry(0.02, 0.02, L, 3, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, s.normalize())).translate((bx + c.ox) / 2, (by + top) / 2, (bz + c.oz) / 2));
+          hb.add(cols[i], new THREE.SphereGeometry(0.75, 10, 8).scale(1, 1.2, 1).translate(bx, by + 0.85, bz));
+        }
+        continue;
+      }
+      hb.add(brass ? 'metal:brass' : 'matte:#3a3028', new THREE.CylinderGeometry(0.07, 0.07, ceil - y0, 6, 1, true).translate(c.ox, (y0 + ceil) / 2, c.oz));
+      hb.add(brass ? 'metal:brass' : 'metal:iron', new THREE.BoxGeometry(0.9, 0.2, 0.9).translate(c.ox, ceil - 0.1, c.oz));
+    }
+    hb.build(this.scene, { cast: false });
   }
 
   // ------------------------------------------------------------------ flags
@@ -609,9 +644,15 @@ export class HouseWorld {
       const c = d.c, g = d.group;
       if (c.kind === 'pendulum') {
         const th = c.tilt || 0;
-        d.swing.quaternion.setFromAxisAngle(d.axis, th);
         d.pan.position.set(c.x, c.y, c.z);
         d.pan.quaternion.setFromAxisAngle(d.axis, th * 0.25);
+        // the rod: from the ring over the pan up to the pivot
+        const h = _ph.copy(d.hook).applyQuaternion(d.pan.quaternion).add(d.pan.position);
+        _pd.set(c.ox - h.x, c.oy - h.y, c.oz - h.z);
+        const L = _pd.length();
+        d.cable.position.copy(h);
+        d.cable.quaternion.setFromUnitVectors(UP, _pd.multiplyScalar(1 / L));
+        d.cable.scale.set(1, L, 1);
         continue;
       }
       g.position.set(c.x, c.y, c.z);
