@@ -264,6 +264,8 @@ export function stepPlayer(p, inp, cols, dt) {
     }
     p.x += g.x - g.px; p.y += g.y - g.py; p.z += g.z - g.pz;
   }
+  // a treadmill (the Titan's gym): its belt carries you back
+  if (p.grounded && g && g.belt) { p.x += g.belt[0] * dt; p.z += g.belt[1] * dt; }
 
   // 2. timers, jumping
   if (p.grounded) p.coyote = PHYS.COYOTE; else p.coyote -= dt;
