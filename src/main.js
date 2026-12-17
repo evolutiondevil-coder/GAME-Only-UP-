@@ -2215,7 +2215,9 @@ function frame(now) {
     if (!G.heroR) G.heroR = { ...heroFrameNow() }; // (at once when opened)
     const R = G.heroR, Rt = heroFrameNow(), kR = 1 - Math.exp(-dt * 9);
     for (const k of ['cx', 'cy', 'w', 'h']) R[k] += (Rt[k] - R[k]) * kR;
-    const hE = fh * (1 + 1.15 * G.lookUp), tanH = Math.tan((camera.fov * Math.PI) / 360);
+    // (a tall hat (a party hat, a wizard's) in the frame too, all of it)
+    G.hatUp = (G.hatUp || 0) + (hatTop(ry) - (G.hatUp || 0)) * (1 - Math.exp(-dt * 8));
+    const hE = Math.max(fh * (1 + 1.15 * G.lookUp), G.hatUp * 1.04), tanH = Math.tan((camera.fov * Math.PI) / 360);
     const d = Math.max((hE * H) / (2 * tanH * 0.78 * R.h), (fh * (view.rig.quad ? 1.5 : 0.7) * H) / (2 * tanH * 0.9 * R.w));
     const midY = ry + hE * 0.5;
     camera.position.set(rx + fx * d, midY + d * 0.2, rz + fz * d);
@@ -2817,6 +2819,19 @@ function closeSlots() {
   else { refreshTitle(); showScreen('scr-title'); }
 }
 
+// How high the top of the hero's hat is above their feet (0: no hat), for the
+// hero screen's camera: measured once for each hat put on (a new object each time).
+const _hatBox = new THREE.Box3();
+function hatTop(ry) {
+  const h = view.hatObj;
+  if (!h) return 0;
+  if (h.userData.top == null) {
+    h.updateWorldMatrix(true, true);
+    _hatBox.setFromObject(h);
+    h.userData.top = Number.isFinite(_hatBox.max.y) ? _hatBox.max.y - ry : 0;
+  }
+  return h.userData.top;
+}
 // ---------------------------------------------------------------- hero select
 function shadowHero() {
   if (realShadows) view.holder.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });

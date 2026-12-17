@@ -265,7 +265,7 @@ export function makeHat(id) {
     case 'propeller': {
       g.add(lookMerged('propeller'));
       const p = lookMerged('propblade');
-      p.position.y = 1.29;
+      p.position.y = 1.29; p.userData.fit = 'move';
       g.add(p);
       g.userData.anim = (t) => { p.rotation.y = t * 14; };
       break;
@@ -283,6 +283,7 @@ export function makeHat(id) {
         const a = (i / 8) * Math.PI * 2, tip = lookMerged('flametip');
         tip.position.set(Math.sin(a) * 1.0, 0.6, Math.cos(a) * 1.0);
         tip.rotation.set(Math.cos(a) * -0.18, a, Math.sin(a) * 0.18);
+        tip.userData.fit = 'move';
         g.add(tip); tips.push(tip);
       }
       g.userData.anim = (t) => tips.forEach((o, i) => { o.scale.set(1, 0.72 + 0.4 * Math.abs(Math.sin(t * 9 + i * 1.7)), 1); });
@@ -292,6 +293,7 @@ export function makeHat(id) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.1, 12, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe68a }));
       const soft = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.26, 10, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe68a, transparent: true, opacity: 0.22, depthWrite: false }));
       ring.add(soft); g.add(ring);
+      ring.userData.fit = soft.userData.fit = 'free';
       g.userData.anim = (t) => { ring.position.y = 1.55 + Math.sin(t * 2.2) * 0.08; ring.rotation.y = t * 0.6; };
       g.userData.anim(0);
       break;
@@ -307,9 +309,9 @@ export function makeHat(id) {
 // is at and above that line, how wide, how deep and how high.
 const HAT_AT = {
   alex: { line: 0.14 }, mira: { line: 0.14 }, ivo: { line: 0.135 }, shade: { line: 0.135 }, spark: { line: 0.13 },
-  orbit: { line: 0.17 }, pincho: { line: 0.07, rx: 0.3, zmax: 0.04, s: 0.86 }, panther: { line: 0.06, rx: 0.3, zmax: 0.04, s: 0.78 },
-  fox: { line: 0.065, rx: 0.3, zmax: 0.04, s: 0.84 }, squirrel: { line: 0.055, rx: 0.25, zmax: 0.04, s: 0.74 },
-  dragon: { line: 0.075, rx: 0.3, zmax: 0.03, s: 0.86 }, frog: { line: 0.045, rx: 0.0, zmax: 0.06, s: 0.9 },
+  orbit: { line: 0.17 }, pincho: { line: 0.07, rx: 0.3, zmax: 0.04 }, panther: { line: 0.06, rx: 0.3, zmax: 0.04 },
+  fox: { line: 0.065, rx: 0.3, zmax: 0.04 }, squirrel: { line: 0.055, rx: 0.25, zmax: 0.04 },
+  dragon: { line: 0.075, rx: 0.3, zmax: 0.03 }, frog: { line: 0.05, rx: 0.0, zmax: 0.06, s: 0.7, dz: -0.03 },
 };
 /** where the hero's head is, above the hat line (cached on the rig) */
 function headFit(rig, heroId) {
@@ -317,11 +319,13 @@ function headFit(rig, heroId) {
   const a = HAT_AT[heroId] || HAT_AT.alex, t = a.rx || 0, ct = Math.cos(t), st = Math.sin(t);
   const head = rig.head, v = new THREE.Vector3();
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = -Infinity;
-  const pts = [];
+  const pts = [], low = [], near = [];
   const take = (x, y, z) => {
     // into the hat's frame (tilted with it)
     const yy = y * ct + z * st, zz = -y * st + z * ct;
-    if (yy < a.line || (a.zmax != null && zz > a.zmax)) return;
+    if (a.zmax != null && zz > a.zmax) return;
+    if (yy > a.line - 0.2) near.push(x, yy, zz);
+    if (yy < a.line) { if (yy > a.line - 0.16) low.push(x, yy); return; }
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, zz); z1 = Math.max(z1, zz); top = Math.max(top, yy);
     pts.push(x, yy, zz);
   };
@@ -339,20 +343,124 @@ function headFit(rig, heroId) {
     }
   });
   if (!(top > a.line)) { x0 = -0.09; x1 = 0.09; z0 = -0.1; z1 = 0.1; top = a.line + 0.09; }
-  const M = 1.05, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rx = (x1 - x0) / 2 * M, rz = (z1 - z0) / 2 * M;
-  // the hat's dome is about an ellipsoid (half-widths 1, height 0.95 over the
-  // unit circle): high enough for the top of the head, then grown evenly
-  // (up to a quarter) until it covers every point of head and hair above the line
-  let sy = Math.max((rx + rz) / 2, (top - a.line) * M / 0.95), k = 1;
+  // The hats are made for a unit head: a band of radius 1 at y 0 and a dome
+  // about 1 high over it. Snug, not grown evenly: the band as wide and deep as
+  // the head (a little more at the corners, a head being squarer than an egg),
+  // then the dome as high as the head and hair under it need.
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2 + (a.dz || 0), h = top - a.line, M = 1.04;
+  let sx = ((x1 - x0) / 2) * M, sz = ((z1 - z0) / 2) * M, kh = 1;
   for (let i = 0; i < pts.length; i += 3) {
-    const nx = (pts[i] - cx) / rx, nz = (pts[i + 2] - cz) / rz, ny = (pts[i + 1] - a.line) / (sy * 0.95);
-    k = Math.max(k, Math.sqrt(nx * nx + nz * nz + ny * ny));
+    if (pts[i + 1] - a.line > h * 0.4) continue;
+    const nx = (pts[i] - cx) / sx, nz = (pts[i + 2] - cz) / sz;
+    kh = Math.max(kh, Math.sqrt(nx * nx + nz * nz));
   }
-  k = Math.min(k, 1.25) * (a.s || 1);
+  kh = Math.min(kh, 1.1); sx *= kh; sz *= kh;
+  // (a flat head (the animals') still gets a hat's round dome; a tuft of hair
+  // right at the brim (Alex's quiff) may peek out from under it)
+  const sy0 = Math.max(h * M, ((sx + sz) / 2) * 0.9);
+  let sy = sy0;
+  for (let i = 0; i < pts.length; i += 3) {
+    const nx = (pts[i] - cx) / sx, nz = (pts[i + 2] - cz) / sz, q = 1 - nx * nx - nz * nz;
+    if (q > 0.05) sy = Math.max(sy, ((pts[i + 1] - a.line) * 1.02) / Math.sqrt(q));
+  }
+  sy = Math.min(sy, sy0 * 1.12);
+  const s = a.s || 1;
+  // the headphones' cushions (x 0.96, at y -0.2 to -0.9) on the sides of the
+  // head, as wide as it is there, not as the hat line
+  let ear = 0;
+  for (let i = 0; i < low.length; i += 2) if (Math.abs(low[i + 1] - (a.line - 0.55 * sy * s)) < 0.012) ear = Math.max(ear, Math.abs(low[i] - cx));
   // back into the head's frame
   const pos = new THREE.Vector3(cx, a.line * ct - cz * st, a.line * st + cz * ct);
-  rig.hatFit = { id: heroId, pos, scale: new THREE.Vector3(rx * k, sy * k, rz * k), rx: t };
+  // (the head about the band's centre, for snug())
+  const P = new Float32Array(near.length);
+  for (let i = 0; i < near.length; i += 3) { P[i] = near[i] - cx; P[i + 1] = near[i + 1] - a.line; P[i + 2] = near[i + 2] - cz; }
+  rig.hatFit = { id: heroId, pos, scale: new THREE.Vector3(sx * s, sy * s, sz * s), rx: t, ear: ear ? (ear + 0.004) / 0.96 : sx * s, near: P };
   return rig.hatFit;
+}
+
+// The dome is an egg and a head (with its hair) is not: where the head reaches
+// past the hat (a quiff, a square crown, a cheek under a helmet's guard) the
+// hat gives way, by as much as the head needs in that direction and smoothly
+// around it, so it looks worn over it, not dented. A grid of how far the head
+// reaches (in the hat's unit space, by direction from the band's centre),
+// widened and blurred; then each point of the hat out along its direction by
+// that much (by a share of it near the centre, the whole of it further out, so
+// a brim or a top hat's crown moves without growing); the parts that move (a
+// propeller's blade, the flames) moved whole.
+const SN_A = 32, SN_E = 16, SN_E0 = -0.8, SN_E1 = 1;
+const _snG = new Float32Array(SN_A * SN_E), _snL = new Float32Array(SN_A * SN_E), _snD = new Float32Array(SN_A * SN_E);
+function snCell(x, y, z) {
+  const r = Math.hypot(x, y, z);
+  return [r, (Math.atan2(x, z) / (2 * Math.PI) + 0.5) * SN_A, ((y / r - SN_E0) / (SN_E1 - SN_E0)) * SN_E];
+}
+function snPass(src, dst, op, da, de) {
+  for (let e = 0; e < SN_E; e++) for (let a = 0; a < SN_A; a++) {
+    const at = (k) => {
+      const ee = Math.min(SN_E - 1, Math.max(0, e + k * de));
+      return src[ee * SN_A + ((a + k * da + SN_A) % SN_A)];
+    };
+    const l = at(-1), c = at(0), r = at(1);
+    dst[e * SN_A + a] = op ? Math.max(l, c, r) : (l + 2 * c + r) / 4;
+  }
+}
+function snug(hat, f) {
+  // two grids: the head above the band (for the hat), and all of it (for what
+  // hangs below the band: headphones, a helmet's guards; the band itself must
+  // not flare out over a head wider below it)
+  const sc = hat.scale, P = f.near, g = _snG, L = _snL, d = _snD;
+  g.fill(0); L.fill(0);
+  let any = false;
+  for (let i = 0; i < P.length; i += 3) {
+    const x = P[i] / sc.x, z = P[i + 2] / sc.z;
+    // (only the head under the hat: a small hat on a big head (the frog's)
+    // sits on it, it does not swell to cover the rest)
+    if (x * x + z * z > 1.44) continue;
+    const [r, fa, fe] = snCell(x, P[i + 1] / sc.y, z);
+    if (r < 0.5 || fe < 0) continue;
+    const k = Math.min(SN_E - 1, fe | 0) * SN_A + ((fa | 0) % SN_A), need = r * 1.05 - 1;
+    if (need > L[k]) { L[k] = need; any = true; }
+    if (P[i + 1] >= 0 && need > g[k]) g[k] = need;
+  }
+  if (!any) return;
+  // widened two cells each way, then blurred twice (the peaks kept, the edges soft)
+  for (const G of [g, L]) {
+    for (let i = 0; i < 2; i++) { snPass(G, d, 1, 1, 0); snPass(d, G, 1, 0, 1); }
+    for (let i = 0; i < 2; i++) { snPass(G, d, 0, 1, 0); snPass(d, G, 0, 0, 1); }
+  }
+  const look = (G, a0, ta, e0, te) => {
+    const A0 = (a0 + SN_A) % SN_A, A1 = (a0 + 1) % SN_A;
+    return (G[e0 * SN_A + A0] * (1 - ta) + G[e0 * SN_A + A1] * ta) * (1 - te) + (G[(e0 + 1) * SN_A + A0] * (1 - ta) + G[(e0 + 1) * SN_A + A1] * ta) * te;
+  };
+  const at = (x, y, z) => {
+    const [r, fa, fe] = snCell(x, y, z);
+    if (!(r > 1e-6)) return 0;
+    const a0 = Math.floor(fa - 0.5), ta = fa - 0.5 - a0, ef = Math.min(Math.max(fe - 0.5, 0), SN_E - 1), e0 = Math.min(ef | 0, SN_E - 2), te = ef - e0;
+    let n = look(g, a0, ta, e0, te);
+    if (y < 0) { const w = Math.min(1, -y / 0.15); n = n * (1 - w) + look(L, a0, ta, e0, te) * w; }
+    return n > 0 ? (n * Math.min(r, 1)) / r : 0;   // (as a share of r)
+  };
+  const v = new THREE.Vector3(), m = new THREE.Matrix4(), mi = new THREE.Matrix4();
+  hat.traverse((o) => {
+    if (o === hat || o.userData.fit === 'free') return;
+    // (the part's place in the hat's own frame)
+    m.identity();
+    for (let p = o; p && p !== hat; p = p.parent) { p.updateMatrix(); m.premultiply(p.matrix); }
+    if (o.userData.fit === 'move') {
+      v.setFromMatrixPosition(m);
+      o.position.multiplyScalar(1 + at(v.x, v.y, v.z));
+      return;
+    }
+    if (!o.isMesh) return;
+    const pos = o.geometry.attributes.position;
+    mi.copy(m).invert();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m);
+      v.multiplyScalar(1 + at(v.x, v.y, v.z)).applyMatrix4(mi);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    pos.needsUpdate = true;
+    o.geometry.computeBoundingSphere();
+  });
 }
 
 /** put a hat on a hero (PlayerView); id 'none' takes it off */
@@ -377,7 +485,9 @@ export function wearHat(view, id) {
   const f = headFit(rig, view.heroId);
   h.position.copy(f.pos);
   h.scale.copy(f.scale);
+  if (id === 'phones') h.scale.x = f.ear;
   h.rotation.x = f.rx;
+  snug(h, f);
   if (view.ghostMat) h.traverse((o) => { if (o.isMesh) { o.material.dispose(); o.material = view.ghostMat; } });
   rig.head.add(h);
   view.hatObj = h;
