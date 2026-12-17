@@ -62,6 +62,7 @@ import { bindAccountUI } from './account/accountUI.js';
 import { nickProblem } from './account/nick.js';
 import { MAX_PLAYERS } from './mp/net/room.js';
 import { Score, SCORE } from './score.js';
+import { bindLevelInfo } from './levelInfo.js';
 import { createMenuRes } from './menuRes.js';
 import { Profile, COS, KINDS, levelOf, titleOf, wearHat, keepHat, wearBack, wearOutfit, Sparkles, trail, landing, preview as looksPreview, itemOf, OUTFITS } from './cosmetics.js';
 import {
@@ -389,7 +390,7 @@ const account = new Account({
 // something new to keep (an achievement, a record, the level...): to the cloud a little later
 const ACC_KEYS = /^(ach|profile|([a-z]+\.)?(records|crystals|idols|idolsV|probes|probesV))$/;
 baseStore.onSave((k) => { if (ACC_KEYS.test(k)) account.soon(); });
-let accUI = null;
+let accUI = null, lvInfo = null;
 function accountChip() { if (accUI) accUI.chip(); }
 const sparkles = new Sparkles(scene);
 const trailAcc = { acc: 0 };
@@ -3002,6 +3003,7 @@ const onPauseSubScreen = () => ['scr-settings', 'scr-slots', 'scr-confirm'].some
 window.__androidBack = () => {
   if (updaterOpen()) { updaterBack(); return 'handled'; }
   if (accUI && accUI.back()) return 'handled';
+  if (lvInfo && lvInfo.back()) return 'handled';
   if ($('scr-layout').classList.contains('on')) { closeLayout(true); return 'handled'; }
   if (G.state === 'playing') { pause(); return 'handled'; }
   if (G.state === 'paused') {
@@ -3072,6 +3074,7 @@ function boot() {
   applyContrast();
   showFps();
   booted = true;
+  lvInfo = bindLevelInfo({ profile, t, getLang, fmtPts, showScreen, sound });
   accUI = bindAccountUI({
     account, t, getLang, showScreen, toast, sound, fitUI,
     toTitle: () => {

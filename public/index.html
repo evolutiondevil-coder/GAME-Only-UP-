@@ -279,8 +279,8 @@
     <!-- everything about the hero in a column on the left: the hero itself stands in the rest of the screen -->
     <div class="hero-side" id="hero-side">
       <div class="hero-prof" id="hero-prof">
-        <span class="lv-badge"><small data-i18n="lvShort"></small><b id="hp-lv">1</b></span>
-        <span class="hp-txt"><b id="hp-title"></b><small id="hp-xp"></small><span class="hp-bar"><i id="hp-bar"></i></span></span>
+        <button class="hp-lvbtn" id="hp-lvbtn"><span class="lv-badge"><small data-i18n="lvShort"></small><b id="hp-lv">1</b><i class="hp-more">i</i></span>
+        <span class="hp-txt"><b id="hp-title"></b><small id="hp-xp"></small><span class="hp-bar"><i id="hp-bar"></i></span></span></button>
         <button class="btn hp-looks" id="hero-looks"><i>🎩</i><span data-i18n="looksT"></span></button>
         <button class="btn hp-looks hp-acc" id="btn-acc" data-ret="scr-heroes"><svg class="ic"><use href="#i-user"/></svg><span data-i18n="accT"></span></button>
       </div>
@@ -519,6 +519,37 @@
   </section>
 
   <!-- what is kept about the player -->
+  <section id="scr-lv" class="screen">
+    <div class="panel lv-panel">
+      <div class="lvi-top">
+        <span class="lv-badge"><small data-i18n="lvShort"></small><b id="lvi-lv">1</b></span>
+        <span class="cl"><b id="lvi-title"></b><small id="lvi-of"></small></span>
+      </div>
+      <div class="lvi-body" id="lvi-body">
+        <div class="lvi-prog">
+          <div class="lvi-pl"><span id="lvi-next"></span><b id="lvi-next-v"></b></div>
+          <span class="hp-bar"><i id="lvi-next-bar"></i></span>
+          <small id="lvi-next-left"></small>
+          <div class="lvi-pl"><span data-i18n="lvToTop"></span><b id="lvi-top-v"></b></div>
+          <span class="hp-bar top"><i id="lvi-top-bar"></i></span>
+          <small id="lvi-top-left"></small>
+        </div>
+        <div class="lvi-stats">
+          <span><small data-i18n="lvTotal"></small><b id="lvi-total"></b></span>
+          <span><small data-i18n="lvMaxLv"></small><b>100</b></span>
+          <span><small data-i18n="lvNextTitle"></small><b id="lvi-ntitle"></b></span>
+          <span><small data-i18n="lvLooks"></small><b id="lvi-looks"></b></span>
+        </div>
+        <h3 class="lvi-h" data-i18n="lvEarnT"></h3>
+        <div id="lvi-earn"></div>
+        <h3 class="lvi-h"><span data-i18n="lvAllT"></span><button class="acc-link" id="lvi-go" data-i18n="lvGo"></button></h3>
+        <p class="lvi-p" id="lvi-rule"></p>
+        <div class="lvi-table" id="lvi-table"></div>
+      </div>
+      <button class="btn primary" id="btn-lv-back" data-i18n="back"></button>
+    </div>
+  </section>
+
   <section id="scr-priv" class="screen">
     <div class="panel wide acc-panel priv-panel">
       <div class="acc-head"><svg class="ic"><use href="#i-user"/></svg><h2 data-i18n="privT"></h2></div>
