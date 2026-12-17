@@ -276,25 +276,30 @@
 
   <section id="scr-heroes" class="screen">
     <div class="hero-hint" id="hero-hint"><svg class="ic"><use href="#i-rotate"/></svg><span data-i18n="heroDrag"></span></div>
-    <div class="hero-bar">
-      <button class="btn arrow" id="hero-prev" aria-label="Previous">◀</button>
-      <div class="hero-info">
-        <div class="hero-count" id="hero-count"></div>
-        <div class="hero-title" id="hero-title"></div>
-        <div class="hero-desc" id="hero-desc"></div>
-        <div class="hero-skill hidden" id="hero-skill"><img alt=""><span></span></div>
+    <!-- everything about the hero in a column on the left: the hero itself stands in the rest of the screen -->
+    <div class="hero-side" id="hero-side">
+      <div class="hero-prof" id="hero-prof">
+        <span class="lv-badge"><small data-i18n="lvShort"></small><b id="hp-lv">1</b></span>
+        <span class="hp-txt"><b id="hp-title"></b><small id="hp-xp"></small><span class="hp-bar"><i id="hp-bar"></i></span></span>
+        <button class="btn hp-looks" id="hero-looks"><i>🎩</i><span data-i18n="looksT"></span></button>
+        <button class="btn hp-looks hp-acc" id="btn-acc" data-ret="scr-heroes"><svg class="ic"><use href="#i-user"/></svg><span data-i18n="accT"></span></button>
       </div>
-      <button class="btn arrow" id="hero-next" aria-label="Next">▶</button>
-    </div>
-    <div class="hero-actions">
-      <button class="btn ghost" id="hero-back" data-i18n="back"></button>
-      <button class="btn primary" id="hero-pick" data-i18n="choose"></button>
-    </div>
-    <div class="hero-prof" id="hero-prof">
-      <span class="lv-badge"><small data-i18n="lvShort"></small><b id="hp-lv">1</b></span>
-      <span class="hp-txt"><b id="hp-title"></b><small id="hp-xp"></small><span class="hp-bar"><i id="hp-bar"></i></span></span>
-      <button class="btn hp-looks" id="hero-looks"><i>🎩</i><span data-i18n="looksT"></span></button>
-      <button class="btn hp-looks hp-acc" id="btn-acc" data-ret="scr-heroes"><svg class="ic"><use href="#i-user"/></svg><span data-i18n="accT"></span></button>
+      <div class="hero-bar" id="hero-bar">
+        <div class="hero-nav">
+          <button class="btn arrow" id="hero-prev" aria-label="Previous">◀</button>
+          <div class="hero-count" id="hero-count"></div>
+          <button class="btn arrow" id="hero-next" aria-label="Next">▶</button>
+        </div>
+        <div class="hero-info">
+          <div class="hero-title" id="hero-title"></div>
+          <div class="hero-desc" id="hero-desc"></div>
+          <div class="hero-skill hidden" id="hero-skill"><img alt=""><span></span></div>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button class="btn ghost" id="hero-back" data-i18n="back"></button>
+        <button class="btn primary" id="hero-pick" data-i18n="choose"></button>
+      </div>
     </div>
     <div class="looks" id="looks">
       <div class="lk-head"><b data-i18n="looksT"></b><button class="icon-btn" id="lk-done" aria-label="Close">✕</button></div>

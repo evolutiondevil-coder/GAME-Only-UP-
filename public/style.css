@@ -1149,3 +1149,44 @@ body.world-real .acc-av { background: linear-gradient(135deg, #14b8a6, #0f766e);
   .btn.hp-looks { padding: 4px 11px; }
   .btn.hp-looks > span { display: none; }
 }
+
+/* ---------- the hero screen, landscape: a column on the left, the hero in the rest ----------
+   (src/main.js frames the hero into the free part of the screen: heroFrame) */
+.hero-nav { display: flex; align-items: center; gap: 10px; }
+.hero-nav .hero-count { flex: 1; text-align: center; font-size: 13px; letter-spacing: 3px; opacity: 0.75; }
+.hero-side { display: contents; }
+#scr-heroes.looks-on .hero-side { display: none; }
+@media (orientation: landscape) {
+  #scr-heroes { background: linear-gradient(to right, rgba(4, 2, 12, 0.72), rgba(4, 2, 12, 0.45) 28%, rgba(4, 2, 12, 0) 46%); }
+  .hero-side { position: absolute; left: calc(14px + var(--sal)); top: calc(12px + var(--sat)); bottom: calc(12px + var(--sab));
+    width: clamp(270px, 34vw, 380px); display: flex; flex-direction: column; gap: 10px; cursor: default; }
+  .hero-side .hero-prof { position: static; transform: none; flex-wrap: wrap; border-radius: 18px; padding: 8px; gap: 8px; }
+  .hero-side .hp-txt { flex: 1 1 calc(100% - 60px); min-width: 0; }   /* (the level on its own row, the two buttons under it) */
+  .hero-side .hp-txt b, .hero-side .hp-txt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hero-side .btn.hp-looks { flex: 1 1 40%; min-height: 38px; padding: 4px 10px; letter-spacing: 1px; font-size: 13.5px; }
+  .hero-side .hero-bar { flex: 1; min-height: 0; width: auto; flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; }
+  .hero-side .hero-info { text-align: left; }
+  .hero-side .hero-title { line-height: 1.05; }
+  .hero-side .hero-desc { margin-top: 4px; line-height: 1.35; }
+  .hero-side .hero-skill { margin-top: 8px; }
+  .hero-side .btn.arrow { width: 50px; min-width: 50px; min-height: 42px; }
+  .hero-side .hero-actions { width: auto; }
+  /* the hint: under the hero, in the middle of its part of the screen */
+  .hero-hint { top: auto; bottom: calc(14px + var(--sab)); left: calc((100% + clamp(270px, 34vw, 380px) + 28px) / 2); }
+}
+@media (orientation: landscape) and (max-height: 460px) {
+  .hero-side { gap: 7px; top: calc(8px + var(--sat)); bottom: calc(8px + var(--sab)); }
+  .hero-side .hero-prof { padding: 6px; gap: 6px; }
+  .hero-side .lv-badge { width: 40px; height: 40px; }
+  .hero-side .btn.hp-looks { min-height: 34px; font-size: 12.5px; }
+  .hero-side .hero-title { font-size: 22px; letter-spacing: 3px; }
+  .hero-side .hero-desc { font-size: 12.5px; }
+  .hero-side .hero-skill { font-size: 11.5px; }
+  .hero-side .hero-actions .btn { min-height: 40px; }
+  .hero-side .btn.arrow { min-height: 36px; }
+}
+/* upright: the level on top, the rest at the bottom (the hero in between) */
+@media (orientation: portrait) {
+  .hero-bar { flex-direction: column; align-items: stretch; gap: 4px; }
+  .hero-nav { width: 100%; }
+}

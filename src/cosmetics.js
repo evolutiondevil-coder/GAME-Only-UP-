@@ -140,16 +140,34 @@ export const OUTFITS = {
 };
 
 // ---------------------------------------------------------------- the profile
+// Each hero has looks of their own: what is put on one hero stays with that
+// hero. (Before, one look was shared by all: the hero chosen when this came
+// in keeps it.)
+const HERO_ID = /^[a-z][a-z0-9_]{1,19}$/;
 export class Profile {
-  constructor(store) {
+  /** hero: the hero whose looks are worn now (the one chosen; on the hero screen, the one shown) */
+  constructor(store, hero = 'alex') {
     this.store = store;
+    this.hero = hero;
     const p = store.load('profile', null) || {};
     this.xp = Math.max(0, Math.round(+p.xp || 0));
     this.seenLv = Math.max(1, Math.round(+p.seenLv || 1));   // the level whose unlocks the player has seen
-    const lv = levelOf(this.xp).lv;
-    this.look = cleanLook(p.look, lv);
+    this.looks = {};
+    this.readLooks(p);
     this.dirty = false;
   }
+  readLooks(p) {
+    const lv = this.lv;
+    if (p.looks && typeof p.looks === 'object') {
+      for (const [h, l] of Object.entries(p.looks)) if (HERO_ID.test(h)) this.looks[h] = cleanLook(l, lv);
+    } else if (p.look && !this.looks[this.hero]) {
+      this.looks[this.hero] = cleanLook(p.look, lv);   // the one look of before
+    }
+  }
+  /** the looks of the hero worn now (changed in place by wear) */
+  get look() { return this.looks[this.hero] || (this.looks[this.hero] = { ...DEFAULT_LOOK }); }
+  /** a hero's looks */
+  lookOf(hero) { return this.looks[hero] ? { ...this.looks[hero] } : { ...DEFAULT_LOOK }; }
   get lv() { return levelOf(this.xp).lv; }
   get info() { return levelOf(this.xp); }
   /** experience in: the levels gained (each with what it unlocks) */
@@ -173,18 +191,24 @@ export class Profile {
   /** new things unlocked since the player last looked */
   get fresh() { return this.lv > this.seenLv; }
   markSeen() { if (this.seenLv !== this.lv) { this.seenLv = this.lv; this.save(); } }
-  save() { this.store.save('profile', { xp: this.xp, look: this.look, seenLv: this.seenLv }); this.dirty = false; }
+  save() {
+    // (only the heroes dressed up; "look": the one worn now, for older versions of the game)
+    const looks = {};
+    for (const [h, l] of Object.entries(this.looks)) if (KINDS.some((k) => l[k] !== DEFAULT_LOOK[k])) looks[h] = l;
+    this.store.save('profile', { xp: this.xp, look: this.look, looks, seenLv: this.seenLv });
+    this.dirty = false;
+  }
   /** read again (the account brought more from the cloud) */
   reload() {
     const p = this.store.load('profile', null) || {};
     this.xp = Math.max(this.xp, Math.round(+p.xp || 0));
     this.seenLv = Math.max(1, Math.round(+p.seenLv || 1));
-    this.look = cleanLook(p.look || this.look, this.lv);
+    if (p.looks && typeof p.looks === 'object') this.looks = {};
+    this.readLooks(p);
     this.dirty = false;
   }
 }
 
-// ---------------------------------------------------------------- hats
 // The hats are modelled (art/sculta/looks/, packed by tools/models.mjs into
 // src/looks/looksModels.js) for a "unit head": the head is a circle of radius
 // 1 at the hat line (y 0), its top about 0.95 above it, the front +z. Each is

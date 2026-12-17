@@ -36,13 +36,45 @@ function mergeAch(a, b) {
   return { done, stats };
 }
 
+// a look: { kind: item id } (cosmetics.js), plain strings only
+function cleanLookObj(l) {
+  l = obj(l);
+  if (!l) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(l).slice(0, 16)) if (k.length < 16 && typeof v === 'string' && v.length < 32) out[k] = v;
+  return out;
+}
+// each hero's own looks: { heroId: look }; a hero dressed on one side only
+// keeps it, on both: the side that wins
+const HERO_ID = /^[a-z][a-z0-9_]{1,19}$/;
+function mergeLooks(a, b, aWins) {
+  const A = obj(a) || {}, B = obj(b) || {}, out = {};
+  let n = 0;
+  for (const h of new Set([...Object.keys(A), ...Object.keys(B)])) {
+    if (!HERO_ID.test(h) || n >= 40) continue;
+    const x = cleanLookObj(A[h]), y = cleanLookObj(B[h]);
+    const v = x && y ? (aWins ? x : y) : x || y;
+    if (v) { out[h] = v; n++; }
+  }
+  return out;
+}
+
 function mergeProfile(a, b) {
   a = obj(a); b = obj(b);
   if (!a && !b) return null;
-  if (!a || !b) { const p = a || b; return { xp: Math.max(0, num(p.xp)), look: obj(p.look) || {}, seenLv: Math.max(1, num(p.seenLv)) }; }
-  // (the look: from the copy that has played more; the phone's when it is a tie)
-  const win = num(b.xp) > num(a.xp) ? b : a;
-  return { xp: Math.max(0, num(a.xp), num(b.xp)), look: obj(win.look) || obj(a.look) || obj(b.look) || {}, seenLv: Math.max(1, num(a.seenLv), num(b.seenLv)) };
+  if (!a || !b) {
+    const p = a || b, looks = mergeLooks(p.looks, null, true);
+    return { xp: Math.max(0, num(p.xp)), look: cleanLookObj(p.look) || {}, ...(Object.keys(looks).length ? { looks } : {}), seenLv: Math.max(1, num(p.seenLv)) };
+  }
+  // (the looks: from the copy that has played more; the phone's when it is a tie)
+  const aWins = !(num(b.xp) > num(a.xp)), win = aWins ? a : b;
+  const looks = mergeLooks(a.looks, b.looks, aWins);
+  return {
+    xp: Math.max(0, num(a.xp), num(b.xp)),
+    look: cleanLookObj(win.look) || cleanLookObj(a.look) || cleanLookObj(b.look) || {},
+    ...(Object.keys(looks).length ? { looks } : {}),
+    seenLv: Math.max(1, num(a.seenLv), num(b.seenLv)),
+  };
 }
 
 const MODES = ['normal', 'hardcore'];

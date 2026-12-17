@@ -63,7 +63,7 @@ import { nickProblem } from './account/nick.js';
 import { MAX_PLAYERS } from './mp/net/room.js';
 import { Score, SCORE } from './score.js';
 import { createMenuRes } from './menuRes.js';
-import { Profile, COS, KINDS, levelOf, titleOf, wearHat, keepHat, wearBack, wearOutfit, Sparkles, trail, landing, preview as looksPreview, itemOf } from './cosmetics.js';
+import { Profile, COS, KINDS, levelOf, titleOf, wearHat, keepHat, wearBack, wearOutfit, Sparkles, trail, landing, preview as looksPreview, itemOf, OUTFITS } from './cosmetics.js';
 import {
   POWERS, POWER, CLIMB_POWERS, PK_VERSION, PK_RESPAWN, PK_RADIUS, emptyEffects, sanitizeEffects, grant, active, consume, tickEffects,
   applyMods, worldRate, placePickups, PickupView, EffectsView, iconURL,
@@ -373,7 +373,7 @@ function showAch(a) {
 const ach = new Achievements(showAch);
 // points and the series of the run (score.js); the player's level and looks (cosmetics.js)
 const score = new Score(cols.length);
-const profile = new Profile(baseStore);
+const profile = new Profile(baseStore, settings.hero);
 // ---------------------------------------------------------------- the account
 // (the nickname, and the progress kept in the cloud: src/account/account.js)
 const accURL = (() => { const q = /[?&]acc=([^&]+)/.exec(location.search); return q ? decodeURIComponent(q[1]) : accountsURL(ONLINE_URL); })();
@@ -1870,6 +1870,7 @@ function heroProfile() {
 }
 function openLooks(on) {
   looksOpen = on;
+  heroFrameT = 0; // (the hero moves over to the free part)
   $('scr-heroes').classList.toggle('looks-on', on);
   if (on) { renderLooks(); profile.markSeen(); heroProfile(); heroChip(); }
 }
@@ -2204,15 +2205,24 @@ function frame(now) {
     }
     view.turnYaw = hs.yaw;
     const fx = Math.sin(G.heroYaw), fz = Math.cos(G.heroYaw);
-    const fh = view.rig.frameH || 1.75, hd = fh * 1.49; // a small animal fills the frame like a person
-    // the looks panel on the right: the hero steps aside to the left of the screen
-    G.lookShift = (G.lookShift || 0) + ((looksOpen ? 0.42 * hd * Math.min(1.6, camera.aspect) / 1.6 : 0) - (G.lookShift || 0)) * (1 - Math.exp(-dt * 8));
-    const ox = fz * G.lookShift, oz = -fx * G.lookShift;
-    // (the paragliders: a step back and up, the canopy in view)
+    const fh = view.rig.frameH || 1.75; // a small animal fills the frame like a person
+    // (the paragliders: the canopy above the hero in view too)
     G.lookUp = (G.lookUp || 0) + ((chuteShown() ? 1 : 0) - (G.lookUp || 0)) * (1 - Math.exp(-dt * 5));
-    const up = G.lookUp, back = 1 + 0.3 * up;
-    camera.position.set(rx + fx * hd * back + ox, ry + fh * (0.66 + 0.3 * up), rz + fz * hd * back + oz);
-    camera.lookAt(rx + ox, ry + fh * (0.29 + 0.3 * up), rz + oz);
+    // The hero fits the part of the screen the menus leave free (heroFrame):
+    // far enough to be whole in it (also turning: a long animal), and the
+    // picture shifted so that it stands in the middle of that part.
+    const W = window.innerWidth, H = window.innerHeight;
+    if (!G.heroR) G.heroR = { ...heroFrameNow() }; // (at once when opened)
+    const R = G.heroR, Rt = heroFrameNow(), kR = 1 - Math.exp(-dt * 9);
+    for (const k of ['cx', 'cy', 'w', 'h']) R[k] += (Rt[k] - R[k]) * kR;
+    const hE = fh * (1 + 1.15 * G.lookUp), tanH = Math.tan((camera.fov * Math.PI) / 360);
+    const d = Math.max((hE * H) / (2 * tanH * 0.78 * R.h), (fh * (view.rig.quad ? 1.5 : 0.7) * H) / (2 * tanH * 0.9 * R.w));
+    const midY = ry + hE * 0.5;
+    camera.position.set(rx + fx * d, midY + d * 0.2, rz + fz * d);
+    camera.lookAt(rx, midY, rz);
+    camera.setViewOffset(W, H, W / 2 - R.cx, H / 2 - R.cy, W, H);
+  } else if (camera.view && camera.view.enabled) {
+    camera.clearViewOffset();
   }
   // Near plane as far out as the view allows: depth precision depends on it,
   // and with too little the far city and platforms flicker on phones.
@@ -2660,7 +2670,7 @@ function bindUI() {
   click('hero-prev', () => showHero(G.heroIdx - 1));
   click('hero-next', () => showHero(G.heroIdx + 1));
   click('hero-pick', () => { settings.hero = HEROES[G.heroIdx].id; saveSettings(); closeHeroes(); });
-  click('hero-back', () => { view.setHero(settings.hero); shadowHero(); closeHeroes(); });
+  click('hero-back', () => { heroBack(); closeHeroes(); });
   click('hero-looks', () => openLooks(!looksOpen));
   click('lk-done', () => openLooks(false));
   document.querySelectorAll('#lk-tabs button').forEach((b) => b.addEventListener('click', () => { sound.click(); looksKind = b.dataset.k; renderLooks(); }));
@@ -2814,8 +2824,7 @@ function shadowHero() {
 function showHero(i) {
   G.heroIdx = (i + HEROES.length) % HEROES.length;
   const h = HEROES[G.heroIdx];
-  view.setHero(h.id);
-  shadowHero();
+  dressHero(h.id); // (each hero in their own looks)
   const L = getLang();
   $('hero-count').textContent = `${G.heroIdx + 1} / ${HEROES.length}`;
   $('hero-title').textContent = h.name[L];
@@ -2829,7 +2838,7 @@ const heroSpin = { yaw: 0, vel: 0, idle: 0, drag: null, lx: 0, lt: 0 };
 function bindHeroDrag() {
   const el = $('scr-heroes');
   el.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button, .looks, .hero-prof') || heroSpin.drag != null) return;
+    if (e.target.closest('button, .looks, .hero-prof, .hero-side') || heroSpin.drag != null) return;
     heroSpin.drag = e.pointerId; heroSpin.lx = e.clientX; heroSpin.lt = performance.now(); heroSpin.vel = 0;
     try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     $('hero-hint').classList.add('gone');
@@ -2852,6 +2861,35 @@ function bindHeroDrag() {
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
 }
+// the free part of the screen on the hero screen (CSS pixels): beside the
+// column on the left (landscape), between the level and the name (upright),
+// or beside the looks panel
+let heroFrameT = 0, heroFrameLast = null;
+function heroFrame() {
+  const W = window.innerWidth, H = window.innerHeight, m = 10;
+  let l = 0, r = W, t = 0, b = H;
+  if (looksOpen) r = $('looks').getBoundingClientRect().left;
+  else if (W >= H) { l = $('hero-side').getBoundingClientRect().right; b = $('hero-hint').getBoundingClientRect().top; }
+  else { t = $('hero-prof').getBoundingClientRect().bottom; b = $('hero-bar').getBoundingClientRect().top; }
+  if (r - l < W * 0.3) { l = 0; r = W; }   // (no room: the whole screen)
+  if (b - t < H * 0.3) { t = 0; b = H; }
+  return { cx: (l + r) / 2, cy: (t + b) / 2, w: Math.max(50, r - l - 2 * m), h: Math.max(50, b - t - 2 * m) };
+}
+/** (measured again a few times a second, not every frame) */
+function heroFrameNow() {
+  const now = performance.now();
+  if (!heroFrameLast || now - heroFrameT > 250) { heroFrameLast = heroFrame(); heroFrameT = now; }
+  return heroFrameLast;
+}
+/** a hero shown in their own looks (the clothes set first: the hero is built once) */
+function dressHero(id) {
+  profile.hero = id;
+  view.outfit = OUTFITS[profile.look.outfit] ? profile.look.outfit : 'own';
+  view.setHero(id);
+  applyLook();
+}
+/** the hero screen left without choosing: the chosen hero again, in their looks */
+function heroBack() { dressHero(settings.hero); }
 function openHeroes() {
   G.heroView = true;
   G.heroYaw = player.facing;
@@ -2864,6 +2902,7 @@ function openHeroes() {
   openLooks(false);
   heroProfile();
   showScreen('scr-heroes');
+  G.heroR = null; heroFrameT = 0;
 }
 function closeHeroes() {
   openLooks(false);
@@ -2957,7 +2996,7 @@ window.__androidBack = () => {
   if (G.state === 'win' && G.mp && G.cele && !G.cele.done) { endCele(true); return 'handled'; }
   if (mp.back()) return 'handled';
   if ($('scr-heroes').classList.contains('on') && looksOpen) { openLooks(false); return 'handled'; }
-  if ($('scr-heroes').classList.contains('on')) { view.setHero(settings.hero); shadowHero(); closeHeroes(); return 'handled'; }
+  if ($('scr-heroes').classList.contains('on')) { heroBack(); closeHeroes(); return 'handled'; }
   if ($('scr-slots').classList.contains('on')) { closeSlots(); return 'handled'; }
   if ($('scr-ach').classList.contains('on')) { refreshTitle(); showScreen('scr-title'); return 'handled'; }
   if ($('scr-help').classList.contains('on')) { closeHelp(); return 'handled'; }
@@ -3021,7 +3060,7 @@ function boot() {
   accUI = bindAccountUI({
     account, t, getLang, showScreen, toast, sound, fitUI,
     toTitle: () => {
-      if (G.heroView) { view.setHero(settings.hero); shadowHero(); closeHeroes(); return; }
+      if (G.heroView) { heroBack(); closeHeroes(); return; }
       refreshTitle(); showScreen('scr-title');
     },
     isTitle: () => $('scr-title').classList.contains('on'),

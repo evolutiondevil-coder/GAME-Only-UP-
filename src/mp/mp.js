@@ -227,7 +227,7 @@ export class MP {
   sendLook() {
     if (!this.connected) return;
     const pr = this.api.profile;
-    this.ses.send({ t: 'look', lv: pr.lv, c: { ...pr.look } });
+    this.ses.send({ t: 'look', lv: pr.lv, c: pr.lookOf(this.api.settings.hero) });
     for (const id of this.ses.players.keys()) if (id !== this.me) this.lookTo.add(id);
   }
 

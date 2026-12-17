@@ -81,6 +81,13 @@ ok(m2.maps.jungle.idols.length === 1 && m2.maps.jungle.idolsV === 3, 'idols of a
 const m3 = mergeProgress({ maps: { tower: { records: { v: 5, height: { normal: 400 } } } } }, { maps: { tower: { records: { v: 5, dist: 1, height: { normal: 120 } } } } });
 ok(m3.maps.tower.records.height.normal === 120 && m3.maps.tower.records.dist === 1, 'an old height (not yet a distance) is not mixed with a distance');
 ok(JSON.stringify(mergeProgress(phone, phone)) === JSON.stringify(mergeProgress(phone, null)), 'merging with itself changes nothing');
+// each hero's looks: a hero dressed on one phone only keeps it; on both, the side that played more
+const lk = mergeProgress({ profile: { xp: 100, look: { hat: 'cap' }, looks: { dragon: { hat: 'crown' }, frog: { hat: 'cap' } } } },
+  { profile: { xp: 500, looks: { frog: { hat: 'cowboy' }, mira: { outfit: 'fire' }, 'BAD KEY': { hat: 'x' } } } }).profile;
+ok(lk.looks.dragon.hat === 'crown' && lk.looks.mira.outfit === 'fire', 'looks of heroes dressed on one side only are kept');
+ok(lk.looks.frog.hat === 'cowboy', 'the same hero on both sides: from the one that played more');
+ok(!('BAD KEY' in lk.looks), 'nothing but hero names');
+ok(mergeProgress({ profile: { xp: 5, look: { hat: 'cap' } } }, null).profile.looks === undefined, 'an old profile (one look for all) stays as it was');
 
 // ---------------------------------------------------------------- Google
 {
