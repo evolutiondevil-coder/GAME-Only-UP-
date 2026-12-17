@@ -8,7 +8,7 @@
 // Cloud project (the Android client is matched by the app's package and its
 // signing key; the token's audience is this one). Empty: no Google buttons.
 // It is not a secret: it is in every token Google issues for the game.
-export const GOOGLE_CLIENT_ID = '';
+export const GOOGLE_CLIENT_ID = '664671831086-60sibvlru2ff64vn2kj5hrar6k97v1dd.apps.googleusercontent.com';
 
 const ISS = new Set(['accounts.google.com', 'https://accounts.google.com']);
 export const GOOGLE_CERTS = 'https://www.googleapis.com/oauth2/v3/certs';
