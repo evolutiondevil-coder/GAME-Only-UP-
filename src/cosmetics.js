@@ -487,6 +487,151 @@ function backFit(rig, heroId) {
     : { id: heroId, pos: new THREE.Vector3(0, 0.25, (zMin < 1e9 ? zMin : -0.12) + 0.006), s, quad };
   return rig.backFit;
 }
+// An animal's cape, cut to its own back: a cloth laid over the trunk from the
+// withers to the croup (in front of the tail, so the tail stays out over it),
+// following the back and hanging a little down the flanks, a gold cord along
+// the neckline and two clasps at the shoulders. Measured once per animal by
+// casting rays at the trunk (its triangles on the body bone), in the body's
+// own space, so the cape rides the body as it trots and tilts.
+const QCAPE = { pincho: { zf: 0.185, zr: -0.215, yc: 0.0 }, panther: { zf: 0.19, zr: -0.205, yc: 0.0 } };
+const _qcape = new Map();
+function quadCapeGeo(rig, heroId) {
+  if (_qcape.has(heroId)) return _qcape.get(heroId);
+  const cf = QCAPE[heroId] || QCAPE.pincho;
+  // the trunk: triangles whose corners all ride the body bone
+  const tri = [];
+  rig.root.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    const k = o.skeleton.bones.indexOf(rig.body), g = o.geometry;
+    if (k < 0 || !g.attributes.skinIndex) return;
+    const p = g.attributes.position, si = g.attributes.skinIndex, ix = g.index;
+    const n = ix ? ix.count : p.count;
+    for (let i = 0; i < n; i += 3) {
+      const a = ix ? ix.getX(i) : i, b = ix ? ix.getX(i + 1) : i + 1, c = ix ? ix.getX(i + 2) : i + 2;
+      if (si.getX(a) !== k || si.getX(b) !== k || si.getX(c) !== k) continue;
+      for (const v of [a, b, c]) tri.push(p.getX(v), p.getY(v), p.getZ(v));
+    }
+  });
+  const tg = new THREE.BufferGeometry();
+  tg.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3));
+  const trunk = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  trunk.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster();
+  const NZ = 11, NA = 13, A = 1.43;               // rows from the withers back, columns over the back (+-82 deg)
+  const OFF = 0.011;                              // the cloth stands this far off the coat
+  // radius from the trunk's axis for each row and column (a miss: none yet)
+  const R = [], o = new THREE.Vector3(), d = new THREE.Vector3();
+  for (let i = 0; i < NZ; i++) {
+    const z = cf.zf + (cf.zr - cf.zf) * (i / (NZ - 1)), row = [];
+    for (let j = 0; j < NA; j++) {
+      const a = -A + (2 * A * j) / (NA - 1);
+      o.set(Math.sin(a) * 0.6, cf.yc + Math.cos(a) * 0.6, z);
+      d.set(-Math.sin(a), -Math.cos(a), 0);
+      ray.set(o, d); ray.far = 0.6;
+      const h = ray.intersectObject(trunk, false)[0];
+      row.push(h ? 0.6 - h.distance : null);
+    }
+    R.push(row);
+  }
+  tg.dispose(); trunk.material.dispose();
+  // fill the misses from the neighbours (or a plain oval), then drape: cloth
+  // bridges the dips of the coat instead of sinking into them
+  for (let i = 0; i < NZ; i++) for (let j = 0; j < NA; j++) {
+    if (R[i][j] != null) continue;
+    const near = [R[i - 1] && R[i - 1][j], R[i + 1] && R[i + 1][j], R[i][j - 1], R[i][j + 1]].filter((v) => v != null);
+    R[i][j] = near.length ? near.reduce((x, y) => x + y, 0) / near.length : 0.09;
+  }
+  for (let it = 0; it < 6; it++) {
+    for (let i = 1; i < NZ - 1; i++) for (let j = 0; j < NA; j++) R[i][j] = Math.max(R[i][j], (R[i - 1][j] + R[i + 1][j]) / 2 - 0.002);
+    for (let i = 0; i < NZ; i++) for (let j = 1; j < NA - 1; j++) R[i][j] = Math.max(R[i][j], (R[i][j - 1] + R[i][j + 1]) / 2 - 0.002);
+  }
+  // the grid: NA columns over the back and a hem on each side that hangs straight down
+  const NC = NA + 2, out = [], tv = [], sv = [];
+  for (let i = 0; i < NZ; i++) {
+    const t = i / (NZ - 1), z = cf.zf + (cf.zr - cf.zf) * t;
+    const rowPts = [];
+    for (let j = 0; j < NA; j++) {
+      const a = -A + (2 * A * j) / (NA - 1), r = R[i][j] + OFF;
+      // a rounded hem at the back: the middle reaches a little farther over the croup
+      rowPts.push([Math.sin(a) * r, cf.yc + Math.cos(a) * r, z - 0.024 * t ** 4 * Math.cos(a) ** 2]);
+    }
+    const L = rowPts[0], Rr = rowPts[NA - 1], drop = 0.02 + 0.03 * t;   // the sides hang longer towards the back
+    const hemL = [L[0] - 0.004, L[1] - drop, L[2]], hemR = [Rr[0] + 0.004, Rr[1] - drop, Rr[2]];
+    [hemL, ...rowPts, hemR].forEach((q, j) => { out.push(q); tv.push(t); sv.push(j === 0 ? -1.5 : j === NC - 1 ? 1.5 : -1 + (2 * (j - 1)) / (NA - 1)); });
+  }
+  // two layers (the inner one a little in, facing the coat) and the rims between them
+  const pos = [], tt = [], ss = [], idx = [];
+  const center = (q) => [0, cf.yc, q[2]];
+  const push = (q, t, sd, inner) => {
+    let x = q[0], y = q[1], z = q[2];
+    if (inner) { const c = center(q), dx = x - c[0], dy = y - c[1], l = Math.hypot(dx, dy) || 1; x -= (dx / l) * 0.006; y -= (dy / l) * 0.006; }
+    pos.push(x, y, z); tt.push(t); ss.push(sd);
+  };
+  for (const inner of [false, true]) for (let v = 0; v < out.length; v++) push(out[v], tv[v], sv[v], inner);
+  const N = out.length, at = (i, j, l) => l * N + i * NC + j;
+  for (let i = 0; i < NZ - 1; i++) for (let j = 0; j < NC - 1; j++) {
+    const a = at(i, j, 0), b = at(i, j + 1, 0), c = at(i + 1, j, 0), e = at(i + 1, j + 1, 0);
+    idx.push(a, c, b, b, c, e);                       // outside, facing away from the coat
+    idx.push(a + N, b + N, c + N, b + N, e + N, c + N); // inside
+  }
+  const rim = (p0, p1) => { idx.push(p0, p1, p0 + N, p1, p1 + N, p0 + N); };
+  for (let j = 0; j < NC - 1; j++) { rim(at(0, j + 1, 0), at(0, j, 0)); rim(at(NZ - 1, j, 0), at(NZ - 1, j + 1, 0)); }
+  for (let i = 0; i < NZ - 1; i++) { rim(at(i, 0, 0), at(i + 1, 0, 0)); rim(at(i + 1, NC - 1, 0), at(i, NC - 1, 0)); }
+  const cloth = new THREE.BufferGeometry();
+  cloth.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  cloth.setAttribute('aT', new THREE.Float32BufferAttribute(tt, 1));
+  cloth.setAttribute('aS', new THREE.Float32BufferAttribute(ss, 1));
+  cloth.setIndex(idx);
+  cloth.computeVertexNormals();
+  const vel = lookMat('velvet::b3122e');
+  uberAttrs(cloth, vel, 'std', cloth.getAttribute('position').count); vel.dispose();
+  // the gold cord along the neckline and the clasps at its ends
+  const front = [];
+  for (let j = 0; j < NC; j++) { const q = out[j]; front.push(new THREE.Vector3(q[0], q[1] + 0.002, q[2] + 0.002)); }
+  const cord = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(front), 20, 0.0075, 5, false);
+  const gold = lookMat('gold::f2c14e');
+  const golds = [cord];
+  for (const q of [front[0], front[NC - 1]]) golds.push(new THREE.SphereGeometry(0.014, 8, 6).translate(q.x, q.y, q.z));
+  const gg = mergeGeometries(golds.map((g) => g.toNonIndexed ? (g.index ? g.toNonIndexed() : g) : g).map((g) => { g.deleteAttribute('uv'); return g; }));
+  golds.forEach((g) => g.dispose());
+  const gn = gg.getAttribute('position').count;
+  uberAttrs(gg, gold, 'std', gn); gold.dispose();
+  gg.setAttribute('aT', new THREE.Float32BufferAttribute(new Float32Array(gn), 1));
+  gg.setAttribute('aS', new THREE.Float32BufferAttribute(new Float32Array(gn), 1));
+  const geo = mergeGeometries([cloth.index ? cloth.toNonIndexed() : cloth, gg]);
+  cloth.dispose(); gg.dispose();
+  _qcape.set(heroId, geo);
+  return geo;
+}
+function quadCape(rig, heroId) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(quadCapeGeo(rig, heroId).clone(), uberMaterial('std'));
+  g.add(m);
+  g.userData.fitted = true;
+  const a = m.geometry.attributes.position, base = a.array.slice();
+  const T = m.geometry.attributes.aT.array, S = m.geometry.attributes.aS.array;
+  let k = 0, last = 0;
+  // running or in the air: the back of the cape lifts and ripples, the hems swing out
+  g.userData.anim = (t, v) => {
+    const dt = Math.min(0.1, Math.max(0, t - last));
+    last = t;
+    const want = v ? Math.min(1, (v.speedNow || 0) / 6) * 0.8 + (v.airNow ? 0.4 : 0) : 0;
+    k += (want - k) * Math.min(1, dt * 4);
+    const w = t * (3 + 6 * k);
+    for (let i = 0; i < a.count; i++) {
+      const u = T[i];
+      if (u === 0) continue;
+      const sd = S[i], hem = Math.max(0, Math.abs(sd) - 1);
+      const lift = u * u * (0.006 + 0.03 * k) + 0.004 * u * Math.sin(w - u * 5);
+      a.array[i * 3] = base[i * 3] + Math.sign(sd) * hem * (0.004 + 0.012 * k) * (0.6 + 0.4 * Math.sin(w * 0.8 + u * 3));
+      a.array[i * 3 + 1] = base[i * 3 + 1] + lift * (1 - 0.6 * Math.abs(Math.min(1, Math.abs(sd))));
+      a.array[i * 3 + 2] = base[i * 3 + 2] - lift * 0.35;
+    }
+    a.needsUpdate = true;
+  };
+  return g;
+}
+
 /** put something on a hero's back (PlayerView); 'none' takes it off */
 export function wearBack(view, id) {
   dropObj(view.backObj);
@@ -495,12 +640,14 @@ export function wearBack(view, id) {
   view.backRig = view.rig;
   const rig = view.rig;
   if (!id || id === 'none' || !rig) return;
-  const b = makeBack(id);
-  if (!b) return;
   const f = backFit(rig, view.heroId);
-  b.position.copy(f.pos);
-  b.scale.setScalar(f.s);
-  if (f.quad && !b.userData.up) { b.rotation.x = Math.PI / 2; b.userData.flat = true; if (id === 'cape') b.scale.x *= 0.7; }
+  const b = f.quad && id === 'cape' ? quadCape(rig, view.heroId) : makeBack(id);
+  if (!b) return;
+  if (!b.userData.fitted) {
+    b.position.copy(f.pos);
+    b.scale.setScalar(f.s);
+    if (f.quad && !b.userData.up) { b.rotation.x = Math.PI / 2; b.userData.flat = true; }
+  }
   (f.quad ? rig.body : rig.spine).add(b);
   if (view.ghostMat) b.traverse((o) => { if (o.isMesh) { o.material.dispose(); o.material = view.ghostMat; } });
   view.backObj = b;

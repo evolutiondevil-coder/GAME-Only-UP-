@@ -77,6 +77,14 @@ export const GRAB = Object.freeze({
   CLIMB_T: 0.42,   // pull-up duration
   COOL: 0.45,      // no re-grab right after letting go
   GLIDE_V: 2.1,    // fall speed while gliding
+  // the people's own grab (mods.grab === 'edge'): only a real touch of the top of the
+  // edge counts: the body against the wall, the edge at the hands or the chest,
+  // steering at it, and not in a fast fall
+  EDGE_MARGIN: 0.08,  // the body touches the wall
+  EDGE_LO: 0.7,       // edge at least at the chest...
+  EDGE_HI: 1.95,      // ...and no higher than the fingertips
+  EDGE_VY: -10,       // falling faster than this: the hands slip
+  EDGE_AIM: 0.3,      // stick pointed at the wall (cosine)
 });
 
 export function createPlayer(x, y, z, facing = 0) {
@@ -414,21 +422,25 @@ function headroom(cols, c, x, z, top) {
 }
 
 function tryGrab(p, inp, cols) {
-  const R = PHYS.RADIUS, RM = R + GRAB.MARGIN;
+  const edge = p.mods && p.mods.grab === 'edge';
+  if (edge && p.vy < GRAB.EDGE_VY) return false;
+  const im = Math.hypot(inp.mx, inp.mz);
+  if (edge && im < 0.3) return false;                  // a person reaches only for the edge they head to
+  const R = PHYS.RADIUS, RM = R + (edge ? GRAB.EDGE_MARGIN : GRAB.MARGIN);
+  const lo = edge ? GRAB.EDGE_LO : 0.05, hi = edge ? GRAB.EDGE_HI : GRAB.REACH;
   let best = null, bestDh = Infinity, bnx = 0, bnz = 0, bqx = 0, bqz = 0;
   for (let i = 0; i < cols.length; i++) {
     const c = cols[i];
     if (!c.solid || c.kind === 'ground' || c.kind === 'spire' || c.kind === 'arm' || c.noGrab || c === p.grabbed) continue;
     const top = c.y + c.hy, dh = top - p.y;
-    if (dh < 0.05 || dh > GRAB.REACH || dh >= bestDh) continue;
+    if (dh < lo || dh > hi || dh >= bestDh) continue;
     const dx = p.x - c.x, dz = p.z - c.z, br = c.br + RM;
     if (dx * dx + dz * dz > br * br) continue;
     if (!circlePush(c, p.x, p.z, RM, tmp)) continue;
     const len = Math.hypot(tmp.x, tmp.z);
     if (len < 1e-6) continue;
     const nx = tmp.x / len, nz = tmp.z / len;          // points from the ledge to us
-    const im = Math.hypot(inp.mx, inp.mz);
-    if (im > 0.3 && (inp.mx * -nx + inp.mz * -nz) / im < -0.2) continue; // steering away: let go
+    if (im > 0.3 && (inp.mx * -nx + inp.mz * -nz) / im < (edge ? GRAB.EDGE_AIM : -0.2)) continue; // steering away: let go
     // closest point of the edge (circlePush gives the overlap depth, so the
     // distance from us to the shape is RM - len), and a standing spot a little way in
     const gap = RM - len;

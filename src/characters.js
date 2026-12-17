@@ -20,13 +20,14 @@ import { modelParts } from './real/models.js';
 import { BODY_MODELS } from './body/bodyModels.js';
 
 export const HEROES = [
-  { id: 'alex', name: { bg: 'Алекс', en: 'Alex' }, desc: { bg: 'Момче от квартала. Кулата го вика от малък.', en: 'A kid from the block. The tower has been calling him for years.' } },
-  { id: 'mira', name: { bg: 'Мира', en: 'Mira' }, desc: { bg: 'Катерачка с паркур умения. Лека, бърза и безстрашна.', en: 'Parkour climber. Light, fast, fearless.' } },
-  { id: 'ivo', name: { bg: 'Иво', en: 'Ivo' }, desc: { bg: 'Строител. Познава всяка греда на кулата.', en: 'Builder. Knows every beam of the tower.' } },
-  { id: 'orbit', name: { bg: 'Орбит', en: 'Orbit' }, desc: { bg: 'Космонавт, който тренира за още по-големи висоти.', en: 'An astronaut training to go higher.' } },
-  { id: 'shade', name: { bg: 'Сенко', en: 'Shade' }, desc: { bg: 'Нинджа, тих като вятъра.', en: 'A ninja, quiet as the wind.' } },
-  { id: 'spark', name: { bg: 'Спарк', en: 'Spark' }, desc: { bg: 'Андроид с безкрайна батерия.', en: 'An android with an endless battery.' } },
-  // skill: an ability the hero always has (the animals catch ledges with their front paws)
+  { id: 'alex', skill: 'edge', name: { bg: 'Алекс', en: 'Alex' }, desc: { bg: 'Момче от квартала. Кулата го вика от малък.', en: 'A kid from the block. The tower has been calling him for years.' } },
+  { id: 'mira', skill: 'edge', name: { bg: 'Мира', en: 'Mira' }, desc: { bg: 'Катерачка с паркур умения. Лека, бърза и безстрашна.', en: 'Parkour climber. Light, fast, fearless.' } },
+  { id: 'ivo', skill: 'edge', name: { bg: 'Иво', en: 'Ivo' }, desc: { bg: 'Строител. Познава всяка греда на кулата.', en: 'Builder. Knows every beam of the tower.' } },
+  { id: 'orbit', skill: 'edge', name: { bg: 'Орбит', en: 'Orbit' }, desc: { bg: 'Космонавт, който тренира за още по-големи висоти.', en: 'An astronaut training to go higher.' } },
+  { id: 'shade', skill: 'edge', name: { bg: 'Сенко', en: 'Shade' }, desc: { bg: 'Нинджа, тих като вятъра.', en: 'A ninja, quiet as the wind.' } },
+  { id: 'spark', skill: 'edge', name: { bg: 'Спарк', en: 'Spark' }, desc: { bg: 'Андроид с безкрайна батерия.', en: 'An android with an endless battery.' } },
+  // skill: an ability the hero always has (the animals catch ledges with their front paws;
+  // the people catch an edge too, but only when they touch its top with the hands: 'edge')
   // move: the hero's own feel; the small animals run a little slower and turn more calmly
   { id: 'pincho', skill: 'grab', move: { run: 0.88, acc: 0.75, turn: 0.7 }, name: { bg: 'Пинчо', en: 'Pincho' }, desc: { bg: 'Мини пинчер. Малък на ръст, голям по дух. Не се страхува от нищо.', en: 'A miniature pinscher. Small in size, big in spirit. Afraid of nothing.' } },
   { id: 'panther', skill: 'grab', move: { run: 0.88, acc: 0.75, turn: 0.7 }, name: { bg: 'Пантера', en: 'Panther' }, desc: { bg: 'Черна котка с изумрудени очи. Винаги пада на краката си.', en: 'A black cat with emerald eyes. Always lands on its feet.' } },

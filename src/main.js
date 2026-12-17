@@ -1324,6 +1324,7 @@ function physicsStep(dt) {
   applyMods(G.fx, player.mods, PHYS.AIR_JUMPS);
   const hd = HEROES[heroIndex(settings.hero)];
   if (hd.skill === 'grab') player.mods.grab = true;
+  else if (hd.skill === 'edge' && !player.mods.grab) player.mods.grab = 'edge';   // the people: only a real touch of the edge (a capsule: the full grab)
   const mv = hd.move;                     // the animals: a little slower and calmer to steer
   player.mods.run = mv ? mv.run : 1; player.mods.acc = mv ? mv.acc : 1; player.mods.turn = mv ? mv.turn : 1;
   player.mods.hangY = view.rig.quad ? 0.95 : 1.9;
@@ -2763,7 +2764,7 @@ function showHero(i) {
   $('hero-desc').textContent = h.desc[L];
   const sk = $('hero-skill');
   sk.classList.toggle('hidden', !h.skill);
-  if (h.skill) { sk.querySelector('img').src = iconURL(h.skill); sk.querySelector('span').textContent = t('skill_' + h.skill); }
+  if (h.skill) { sk.querySelector('img').src = iconURL(h.skill === 'edge' ? 'grab' : h.skill); sk.querySelector('span').textContent = t('skill_' + h.skill); }
   $('hero-pick').classList.toggle('chosen', h.id === settings.hero);
 }
 const heroSpin = { yaw: 0, vel: 0, idle: 0, drag: null, lx: 0, lt: 0 };
@@ -2940,7 +2941,7 @@ window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); 
 
 // Test hook, only with ?debug in the URL (used by the automated browser tests).
 if (/[?&]debug\b/.test(location.search)) {
-  window.__ns = { mp, applyLookDbg: () => applyLook(), glidePrev: () => { lookPrev = 3; }, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, get composer() { return composer; } };
+  window.__ns = { heroSpin, mp, applyLookDbg: () => applyLook(), glidePrev: () => { lookPrev = 3; }, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, get composer() { return composer; } };
 }
 
 // ---------------------------------------------------------------- boot
