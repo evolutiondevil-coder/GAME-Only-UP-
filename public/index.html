@@ -17,6 +17,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M8 5.6v12.8a1 1 0 0 0 1.53.85l10.2-6.4a1 1 0 0 0 0-1.7L9.53 4.75A1 1 0 0 0 8 5.6z"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4.5h11l-2.2 4 2.2 4h-11"/></symbol>
   <symbol id="i-skull" viewBox="0 0 24 24"><path d="M12 3a8 8 0 0 0-8 8c0 2.5 1.2 4.3 3 5.4V20h10v-3.6c1.8-1.1 3-2.9 3-5.4a8 8 0 0 0-8-8z"/><circle cx="9" cy="11.5" r="1.7"/><circle cx="15" cy="11.5" r="1.7"/><path d="M10.5 20v-2.2M13.5 20v-2.2"/></symbol>
@@ -358,9 +359,15 @@
         <h3 class="ab-h" data-i18n="abMapsT"></h3>
         <div class="ab-maps" id="ab-maps"></div>
         <div class="ab-grid" id="ab-grid"></div>
+        <div class="ab-support hidden" id="ab-support">
+          <svg class="ic"><use href="#i-heart"/></svg>
+          <div><b data-i18n="supT"></b><span data-i18n="supD"></span></div>
+          <div class="ab-sup-btns" id="ab-sup-btns"></div>
+        </div>
       </div>
       <div class="help-foot ab-foot">
         <div class="creator"><img src="img/creator.svg" alt="" width="40" height="40"><span><small>A GAME BY</small><b>BORISLAV VARTIGOROV</b><em id="ab-ver"></em></span></div>
+        <button class="btn ab-heart hidden" id="btn-support"><svg class="ic"><use href="#i-heart"/></svg><span data-i18n="supBtn"></span></button>
         <button class="btn primary" id="btn-about-back" data-i18n="back"></button>
       </div>
     </div>

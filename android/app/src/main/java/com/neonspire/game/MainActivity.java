@@ -2,6 +2,7 @@ package com.neonspire.game;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
@@ -45,6 +46,23 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void set(String key, String value) { prefs.edit().putString(key, value).apply(); }
     }
 
+    /** The support links: only https pages on these hosts, opened in the browser. */
+    private static final java.util.Set<String> LINK_HOSTS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "ko-fi.com", "www.ko-fi.com", "revolut.me"));
+
+    private final class Links {
+        @JavascriptInterface public void open(String url) {
+            Uri u;
+            try { u = Uri.parse(url); } catch (Exception e) { return; }
+            if (!"https".equals(u.getScheme()) || u.getHost() == null || !LINK_HOSTS.contains(u.getHost())) return;
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Exception ignored) { /* no browser */ }
+            });
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -81,6 +99,8 @@ public class MainActivity extends Activity {
         // multiplayer over Wi-Fi: one phone hosts the room, the others join it
         lan = new Lan(this, web);
         web.addJavascriptInterface(lan, "AndroidLan");
+        // the support links (Ko-fi, Revolut): opened in the phone's browser, nothing else
+        web.addJavascriptInterface(new Links(), "AndroidLinks");
 
         loader = new WebViewAssetLoader.Builder()
                 .setDomain(HOST)

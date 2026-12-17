@@ -1041,6 +1041,15 @@ body.world-real .panel h2.ab-logo { background-image: linear-gradient(90deg, #ff
 .ab-map small { font-size: 10px; line-height: 1.25; opacity: 0.68; }
 .ab-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .ab-grid .help-item { align-content: start; }
+/* support the game: a card at the end of the page, a heart in the footer */
+.ab-support { display: grid; grid-template-columns: 40px 1fr; gap: 8px 10px; align-items: center; padding: 12px; border-radius: 14px;
+  background: linear-gradient(120deg, rgba(255, 90, 120, 0.16), rgba(255, 200, 90, 0.12)); border: 1px solid rgba(255, 120, 140, 0.35); }
+.ab-support > .ic { width: 34px; height: 34px; color: #ff6a8a; fill: rgba(255, 106, 138, 0.25); }
+.ab-support b { display: block; font-size: 15px; }
+.ab-support span { display: block; font-size: 12.5px; line-height: 1.45; opacity: 0.85; }
+.ab-sup-btns { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.ab-sup-btns .btn { flex: 1 1 140px; min-height: 44px; }
+.ab-heart .ic { color: #ff6a8a; fill: rgba(255, 106, 138, 0.3); }
 .ab-foot .creator em { font-style: normal; font-size: 10.5px; font-weight: 600; opacity: 0.6; }
 .ab-foot .creator em:empty { display: none; }
 @media (max-height: 460px) and (orientation: landscape) {

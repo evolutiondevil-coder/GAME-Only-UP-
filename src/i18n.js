@@ -229,6 +229,7 @@ const STR = {
     hit_gust: 'Вихърът те събори от краката!', hit_ice: 'Лед под краката ти за 6 секунди.',
     hit_heavy: 'По-тежък си за 7 секунди: скачаш по-ниско.', hit_fog: 'Мъгла за 5 секунди.',
     // the screen about the game (a tap on the logo in the menu)
+    supT: 'Подкрепи играта', supBtn: 'Подкрепи', supD: 'Ако играта ти харесва, можеш да почерпиш автора едно кафе. Всяка подкрепа помага за нови карти и герои. Дарението е доброволно и не отключва нищо в играта.',
     aboutT: 'За играта', abTag: '3D игра за катерене и скачане',
     abLead: 'В The Climbway посоката е само една – нагоре. Скачаш от площадка на площадка, катериш се по кули, покриви, скали и клони, минаваш над реки, облаци и лава. Всяка карта е път от около 6–7 km, а някои те изкачват на повече от 1000 метра височина. Трябват ти точни скокове, малко търпение и желание да видиш какво има на върха.',
     abMaps: 'карти', abHeroes: 'героя', abAch: 'постижения', abPlayers: 'играчи заедно',
@@ -465,6 +466,7 @@ const STR = {
     pw_fogged: 'Fog', pw_fogged_d: 'You can hardly see.',
     hit_gust: 'The gust knocked you off your feet!', hit_ice: 'Ice under your feet for 6 seconds.',
     hit_heavy: 'Heavier for 7 seconds: you jump lower.', hit_fog: 'Fog for 5 seconds.',
+    supT: 'Support the game', supBtn: 'Support', supD: 'If you enjoy the game, you can buy the maker a coffee. Every bit of support helps with new maps and heroes. Donations are voluntary and unlock nothing in the game.',
     aboutT: 'About the game', abTag: 'A 3D climbing and jumping game',
     abLead: 'In The Climbway there is only one way to go: up. Jump from ledge to ledge, climb towers, roofs, cliffs and branches, cross rivers, clouds and lava. Every map is a path of about 6–7 km, and some take you more than 1000 metres high. All it takes is a sure jump, a little patience and the wish to see what waits at the top.',
     abMaps: 'maps', abHeroes: 'heroes', abAch: 'trophies', abPlayers: 'players together',

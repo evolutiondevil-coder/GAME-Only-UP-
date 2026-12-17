@@ -52,6 +52,7 @@ import { Sound } from './audio.js';
 import { t, setLang, getLang, applyI18n, setVariant } from './i18n.js';
 import * as baseStore from './storage.js';
 import { canUpdate, initUpdater, checkForUpdate, appVersion, updaterOpen, updaterBack } from './updater.js';
+import { supportLinks, openLink } from './support.js';
 import { defaultLayout, sanitizeLayout, applyLayout, LayoutEditor } from './layout.js';
 import { GhostRecorder, GhostView, encode, HZ as GHOST_HZ } from './ghost.js';
 import { Achievements, ACH } from './achievements.js';
@@ -2413,6 +2414,11 @@ function openAbout() {
   ];
   $('ab-grid').innerHTML = items.map(([ic, h, d]) =>
     `<div class="help-item"><svg class="ic"><use href="#i-${ic}"/></svg><b>${t(h)}</b><span>${d}</span></div>`).join('');
+  // support the game (only the links that have an address)
+  const sup = supportLinks();
+  $('ab-sup-btns').innerHTML = sup.map((l) => `<button class="btn" data-url="${l.url}">${l.label}</button>`).join('');
+  $('ab-support').classList.toggle('hidden', !sup.length);
+  $('btn-support').classList.toggle('hidden', !sup.length);
   const v = gameVersion();
   $('ab-ver').textContent = v ? `${t('version')} ${v}` : '';
   $('ab-body').scrollTop = 0;
@@ -2566,6 +2572,14 @@ function bindUI() {
   click('btn-about', openAbout);
   $('btn-about').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sound.resume(); sound.click(); openAbout(); } });
   click('btn-about-back', closeAbout);
+  // the heart in the footer: down to the support card
+  click('btn-support', () => { const b = $('ab-body'), c = $('ab-support'); b.scrollTo({ top: c.offsetTop - b.offsetTop - 8, behavior: 'smooth' }); });
+  $('ab-sup-btns').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-url]');
+    if (!btn) return;
+    sound.resume(); sound.click();
+    openLink(btn.dataset.url);
+  });
   $('ab-body').addEventListener('scroll', aboutMore, { passive: true });
   click('btn-help-back', () => closeHelp());
   click('btn-settings', () => { settingsReturn = 'scr-title'; syncSettingsUI(); showScreen('scr-settings'); });
