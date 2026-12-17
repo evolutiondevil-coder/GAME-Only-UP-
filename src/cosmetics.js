@@ -273,6 +273,7 @@ export function makeHat(id) {
     case 'party': {
       const m = lookMerged('party');
       m.rotation.z = -0.16; m.position.x = 0.12;
+      g.userData.onTop = [m];
       g.add(m);
       break;
     }
@@ -292,9 +293,13 @@ export function makeHat(id) {
     case 'halo': {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.1, 12, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe68a }));
       const soft = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.26, 10, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe68a, transparent: true, opacity: 0.22, depthWrite: false }));
-      ring.add(soft); g.add(ring);
-      ring.userData.fit = soft.userData.fit = 'free';
-      g.userData.anim = (t) => { ring.position.y = 1.55 + Math.sin(t * 2.2) * 0.08; ring.rotation.y = t * 0.6; };
+      // (level, also over an animal's pitched head: wearHat)
+      const lv = new THREE.Group();
+      ring.add(soft); lv.add(ring); g.add(lv);
+      g.userData.level = lv;
+      lv.userData.fit = ring.userData.fit = soft.userData.fit = 'free';
+      g.userData.y = 0;
+      g.userData.anim = (t) => { ring.position.y = 1.55 + g.userData.y + Math.sin(t * 2.2) * 0.08; ring.rotation.y = t * 0.6; };
       g.userData.anim(0);
       break;
     }
@@ -304,14 +309,15 @@ export function makeHat(id) {
 }
 
 // Each hero's hat line (in the head's frame, metres up), and a tilt for the
-// animals, who carry their heads pitched forward; zmax leaves the snout out.
+// animals, who carry their heads pitched forward; zmax leaves the snout out,
+// ymax the horns.
 // The rest is measured on the hero's own head (hair and all): where the head
 // is at and above that line, how wide, how deep and how high.
 const HAT_AT = {
   alex: { line: 0.14 }, mira: { line: 0.14 }, ivo: { line: 0.135 }, shade: { line: 0.135 }, spark: { line: 0.13 },
   orbit: { line: 0.17 }, pincho: { line: 0.07, rx: 0.3, zmax: 0.04 }, panther: { line: 0.06, rx: 0.3, zmax: 0.04 },
   fox: { line: 0.065, rx: 0.3, zmax: 0.04 }, squirrel: { line: 0.055, rx: 0.25, zmax: 0.04 },
-  dragon: { line: 0.075, rx: 0.3, zmax: 0.03 }, frog: { line: 0.05, rx: 0.0, zmax: 0.06, s: 0.7, dz: -0.03 },
+  dragon: { line: 0.075, rx: 0.3, zmax: 0.03, ymax: 0.095 }, frog: { line: 0.05, rx: 0.0, zmax: 0.06, s: 0.7, dz: -0.03 },
 };
 /** where the hero's head is, above the hat line (cached on the rig) */
 function headFit(rig, heroId) {
@@ -321,6 +327,7 @@ function headFit(rig, heroId) {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, top = -Infinity;
   const pts = [], low = [], near = [];
   const take = (x, y, z) => {
+    if (a.ymax != null && y > a.ymax) return;   // (the dragon's horns: through the hat, not under it)
     // into the hat's frame (tilted with it)
     const yy = y * ct + z * st, zz = -y * st + z * ct;
     if (a.zmax != null && zz > a.zmax) return;
@@ -365,16 +372,25 @@ function headFit(rig, heroId) {
   }
   sy = Math.min(sy, sy0 * 1.12);
   const s = a.s || 1;
+  // the top of the head in the middle (in the dome's unit): what sits on top
+  // (a party hat, a halo above it) sits on that, not on the dome
+  let topC = 0;
+  for (let i = 0; i < pts.length; i += 3) {
+    const nx = (pts[i] - cx) / sx, nz = (pts[i + 2] - cz) / sz;
+    if (nx * nx + nz * nz < 0.4) topC = Math.max(topC, (pts[i + 1] - a.line) / sy);
+  }
   // the headphones' cushions (x 0.96, at y -0.2 to -0.9) on the sides of the
   // head, as wide as it is there, not as the hat line
+  // and the band down on the top of a flat head (not on the dome)
+  const phY = sy * s * Math.min(1, Math.max(0.75, (topC || 0.96) / 0.96 + 0.04));
   let ear = 0;
-  for (let i = 0; i < low.length; i += 2) if (Math.abs(low[i + 1] - (a.line - 0.55 * sy * s)) < 0.012) ear = Math.max(ear, Math.abs(low[i] - cx));
+  for (let i = 0; i < low.length; i += 2) if (Math.abs(low[i + 1] - (a.line - 0.55 * phY)) < 0.012) ear = Math.max(ear, Math.abs(low[i] - cx));
   // back into the head's frame
   const pos = new THREE.Vector3(cx, a.line * ct - cz * st, a.line * st + cz * ct);
   // (the head about the band's centre, for snug())
   const P = new Float32Array(near.length);
   for (let i = 0; i < near.length; i += 3) { P[i] = near[i] - cx; P[i + 1] = near[i + 1] - a.line; P[i + 2] = near[i + 2] - cz; }
-  rig.hatFit = { id: heroId, pos, scale: new THREE.Vector3(sx * s, sy * s, sz * s), rx: t, ear: ear ? (ear + 0.004) / 0.96 : sx * s, near: P };
+  rig.hatFit = { id: heroId, pos, scale: new THREE.Vector3(sx * s, sy * s, sz * s), rx: t, ear: ear ? (ear + 0.004) / 0.96 : sx * s, phY, near: P, topC: topC || 0.96 };
   return rig.hatFit;
 }
 
@@ -485,8 +501,13 @@ export function wearHat(view, id) {
   const f = headFit(rig, view.heroId);
   h.position.copy(f.pos);
   h.scale.copy(f.scale);
-  if (id === 'phones') h.scale.x = f.ear;
+  if (id === 'phones') { h.scale.x = f.ear; h.scale.y = f.phY; }
   h.rotation.x = f.rx;
+  // (made for a round head's top at 0.96: down onto a flat one)
+  const dy = Math.min(0, f.topC - 0.96);
+  if (h.userData.onTop) for (const m of h.userData.onTop) m.position.y += dy;
+  if (h.userData.y != null) { h.userData.y = dy; h.userData.anim(0); }
+  if (h.userData.level) h.userData.level.rotation.x = -f.rx;
   snug(h, f);
   if (view.ghostMat) h.traverse((o) => { if (o.isMesh) { o.material.dispose(); o.material = view.ghostMat; } });
   rig.head.add(h);
