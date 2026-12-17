@@ -27,6 +27,8 @@
   <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12z"/></symbol>
   <symbol id="i-tower" viewBox="0 0 24 24"><path d="M12 2v3M9.5 21l1-13.5h3l1 13.5M8 21h8M10.5 11.5h3M10.2 15.5h3.6"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5"/></symbol>
+  <!-- Google's "G" (for the "Sign in with Google" buttons, as Google asks them to look) -->
+  <symbol id="i-google" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3.8"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></symbol>
   <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 21h8M12 16.5V21M7 4h10v5a5 5 0 0 1-10 0zM7 6H4.5v1A3 3 0 0 0 7 10M17 6h2.5v1A3 3 0 0 1 17 10"/></symbol>
@@ -464,6 +466,8 @@
       <p class="acc-p warn hidden" id="nick-taken"></p>
       <div class="acc-field"><input id="nick-in" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><span class="acc-msg" id="nick-msg"></span></div>
       <button class="btn primary" id="btn-nick-ok"><svg class="ic"><use href="#i-check"/></svg><span data-i18n="nickGo"></span></button>
+      <button class="btn g-btn hidden" id="btn-nick-google"><svg class="gi"><use href="#i-google"/></svg><span data-i18n="gIn"></span></button>
+      <span class="acc-msg g-msg" id="nick-g-msg"></span>
       <button class="acc-link" id="btn-nick-rec" data-i18n="nickHaveCode"></button>
       <div class="acc-rec hidden" id="nick-rec">
         <div class="acc-row"><input id="nick-code" maxlength="20" placeholder="XXXXX-XXXXX-XXXXX" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button class="btn" id="btn-nick-rec-go" data-i18n="accRecGo"></button></div>
@@ -483,15 +487,22 @@
         <div class="acc-row"><input id="acc-nick-in" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button class="btn" id="btn-acc-rename" data-i18n="accSave"></button></div>
         <span class="acc-msg" id="acc-rename-msg"></span>
       </div>
+      <div class="set hidden" id="acc-g-box">
+        <span class="set-l"><b class="g-t"><svg class="gi"><use href="#i-google"/></svg>Google</b><em id="acc-g-state"></em></span>
+        <span class="acc-sub" id="acc-g-d"></span>
+        <button class="btn g-btn" id="btn-acc-google"><svg class="gi"><use href="#i-google"/></svg><span id="acc-g-btn"></span></button>
+        <span class="acc-msg" id="acc-g-msg"></span>
+      </div>
       <div class="set" id="acc-code-box">
         <span class="set-l"><b data-i18n="accCodeT"></b></span>
-        <span class="acc-sub" data-i18n="accCodeD"></span>
+        <span class="acc-sub" id="acc-code-d"></span>
         <div class="acc-row"><code id="acc-code"></code><button class="btn" id="btn-acc-code"></button></div>
       </div>
       <div class="set" id="acc-rec-box">
         <span class="set-l"><b data-i18n="accRecT"></b></span>
         <span class="acc-sub" data-i18n="accRecD"></span>
         <div class="acc-row"><input id="acc-rec-in" maxlength="20" placeholder="XXXXX-XXXXX-XXXXX" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button class="btn" id="btn-acc-rec" data-i18n="accRecGo"></button></div>
+        <button class="btn g-btn hidden" id="btn-acc-rec-google"><svg class="gi"><use href="#i-google"/></svg><span data-i18n="gIn"></span></button>
         <span class="acc-msg" id="acc-rec-msg"></span>
       </div>
       <div class="row2">

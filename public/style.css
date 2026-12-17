@@ -1091,6 +1091,14 @@ body.world-real .panel h2.ab-logo { background-image: linear-gradient(90deg, #ff
 .set.acc-set .btn .ic { width: 16px; height: 16px; }
 #scr-nick, #scr-acc, #scr-priv { align-items: center; justify-content: center; background: rgba(6, 2, 14, 0.62); }
 .acc-panel { width: min(460px, 94vw); gap: 10px; }
+/* "Sign in with Google": white, Google's "G", plain dark text */
+body .btn.g-btn, body.world-real .btn.g-btn { background: #fff; color: #1f1f1f; border-color: #dadce0; letter-spacing: 0.3px; font-weight: 700; text-transform: none; }
+body .btn.g-btn:active, body.world-real .btn.g-btn:active { background: #eef0f3; }
+body .btn.g-btn.off, body.world-real .btn.g-btn.off { background: rgba(20, 22, 28, 0.72); color: #fff; border-color: var(--line); }
+.gi { width: 20px; height: 20px; flex: none; }
+.g-t { display: inline-flex; align-items: center; gap: 7px; }
+.g-t .gi { width: 16px; height: 16px; }
+.acc-msg.g-msg:empty { display: none; }
 .acc-panel .btn:disabled { opacity: 0.45; cursor: default; filter: saturate(0.5); }
 .acc-head { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .acc-head h2 { margin: 0; letter-spacing: 3px; }
@@ -1125,7 +1133,7 @@ body.world-real .acc-av { background: linear-gradient(135deg, #14b8a6, #0f766e);
 .acc-id small { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; opacity: 0.65; }
 .acc-id b { font-size: 22px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acc-id em { font-style: normal; font-size: 12px; font-weight: 600; opacity: 0.75; }
-.acc-id em.good { color: #3ddc84; opacity: 1; }
+.acc-id em.good, .set-l em.good { color: #3ddc84; opacity: 1; }
 .btn.acc-del { color: #ff8a8a; }
 .btn.acc-del.armed { background: rgba(255, 70, 70, 0.25); border-color: #ff6a6a; color: #fff; }
 .priv-panel { width: min(640px, 96vw); max-height: 92vh; }

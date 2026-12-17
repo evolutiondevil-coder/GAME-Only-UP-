@@ -101,6 +101,8 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(lan, "AndroidLan");
         // the support links (Ko-fi, Revolut): opened in the phone's browser, nothing else
         web.addJavascriptInterface(new Links(), "AndroidLinks");
+        // sign in with Google (optional, for the game account): see GoogleSignIn
+        web.addJavascriptInterface(new GoogleSignIn(this, web), "AndroidGoogle");
 
         loader = new WebViewAssetLoader.Builder()
                 .setDomain(HOST)

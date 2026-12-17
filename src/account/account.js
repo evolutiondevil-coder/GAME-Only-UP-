@@ -7,6 +7,7 @@
 import * as baseStore from '../storage.js';
 import { MAP_PREFIX, MAP_KEYS, mergeProgress } from './merge.js';
 import { tidyNick, nickProblem } from './nick.js';
+import { GOOGLE_CLIENT_ID } from './google.js';
 
 const KEY = 'account';
 const SYNC_SOON = 20000;     // after something new (an achievement, a record): this long later
@@ -30,6 +31,8 @@ export class Account {
   constructor(o) {
     this.o = o;
     this.url = o.url || '';
+    this.gclient = o.googleClient || GOOGLE_CLIENT_ID;
+    this.pendingG = null;  // a Google sign-in with no account yet: linked once a name is chosen
     this.s = baseStore.load(KEY, null) || {};
     this.busy = null;
     this.timer = 0;
@@ -42,6 +45,10 @@ export class Account {
   get code() { return this.s.code || ''; }
   get syncedAt() { return this.s.syncedAt || 0; }
   get renameAt() { return this.s.renameAt || 0; }
+  /** the account is linked with a Google account */
+  get google() { return !!this.s.google; }
+  /** Google sign-in can be offered (the Android app, the game's Google client set up) */
+  get googleOn() { return !!(this.url && this.gclient && typeof window !== 'undefined' && window.AndroidGoogle); }
   /** a nickname has to be chosen (none yet, or the one chosen offline was taken meanwhile) */
   /** the account was deleted (from another phone): nothing is made again until a name is chosen */
   get gone() { return !!this.s.gone; }
@@ -87,6 +94,7 @@ export class Account {
     this.write(mergeProgress(this.collect(), body.data));
     if (body.nick) this.s.nick = body.nick;
     if (body.renameAt !== undefined) this.s.renameAt = body.renameAt;
+    if (body.google !== undefined) this.s.google = !!body.google;
     this.s.syncedAt = Date.now();
     this.err = '';
     this.save();
@@ -132,7 +140,12 @@ export class Account {
     this.err = '';
     this.save();
     const r = await this.create();
-    return r === 'taken' ? 'taken' : '';
+    if (r === 'taken') return 'taken';
+    // signed in with Google before there was an account: linked now
+    const g = this.pendingG;
+    this.pendingG = null;
+    if (!r && g && Date.now() - g.at < 50 * 60000) await this.googleLink(g.token);
+    return '';
   }
   async create() {
     if (!this.url || this.linked || !this.nick) return 'offline';
@@ -199,6 +212,61 @@ export class Account {
       return '';
     }
     if (r.status === 404 || r.status === 400) return 'code';
+    return 'offline';
+  }
+
+  /** a new recovery code (the old one stops working) -> '' | 'offline' */
+  async newCode() {
+    const r = await this.req('/acc/newcode', {});
+    if (r.status === 200 && r.body.code) { this.s.code = r.body.code; this.save(); return ''; }
+    return 'offline';
+  }
+
+  // ------------------------------------------------------------ Google
+  /** a Google ID token from the phone -> { idToken } | { error: 'cancel' | 'none' | 'fail' } */
+  googleToken() {
+    if (!this.googleOn) return Promise.resolve({ error: 'fail' });
+    return new Promise((done) => {
+      const end = (o) => { clearTimeout(timer); window.__googleSignIn = null; done(o); };
+      const timer = setTimeout(() => end({ error: 'fail' }), 180000);
+      window.__googleSignIn = (json) => { let o; try { o = JSON.parse(json); } catch { o = { error: 'fail' }; } end(o); };
+      try { window.AndroidGoogle.signIn(this.gclient); } catch { end({ error: 'fail' }); }
+    });
+  }
+  /**
+   * this phone into the account linked with a Google account (its own
+   * progress joins in) -> '' | 'none' (no account linked with it yet: kept for
+   * the name chosen next) | 'cancel' | 'fail' | 'offline'
+   */
+  async googleLogin() {
+    const g = await this.googleToken();
+    if (!g.idToken) return g.error === 'cancel' ? 'cancel' : 'fail';
+    const r = await this.req('/acc/glogin', { body: { idToken: g.idToken, data: this.collect() }, auth: false });
+    if (r.status === 200 && r.body.token) {
+      // (the recovery code is not given out: a new one can be made on the account screen)
+      this.s = { token: r.body.token, id: r.body.id };
+      this.take(r.body);
+      return '';
+    }
+    if (r.status === 404) { this.pendingG = { token: g.idToken, at: Date.now() }; return 'none'; }
+    return r.status === 400 ? 'fail' : 'offline';
+  }
+  /** this account linked with a Google account -> '' | 'other' (this.otherNick) | 'cancel' | 'fail' | 'offline' */
+  async googleLink(idToken) {
+    if (!this.linked) return 'offline';
+    if (!idToken) {
+      const g = await this.googleToken();
+      if (!g.idToken) return g.error === 'cancel' ? 'cancel' : 'fail';
+      idToken = g.idToken;
+    }
+    const r = await this.req('/acc/glink', { body: { idToken } });
+    if (r.status === 200) { this.s.google = true; this.save(); return ''; }
+    if (r.status === 409) { this.otherNick = r.body.nick || ''; return 'other'; }
+    return r.status === 400 ? 'fail' : 'offline';
+  }
+  async googleUnlink() {
+    const r = await this.req('/acc/gunlink', {});
+    if (r.status === 200) { this.s.google = false; this.save(); return ''; }
     return 'offline';
   }
 

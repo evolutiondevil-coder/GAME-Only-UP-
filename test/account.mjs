@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { AccountsCore } from '../server/accounts.mjs';
 import { mergeProgress } from '../src/account/merge.js';
 import { nickProblem } from '../src/account/nick.js';
+import { fakeGoogle } from './googleFake.mjs';
 
 let failures = 0;
 const ok = (c, m) => { if (!c) { failures++; console.log('FAIL', m); } };
@@ -80,6 +81,60 @@ ok(m2.maps.jungle.idols.length === 1 && m2.maps.jungle.idolsV === 3, 'idols of a
 const m3 = mergeProgress({ maps: { tower: { records: { v: 5, height: { normal: 400 } } } } }, { maps: { tower: { records: { v: 5, dist: 1, height: { normal: 120 } } } } });
 ok(m3.maps.tower.records.height.normal === 120 && m3.maps.tower.records.dist === 1, 'an old height (not yet a distance) is not mixed with a distance');
 ok(JSON.stringify(mergeProgress(phone, phone)) === JSON.stringify(mergeProgress(phone, null)), 'merging with itself changes nothing');
+
+// ---------------------------------------------------------------- Google
+{
+  const G = await fakeGoogle();
+  const db2 = new DatabaseSync(':memory:');
+  const c2 = new AccountsCore({ all: (q, ...a) => db2.prepare(q).all(...a), run: (q, ...a) => { db2.prepare(q).run(...a); } },
+    { google: { clientId: 'game-client', keys: G.keys } });
+  const g = (path, o = {}) => c2.handle({ method: 'POST', path, now: Date.now(), ip: '5.5.5.5', ...o });
+  const off = await core.handle({ method: 'POST', path: '/acc/glogin', body: { idToken: 'x' }, ip: '1', now: Date.now() });
+  ok(off.status === 503, 'no Google client: Google sign-in is off');
+  const t1 = await G.token({ sub: '1001', aud: 'game-client' });
+  r = await g('/acc/glogin', { body: { idToken: t1, data: {} } });
+  ok(r.status === 404 && r.body.why === 'none', 'a Google account not linked yet: no game account');
+  // the checks of the token
+  const bad = async (tok, why, m) => { const x = await g('/acc/glogin', { body: { idToken: tok } }); ok(x.status === 400 && x.body.why === why, m + ' (' + x.body.why + ')'); };
+  await bad(await G.token({ sub: '1001', aud: 'another-game' }), 'aud', 'a token for another app is refused');
+  await bad(await G.token({ sub: '1001', aud: 'game-client', iss: 'evil.com' }), 'iss', 'a token not from Google is refused');
+  await bad(await G.token({ sub: '1001', aud: 'game-client' }, { now: Date.now() - 3 * 3600000 }), 'exp', 'an expired token is refused');
+  const other = await fakeGoogle();
+  await bad(await other.token({ sub: '1001', aud: 'game-client' }, { kid: 'test-key' }), 'sig', 'a token signed by someone else is refused');
+  await bad(t1.split('.').slice(0, 2).join('.') + '.' + t1.split('.')[2].slice(0, -4) + 'AAAA', 'sig', 'a changed signature is refused');
+  const parts = t1.split('.');
+  const forged = parts[0] + '.' + Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(parts[1], 'base64url')), sub: '2002' })).toString('base64url') + '.' + parts[2];
+  await bad(forged, 'sig', 'a changed account number is refused');
+  await bad('abc', 'form', 'not a token');
+  await bad(await G.token({ sub: '1001', aud: 'game-client' }, { kid: 'nope' }), 'kid', 'an unknown key is refused');
+
+  // linking: then any phone signs in with Google, with all its progress merged
+  const P = (await g('/acc/new', { body: { nick: 'Gosho', data: phone } })).body;
+  ok(P.google === false, 'a new account: not linked');
+  r = await g('/acc/glink', { token: P.token, body: { idToken: t1 } });
+  ok(r.status === 200 && r.body.google === true, 'linked with Google');
+  ok(db2.prepare('SELECT h FROM gl').all().every((x) => /^[0-9a-f]{64}$/.test(x.h) && !x.h.includes('1001')), 'only a hash of the Google number is kept');
+  ok(!JSON.stringify(db2.prepare('SELECT * FROM acc').all()).includes('nobody@example.com'), 'no e-mail is kept');
+  r = await g('/acc/glogin', { body: { idToken: await G.token({ sub: '1001', aud: 'game-client' }), data: { profile: { xp: 99999 }, maps: { gym: { records: { v: 1, dist: 1, height: { normal: 70 } } } } } } });
+  ok(r.status === 200 && r.body.token && r.body.nick === 'Gosho' && r.body.google, 'another phone: in with Google');
+  ok(r.body.data.profile.xp === 99999 && r.body.data.maps.volcano.crystals.length === 3 && r.body.data.maps.gym.records.height.normal === 70, 'the two phones\' progress merged');
+  ok(!('code' in r.body), 'the recovery code is not given out');
+  const Q = (await g('/acc/new', { body: { nick: 'Pesho', data: {} } })).body;
+  r = await g('/acc/glink', { token: Q.token, body: { idToken: t1 } });
+  ok(r.status === 409 && r.body.why === 'other' && r.body.nick === 'Gosho', 'one Google account, one game account');
+  ok((await g('/acc/glink', { token: P.token, body: { idToken: t1 } })).status === 200, 'linking again: fine');
+  // a new recovery code
+  r = await g('/acc/newcode', { token: P.token });
+  ok(r.status === 200 && /^[0-9A-Z]{5}-/.test(r.body.code), 'a new recovery code');
+  ok((await g('/acc/recover', { body: { code: P.code, data: {} } })).status === 404, 'the old code stops working');
+  ok((await g('/acc/recover', { body: { code: r.body.code, data: {} } })).status === 200, 'the new one works');
+  // unlinking, deleting
+  ok((await g('/acc/gunlink', { token: P.token })).body.google === false, 'unlinked');
+  ok((await g('/acc/glogin', { body: { idToken: t1 } })).status === 404, 'unlinked: no sign-in with it');
+  ok((await g('/acc/glink', { token: Q.token, body: { idToken: t1 } })).status === 200, 'now free for another account');
+  await g('/acc/delete', { token: Q.token });
+  ok(db2.prepare('SELECT COUNT(*) AS n FROM gl').get().n === 0, 'deleting the account removes the link');
+}
 
 console.log(`account: failures ${failures}`);
 process.exit(failures ? 1 : 0);

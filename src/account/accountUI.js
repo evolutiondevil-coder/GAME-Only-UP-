@@ -40,6 +40,8 @@ export function bindAccountUI(d) {
     $('nick-taken').textContent = t(A.gone ? 'nickGone' : 'nickTakenAgain');
     $('nick-rec').classList.add('hidden');
     $('nick-rec-msg').textContent = '';
+    $('btn-nick-google').classList.toggle('hidden', !A.googleOn);
+    setMsg($('nick-g-msg'), '', '');
     d.showScreen('scr-nick');
     checkNick();
   }
@@ -87,6 +89,37 @@ export function bindAccountUI(d) {
   }
   tap('btn-nick-rec-go', async () => { if (await recover($('nick-code'), $('nick-rec-msg'))) d.toTitle(); });
 
+  // ------------------------------------------------------------ Google
+  // into the account linked with a Google account (this phone's progress joins in)
+  let gBusy = false;
+  async function googleIn(msg, noneText) {
+    if (gBusy) return false;
+    gBusy = true;
+    setMsg(msg, t('gWait'), '');
+    const r = await A.googleLogin();
+    gBusy = false;
+    if (!r) { setMsg(msg, '', ''); d.toast(t('accRecOk').replace('{n}', A.nick)); return true; }
+    setMsg(msg, r === 'cancel' ? '' : t(r === 'none' ? noneText : r === 'offline' ? 'nick_offline' : 'gFail'), r === 'none' ? '' : 'bad');
+    return false;
+  }
+  tap('btn-nick-google', async () => {
+    if (await googleIn($('nick-g-msg'), 'gNone')) d.toTitle();
+    else if (A.pendingG) $('nick-in').focus();
+  });
+  tap('btn-acc-rec-google', async () => { if (await googleIn($('acc-rec-msg'), 'gNoneAcc')) { fill(); chip(); } });
+  tap('btn-acc-google', async () => {
+    if (gBusy) return;
+    gBusy = true;
+    const msg = $('acc-g-msg'), was = A.google;
+    setMsg(msg, t('gWait'), '');
+    const r = was ? await A.googleUnlink() : await A.googleLink();
+    gBusy = false;
+    fill();
+    if (!r) { setMsg(msg, t(was ? 'gUnlinked' : 'gLinked'), 'good'); return; }
+    if (r === 'cancel') { setMsg(msg, '', ''); return; }
+    setMsg(msg, r === 'other' ? t('gOther').replace('{n}', A.otherNick) : t(r === 'offline' ? 'nick_offline' : 'gFail'), 'bad');
+  });
+
   // ------------------------------------------------------------ the account
   function fill() {
     $('acc-name').textContent = A.nick;
@@ -102,10 +135,21 @@ export function bindAccountUI(d) {
     $('acc-rename-when').textContent = wait ? t('accRenameAt').replace('{d}', dateOf(A.renameAt)) : '';
     $('acc-nick-in').disabled = wait;
     $('btn-acc-rename').disabled = wait;
-    $('acc-code-box').classList.toggle('hidden', !A.code);
-    $('acc-code').textContent = '•••••-•••••-•••••';
-    $('btn-acc-code').textContent = t('accShow');
+    // the code: shown here if this phone has it (it made the account, or was
+    // brought in with it); else a new one can be made
+    $('acc-code-box').classList.toggle('hidden', !A.linked);
+    $('acc-code').textContent = A.code ? '•••••-•••••-•••••' : '—';
+    $('btn-acc-code').textContent = t(A.code ? 'accShow' : 'accNewCode');
+    $('acc-code-d').textContent = t(A.code ? 'accCodeD' : 'accNoCode');
     $('acc-rec-box').classList.toggle('hidden', !A.url);
+    $('btn-acc-rec-google').classList.toggle('hidden', !A.googleOn);
+    // Google: link, or unlink
+    $('acc-g-box').classList.toggle('hidden', !(A.googleOn && A.linked));
+    $('acc-g-state').textContent = A.google ? '✓ ' + t('gOn') : '';
+    $('acc-g-state').className = A.google ? 'good' : '';
+    $('acc-g-d').textContent = t(A.google ? 'gOnD' : 'gD');
+    $('acc-g-btn').textContent = t(A.google ? 'gUnlink' : 'gLink');
+    $('btn-acc-google').classList.toggle('off', A.google);
     if (d.fitUI && $('scr-acc').classList.contains('on')) d.fitUI();
     $('btn-acc-del').textContent = t('accDel');
     $('btn-acc-del').classList.remove('armed');
@@ -117,6 +161,7 @@ export function bindAccountUI(d) {
     $('acc-nick-in').placeholder = A.nick;
     setMsg($('acc-rename-msg'), '', '');
     setMsg($('acc-rec-msg'), '', '');
+    setMsg($('acc-g-msg'), '', '');
     fill();
     d.showScreen('scr-acc');
   }
@@ -147,7 +192,15 @@ export function bindAccountUI(d) {
     fill();
     chip();
   });
-  tap('btn-acc-code', () => {
+  tap('btn-acc-code', async () => {
+    if (!A.code) {
+      const r = await A.newCode();
+      if (r) { d.toast(t('nick_offline')); return; }
+      $('acc-code').textContent = A.code; $('acc-code-d').textContent = t('accCodeD');
+      $('btn-acc-code').textContent = t('accCopy');
+      d.toast(t('accCodeNew'));
+      return;
+    }
     const shown = $('acc-code').textContent === A.code;
     if (!shown) { $('acc-code').textContent = A.code; $('btn-acc-code').textContent = t('accCopy'); return; }
     const done = () => d.toast(t('accCopied'));

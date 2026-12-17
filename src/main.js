@@ -377,8 +377,11 @@ const profile = new Profile(baseStore);
 // ---------------------------------------------------------------- the account
 // (the nickname, and the progress kept in the cloud: src/account/account.js)
 const accURL = (() => { const q = /[?&]acc=([^&]+)/.exec(location.search); return q ? decodeURIComponent(q[1]) : accountsURL(ONLINE_URL); })();
+// (a test may name its own server and Google client: ?acc=...&gcid=...)
+const accParam = (k) => { const q = new RegExp('[?&]' + k + '=([^&]+)').exec(location.search); return q ? decodeURIComponent(q[1]) : ''; };
 const account = new Account({
   url: accURL,
+  googleClient: accParam('gcid'),
   flush: () => { if (ach.dirty) ach.save(); if (profile.dirty) profile.save(); if (recDirty) saveRecords(); },
   apply: () => reloadProgress(),
   changed: () => { if (booted) accountChip(); },

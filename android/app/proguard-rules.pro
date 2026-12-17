@@ -8,3 +8,16 @@
 -keepclassmembers class com.neonspire.game.Updater {
     @android.webkit.JavascriptInterface <methods>;
 }
+# Every bridge the page calls by name (NativeStore, AndroidUpdater, AndroidLan,
+# AndroidLinks, AndroidGoogle): all their @JavascriptInterface methods stay.
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+# Names unchanged (stack traces read as they are; nothing found by reflection breaks)
+-dontobfuscate
+# Sign in with Google: the Play services part of Credential Manager is found by
+# reflection (as Google's documentation asks)
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** {
+  *;
+}

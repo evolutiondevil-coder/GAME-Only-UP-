@@ -248,12 +248,23 @@ const STR = {
     accRecGo: 'Възстанови', accRecBad: 'Няма такъв код', accRecOk: 'Добре дошъл обратно, {n}!',
     accDel: 'Изтрий акаунта', accDelSure: 'Сигурен ли си? Натисни пак', accDeleted: 'Акаунтът е изтрит от сървъра',
     privT: 'Поверителност',
+    gIn: 'Влез с Google', gT: 'Google',
+    gNone: 'Няма акаунт, свързан с този Google профил. Избери име – ще го свържем с него.',
+    gNoneAcc: 'Няма акаунт, свързан с този Google профил. Свържи този акаунт с Google по-горе.',
+    gFail: 'Входът с Google не успя. Опитай пак.', gWait: 'Google…',
+    gD: 'Свържи акаунта с Google – така влизаш от всеки телефон с едно докосване, без код.',
+    gOnD: 'На друг телефон натисни „Влез с Google“ и прогресът ти е там.',
+    gOn: 'Свързан', gLink: 'Свържи с Google', gUnlink: 'Откачи Google',
+    gLinked: 'Акаунтът е свързан с Google', gUnlinked: 'Google е откачен от акаунта',
+    gOther: 'Този Google профил вече е свързан с акаунта „{n}“.',
+    accNewCode: 'Нов код', accCodeNew: 'Новият код е готов – запиши го. Старият вече не работи.',
+    accNoCode: 'Кодът се вижда само на телефона, където е създаден акаунтът. Можеш да направиш нов – старият спира да работи.',
     privHtml: '<p>Последна промяна: 17 декември 2026 г.</p>'
-      + '<h4>Какво пазим</h4><ul><li>Името (nickname), което си избрал.</li><li>Прогреса ти в играта: ниво и точки, постижения, рекорди и времена по картите, намерените кристали, идоли и сонди, избраните украси.</li><li>Ключа за достъп на телефона ти и кода за възстановяване – само като криптографски отпечатък (hash), не самите тях.</li></ul>'
+      + '<h4>Какво пазим</h4><ul><li>Името (nickname), което си избрал.</li><li>Прогреса ти в играта: ниво и точки, постижения, рекорди и времена по картите, намерените кристали, идоли и сонди, избраните украси.</li><li>Ключа за достъп на телефона ти и кода за възстановяване – само като криптографски отпечатък (hash), не самите тях.</li><li>Ако свържеш акаунта с Google: само отпечатък (hash) на номера на Google профила, за да те познаем при „Влез с Google“. Имейлът и името от Google не се записват.</li></ul>'
       + '<h4>Какво НЕ пазим</h4><p>Имейл, истинско име, телефон, местоположение, контакти, снимки. Няма реклами и няма проследяване. Затова не използвай истинското си име за nickname.</p>'
       + '<h4>Къде и защо</h4><p>Данните са на сървър на Cloudflare (Cloudflare Workers), само за да пазим прогреса ти и да можеш да го върнеш на друг телефон. IP адресът се ползва само за кратко (до час, в паметта) срещу злоупотреби и не се записва при нас.</p>'
       + '<h4>Колко дълго</h4><p>Докато акаунтът съществува. „Изтрий акаунта“ трие веднага всичко от сървъра, а името става свободно. Прогресът на самия телефон остава.</p>'
-      + '<h4>Права</h4><p>Можеш по всяко време да видиш, смениш или изтриеш данните си от екрана „Акаунт“. Въпроси – чрез страницата на играта в GitHub.</p>',
+      + '<h4>Права</h4><p>Можеш по всяко време да видиш, смениш или изтриеш данните си от екрана „Акаунт“, както и да откачиш Google. Въпроси – чрез страницата на играта в GitHub.</p>',
     aboutT: 'За играта', abTag: '3D игра за катерене и скачане',
     abLead: 'В The Climbway посоката е само една – нагоре. Скачаш от площадка на площадка, катериш се по кули, покриви, скали и клони, минаваш над реки, облаци и лава. Всяка карта е път от около 6–7 km, а някои те изкачват на повече от 1000 метра височина. Трябват ти точни скокове, малко търпение и желание да видиш какво има на върха.',
     abMaps: 'карти', abHeroes: 'героя', abAch: 'постижения', abPlayers: 'играчи заедно',
@@ -509,12 +520,23 @@ const STR = {
     accRecGo: 'Recover', accRecBad: 'No such code', accRecOk: 'Welcome back, {n}!',
     accDel: 'Delete account', accDelSure: 'Are you sure? Tap again', accDeleted: 'The account was deleted from the server',
     privT: 'Privacy',
+    gIn: 'Sign in with Google', gT: 'Google',
+    gNone: 'No account is linked with this Google account. Choose a name – it will be linked with it.',
+    gNoneAcc: 'No account is linked with this Google account. Link this account with Google above.',
+    gFail: 'Google sign-in did not work. Try again.', gWait: 'Google…',
+    gD: 'Link the account with Google – then you sign in on any phone with one tap, no code.',
+    gOnD: 'On another phone, tap "Sign in with Google" and your progress is there.',
+    gOn: 'Linked', gLink: 'Link with Google', gUnlink: 'Unlink Google',
+    gLinked: 'The account is linked with Google', gUnlinked: 'Google is unlinked from the account',
+    gOther: 'This Google account is already linked with "{n}".',
+    accNewCode: 'New code', accCodeNew: 'The new code is ready – write it down. The old one no longer works.',
+    accNoCode: 'The code shows only on the phone where the account was made. You can make a new one – the old one stops working.',
     privHtml: '<p>Last updated: 17 December 2026.</p>'
-      + '<h4>What we keep</h4><ul><li>The name (nickname) you chose.</li><li>Your progress in the game: level and points, achievements, records and times on the maps, the crystals, idols and probes found, the looks you picked.</li><li>Your phone\'s access key and the recovery code – only as a cryptographic fingerprint (hash), never the keys themselves.</li></ul>'
+      + '<h4>What we keep</h4><ul><li>The name (nickname) you chose.</li><li>Your progress in the game: level and points, achievements, records and times on the maps, the crystals, idols and probes found, the looks you picked.</li><li>Your phone\'s access key and the recovery code – only as a cryptographic fingerprint (hash), never the keys themselves.</li><li>If you link the account with Google: only a fingerprint (hash) of the Google account\'s number, to know you at "Sign in with Google". The e-mail and name from Google are not stored.</li></ul>'
       + '<h4>What we do NOT keep</h4><p>E-mail, real name, phone number, location, contacts, photos. No ads and no tracking. So please don\'t use your real name as a nickname.</p>'
       + '<h4>Where and why</h4><p>The data is on a Cloudflare server (Cloudflare Workers), only to keep your progress and let you bring it to another phone. Your IP address is used briefly (up to an hour, in memory) against abuse and is not stored by us.</p>'
       + '<h4>How long</h4><p>As long as the account exists. "Delete account" removes everything from the server at once and frees the name. The progress on the phone itself stays.</p>'
-      + '<h4>Your rights</h4><p>You can see, change or delete your data at any time from the Account screen. Questions – through the game\'s page on GitHub.</p>',
+      + '<h4>Your rights</h4><p>You can see, change or delete your data at any time from the Account screen, and unlink Google. Questions – through the game\'s page on GitHub.</p>',
     aboutT: 'About the game', abTag: 'A 3D climbing and jumping game',
     abLead: 'In The Climbway there is only one way to go: up. Jump from ledge to ledge, climb towers, roofs, cliffs and branches, cross rivers, clouds and lava. Every map is a path of about 6–7 km, and some take you more than 1000 metres high. All it takes is a sure jump, a little patience and the wish to see what waits at the top.',
     abMaps: 'maps', abHeroes: 'heroes', abAch: 'trophies', abPlayers: 'players together',

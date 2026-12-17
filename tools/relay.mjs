@@ -10,7 +10,16 @@ async function accountsServer() {
   const { DatabaseSync } = await import('node:sqlite');
   const { AccountsCore, serveAccounts } = await import('../server/accounts.mjs');
   const db = new DatabaseSync(':memory:');
-  const core = new AccountsCore({ all: (q, ...a) => db.prepare(q).all(...a), run: (q, ...a) => { db.prepare(q).run(...a); } });
+  // Google sign-in: the game's own client and Google's keys; for tests, a stand-in
+  // (GOOGLE_TEST_KEYS: a JWK set file, GOOGLE_TEST_AUD: the client it is for)
+  const { GOOGLE_CLIENT_ID, googleKeys } = await import('../src/account/google.js');
+  let google = GOOGLE_CLIENT_ID ? { clientId: GOOGLE_CLIENT_ID, keys: googleKeys() } : null;
+  if (process.env.GOOGLE_TEST_KEYS) {
+    const { readFileSync } = await import('node:fs');
+    const keys = JSON.parse(readFileSync(process.env.GOOGLE_TEST_KEYS, 'utf8')).keys;
+    google = { clientId: process.env.GOOGLE_TEST_AUD || 'test-client', keys: async () => keys };
+  }
+  const core = new AccountsCore({ all: (q, ...a) => db.prepare(q).all(...a), run: (q, ...a) => { db.prepare(q).run(...a); } }, { google });
   return async (req, res) => {
     const chunks = [];
     for await (const c of req) chunks.push(c);

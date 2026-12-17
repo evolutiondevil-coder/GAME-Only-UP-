@@ -6,20 +6,26 @@
 //   POST /acc/rename   { nick }         a new nickname (the first change any time, then once in 30 days)
 //   POST /acc/recover  { code, data }   the account on this phone again, by its recovery code
 //   POST /acc/delete                    the account and everything kept with it, gone
+//   POST /acc/newcode                   a new recovery code (the old one stops working)
+//   POST /acc/glogin   { idToken, data }   the account linked with this Google account, on this phone
+//   POST /acc/glink    { idToken }      this account linked with a Google account
+//   POST /acc/gunlink                   and unlinked again
 //
 // The phone keeps a token (sent as "Authorization: Bearer <token>"); the server
-// keeps only its SHA-256, and the same for the recovery code. Nothing else is
-// known about the player: no e-mail, no name, no address.
+// keeps only its SHA-256, and the same for the recovery code and for the
+// number of a linked Google account. Nothing else is known about the player:
+// no e-mail, no name, no address.
 //
 // The logic is plain (AccountsCore, over any SQLite: tested in Node with
 // node:sqlite); on Cloudflare it lives in one SQLite-backed Durable Object.
 import { nickProblem, nickKey, tidyNick } from '../src/account/nick.js';
 import { mergeProgress, cleanProgress, MAX_BYTES } from '../src/account/merge.js';
+import { verifyGoogle, googleKeys, GOOGLE_CLIENT_ID } from '../src/account/google.js';
 
 const DAY = 86400000;
 const RENAME_EVERY = 30 * DAY;
 // requests one address may make in an hour, by kind
-const LIMITS = { nick: 600, new: 8, sync: 400, rename: 20, recover: 15, delete: 10 };
+const LIMITS = { nick: 600, new: 8, sync: 400, rename: 20, recover: 15, delete: 10, newcode: 10, glogin: 30, glink: 20, gunlink: 20 };
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
@@ -45,6 +51,10 @@ export class AccountsCore {
       renames INTEGER NOT NULL DEFAULT 0, rec TEXT NOT NULL UNIQUE, data TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL)`);
     db.run('CREATE TABLE IF NOT EXISTS tok (h TEXT PRIMARY KEY, acc TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL)');
     db.run('CREATE INDEX IF NOT EXISTS tok_acc ON tok(acc)');
+    // a linked Google account: the SHA-256 of its number, one per game account
+    db.run('CREATE TABLE IF NOT EXISTS gl (h TEXT PRIMARY KEY, acc TEXT NOT NULL UNIQUE, created INTEGER NOT NULL)');
+    /** o.google: { clientId, keys(now, fresh) } (none: no Google sign-in) */
+    this.google = o.google && o.google.clientId ? o.google : null;
   }
 
   limited(ip, kind, now) {
@@ -76,7 +86,8 @@ export class AccountsCore {
   }
 
   view(a, data) {
-    return { id: a.id, nick: a.nick, renameAt: a.renames ? a.nick_at + RENAME_EVERY : 0, data };
+    const google = this.db.all('SELECT 1 FROM gl WHERE acc = ?', a.id).length > 0;
+    return { id: a.id, nick: a.nick, renameAt: a.renames ? a.nick_at + RENAME_EVERY : 0, google, data };
   }
 
   /** one request: { status, body } */
@@ -118,6 +129,25 @@ export class AccountsCore {
       return { status: 200, body: { ...this.view(a, data), token } };
     }
 
+    // Google: the token checked first (its number, hashed, is all that is kept)
+    let g = null;
+    if (kind === 'glogin' || kind === 'glink') {
+      if (!this.google) return { status: 503, body: { error: 'google off' } };
+      const v = await verifyGoogle(body.idToken, { ...this.google, now });
+      if (!v.sub) return { status: v.error === 'keys' ? 503 : 400, body: { error: 'google', why: v.error } };
+      g = await sha('g:' + v.sub);
+    }
+    if (kind === 'glogin') {
+      const l = this.db.all('SELECT acc FROM gl WHERE h = ?', g)[0];
+      const a = l && this.db.all('SELECT * FROM acc WHERE id = ?', l.acc)[0];
+      if (!a) return { status: 404, body: { error: 'google', why: 'none' } };
+      const mine = this.data(body) || {};
+      const data = mergeProgress(JSON.parse(a.data), mine);
+      this.db.run('UPDATE acc SET data = ?, seen = ? WHERE id = ?', JSON.stringify(data), now, a.id);
+      const token = await this.token(a.id, now);
+      return { status: 200, body: { ...this.view(a, data), token } };
+    }
+
     const a = await this.who(token, now);
     if (!a) return { status: 401, body: { error: 'who' } };
 
@@ -140,7 +170,29 @@ export class AccountsCore {
       this.db.run('UPDATE acc SET nick = ?, nkey = ?, nick_at = ?, renames = renames + 1 WHERE id = ?', n, k, now, a.id);
       return { status: 200, body: this.view({ ...a, nick: n, nick_at: now, renames: a.renames + 1 }, JSON.parse(a.data)) };
     }
+    if (kind === 'glink') {
+      const l = this.db.all('SELECT acc FROM gl WHERE h = ?', g)[0];
+      if (l && l.acc !== a.id) {
+        const o = this.db.all('SELECT nick FROM acc WHERE id = ?', l.acc)[0];
+        return { status: 409, body: { error: 'google', why: 'other', nick: o ? o.nick : '' } };
+      }
+      if (!l) {
+        this.db.run('DELETE FROM gl WHERE acc = ?', a.id);
+        this.db.run('INSERT INTO gl (h, acc, created) VALUES (?, ?, ?)', g, a.id, now);
+      }
+      return { status: 200, body: this.view(a, JSON.parse(a.data)) };
+    }
+    if (kind === 'gunlink') {
+      this.db.run('DELETE FROM gl WHERE acc = ?', a.id);
+      return { status: 200, body: this.view(a, JSON.parse(a.data)) };
+    }
+    if (kind === 'newcode') {
+      const code = newCode();
+      this.db.run('UPDATE acc SET rec = ? WHERE id = ?', await sha(tidyCode(code)), a.id);
+      return { status: 200, body: { code } };
+    }
     if (kind === 'delete') {
+      this.db.run('DELETE FROM gl WHERE acc = ?', a.id);
       this.db.run('DELETE FROM tok WHERE acc = ?', a.id);
       this.db.run('DELETE FROM acc WHERE id = ?', a.id);
       return { status: 200, body: { ok: true } };
@@ -182,7 +234,7 @@ export class AccountsDO {
     this.core = new AccountsCore({
       all: (q, ...a) => sql.exec(q, ...a).toArray(),
       run: (q, ...a) => { sql.exec(q, ...a); },
-    });
+    }, { google: GOOGLE_CLIENT_ID ? { clientId: GOOGLE_CLIENT_ID, keys: googleKeys() } : null });
   }
   fetch(req) {
     return serveAccounts(this.core, req, req.headers.get('cf-connecting-ip') || '?');
