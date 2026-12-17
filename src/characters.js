@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { OUTFITS } from './cosmetics.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildPincho, buildPanther } from './animals.js';
+import { buildPincho, buildPanther, buildFox, buildSquirrel, buildDragon, buildFrog } from './animals.js';
 import { modelParts } from './real/models.js';
 import { BODY_MODELS } from './body/bodyModels.js';
 
@@ -31,6 +31,10 @@ export const HEROES = [
   // move: the hero's own feel; the small animals run a little slower and turn more calmly
   { id: 'pincho', skill: 'grab', move: { run: 0.88, acc: 0.75, turn: 0.7 }, name: { bg: 'Пинчо', en: 'Pincho' }, desc: { bg: 'Мини пинчер. Малък на ръст, голям по дух. Не се страхува от нищо.', en: 'A miniature pinscher. Small in size, big in spirit. Afraid of nothing.' } },
   { id: 'panther', skill: 'grab', move: { run: 0.88, acc: 0.75, turn: 0.7 }, name: { bg: 'Пантера', en: 'Panther' }, desc: { bg: 'Черна котка с изумрудени очи. Винаги пада на краката си.', en: 'A black cat with emerald eyes. Always lands on its feet.' } },
+  { id: 'fox', skill: 'grab', move: { run: 0.88, acc: 0.75, turn: 0.7 }, name: { bg: 'Рижко', en: 'Rizhko' }, desc: { bg: 'Червена лисица с бял връх на опашката. Хитър и пъргав, винаги намира пътя нагоре.', en: 'A red fox with a white-tipped tail. Clever and nimble, always finds the way up.' } },
+  { id: 'squirrel', skill: 'grab', move: { run: 0.88, acc: 0.75, turn: 0.7 }, name: { bg: 'Катеричка', en: 'Katerichka' }, desc: { bg: 'Рижа катеричка с огромна пухкава опашка. Катери се по всичко още от малка.', en: 'A red squirrel with a huge fluffy tail. Has climbed everything since she was little.' } },
+  { id: 'dragon', skill: 'grab', move: { run: 0.88, acc: 0.75, turn: 0.7 }, name: { bg: 'Драконче', en: 'Little Dragon' }, desc: { bg: 'Малко зелено драконче с малки крилца. Още не може да лети, затова се катери.', en: 'A little green dragon with tiny wings. It cannot fly yet, so it climbs.' } },
+  { id: 'frog', skill: 'grab', move: { run: 0.88, acc: 0.75, turn: 0.7 }, name: { bg: 'Жабок', en: 'Froggy' }, desc: { bg: 'Весел зелен жабок с големи златни очи. Скача от камък на камък още от поточето.', en: 'A cheerful green frog with big golden eyes. Has hopped from stone to stone since the brook.' } },
 ];
 
 // body measurements (metres)
@@ -1004,7 +1008,7 @@ function buildSpark() {
   return r;
 }
 
-const BUILDERS = { alex: buildAlex, mira: buildMira, ivo: buildIvo, orbit: buildOrbit, shade: buildShade, spark: buildSpark, pincho: buildPincho, panther: buildPanther };
+const BUILDERS = { alex: buildAlex, mira: buildMira, ivo: buildIvo, orbit: buildOrbit, shade: buildShade, spark: buildSpark, pincho: buildPincho, panther: buildPanther, fox: buildFox, squirrel: buildSquirrel, dragon: buildDragon, frog: buildFrog };
 
 export function buildHero(id, outfit = null) {
   const b = BUILDERS[id] || buildAlex;

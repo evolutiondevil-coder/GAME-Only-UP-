@@ -276,6 +276,8 @@ export function makeHat(id) {
 const HAT_AT = {
   alex: { line: 0.14 }, mira: { line: 0.14 }, ivo: { line: 0.135 }, shade: { line: 0.135 }, spark: { line: 0.13 },
   orbit: { line: 0.17 }, pincho: { line: 0.07, rx: 0.3, zmax: 0.04, s: 0.86 }, panther: { line: 0.06, rx: 0.3, zmax: 0.04, s: 0.78 },
+  fox: { line: 0.065, rx: 0.3, zmax: 0.04, s: 0.84 }, squirrel: { line: 0.055, rx: 0.25, zmax: 0.04, s: 0.74 },
+  dragon: { line: 0.075, rx: 0.3, zmax: 0.03, s: 0.86 }, frog: { line: 0.045, rx: 0.0, zmax: 0.06, s: 0.9 },
 };
 /** where the hero's head is, above the hat line (cached on the rig) */
 function headFit(rig, heroId) {
@@ -460,6 +462,7 @@ export function makeBack(id) {
 }
 // where the back is: on a person between the shoulder blades (measured on the
 // hero's own body and clothes), on an animal on top of the body
+const BACK_S = { pincho: 0.55, panther: 0.5, fox: 0.55, squirrel: 0.45, dragon: 0.58, frog: 0.5 };   // the size of a thing on an animal's back
 function backFit(rig, heroId) {
   if (rig.backFit && rig.backFit.id === heroId) return rig.backFit;
   const quad = !!rig.quad, bone = quad ? rig.body : rig.spine;
@@ -481,7 +484,7 @@ function backFit(rig, heroId) {
       for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); take(v.x, v.y, v.z); }
     }
   });
-  const s = quad ? (heroId === 'panther' ? 0.5 : 0.55) : 1;
+  const s = quad ? (BACK_S[heroId] || 0.55) : 1;
   rig.backFit = quad
     ? { id: heroId, pos: new THREE.Vector3(0, (yMax > -1e9 ? yMax : 0.1) - 0.005, z0 < z1 ? z0 + (z1 - z0) * 0.55 : 0), s, quad }
     : { id: heroId, pos: new THREE.Vector3(0, 0.25, (zMin < 1e9 ? zMin : -0.12) + 0.006), s, quad };
@@ -493,7 +496,10 @@ function backFit(rig, heroId) {
 // the neckline and two clasps at the shoulders. Measured once per animal by
 // casting rays at the trunk (its triangles on the body bone), in the body's
 // own space, so the cape rides the body as it trots and tilts.
-const QCAPE = { pincho: { zf: 0.185, zr: -0.215, yc: 0.0 }, panther: { zf: 0.19, zr: -0.205, yc: 0.0 } };
+const QCAPE = {
+  pincho: { zf: 0.185, zr: -0.215, yc: 0.0 }, panther: { zf: 0.19, zr: -0.205, yc: 0.0 }, fox: { zf: 0.185, zr: -0.22, yc: 0.0 },
+  squirrel: { zf: 0.13, zr: -0.13, yc: 0.0 }, dragon: { zf: 0.19, zr: -0.22, yc: 0.0 }, frog: { zf: 0.1, zr: -0.12, yc: 0.0 },
+};
 const _qcape = new Map();
 function quadCapeGeo(rig, heroId) {
   if (_qcape.has(heroId)) return _qcape.get(heroId);
@@ -645,6 +651,8 @@ export function wearBack(view, id) {
   view.backId = id;
   view.backRig = view.rig;
   const rig = view.rig;
+  // the dragon's own wings fold away under anything worn on the back
+  if (rig && rig.wings) for (const w of rig.wings) w.g.scale.setScalar(id && id !== 'none' ? 1e-4 : 1);
   if (!id || id === 'none' || !rig) return;
   const f = backFit(rig, view.heroId);
   const b = f.quad && id === 'cape' ? quadCape(rig, view.heroId) : makeBack(id);

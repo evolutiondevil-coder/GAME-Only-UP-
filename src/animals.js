@@ -1,4 +1,6 @@
-// Four-legged heroes: Pincho the miniature pinscher and Panther the black cat.
+// Four-legged heroes: Pincho the miniature pinscher, Panther the black cat,
+// Rizhko the fox, Katerichka the squirrel, Drakoncho the little dragon and
+// Zhabok the frog.
 //
 // They share one skeleton (body, neck, head, four legs of two segments and a
 // paw, a tail chain) and one procedural animation: a trot that turns into a
@@ -9,6 +11,10 @@
 import * as THREE from 'three';
 import { CAT_MODELS } from './cat/catModels.js';
 import { DOG_MODELS } from './dog/dogModels.js';
+import { FOX_MODELS } from './fox/foxModels.js';
+import { SQUIRREL_MODELS } from './squirrel/squirrelModels.js';
+import { DRAGON_MODELS } from './dragon/dragonModels.js';
+import { FROG_MODELS } from './frog/frogModels.js';
 import { modelParts } from './real/models.js';
 import { lathe, limbGeo, sphere, rbox, add, fabric, std, zoned, gloss, glowMat, tube, torus, hring, cyl } from './characters.js';
 
@@ -25,7 +31,7 @@ function quadRig(o) {
   return {
     root, body, quad: true, lookH: o.lookH, scale: o.scale,
     legs: {}, ears: [], tail: [], P: {},
-    neck: null, head: null, update: null,
+    neck: null, head: null, update: null, calm: !!o.cat,   // calm: a slow sway of the tail, not a wag
     ...o,
   };
 }
@@ -134,14 +140,14 @@ function modelLeg(models, body, x, y, z, up, low, paw) {
 }
 const catLeg = (body, x, y, z, upN, a, lowN, b, mat) =>
   modelLeg(CAT_MODELS, body, x, y, z, { n: upN, len: a, mat }, { n: lowN, len: b, mat }, { n: 'paw', mat });
-// a modelled tail: n bones, each len down the one before
+// a modelled tail: n bones, each len down the one before (mat: one for all, or (i) => one each)
 function modelTail(models, body, n, len, mat, x, y, z) {
   const segs = [];
   for (let i = 0, p = body; i < n; i++) {
     const g = new THREE.Group();
     g.position.set(0, i ? -len : y, i ? 0 : z);
     if (!i) g.position.x = x;
-    const m = partOf(models, 'tail' + i, mat);
+    const m = partOf(models, 'tail' + i, typeof mat === 'function' ? mat(i) : mat);
     m.userData.keep = true;
     g.add(m); p.add(g); segs.push(g); p = g;
   }
@@ -223,6 +229,224 @@ export function buildPanther() {
   return r;
 }
 
+// ---------------------------------------------------------------- the new four
+// Rizhko, Katerichka, Drakoncho and Zhabok: every part modelled
+// (art/sculta/<set>-gen.mjs, packed into src/<set>/<set>Models.js), placed
+// here on the same rig as Pincho's, with the same trot, jump and ledge grab.
+
+// a part of a set, put at a place (and turned)
+function put(parent, models, name, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  const m = partOf(models, name, mat);
+  m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+  parent.add(m);
+  return m;
+}
+// a pair of eyes: the ball, the pupil on its front, a glint; turned out by yaw
+function eyePair(head, models, at, yaw, front, mats, pupil = true) {
+  for (const sx of [-1, 1]) {
+    const e = new THREE.Group();
+    e.position.set(sx * at[0], at[1], at[2]); e.rotation.y = sx * yaw;
+    head.add(e);
+    put(e, models, 'eye', mats.eye);
+    if (pupil) put(e, models, 'pupil', mats.pupil, 0, 0, front - 0.0012);
+    put(e, models, 'glint', mats.shine, -sx * front * 0.25, front * 0.35, front * 0.92);
+  }
+}
+const shineM = () => std(0xffffff, 0.2, 0, { emissive: 0xffffff, emissiveIntensity: 0.8 });
+
+// Rizhko: a red fox. Russet coat, white chest, cheeks and tail tip, black
+// stockings and ear tips, amber eyes; shorter legs than Pincho's.
+export function buildFox() {
+  const RED = 0xd9621e, WHITE = 0xf4efe6, BLACK = 0x1a1412;
+  const coat = (zones) => zoned(new THREE.MeshPhysicalMaterial({
+    color: RED, roughness: 0.62, metalness: 0, sheen: 0.7, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffb27a),
+  }), zones);
+  const W = (m) => ({ c: WHITE, m }), B = (m) => ({ c: BLACK, m });
+  const r = quadRig({
+    scale: 0.86, lookH: 0.88, frameH: 1.02, camScale: 0.54, cat: false, calm: false,
+    zF: 0.2, jYF: -0.07, zH: 0.22, jYH: -0.02, pawH: 0.03,
+    neckRest: 0.66, headRest: -0.7, tailRest: 1.75, tailBend: -0.12, tailSway: 0.1,
+  });
+  const M = FOX_MODELS, b = r.body;
+  put(b, M, 'torso', coat([W(`zLt(p.y, -0.065) * zGt(p.z, -0.06)`), W(blob([0, -0.03, 0.3], [0.05, 0.09, 0.07]))]));
+  const neck = new THREE.Group(); neck.position.set(0, 0.06, 0.24); b.add(neck);
+  put(neck, M, 'neck', coat([W(`zGt(p.z, 0.022)`)]));
+  const head = new THREE.Group(); head.position.y = 0.17; head.scale.setScalar(1.25); neck.add(head);
+  const headM = coat([W(`zLt(p.y, -0.014) * zGt(p.z, -0.03)`), W(blob([0.046, -0.012, 0.0], [0.03, 0.022, 0.036]))]);
+  put(head, M, 'head', headM);
+  put(head, M, 'nose', gloss(0x0e0b0a, 0.3, 0, 0.6), 0, -0.004, 0.17);
+  eyePair(head, M, [0.035, 0.036, 0.058], 0.5, 0.012, { eye: gloss(0xd98a1a, 0.15, 0, 1), pupil: std(0x0a0706, 0.3), shine: shineM() });
+  const earM = coat([B(`zGt(p.y, 0.072)`)]), earIn = fabric(0xf2e6da, 0.7, 0.5);
+  for (const sx of [-1, 1]) {
+    const e = new THREE.Group();
+    put(e, M, 'ear', earM, 0, 0, 0, 0, -sx * 0.3); put(e, M, 'earin', earIn, 0, 0, 0, 0, -sx * 0.3);
+    e.position.set(sx * 0.042, 0.058, -0.02); e.rotation.set(-0.1, 0, -sx * 0.3);
+    head.add(e); r.ears.push(e);
+  }
+  r.neck = neck; r.head = head;
+  // shorter legs than Pincho's (a fox runs low), in black stockings
+  const up = coat([]), foreLow = coat([B('zLt(p.y, -0.05)')]), hindLow = coat([B('zLt(p.y, -0.08)')]), paw = std(BLACK, 0.7);
+  const ru = { F: 0.05, H: -0.42 }, rl = { F: -0.05, H: 0.78 };
+  for (const [side, sx] of [['L', 1], ['R', -1]]) {
+    r.legs[side + 'F'] = { ...modelLeg(M, b, sx * 0.07, r.jYF, r.zF,
+      { n: 'fupper', len: 0.16, mat: up }, { n: 'flower', len: 0.17, mat: foreLow }, { n: 'paw', mat: paw }), ru: ru.F, rl: rl.F };
+    r.legs[side + 'H'] = { ...modelLeg(M, b, sx * 0.066, r.jYH, -r.zH,
+      { n: 'hupper', len: 0.18, mat: up }, { n: 'hlower', len: 0.22, mat: hindLow }, { n: 'paw', mat: paw }), ru: ru.H, rl: rl.H };
+  }
+  // a big bushy brush with a white tip
+  const tailM = coat([]), tipM = coat([W('zLt(p.y, -0.028)')]);
+  r.tail = modelTail(M, b, 5, 0.07, (i) => (i === 4 ? tipM : tailM), 0, 0.07, -0.3);
+  return r;
+}
+
+// Katerichka: a red squirrel. Russet coat, a cream belly and eye rings, big
+// dark eyes, tufted ears, little hands, long hind feet and a huge plume of a tail.
+export function buildSquirrel() {
+  const RED = 0xb5562a, CREAM = 0xf2e2c2;
+  const coat = (zones) => zoned(new THREE.MeshPhysicalMaterial({
+    color: RED, roughness: 0.66, metalness: 0, sheen: 0.75, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffa070),
+  }), zones);
+  const C = (m, k) => ({ c: CREAM, m, k });
+  const r = quadRig({
+    scale: 0.95, lookH: 0.55, frameH: 0.86, camScale: 0.48, cat: false, calm: false,
+    zF: 0.13, jYF: -0.045, zH: 0.13, jYH: -0.01, pawH: 0.021,
+    neckRest: 0.7, headRest: -0.78, tailRest: 3.25, tailBend: -0.36, tailSway: 0.08,
+  });
+  const M = SQUIRREL_MODELS, b = r.body;
+  put(b, M, 'torso', coat([C(`zLt(p.y, -0.03) * zGt(p.z, -0.12)`)]));
+  const neck = new THREE.Group(); neck.position.set(0, 0.05, 0.17); b.add(neck);
+  put(neck, M, 'neck', coat([C(`zGt(p.z, 0.02)`)]));
+  const head = new THREE.Group(); head.position.y = 0.09; head.scale.setScalar(1.25); neck.add(head);
+  put(head, M, 'head', coat([C(`zLt(p.y, -0.012) * zGt(p.z, -0.01)`), C(blob([0.038, 0.03, 0.05], [0.026, 0.024, 0.022]), 0.85)]));
+  put(head, M, 'nose', gloss(0x5a2c2a, 0.35, 0, 0.5), 0, 0.004, 0.087);
+  const tooth = gloss(0xfbf6e8, 0.3, 0, 0.5);
+  for (const sx of [-1, 1]) put(head, M, 'tooth', tooth, sx * 0.0038, -0.02, 0.074);
+  eyePair(head, M, [0.036, 0.03, 0.044], 0.75, 0.012, { eye: gloss(0x120c0a, 0.08, 0, 1), shine: shineM() }, false);
+  const earIn = fabric(0xe8b49a, 0.7, 0.5), earM = coat([]);
+  for (const sx of [-1, 1]) {
+    const e = new THREE.Group();
+    put(e, M, 'ear', earM, 0, 0, 0, 0, -sx * 0.25); put(e, M, 'earin', earIn, 0, 0, 0, 0, -sx * 0.25);
+    put(e, M, 'tuft', earM, 0, 0.064, -0.008);
+    e.position.set(sx * 0.032, 0.062, -0.012); e.rotation.set(-0.1, 0, -sx * 0.2);
+    head.add(e); r.ears.push(e);
+  }
+  r.neck = neck; r.head = head;
+  const leg = coat([]), paw = coat([{ c: 0x8a3e1c, m: '1.0', k: 0.6 }]);
+  const ru = { F: 0.05, H: -0.85 }, rl = { F: -0.05, H: 1.5 };
+  for (const [side, sx] of [['L', 1], ['R', -1]]) {
+    r.legs[side + 'F'] = { ...modelLeg(M, b, sx * 0.055, r.jYF, r.zF,
+      { n: 'fupper', len: 0.07, mat: leg }, { n: 'flower', len: 0.08, mat: leg }, { n: 'paw', mat: paw }), ru: ru.F, rl: rl.F };
+    r.legs[side + 'H'] = { ...modelLeg(M, b, sx * 0.06, r.jYH, -r.zH,
+      { n: 'hupper', len: 0.11, mat: leg }, { n: 'hlower', len: 0.15, mat: leg }, { n: 'hpaw', mat: paw }), ru: ru.H, rl: rl.H };
+  }
+  // the plume: up from the rump and curling back, paler at its edges
+  r.tail = modelTail(M, b, 6, 0.06, coat([{ c: 0xd88250, m: 'smoothstep(0.05, 0.068, length(p.xz))', k: 0.5 }]), 0, 0.055, -0.2);
+  return r;
+}
+
+// Drakoncho: a little dragon. Green scales with a pale golden belly, big
+// golden eyes, ivory horns, fangs and claws, orange fins, spikes and little
+// wings (folded away under a cape or a backpack), a spade on the tail.
+export function buildDragon() {
+  const GREEN = 0x2aa86a, BELLY = 0xf2d58a;
+  const scales = (zones) => zoned(new THREE.MeshPhysicalMaterial({
+    color: GREEN, roughness: 0.45, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.35, sheen: 0.3, sheenRoughness: 0.4, sheenColor: new THREE.Color(0x9affd0),
+  }), [{ c: 0x1c8452, m: 'smoothstep(0.5, 0.95, sin(p.x * 160.0) * sin(p.z * 160.0 + p.y * 90.0))', k: 0.45 }, ...zones]);
+  const Y = (m) => ({ c: BELLY, m });
+  const r = quadRig({
+    scale: 0.86, lookH: 0.86, frameH: 1.05, camScale: 0.54, cat: false, calm: true,
+    zF: 0.19, jYF: -0.07, zH: 0.2, jYH: -0.03, pawH: 0.032,
+    neckRest: 0.62, headRest: -0.64, tailRest: 1.8, tailBend: -0.07, tailSway: 0.14,
+  });
+  const M = DRAGON_MODELS, b = r.body;
+  const horn = gloss(0xf1e6c8, 0.4, 0, 0.4), spike = gloss(0xff8a2a, 0.45, 0, 0.4);
+  put(b, M, 'torso', scales([Y(`zLt(p.y, -0.055)`)]));
+  const neck = new THREE.Group(); neck.position.set(0, 0.06, 0.25); b.add(neck);
+  const neckM = scales([Y(`zGt(p.z, 0.03)`)]);
+  put(neck, M, 'neck', neckM);
+  for (const y of [-0.025, 0.04, 0.105]) {
+    const rr = 0.072 - 0.022 * (y + 0.07) / 0.22;
+    put(neck, M, 'spike', spike, 0, y, -(rr - 0.008), -1.25);
+  }
+  const head = new THREE.Group(); head.position.y = 0.15; head.scale.setScalar(1.25); neck.add(head);
+  put(head, M, 'head', scales([Y(`zLt(p.y, -0.03) * zGt(p.z, 0.0)`)]));
+  eyePair(head, M, [0.044, 0.034, 0.054], 0.55, 0.013, { eye: gloss(0xffc21a, 0.15, 0, 1), pupil: std(0x10140f, 0.3), shine: shineM() });
+  for (const sx of [-1, 1]) {
+    put(head, M, 'horn', horn, sx * 0.035, 0.07, -0.03, -0.15, 0, -sx * 0.25);
+    put(head, M, 'fang', horn, sx * 0.022, -0.033, 0.128);
+    const e = new THREE.Group();
+    put(e, M, 'fin', spike, 0, 0, 0, 0, -sx * 0.5);
+    e.position.set(sx * 0.062, 0.03, -0.03); e.rotation.set(-0.2, 0, -sx * 1.15);
+    head.add(e); r.ears.push(e);
+  }
+  r.neck = neck; r.head = head;
+  // little wings on the shoulders (they flap in the air)
+  const wingM = std(0xff9b45, 0.7), armM = scales([]);
+  r.wings = [];
+  for (const sx of [-1, 1]) {
+    const w = new THREE.Group();
+    w.position.set(sx * 0.05, 0.088, 0.14); w.rotation.set(-0.35, 0, -sx * 0.45);
+    put(w, M, 'wing', wingM); put(w, M, 'wingarm', armM);
+    b.add(w); r.wings.push({ g: w, sx });
+  }
+  const leg = scales([]), paw = scales([]);
+  const ru = { F: 0.05, H: -0.42 }, rl = { F: -0.05, H: 0.78 };
+  for (const [side, sx] of [['L', 1], ['R', -1]]) {
+    r.legs[side + 'F'] = { ...modelLeg(M, b, sx * 0.075, r.jYF, r.zF,
+      { n: 'fupper', len: 0.15, mat: leg }, { n: 'flower', len: 0.16, mat: leg }, { n: 'paw', mat: paw }), ru: ru.F, rl: rl.F };
+    r.legs[side + 'H'] = { ...modelLeg(M, b, sx * 0.075, r.jYH, -r.zH,
+      { n: 'hupper', len: 0.17, mat: leg }, { n: 'hlower', len: 0.2, mat: leg }, { n: 'paw', mat: paw }), ru: ru.H, rl: rl.H };
+    for (const L of ['F', 'H']) for (const t of [-0.6, 0, 0.6]) put(r.legs[side + L].p, M, 'claw', horn, t * 0.024, -0.02, 0.05 + (1 - Math.abs(t)) * 0.008);
+  }
+  // a long tail, pale underneath, spikes along its top
+  const tailM = scales([Y(`zGt(p.z, 0.014)`)]);
+  r.tail = modelTail(M, b, 7, 0.068, tailM, 0, 0.05, -0.3);
+  r.tail.forEach((seg, i) => {
+    if (i > 5) return;
+    const k = 0.045 - 0.033 * (i + 0.5) / 7, s = put(seg, M, 'spike', spike, 0, -0.034, -(k - 0.005), -1.88);
+    s.scale.setScalar(1 - 0.09 * i);
+  });
+  return r;
+}
+
+// Zhabok: a frog. Glossy green skin with dark spots, a pale belly and throat,
+// big golden eyes on top of a wide flat head, a wide smile, thin arms, big
+// folded hind legs and webbed feet; no tail.
+export function buildFrog() {
+  const GREEN = 0x4fae3c, BELLY = 0xe8f0b0;
+  const SPOTS = { c: 0x2c7a25, m: 'smoothstep(0.55, 0.85, sin(p.x * 70.0 + 1.3) * sin(p.z * 55.0 + 0.4) * sin(p.y * 60.0 + 2.0) * 2.0)', k: 0.9 };
+  const skin = (zones) => zoned(new THREE.MeshPhysicalMaterial({
+    color: GREEN, roughness: 0.38, metalness: 0, clearcoat: 0.75, clearcoatRoughness: 0.25,
+  }), [SPOTS, ...zones]);
+  const P = (m) => ({ c: BELLY, m });
+  const r = quadRig({
+    scale: 0.95, lookH: 0.55, frameH: 0.86, camScale: 0.48, cat: false, calm: true,
+    zF: 0.11, jYF: -0.04, zH: 0.1, jYH: 0, pawH: 0.012,
+    neckRest: 1.1, headRest: -1.1, tailRest: 0,
+  });
+  const M = FROG_MODELS, b = r.body;
+  put(b, M, 'torso', skin([P(`zLt(p.y, -0.035)`)]));
+  const neck = new THREE.Group(); neck.position.set(0, 0.035, 0.14); b.add(neck);
+  put(neck, M, 'neck', skin([]));
+  const head = new THREE.Group(); head.position.y = 0.03; head.scale.setScalar(1.1); neck.add(head);
+  put(head, M, 'head', skin([P(`zLt(p.y, -0.016)`)]));
+  put(head, M, 'mouth', std(0x2a3a1c, 0.5));
+  eyePair(head, M, [0.05, 0.064, 0.014], 0.55, 0.022, { eye: gloss(0xf2c230, 0.12, 0, 1), pupil: std(0x0c0e0a, 0.25), shine: shineM() });
+  r.neck = neck; r.head = head;
+  const arm = skin([]), thigh = skin([{ c: 0x2c7a25, m: 'smoothstep(0.3, 0.7, sin(p.y * 90.0))', k: 0.55 }]), foot = skin([]);
+  const ru = { F: 0.15, H: -1.0 }, rl = { F: -0.1, H: 1.9 };
+  for (const [side, sx] of [['L', 1], ['R', -1]]) {
+    r.legs[side + 'F'] = { ...modelLeg(M, b, sx * 0.07, r.jYF, r.zF,
+      { n: 'fupper', len: 0.085, mat: arm }, { n: 'flower', len: 0.095, mat: arm }, { n: 'paw', mat: foot }), ru: ru.F, rl: rl.F };
+    r.legs[side + 'H'] = { ...modelLeg(M, b, sx * 0.075, r.jYH, -r.zH,
+      { n: 'hupper', len: 0.14, mat: thigh }, { n: 'hlower', len: 0.17, mat: thigh }, { n: 'hpaw', mat: foot }), ru: ru.H, rl: rl.H };
+    r.legs[side + 'H'].u.rotation.z = sx * 0.22;       // the hind legs a little splayed
+    r.legs[side + 'H'].p.rotation.y = sx * 0.3;        // and the feet turned out
+  }
+  r.tail = [];
+  return r;
+}
+
 // ---------------------------------------------------------------- animation
 const JOINTS = ['LFu', 'LFl', 'RFu', 'RFl', 'LHu', 'LHl', 'RHu', 'RHl', 'pitch', 'neck', 'head', 'yaw', 'ears', 'tailUp'];
 const RISE = { LFu: -1.0, LFl: 1.5, RFu: -0.85, RFl: 1.35, LHu: 0.6, LHl: 0.25, RHu: 0.7, RHl: 0.2, pitch: -0.3, neck: 0.15, head: 0.1, ears: -0.5, tailUp: -0.2 };
@@ -254,7 +478,7 @@ export function animateQuad(r, v, dt, s, time) {
     T.neck = -0.12 - c * 0.2; T.head = 0.22; T.ears = q.yes ? -0.3 : 0.12;
     T.tailUp = 0.45;
     T.yaw = Math.sin(time * 6) * 0.25;
-    wag = r.cat ? Math.sin(time * 7) * 0.4 : Math.sin(time * 19) * 0.7;
+    wag = r.calm ? Math.sin(time * 7) * 0.4 : Math.sin(time * 19) * 0.7;
   } else if (s.grounded && !v.turntable) {
     if (s.speed > 0.25) v.phase += dt * (4.2 + s.speed * 2.1);
     // trot (diagonal pairs) blending into a gallop (front pair, then hind pair)
@@ -273,7 +497,7 @@ export function animateQuad(r, v, dt, s, time) {
       T.yaw = Math.sin(time * 0.45) * 0.38 + Math.sin(time * 1.27) * 0.08;
       T.ears = Math.max(0, Math.sin(time * 0.9) * 6 - 5.2) * -0.4;
     }
-    wag = r.cat ? Math.sin(time * 1.7) * 0.22 : (k < 0.1 ? Math.sin(time * 13) * 0.55 : Math.sin(v.phase) * 0.25);
+    wag = r.calm ? Math.sin(time * 1.7) * 0.22 : (k < 0.1 ? Math.sin(time * 13) * 0.55 : Math.sin(v.phase) * 0.25);
   } else if (s.hang) {
     // ledge grab: front paws up on the edge, hind paws scrabbling at the wall, then a hop over
     const u = s.hang === 'climb' ? s.hangK : 0;
@@ -296,7 +520,7 @@ export function animateQuad(r, v, dt, s, time) {
   } else if (v.turntable) {
     T.neck = Math.sin(time * 1.6) * 0.02;
     T.yaw = Math.sin(time * 0.5) * 0.22;
-    wag = r.cat ? Math.sin(time * 1.7) * 0.25 : Math.sin(time * 13) * 0.5;
+    wag = r.calm ? Math.sin(time * 1.7) * 0.25 : Math.sin(time * 13) * 0.5;
   } else {
     const up = clamp((s.vy + 2) / 8, 0, 1);
     const wob = Math.sin(time * 7) * 0.1;
@@ -307,7 +531,7 @@ export function animateQuad(r, v, dt, s, time) {
       const w = smooth(0, 0.18, u) * (1 - smooth(0.62, 1, u));
       for (const j of Object.keys(TUCK)) T[j] += (TUCK[j] - T[j]) * w;
     }
-    wag = Math.sin(time * 5) * (r.cat ? 0.25 : 0.15);
+    wag = Math.sin(time * 5) * (r.calm ? 0.25 : 0.15);
   }
   // landing: legs give way, the head dips
   const c = v.crouch;
@@ -355,8 +579,22 @@ export function animateQuad(r, v, dt, s, time) {
       seg.rotation.x = r.tailRest + P.tailUp;
       seg.rotation.z = wag;
     } else {
-      seg.rotation.x = r.cat ? -0.18 - (i > 5 ? 0.62 : 0) + Math.sin(time * 1.9 - i * 0.6) * 0.06 : -0.15;
-      seg.rotation.z = r.cat ? Math.sin(time * 1.7 - i * 0.55) * 0.16 : 0;
+      if (r.cat) {
+        seg.rotation.x = -0.18 - (i > 5 ? 0.62 : 0) + Math.sin(time * 1.9 - i * 0.6) * 0.06;
+        seg.rotation.z = Math.sin(time * 1.7 - i * 0.55) * 0.16;
+      } else {
+        // the others: each piece bent by tailBend, a slow sway of tailSway down the tail
+        const sw = r.tailSway || 0;
+        seg.rotation.x = (r.tailBend != null ? r.tailBend : -0.15) + Math.sin(time * 1.9 - i * 0.6) * sw * 0.4;
+        seg.rotation.z = Math.sin(time * 1.7 - i * 0.55) * sw;
+      }
     }
   });
+  // wings (the dragon's): folded and breathing on the ground, flapping in the air
+  if (r.wings) {
+    const air = !onGround && !s.hang;
+    r.wingK = (r.wingK || 0) + ((air ? 1 : 0) - (r.wingK || 0)) * Math.min(1, dt * 8);
+    const flap = r.wingK * (0.35 + 0.45 * Math.sin(time * 15)) + (1 - r.wingK) * Math.sin(time * 1.6) * 0.04;
+    for (const w of r.wings) w.g.rotation.z = -w.sx * (0.45 + flap);
+  }
 }

@@ -21,7 +21,7 @@ export const ACH = [
   { id: 'doubles', icon: '🌀', bg: ['Двоен майстор', 'Направи 200 двойни скока.'], en: ['Double master', 'Do 200 double jumps.'], goal: 200, stat: 'doubles' },
   { id: 'jumps', icon: '🦘', bg: ['Хиляда скока', 'Скочи 1000 пъти.'], en: ['A thousand jumps', 'Jump 1000 times.'], goal: 1000, stat: 'jumps' },
   { id: 'bounce', icon: '🟢', bg: ['Батут', 'Отскочи 25 пъти от пружиниращи платформи.'], en: ['Trampoline', 'Bounce 25 times off bounce pads.'], goal: 25, stat: 'bounces' },
-  { id: 'heroes', icon: '👥', bg: ['Целият отбор', 'Изкачи се 10 m с всеки от 8-те героя.'], en: ['The whole team', 'Climb 10 m with each of the 8 heroes.'], goal: 8, stat: 'heroes' },
+  { id: 'heroes', icon: '👥', bg: ['Целият отбор', 'Изкачи се 10 m с всеки от 12-те героя.'], en: ['The whole team', 'Climb 10 m with each of the 12 heroes.'], goal: 12, stat: 'heroes' },
   { id: 'collector', icon: '✨', bg: ['Колекционер', 'Събери 20 бонуса.'], en: ['Collector', 'Pick up 20 power-ups.'], goal: 20, stat: 'pickups' },
   { id: 'practice', icon: '📍', bg: ['Упорит', 'Постави 10 свои точки в режим „Тренировка“.'], en: ['Persistent', 'Place 10 of your own points in Practice.'], goal: 10, stat: 'points' },
   // the river map
