@@ -1,0 +1,7 @@
+# Gym: a wet folded towel (it slows you down). Unit size -1..1, top at z 1:
+# three soft folds and a band across. "fabric::TINT" is coloured by the game.
+units("m")
+folds = [box(2, 2, 0.66, at=(0, 0, -0.66 + 0.66 * i)) | bevel(all, 0.25, segs=2) for i in range(3)]
+  | mat("fabric::TINT")
+band = [box(2.04, 0.2, 2.02, at=(0, s * 0.55, 0)) for s in [-1, 1]]
+  | mat("fabric::f2f2ee")

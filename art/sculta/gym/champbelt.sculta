@@ -1,0 +1,14 @@
+# Gym: a championship belt lying flat. Unit size -1..1, top at z 1: a black
+# leather strap, a big gold plate in the middle, side plates and studs.
+units("m")
+strap = box(2, 1.5, 1.4, at=(0, 0, -0.3))
+  | bevel(all, 0.1)
+  | mat("leather::141518")
+plate = cyl(1, 0.6, segs=32, at=(0, 0, 0.6))
+  | scale(0.62, 0.95, 1)
+  | bevel(top_rim, 0.08)
+  | mat("metal::e0b04a")
+jewel = cyl(0.22, 0.2, segs=16, at=(0, 0, 0.95))
+  | mat("gloss::c8302a")
+sides = [box(0.34, 1.0, 0.4, at=(s * 0.8, 0, 0.5)) | bevel(all, 0.06) for s in [-1, 1]]
+  | mat("metal::d8dadf")

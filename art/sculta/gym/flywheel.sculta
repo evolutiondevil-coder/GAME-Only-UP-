@@ -1,0 +1,10 @@
+# Gym: the flywheel of a spinning bike lying flat (it turns). Unit size:
+# radius 1, z -1..1. A chrome rim, six spokes, a black hub.
+units("m")
+rim = revolve([(0.78, -1), (1, -1), (1, 1), (0.78, 1), (0.78, -1)], segs=20)
+  | mat("metal::d8dadf")
+web = cyl(0.8, 1.2, segs=20, at=(0, 0, 0.3))
+  | cut([cyl(0.18, 2, segs=8, at=(0.5 * cos(a * pi / 3), 0.5 * sin(a * pi / 3), 0)) for a in range(6)])
+  | mat("metal::30333a")
+hub = cyl(0.22, 2.1, segs=20)
+  | mat("paint::d42a1e")

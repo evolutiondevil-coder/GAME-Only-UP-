@@ -1,0 +1,15 @@
+# Gym: a spinning bike (decor, made big), facing -y. Unit size -1..1, z -1..1:
+# the frame, the flywheel at the front, the saddle and the handlebars.
+units("m")
+frame = [tube([(0, 0.6, -0.95), (0, 0.4, 0.5)], r=0.06), tube([(0, -0.55, -0.95), (0, -0.4, 0.6)], r=0.06), tube([(0, 0.45, 0.2), (0, -0.4, 0.3)], r=0.06)]
+  | add([box(0.9, 0.12, 0.1, at=(0, s, -0.95)) for s in [-0.6, 0.6]])
+  | mat("metal::30333a")
+wheel = cyl(0.42, 0.12, segs=28, axis=x, at=(0, -0.55, -0.3))
+  | mat("metal::d8dadf")
+saddle = box(0.3, 0.5, 0.12, at=(0, 0.45, 0.6))
+  | bevel(all, 0.05)
+  | mat("leather::1c1d22")
+bars = tube([(-0.3, -0.5, 0.75), (0, -0.42, 0.65), (0.3, -0.5, 0.75)], r=0.04)
+  | mat("rubber::1c1d22")
+guard = cyl(0.45, 0.06, segs=28, axis=x, at=(0.08, -0.55, -0.3))
+  | mat("paint::d42a1e")

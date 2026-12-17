@@ -52,6 +52,10 @@ export const ACH = [
   { id: 'hs_attic', icon: '📦', bg: ['На тавана', 'Стигни до тавана на Великанската къща (600 m).'], en: ['Up in the attic', 'Reach the attic of the Giant’s House (600 m).'] },
   { id: 'hs_top', icon: '📡', bg: ['На антената', 'Стигни до върха на антената над комина.'], en: ['On the aerial', 'Reach the top of the aerial above the chimney.'] },
   { id: 'hs_clean', icon: '🧸', bg: ['Като перце', 'Изкачи Великанската къща, без да паднеш.'], en: ['Light as a feather', 'Climb the Giant’s House without falling.'] },
+  { id: 'gy_cardio', icon: '🏃', bg: ['Загрявка', 'Изкачи се от свободните тежести до кардио залата на Залата на Титана.'], en: ['Warmed up', 'Climb from the free weights to the cardio hall of the Titan’s Gym.'] },
+  { id: 'gy_fight', icon: '🥊', bg: ['На ринга', 'Стигни до бойната зала на Залата на Титана (600 m).'], en: ['In the ring', 'Reach the fight hall of the Titan’s Gym (600 m).'] },
+  { id: 'gy_top', icon: '🏋️', bg: ['Златният дъмбел', 'Стигни до върха на златния дъмбел на покрива.'], en: ['The golden dumbbell', 'Reach the top of the golden dumbbell on the roof.'] },
+  { id: 'gy_clean', icon: '💪', bg: ['Железен', 'Изкачи Залата на Титана, без да паднеш.'], en: ['Made of iron', 'Climb the Titan’s Gym without falling.'] },
   // the volcano
   { id: 'vo_lava', icon: '🌋', bg: ['Огнена земя', 'Излез от джунглата на лавовите полета на Вулкана.'], en: ['Land of fire', 'Climb out of the jungle onto the lava fields of the Volcano.'] },
   { id: 'vo_crater', icon: '🌫️', bg: ['Над ръба', 'Прекоси ръба на кратера (800 m).'], en: ['Over the rim', 'Cross the rim of the crater (800 m).'] },

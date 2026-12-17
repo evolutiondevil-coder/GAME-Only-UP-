@@ -1,0 +1,8 @@
+# Gym: a padded board hanging on suspension straps (it swings). Unit size:
+# radius 1, z -1..1: black pad, a yellow band round it, two handles.
+units("m")
+pad = cyl(1, 1.6, segs=36, at=(0, 0, 0.2))
+  | bevel(top_rim, 0.12, segs=2)
+  | mat("rubber::1c1d22")
+band = pipe(1.02, 0.9, 0.5, segs=36, at=(0, 0, -0.6))
+  | mat("paint::f2c414")

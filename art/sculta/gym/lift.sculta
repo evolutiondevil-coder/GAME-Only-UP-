@@ -1,0 +1,14 @@
+# Gym: the deck of a Smith machine / the weight stack of a cable machine (it
+# goes up and down on its guides). Unit size -1..1, top at z 1. A steel deck
+# with yellow and black stripes along the edges and two hooks.
+units("m")
+deck = box(2, 2, 1.7, at=(0, 0, 0.15))
+  | bevel(all, 0.05)
+  | mat("metal::8a9098")
+_st = [box(0.16, 0.3, 0.32, at=(-0.9 + 0.4 * (i % 5), 0.86 * (2 * floor(i / 5) - 1), 0.86)) for i in range(10)]
+stripes = _st
+  | mat("paint::f2c414")
+under = box(1.8, 1.8, 0.3, at=(0, 0, -0.85))
+  | mat("metal::2a2c30")
+hooks = [box(0.2, 0.3, 0.5, at=(s * 0.98, 0, 0.2)) for s in [-1, 1]]
+  | mat("paint::d42a1e")

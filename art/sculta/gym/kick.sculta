@@ -1,0 +1,10 @@
+# Gym: a swimming kickboard (the rooftop pool). Unit size -1..1, top at z 1:
+# rounded foam with a round front and two grip holes. "foam::TINT" coloured by
+# the game.
+units("m")
+board = box(2, 1.4, 2, at=(0, 0.3, 0))
+  | add(cyl(1, 2, segs=24, at=(0, -0.4, 0)) | scale(1, 0.6, 1))
+  | bevel(all, 0.2, segs=2)
+  | mat("foam::TINT")
+grips = [cyl(0.15, 3, segs=12, at=(s * 0.55, 0.65, 0)) for s in [-1, 1]]
+board = board | cut(grips)

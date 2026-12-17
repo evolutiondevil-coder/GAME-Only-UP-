@@ -1,0 +1,8 @@
+# Gym: a kettlebell (decor, made big). Unit size: radius 1, z -1..1 (the top
+# of the handle at z 1): a black ball, the handle over it.
+units("m")
+ball = sphere(0.7, segs=18, rings=10, at=(0, 0, -0.3))
+  | add(cyl(0.45, 0.1, segs=24, at=(0, 0, -0.97)))
+  | mat("metal::2a2c30")
+handle = arc_tube(center=(0, 0, 0.25), rx=0.42, rz=0.62, start=0, end=180, r=0.12)
+  | mat("metal::2a2c30")

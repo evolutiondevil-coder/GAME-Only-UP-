@@ -1,0 +1,8 @@
+# Gym: the corner stool of a boxing ring. Unit size: radius 1, z -1..1: a red
+# padded seat on three steel legs with a ring between them.
+units("m")
+seat = cyl(1, 0.6, segs=18, at=(0, 0, 0.7))
+  | bevel(top_rim, 0.15, segs=2)
+  | mat("leather::c8302a")
+legs = [cyl(0.09, 1.7, segs=6, at=(0.62 * cos(a * 2 * pi / 3), 0.62 * sin(a * 2 * pi / 3), -0.2)) for a in range(3)]
+  | mat("metal::b8bcc2")

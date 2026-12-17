@@ -1,0 +1,11 @@
+# Gym (the Titan's gym): a bumper plate lying flat. Unit size: radius 1,
+# z -1..1 (the game fits it to each platform). A raised rim and hub, the face
+# between them sunk a little, a steel sleeve hole and three grip holes.
+# "rubber::TINT" is coloured by the game (red, blue, yellow, green).
+units("m")
+_holes = [cyl(0.13, 3, segs=8, at=(0.6 * cos(a * 2 * pi / 3 + 0.5), 0.6 * sin(a * 2 * pi / 3 + 0.5), 0)) for a in range(3)]
+plate = revolve([(0.15, -1), (0.96, -1), (1, -0.86), (1, 0.86), (0.96, 1), (0.88, 1), (0.84, 0.74), (0.4, 0.74), (0.36, 1), (0.2, 1), (0.15, 0.92), (0.15, -1)], segs=20)
+  | cut(_holes)
+  | mat("rubber::TINT")
+sleeve = pipe(0.21, 0.13, 2.04, segs=12)
+  | mat("metal::c9ccd2")

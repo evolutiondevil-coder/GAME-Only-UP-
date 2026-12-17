@@ -1,0 +1,10 @@
+# Gym: a tatami mat. Unit size -1..1, top at z 1: the mat with a bound edge.
+# "foam::TINT" is coloured by the game (blue, red).
+units("m")
+mat1 = box(1.86, 1.86, 2)
+  | bevel(vertical, 0.05)
+  | mat("foam::TINT")
+edge = box(2, 2, 2)
+  | cut(box(1.84, 1.84, 3))
+  | bevel(all, 0.04)
+  | mat("fabric::1c1d22")

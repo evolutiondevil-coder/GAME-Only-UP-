@@ -1,0 +1,9 @@
+# Gym: a padded bar (a reflex bar / a turning hurdle): a foam roll along y
+# (the game's z). Unit size -1..1. "foam::TINT" stripes are coloured by the game.
+units("m")
+roll = cyl(1, 1.8, segs=14, axis=y)
+  | mat("foam::f2f2ee")
+stripes = [cyl(1.02, 0.25, segs=14, axis=y, at=(0, -0.75 + 0.5 * i, 0)) for i in range(4)]
+  | mat("foam::TINT")
+ends = [cyl(0.6, 0.1, segs=16, axis=y, at=(0, s * 0.95, 0)) for s in [-1, 1]]
+  | mat("metal::30333a")

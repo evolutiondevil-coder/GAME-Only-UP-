@@ -1,0 +1,10 @@
+# Gym: an aerobic step. Unit size -1..1, top at z 1: a grey ribbed board on
+# two black risers.
+units("m")
+board = box(2, 2, 0.6, at=(0, 0, 0.7))
+  | bevel(all, 0.1, segs=2)
+  | mat("plastic::6a6f78")
+_ribs = [box(1.7, 0.05, 0.1, at=(0, -0.8 + 0.2 * i, 1.0)) for i in range(9)]
+board = board | cut(_ribs)
+risers = [box(0.5, 1.9, 1.4, at=(s * 0.7, 0, -0.3)) | bevel(vertical, 0.08) for s in [-1, 1]]
+  | mat("plastic::1c1d22")

@@ -506,7 +506,7 @@ body.world-real .hero-chip .av { background: linear-gradient(135deg, #14b8a6, #0
   box-shadow: 0 0 8px #ff4fd8; animation: pulse 1.6s infinite; }
 body.world-real .chip.dot::after { background: #c2410c; box-shadow: none; }
 /* the maps */
-.map-cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.map-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .mcard { position: relative; height: 186px; }
 .mc-pick { position: absolute; inset: 0; width: 100%; display: flex; flex-direction: column; padding: 0; overflow: hidden; border-radius: 18px;
   border: 3px solid var(--edge); background: var(--card); text-align: left; transition: transform .08s, border-color .15s, box-shadow .15s; }
@@ -1034,7 +1034,7 @@ body.world-real .panel h2.ab-logo { background-image: linear-gradient(90deg, #ff
 .ab-fact b { font-size: 24px; font-weight: 900; line-height: 1.1; color: var(--cyan); font-variant-numeric: tabular-nums; }
 .ab-fact span { font-size: 11px; font-weight: 700; opacity: 0.75; }
 .ab-h { margin: 4px 0 0; font-size: 12px; font-weight: 800; letter-spacing: 2.5px; text-transform: uppercase; opacity: 0.75; }
-.ab-maps { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.ab-maps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .ab-map { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .ab-map img { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; object-fit: cover; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.14); }
 .ab-map b { font-size: 11.5px; line-height: 1.2; }

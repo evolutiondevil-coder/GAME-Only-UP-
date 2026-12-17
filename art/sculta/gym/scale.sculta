@@ -1,0 +1,11 @@
+# Gym: a bathroom scale. Unit size -1..1, top at z 1: a glass top on a white
+# body, the display at the front.
+units("m")
+body = box(2, 2, 1.6, at=(0, 0, -0.2))
+  | bevel(all, 0.2, segs=2)
+  | mat("plastic::f2f2ee")
+glass = box(1.84, 1.84, 0.4, at=(0, 0, 0.8))
+  | bevel(vertical, 0.18)
+  | mat("gloss::2a3038")
+display = box(0.6, 0.24, 0.06, at=(0, -0.65, 1.0))
+  | mat("glow::7aff9a")

@@ -58,7 +58,7 @@ export class Batcher {
 
 // a flat outline (with holes) mapped into the world: fn(u, v) -> [x, y, z];
 // uv in metres (u, and v scaled by vs)
-function sheet(outline, holes, fn, normal, vs = 1) {
+export function sheet(outline, holes, fn, normal, vs = 1) {
   const s = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(u, v)));
   for (const h of holes) s.holes.push(h);
   const g = new THREE.ShapeGeometry(s, 10);
@@ -73,14 +73,14 @@ function sheet(outline, holes, fn, normal, vs = 1) {
   else g.computeVertexNormals();
   return g;
 }
-const rectPath = (u0, u1, v0, v1) => {
+export const rectPath = (u0, u1, v0, v1) => {
   const p = new THREE.Path();
   p.moveTo(u0, v0); p.lineTo(u0, v1); p.lineTo(u1, v1); p.lineTo(u1, v0); p.closePath();
   return p;
 };
 const roundPath = (cu, cv, r) => { const p = new THREE.Path(); p.absarc(cu, cv, r, 0, Math.PI * 2, true); return p; };
 // a quad from four corners (counter-clockwise seen from the front)
-function quad(a, b, c, d, tile = 1) {
+export function quad(a, b, c, d, tile = 1) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
   const lu = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / tile, lv = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]) / tile;

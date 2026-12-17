@@ -1,0 +1,12 @@
+# Gym: a flat weight bench, long along y (the game's z). Unit size: x -1..1,
+# y -1..1, z -1..1 (top of the pad at z 1). A padded top on a steel frame.
+units("m")
+pad = box(1.96, 1.98, 0.46, at=(0, 0, 0.77))
+  | bevel(all, 0.12, segs=2)
+  | mat("leather::1c1d22")
+frame = [box(0.5, 1.5, 0.22, at=(0, 0, 0.44)),
+         box(0.34, 0.3, 1.5, at=(0, 0.72, -0.25)), box(0.34, 0.3, 1.5, at=(0, -0.72, -0.25)),
+         box(1.7, 0.36, 0.22, at=(0, 0.72, -0.9)), box(1.7, 0.36, 0.22, at=(0, -0.72, -0.9))]
+  | mat("metal::30333a")
+feet = [box(0.22, 0.4, 0.1, at=(0.78 * (2 * (i % 2) - 1), 0.72 * (2 * floor(i / 2) - 1), -0.98)) for i in range(4)]
+  | mat("rubber::111113")

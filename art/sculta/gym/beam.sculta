@@ -1,0 +1,8 @@
+# Gym: a balance beam, long along y (the game's z). Unit size -1..1, top at
+# z 1: a suede-covered beam on two steel feet.
+units("m")
+beam = box(1.9, 2, 1.1, at=(0, 0, 0.45))
+  | bevel(all, 0.12, segs=2)
+  | mat("fabric::c8a67a")
+feet = [box(0.5, 0.3, 1.0, at=(0, s * 0.75, -0.5)) for s in [-1, 1]] + [box(2, 0.4, 0.2, at=(0, s * 0.75, -0.92)) for s in [-1, 1]]
+  | mat("metal::30333a")

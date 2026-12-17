@@ -1,0 +1,9 @@
+# Gym: a tractor tyre lying flat (CrossFit flips). Unit size: radius 1,
+# z -1..1. Rounded sides, lugs round the tread, a steel rim in the middle.
+units("m")
+tyre = revolve([(0.42, -0.84), (0.6, -1), (0.9, -0.98), (0.98, -0.6), (0.98, 0.6), (0.9, 0.98), (0.6, 1), (0.42, 0.84), (0.42, -0.84)], segs=20)
+  | add([box(0.1, 0.24, 0.7, at=(0.98 * cos(i * pi / 6), 0.98 * sin(i * pi / 6), 0.42 - 0.84 * (i % 2)), rot=(0, 0, i * 30)) for i in range(12)])
+  | mat("rubber::1a1b1e")
+rim = cyl(0.45, 1.2, segs=20, at=(0, 0, 0.1))
+  | cut(cyl(0.12, 2, segs=12))
+  | mat("paint::d9a21c")

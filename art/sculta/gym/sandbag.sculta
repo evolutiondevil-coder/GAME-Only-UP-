@@ -1,0 +1,8 @@
+# Gym: a sandbag (it crumbles). Unit size -1..1, top at z 1: a stuffed canvas
+# bag with two handles and a strap.
+units("m")
+bag = box(2, 2, 2)
+  | bevel(all, 0.6, segs=3)
+  | mat("fabric::4a5a32")
+straps = [box(0.24, 2.04, 2.04, at=(s * 0.55, 0, 0)) | bevel(all, 0.5, segs=2) for s in [-1, 1]]
+  | mat("fabric::1c1d22")

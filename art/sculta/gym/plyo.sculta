@@ -1,0 +1,10 @@
+# Gym: a wooden plyo box. Unit size -1..1, top at z 1: plywood with bevelled
+# edges and a hand hole in two sides.
+units("m")
+box1 = box(2, 2, 2)
+  | bevel(all, 0.05)
+  | cut([box(0.7, 0.4, 0.22, at=(0, s * 1, 0.55)) | bevel(vertical, 0.1) for s in [-1, 1]])
+  | mat("woodLight")
+_e = [box(2.02, 0.06, 0.06, at=(0, 0.98 * (2 * (i % 2) - 1), 0.98 * (2 * floor(i / 2) - 1))) for i in range(4)]
+edges = _e
+  | mat("paint::30333a")

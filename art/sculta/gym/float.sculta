@@ -1,0 +1,9 @@
+# Gym: a swim ring (it throws you up). Unit size: radius 1, z -1..1: a fat
+# ring with four white stripes. "plastic::TINT" coloured by the game.
+units("m")
+ring = torus(0.62, 0.38, segs=18, rings=6)
+  | scale(1, 1, 2.6)
+  | mat("plastic::TINT")
+stripes = [box(0.3, 0.8, 2.1, at=(0.62 * cos(a * pi / 2), 0.62 * sin(a * pi / 2), 0), rot=(0, 0, a * 90)) for a in range(4)]
+  | intersect(torus(0.62, 0.39, segs=18, rings=6) | scale(1, 1, 2.62))
+  | mat("plastic::f2f2ee")

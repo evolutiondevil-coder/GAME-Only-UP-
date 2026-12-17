@@ -1,0 +1,10 @@
+# Gym: a giant block of climbing chalk (it crumbles). Unit size -1..1, top at
+# z 1, with chips broken off the edges and a hand print pressed in the top.
+units("m")
+_chips = [sphere(0.28, segs=6, rings=4, at=(0.95 * cos(i * 1.9 + 0.3), 0.95 * sin(i * 1.9 + 0.3), 0.95 - 0.6 * rand(i, 2))) for i in range(3)]
+_print = [cyl(0.24, 0.2, segs=12, at=(0.1, -0.1, 1))] + [cyl(0.07, 0.2, segs=8, at=(0.1 + 0.32 * cos(a * 0.45 + 0.6), -0.1 + 0.32 * sin(a * 0.45 + 0.6), 1)) for a in range(4)]
+block = box(2, 2, 2)
+  | bevel(all, 0.08)
+  | cut(_chips)
+  | cut(_print)
+  | mat("matte::f3f1ea")

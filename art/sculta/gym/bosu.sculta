@@ -1,0 +1,7 @@
+# Gym: a balance dome (it throws you up). Unit size: radius 1, z -1..1.
+units("m")
+dome = revolve([(0, 1), (0.42, 0.93), (0.72, 0.68), (0.9, 0.3), (0.95, -0.2), (0, -0.2)], segs=36)
+  | mat("rubber::2a6ad8")
+base = cyl(1, 0.86, segs=36, at=(0, 0, -0.55))
+  | bevel(top_rim, 0.05)
+  | mat("rubber::18191d")

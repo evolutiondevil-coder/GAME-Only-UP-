@@ -1,0 +1,10 @@
+# Gym: a heavy punch bag (its top is a swinging platform). Unit size: radius 1,
+# z -1..1 (the game stretches it down from the top). Red leather, a steel cap,
+# stitched bands.
+units("m")
+bag = revolve([(0, -1), (0.8, -1), (0.95, -0.96), (1, -0.85), (1, 0.9), (0.96, 0.97), (0, 0.97)], segs=16)
+  | mat("leather::b8261e")
+bands = [pipe(1.02, 0.95, 0.04, segs=16, at=(0, 0, z)) for z in [-0.5, 0.5]]
+  | mat("leather::141518")
+cap = cyl(1, 0.05, segs=16, at=(0, 0, 0.975))
+  | mat("metal::8a9098")

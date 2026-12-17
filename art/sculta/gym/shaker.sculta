@@ -1,0 +1,9 @@
+# Gym: a protein shaker standing up. Unit size: radius 1, z -1..1 (the lid at
+# z 1). "plastic::TINT" (the cup) is coloured by the game.
+units("m")
+cup = revolve([(0, -1), (0.86, -1), (0.9, -0.94), (0.97, 0.55), (0, 0.55)], segs=16)
+  | mat("plastic::TINT")
+lid = revolve([(0, 0.52), (1, 0.52), (1, 0.92), (0.96, 1), (0, 1)], segs=16)
+  | mat("plastic::1c1d22")
+spout = cyl(0.26, 0.2, segs=10, at=(0.45, 0, 0.98))
+  | mat("plastic::f2f2ee")

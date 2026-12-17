@@ -1,0 +1,8 @@
+# Gym: three bumper plates stacked flat, the top one a little wider (you land
+# on it). Unit size: radius 1, z -1..1. "rubber::TINT" is coloured by the game.
+units("m")
+def pl(z0, h, r) = revolve([(0.15, z0), (r - 0.04, z0), (r, z0 + 0.06), (r, z0 + h - 0.06), (r - 0.04, z0 + h), (0.15, z0 + h), (0.15, z0)], segs=18)
+plates = [pl(-1, 0.64, 0.94), pl(-0.34, 0.64, 0.97), pl(0.32, 0.68, 1)]
+  | mat("rubber::TINT")
+sleeve = pipe(0.21, 0.13, 2.02, segs=10)
+  | mat("metal::c9ccd2")

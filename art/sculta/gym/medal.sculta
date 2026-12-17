@@ -1,0 +1,10 @@
+# Gym: a medal lying flat (gold, silver, bronze). Unit size: radius 1, z -1..1:
+# a raised rim, a star in the middle, the ribbon loop. "metal::TINT" coloured
+# by the game.
+units("m")
+disc = revolve([(0, -1), (1, -1), (1, 1), (0.86, 1), (0.82, 0.6), (0, 0.6)], segs=28)
+  | mat("metal::TINT")
+star = extrude2d([((0.395 + 0.155 * cos(i * pi)) * cos(pi / 2 + i * pi / 5), (0.395 + 0.155 * cos(i * pi)) * sin(pi / 2 + i * pi / 5)) for i in range(10)], 0.5, 1)
+  | mat("metal::TINT")
+loop = box(0.3, 0.3, 1.6, at=(0, 0.98, 0))
+  | mat("fabric::2a5ad4")
