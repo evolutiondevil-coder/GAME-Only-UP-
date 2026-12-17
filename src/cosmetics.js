@@ -517,14 +517,19 @@ function quadCapeGeo(rig, heroId) {
   const trunk = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   trunk.updateMatrixWorld(true);
   const ray = new THREE.Raycaster();
-  const NZ = 11, NA = 13, A = 1.43;               // rows from the withers back, columns over the back (+-82 deg)
-  const OFF = 0.011;                              // the cloth stands this far off the coat
+  // rows from the withers back, columns over the back; a cape, not a coat: tied
+  // narrow at the neck (+-52 deg), spreading wider towards the hem (+-86 deg)
+  const NZ = 11, NA = 13, angA = (t) => 0.9 + 0.6 * t;
+  const ang = (i, j) => { const A = angA(i / (NZ - 1)); return -A + (2 * A * j) / (NA - 1); };
+  // how far the cloth stands off the coat: close at the neck, then more and more
+  // air under it towards the back and down the sides, and soft folds in it
+  const off = (t, a) => 0.009 + 0.042 * t ** 1.2 + 0.03 * t * Math.abs(Math.sin(a)) + 0.007 * t * Math.sin(a * 7 + 1);
   // radius from the trunk's axis for each row and column (a miss: none yet)
   const R = [], o = new THREE.Vector3(), d = new THREE.Vector3();
   for (let i = 0; i < NZ; i++) {
     const z = cf.zf + (cf.zr - cf.zf) * (i / (NZ - 1)), row = [];
     for (let j = 0; j < NA; j++) {
-      const a = -A + (2 * A * j) / (NA - 1);
+      const a = ang(i, j);
       o.set(Math.sin(a) * 0.6, cf.yc + Math.cos(a) * 0.6, z);
       d.set(-Math.sin(a), -Math.cos(a), 0);
       ray.set(o, d); ray.far = 0.6;
@@ -541,9 +546,9 @@ function quadCapeGeo(rig, heroId) {
     const near = [R[i - 1] && R[i - 1][j], R[i + 1] && R[i + 1][j], R[i][j - 1], R[i][j + 1]].filter((v) => v != null);
     R[i][j] = near.length ? near.reduce((x, y) => x + y, 0) / near.length : 0.09;
   }
-  for (let it = 0; it < 6; it++) {
-    for (let i = 1; i < NZ - 1; i++) for (let j = 0; j < NA; j++) R[i][j] = Math.max(R[i][j], (R[i - 1][j] + R[i + 1][j]) / 2 - 0.002);
-    for (let i = 0; i < NZ; i++) for (let j = 1; j < NA - 1; j++) R[i][j] = Math.max(R[i][j], (R[i][j - 1] + R[i][j + 1]) / 2 - 0.002);
+  for (let it = 0; it < 12; it++) {
+    for (let i = 1; i < NZ - 1; i++) for (let j = 0; j < NA; j++) R[i][j] = Math.max(R[i][j], (R[i - 1][j] + R[i + 1][j]) / 2);
+    for (let i = 0; i < NZ; i++) for (let j = 1; j < NA - 1; j++) R[i][j] = Math.max(R[i][j], (R[i][j - 1] + R[i][j + 1]) / 2);
   }
   // the grid: NA columns over the back and a hem on each side that hangs straight down
   const NC = NA + 2, out = [], tv = [], sv = [];
@@ -551,12 +556,13 @@ function quadCapeGeo(rig, heroId) {
     const t = i / (NZ - 1), z = cf.zf + (cf.zr - cf.zf) * t;
     const rowPts = [];
     for (let j = 0; j < NA; j++) {
-      const a = -A + (2 * A * j) / (NA - 1), r = R[i][j] + OFF;
+      const a = ang(i, j), r = R[i][j] + off(t, a);
       // a rounded hem at the back: the middle reaches a little farther over the croup
       rowPts.push([Math.sin(a) * r, cf.yc + Math.cos(a) * r, z - 0.024 * t ** 4 * Math.cos(a) ** 2]);
     }
-    const L = rowPts[0], Rr = rowPts[NA - 1], drop = 0.02 + 0.03 * t;   // the sides hang longer towards the back
-    const hemL = [L[0] - 0.004, L[1] - drop, L[2]], hemR = [Rr[0] + 0.004, Rr[1] - drop, Rr[2]];
+    // the hems: longer and flaring out towards the back
+    const L = rowPts[0], Rr = rowPts[NA - 1], drop = 0.015 + 0.035 * t, flare = 0.006 + 0.03 * t;
+    const hemL = [L[0] - flare, L[1] - drop, L[2]], hemR = [Rr[0] + flare, Rr[1] - drop, Rr[2]];
     [hemL, ...rowPts, hemR].forEach((q, j) => { out.push(q); tv.push(t); sv.push(j === 0 ? -1.5 : j === NC - 1 ? 1.5 : -1 + (2 * (j - 1)) / (NA - 1)); });
   }
   // two layers (the inner one a little in, facing the coat) and the rims between them
