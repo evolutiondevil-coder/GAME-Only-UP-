@@ -96,6 +96,14 @@ export class Achievements {
     this.dirty = false;
   }
   save() { store.save('ach', { done: this.done, stats: this.stats }); this.dirty = false; }
+  /** read again (the account brought more from the cloud) */
+  reload() {
+    const s = store.load('ach', null) || {};
+    this.done = s.done || {};
+    this.stats = Object.assign({ jumps: 0, doubles: 0, bounces: 0, points: 0, heroes: [] }, s.stats || {});
+    if (!Array.isArray(this.stats.heroes)) this.stats.heroes = [];
+    this.dirty = false;
+  }
   has(id) { return !!this.done[id]; }
   count() { return Object.keys(this.done).filter((k) => ACH.some((a) => a.id === k)).length; }
   unlock(id) {

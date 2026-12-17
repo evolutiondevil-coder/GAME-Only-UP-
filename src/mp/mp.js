@@ -139,6 +139,9 @@ export class MP {
   now() { return this.ses ? this.ses.now() : performance.now(); }
   t(k) { return this.api.t(k); }
   myName() {
+    // (the account's nickname, when there is one)
+    const a = this.api.nick ? this.api.nick() : '';
+    if (a) return a.slice(0, 16);
     const n = (this.api.settings.mpName || '').trim();
     if (n) return n.slice(0, 16);
     const h = HEROES.find((x) => x.id === this.api.settings.hero) || HEROES[0];
@@ -524,6 +527,8 @@ export class MP {
     if (!inRoom) {
       $('mp-name').value = this.api.settings.mpName || '';
       $('mp-name').placeholder = this.myName();
+      // (with an account, the nickname is the name)
+      $('mp-name').closest('.mp-name-row').classList.toggle('hidden', !!(this.api.nick && this.api.nick()));
       const app = !!lan, base = onlineBase();
       $('mp-lan-note').textContent = this.t(app ? 'mpLanNote' : 'mpLanApp');
       $('mp-lan-tools').classList.toggle('hidden', !app);

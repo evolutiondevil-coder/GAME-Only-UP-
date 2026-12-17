@@ -174,6 +174,14 @@ export class Profile {
   get fresh() { return this.lv > this.seenLv; }
   markSeen() { if (this.seenLv !== this.lv) { this.seenLv = this.lv; this.save(); } }
   save() { this.store.save('profile', { xp: this.xp, look: this.look, seenLv: this.seenLv }); this.dirty = false; }
+  /** read again (the account brought more from the cloud) */
+  reload() {
+    const p = this.store.load('profile', null) || {};
+    this.xp = Math.max(this.xp, Math.round(+p.xp || 0));
+    this.seenLv = Math.max(1, Math.round(+p.seenLv || 1));
+    this.look = cleanLook(p.look || this.look, this.lv);
+    this.dirty = false;
+  }
 }
 
 // ---------------------------------------------------------------- hats

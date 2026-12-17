@@ -1,0 +1,216 @@
+// The player's account on this phone: the nickname (needed to play), and the
+// progress kept in the cloud with it (server/accounts.mjs). The phone always
+// keeps its own copy and the game never waits for the network: a sync sends
+// everything the phone has, the server merges it with what it keeps
+// (src/account/merge.js: nothing is ever lost) and the merged progress comes
+// back into the game.
+import * as baseStore from '../storage.js';
+import { MAP_PREFIX, MAP_KEYS, mergeProgress } from './merge.js';
+import { tidyNick, nickProblem } from './nick.js';
+
+const KEY = 'account';
+const SYNC_SOON = 20000;     // after something new (an achievement, a record): this long later
+const SYNC_EVERY = 300000;   // and while the game is open, this often
+
+// the server: the same Worker as the online rooms (wss://... -> https://...)
+export function accountsURL(relay) {
+  if (!relay) return '';
+  return relay.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/+$/, '');
+}
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+export class Account {
+  /**
+   * o.url      the server (none: the account is only on this phone)
+   * o.flush()  the game saves what it has in memory
+   * o.apply()  the game reads its progress again (after a merge brought more)
+   * o.changed() the account's state changed (for the menus)
+   */
+  constructor(o) {
+    this.o = o;
+    this.url = o.url || '';
+    this.s = baseStore.load(KEY, null) || {};
+    this.busy = null;
+    this.timer = 0;
+    this.err = '';        // the last sync's trouble: '' | 'offline' | 'taken' | 'gone'
+    if (this.url) setInterval(() => this.sync(), SYNC_EVERY);
+  }
+  get nick() { return this.s.nick || ''; }
+  /** the account is on the server (not only chosen on this phone) */
+  get linked() { return !!this.s.token; }
+  get code() { return this.s.code || ''; }
+  get syncedAt() { return this.s.syncedAt || 0; }
+  get renameAt() { return this.s.renameAt || 0; }
+  /** a nickname has to be chosen (none yet, or the one chosen offline was taken meanwhile) */
+  /** the account was deleted (from another phone): nothing is made again until a name is chosen */
+  get gone() { return !!this.s.gone; }
+  get needsNick() { return !this.nick || this.err === 'taken' || this.gone; }
+  save() { baseStore.save(KEY, this.s); if (this.o.changed) this.o.changed(); }
+
+  // ------------------------------------------------------------ the progress on this phone
+  collect() {
+    if (this.o.flush) this.o.flush();
+    const maps = {};
+    for (const [m, p] of Object.entries(MAP_PREFIX)) {
+      const d = {};
+      for (const k of MAP_KEYS) { const v = baseStore.load(p + k, undefined); if (v !== undefined && v !== null) d[k] = v; }
+      // (the game's own defaults for the laying of the jungle and the sky road)
+      if (d.idols && d.idolsV === undefined) d.idolsV = 1;
+      if (d.probes && d.probesV === undefined) d.probesV = 2;
+      if (Object.keys(d).length) maps[m] = d;
+    }
+    const out = { maps };
+    const ach = baseStore.load('ach', null), prof = baseStore.load('profile', null);
+    if (ach) out.ach = ach;
+    if (prof) out.profile = prof;
+    return out;
+  }
+  /** the merged progress back on the phone (only what changed is written) */
+  write(data) {
+    let any = false;
+    this.writing = true;
+    const put = (k, v) => { if (v === undefined) return; if (!same(baseStore.load(k, null), v)) { baseStore.save(k, v); any = true; } };
+    if (data.ach) put('ach', data.ach);
+    if (data.profile) put('profile', data.profile);
+    for (const [m, d] of Object.entries(data.maps || {})) {
+      const p = MAP_PREFIX[m];
+      if (p === undefined) continue;
+      for (const k of MAP_KEYS) put(p + k, d[k]);
+    }
+    this.writing = false;
+    if (any && this.o.apply) this.o.apply();
+    return any;
+  }
+  take(body) {
+    // (the phone may have more by now: merged with it once more)
+    this.write(mergeProgress(this.collect(), body.data));
+    if (body.nick) this.s.nick = body.nick;
+    if (body.renameAt !== undefined) this.s.renameAt = body.renameAt;
+    this.s.syncedAt = Date.now();
+    this.err = '';
+    this.save();
+  }
+
+  // ------------------------------------------------------------ the server
+  async req(path, o = {}) {
+    if (!this.url) return { status: 0, body: {} };
+    try {
+      const r = await fetch(this.url + path, {
+        method: o.method || 'POST',
+        headers: { 'content-type': 'application/json', ...(this.s.token && o.auth !== false ? { authorization: 'Bearer ' + this.s.token } : {}) },
+        body: o.method === 'GET' ? undefined : JSON.stringify(o.body || {}),
+        keepalive: !!o.keepalive,
+      });
+      let body = {};
+      try { body = await r.json(); } catch { /* not JSON */ }
+      return { status: r.status, body };
+    } catch { return { status: 0, body: {} }; }
+  }
+
+  /** is a nickname free? { free, why } ('offline' when the server cannot be asked) */
+  async check(nick) {
+    const n = tidyNick(nick), why = nickProblem(n);
+    if (why) return { free: false, why };
+    if (!this.url) return { free: true, why: 'offline' };
+    const r = await this.req('/acc/nick?n=' + encodeURIComponent(n), { method: 'GET', auth: false });
+    if (r.status === 200) return { free: !!r.body.free, why: r.body.why || '' };
+    return { free: true, why: 'offline' };
+  }
+
+  /**
+   * the nickname chosen: the account is made on the server with all the
+   * progress this phone has (offline: kept, and made at the next sync)
+   * -> '' | 'taken' | a reason from nickProblem
+   */
+  async choose(nick) {
+    const n = tidyNick(nick), why = nickProblem(n);
+    if (why) return why;
+    if (this.linked) return this.rename(n);
+    this.s.nick = n;
+    delete this.s.gone;
+    this.err = '';
+    this.save();
+    const r = await this.create();
+    return r === 'taken' ? 'taken' : '';
+  }
+  async create() {
+    if (!this.url || this.linked || !this.nick) return 'offline';
+    const r = await this.req('/acc/new', { body: { nick: this.nick, data: this.collect() }, auth: false });
+    if (r.status === 200 && r.body.token) {
+      this.s.token = r.body.token; this.s.code = r.body.code; this.s.id = r.body.id;
+      this.take(r.body);
+      return '';
+    }
+    if (r.status === 409 || r.status === 400) { this.err = 'taken'; this.save(); return 'taken'; }
+    this.err = 'offline';
+    return 'offline';
+  }
+
+  /** the phone's progress up, the merged progress down */
+  sync(o = {}) {
+    if (this.busy) return this.busy;
+    this.busy = (async () => {
+      try {
+        if (!this.url || !this.nick) return 'offline';
+        if (this.gone) return 'gone';
+        if (!this.linked) return await this.create();
+        const r = await this.req('/acc/sync', { body: { data: this.collect() }, keepalive: o.keepalive });
+        if (r.status === 200) { this.take(r.body); return ''; }
+        if (r.status === 401) {
+          // the account is gone (deleted from another phone): the progress stays
+          // here, and a nickname is chosen again for a new one
+          this.s = { nick: this.s.nick, gone: 1 };
+          this.err = 'gone';
+          this.save();
+          return 'gone';
+        }
+        this.err = 'offline';
+        if (this.o.changed) this.o.changed();
+        return 'offline';
+      } finally { this.busy = null; }
+    })();
+    return this.busy;
+  }
+  /** something new to keep: a sync a little later (many at once make one) */
+  soon() {
+    if (!this.url || this.timer || this.writing) return;
+    this.timer = setTimeout(() => { this.timer = 0; this.sync(); }, SYNC_SOON);
+  }
+
+  async rename(nick) {
+    const n = tidyNick(nick), why = nickProblem(n);
+    if (why) return why;
+    if (!this.linked) { this.s.nick = n; this.err = ''; this.save(); return (await this.create()) === 'taken' ? 'taken' : ''; }
+    const r = await this.req('/acc/rename', { body: { nick: n } });
+    if (r.status === 200) { this.s.nick = r.body.nick; this.s.renameAt = r.body.renameAt; this.save(); return ''; }
+    if (r.status === 409) return 'taken';
+    if (r.status === 429 && r.body.at) return 'wait';
+    if (r.status === 400) return r.body.why || 'chars';
+    return 'offline';
+  }
+
+  /** this phone joins the account of a recovery code (its own progress joins in) */
+  async recover(code) {
+    const r = await this.req('/acc/recover', { body: { code, data: this.collect() }, auth: false });
+    if (r.status === 200 && r.body.token) {
+      this.s = { token: r.body.token, id: r.body.id, code: String(code).toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/(.{5})(?=.)/g, '$1-') };
+      this.take(r.body);
+      return '';
+    }
+    if (r.status === 404 || r.status === 400) return 'code';
+    return 'offline';
+  }
+
+  /** the account and everything kept with it deleted from the server (the phone keeps its own copy) */
+  async remove() {
+    if (this.linked) {
+      const r = await this.req('/acc/delete', {});
+      if (r.status !== 200 && r.status !== 401) return 'offline';
+    }
+    this.s = {};
+    this.err = '';
+    this.save();
+    return '';
+  }
+}

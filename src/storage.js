@@ -22,8 +22,12 @@ export function load(key, fallback) {
     return v == null ? fallback : v;
   } catch { return fallback; }
 }
+// told of every save (the account: something new to keep in the cloud)
+let saved = null;
+export function onSave(fn) { saved = fn; }
 export function save(key, value) {
   const raw = JSON.stringify(value);
+  if (saved) try { saved(key); } catch { /* ignore */ }
   try { localStorage.setItem(PREFIX + key, raw); } catch { /* storage full or disabled */ }
   try { if (mirrored(key)) N.set(PREFIX + key, raw); } catch { /* ignore */ }
 }

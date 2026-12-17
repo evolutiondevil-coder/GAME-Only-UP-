@@ -56,7 +56,10 @@ import { supportLinks, openLink } from './support.js';
 import { defaultLayout, sanitizeLayout, applyLayout, LayoutEditor } from './layout.js';
 import { GhostRecorder, GhostView, encode, HZ as GHOST_HZ } from './ghost.js';
 import { Achievements, ACH } from './achievements.js';
-import { MP } from './mp/mp.js';
+import { MP, ONLINE_URL } from './mp/mp.js';
+import { Account, accountsURL } from './account/account.js';
+import { bindAccountUI } from './account/accountUI.js';
+import { nickProblem } from './account/nick.js';
 import { MAX_PLAYERS } from './mp/net/room.js';
 import { Score, SCORE } from './score.js';
 import { createMenuRes } from './menuRes.js';
@@ -371,6 +374,20 @@ const ach = new Achievements(showAch);
 // points and the series of the run (score.js); the player's level and looks (cosmetics.js)
 const score = new Score(cols.length);
 const profile = new Profile(baseStore);
+// ---------------------------------------------------------------- the account
+// (the nickname, and the progress kept in the cloud: src/account/account.js)
+const accURL = (() => { const q = /[?&]acc=([^&]+)/.exec(location.search); return q ? decodeURIComponent(q[1]) : accountsURL(ONLINE_URL); })();
+const account = new Account({
+  url: accURL,
+  flush: () => { if (ach.dirty) ach.save(); if (profile.dirty) profile.save(); if (recDirty) saveRecords(); },
+  apply: () => reloadProgress(),
+  changed: () => { if (booted) accountChip(); },
+});
+// something new to keep (an achievement, a record, the level...): to the cloud a little later
+const ACC_KEYS = /^(ach|profile|([a-z]+\.)?(records|crystals|idols|idolsV|probes|probesV))$/;
+baseStore.onSave((k) => { if (ACC_KEYS.test(k)) account.soon(); });
+let accUI = null;
+function accountChip() { if (accUI) accUI.chip(); }
 const sparkles = new Sparkles(scene);
 const trailAcc = { acc: 0 };
 view.castsShadow = realShadows;
@@ -421,6 +438,27 @@ function syncProbes() { if (SKY) level.probes.forEach((p, i) => world.setProbeTa
 syncProbes();
 // the volcano: the fire crystals found (kept for good, across runs)
 const crystalsFound = new Set(VOLCANO ? (store.load('crystals', []) || []).filter((i) => Number.isInteger(i)) : []);
+// the account brought more from the cloud (another phone, or the progress
+// kept from before): the game takes it in (everything only ever grows)
+function reloadProgress() {
+  ach.reload();
+  const look = JSON.stringify(profile.look);
+  profile.reload();
+  if (JSON.stringify(profile.look) !== look) applyLook();
+  const r = store.load('records', null);
+  if (r) {
+    for (const k of ['height', 'score']) if (r[k]) records[k] = { ...records[k], ...r[k] };
+    if (r.v === LEVEL_VERSION) { if (r.time) records.time = r.time; if (r.splits) records.splits = r.splits; }
+  }
+  const refill = (set, key, vKey, v0) => {
+    if (vKey && store.load(vKey, v0) !== LEVEL_VERSION) return;
+    for (const i of store.load(key, []) || []) if (Number.isInteger(i)) set.add(i);
+  };
+  if (VOLCANO) { refill(crystalsFound, 'crystals'); syncCrystals(); }
+  if (JUNGLE) { refill(idolsFound, 'idols', 'idolsV', 1); syncIdols(); }
+  if (SKY) { refill(probesFound, 'probes', 'probesV', 2); syncProbes(); }
+  if (booted && $('scr-title').classList.contains('on')) refreshTitle();
+}
 function syncCrystals() { if (VOLCANO) level.crystals.forEach((c, i) => world.setCrystalTaken(i, crystalsFound.has(i))); }
 syncCrystals();
 function checkCrystals() {
@@ -2348,6 +2386,7 @@ function refreshTitle() {
   });
   $('mode-desc').textContent = t(m === 'normal' ? 'normalDesc' : m === 'hardcore' ? 'hardcoreDesc' : 'practiceDesc');
   $('ach-count').textContent = `${ach.count()}/${ACH.length}`;
+  accountChip();
   $('btn-help').classList.toggle('dot', !settings.seenHelp);
   syncFS();
   for (const [id, k] of [['btn-hero', 'heroT'], ['btn-mp', 'mpChipT'], ['btn-load', 'loadT'], ['btn-ach', 'achT'], ['btn-help', 'helpT'], ['btn-settings', 'setT'], ['btn-about', 'aboutT']]) {
@@ -2524,6 +2563,7 @@ function showValues() {
   $('v-vib').textContent = settings.vib > 0 ? Math.round(settings.vib * 100) + '%' : t('off');
 }
 function syncSettingsUI() {
+  $('set-acc-row').classList.toggle('hidden', settingsReturn !== 'scr-title'); // (not in the middle of a run)
   $('set-sens').value = settings.sens;
   $('set-dist').value = settings.camDist;
   showValues();
@@ -2696,11 +2736,12 @@ function bindUI() {
       if ($('scr-layout').classList.contains('on')) closeLayout(true);
       else if (onPauseSubScreen()) showScreen('scr-pause'); else resume();
     } else if ($('scr-about').classList.contains('on')) closeAbout();   // Esc on a computer
+    else if (accUI) accUI.back();
   };
   input.onAnyInput = () => sound.resume();
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); sound.suspend(); }
+    if (document.hidden) { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); sound.suspend(); account.sync({ keepalive: true }); }
     else if (sound.ctx) sound.resume();   // the menu's music comes back too
   });
   window.addEventListener('pagehide', () => { saveRun(); persistRecording(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); });
@@ -2903,6 +2944,7 @@ const onPauseSubScreen = () => ['scr-settings', 'scr-slots', 'scr-confirm'].some
 // Android hardware back button (called from the native wrapper).
 window.__androidBack = () => {
   if (updaterOpen()) { updaterBack(); return 'handled'; }
+  if (accUI && accUI.back()) return 'handled';
   if ($('scr-layout').classList.contains('on')) { closeLayout(true); return 'handled'; }
   if (G.state === 'playing') { pause(); return 'handled'; }
   if (G.state === 'paused') {
@@ -2938,6 +2980,7 @@ const mp = new MP({
   heroView: view, watch: mpWatch, teamFall: mpTeamFall,
   // points and looks (score.js, cosmetics.js)
   score, profile, sparkles, fmtPts,
+  nick: () => account.nick,
   finishScore: () => { if (scoreOn()) score.finish(G.falls, false); },
   respawnNow: (water) => respawn(water, { force: true, noCount: true }),
   place: (x, y, z, f) => { placePlayer(player, x, y, z, f); },
@@ -2950,7 +2993,7 @@ const mp = new MP({
   },
 });
 
-window.__appPause = () => { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); sound.suspend(); };
+window.__appPause = () => { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); sound.suspend(); account.sync({ keepalive: true }); };
 window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); };
 
 // Test hook, only with ?debug in the URL (used by the automated browser tests).
@@ -2972,7 +3015,20 @@ function boot() {
   applyContrast();
   showFps();
   booted = true;
+  accUI = bindAccountUI({
+    account, t, getLang, showScreen, toast, sound, fitUI,
+    toTitle: () => {
+      if (G.heroView) { view.setHero(settings.hero); shadowHero(); closeHeroes(); return; }
+      refreshTitle(); showScreen('scr-title');
+    },
+    isTitle: () => $('scr-title').classList.contains('on'),
+    // (the name already used in multiplayer, when it may be a nickname)
+    suggest: () => { const n = (settings.mpName || '').trim(); return n && !nickProblem(n) ? n : ''; },
+  });
   refreshTitle();
+  // no nickname yet: chosen first (the progress so far goes with it); else a sync
+  if (account.needsNick) accUI.openNick();
+  else setTimeout(() => account.sync(), 3000);
   showPickedMap(false);
   // back into a multiplayer room after the page was reloaded for its map
   mp.resume();

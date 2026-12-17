@@ -10,6 +10,7 @@
 // Deployed by GitHub (.github/workflows/release.yml) when the repository has
 // the secret CLOUDFLARE_API_TOKEN. Locally: npx wrangler dev -c server/wrangler.toml
 import { Room } from '../src/mp/net/room.js';
+export { AccountsDO } from './accounts.mjs';
 
 const MAX_MSG = 1024 * 1024;   // a ghost is the biggest message (well under this)
 const RATE = 60;               // messages a second a player may send (12 snapshots + the rest)
@@ -20,6 +21,8 @@ export default {
     if (url.pathname === '/' || url.pathname === '/health') {
       return new Response('The Climbway rooms: ok\n', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     }
+    // the accounts (accounts.mjs): all in one place, so a nickname is never taken twice
+    if (url.pathname.startsWith('/acc/')) return env.ACCOUNTS.get(env.ACCOUNTS.idFromName('main')).fetch(req);
     const m = /^\/r\/(\d{4})$/.exec(url.pathname);
     if (!m) return new Response('not found\n', { status: 404 });
     if ((req.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') return new Response('a WebSocket only\n', { status: 426 });

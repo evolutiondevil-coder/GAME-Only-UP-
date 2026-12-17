@@ -114,7 +114,7 @@
       </div>
       <span class="tm-sp"></span>
       <button class="chip mp-chip" id="btn-mp"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="mpChip"></span></button>
-      <button class="chip hero-chip" id="btn-hero"><span class="av"><b id="hero-lv">1</b></span><span class="cl"><small data-i18n="heroT"></small><b id="hero-name"></b></span></button>
+      <button class="chip hero-chip" id="btn-hero"><span class="av"><b id="hero-lv">1</b></span><span class="cl"><small id="hero-nick" class="acc-nick"></small><b id="hero-name"></b></span></button>
       <button class="chip sq" id="btn-load"><svg class="ic"><use href="#i-folder"/></svg></button>
       <button class="chip" id="btn-ach"><svg class="ic gold"><use href="#i-trophy"/></svg><span id="ach-count"></span></button>
       <button class="chip sq" id="btn-help"><svg class="ic"><use href="#i-help"/></svg></button>
@@ -202,6 +202,9 @@
         </div>
       </div>
       <div class="settings" data-tab="game">
+        <div class="set acc-set span2" id="set-acc-row"><span><span data-i18n="accT"></span>: <b id="set-acc-nick" class="acc-nick"></b></span>
+          <button class="btn" id="btn-set-acc" data-ret="scr-settings"><svg class="ic"><use href="#i-user"/></svg><span data-i18n="accOpen"></span></button>
+        </div>
         <div class="set"><span data-i18n="language"></span>
           <div class="seg small" id="set-lang"><button data-v="bg">БГ</button><button data-v="en">EN</button></div>
         </div>
@@ -289,6 +292,7 @@
       <span class="lv-badge"><small data-i18n="lvShort"></small><b id="hp-lv">1</b></span>
       <span class="hp-txt"><b id="hp-title"></b><small id="hp-xp"></small><span class="hp-bar"><i id="hp-bar"></i></span></span>
       <button class="btn hp-looks" id="hero-looks"><i>🎩</i><span data-i18n="looksT"></span></button>
+      <button class="btn hp-looks hp-acc" id="btn-acc" data-ret="scr-heroes"><svg class="ic"><use href="#i-user"/></svg><span data-i18n="accT"></span></button>
     </div>
     <div class="looks" id="looks">
       <div class="lk-head"><b data-i18n="looksT"></b><button class="icon-btn" id="lk-done" aria-label="Close">✕</button></div>
@@ -449,6 +453,61 @@
       <button class="btn hidden" id="mpres-watch"><span data-i18n="mpWatch"></span></button>
       <div class="mp-btns"><button class="btn primary" id="mpres-again"><svg class="ic"><use href="#i-restart"/></svg><span data-i18n="mpAgain"></span></button>
       <button class="btn ghost" id="mpres-lobby"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="mpLobbyT"></span></button></div>
+    </div>
+  </section>
+
+  <!-- the account (src/account/accountUI.js): the nickname, chosen at the first start -->
+  <section id="scr-nick" class="screen">
+    <div class="panel fit acc-panel">
+      <div class="acc-head"><svg class="ic"><use href="#i-user"/></svg><h2 data-i18n="nickT"></h2></div>
+      <p class="acc-p" data-i18n="nickD"></p>
+      <p class="acc-p warn hidden" id="nick-taken"></p>
+      <div class="acc-field"><input id="nick-in" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><span class="acc-msg" id="nick-msg"></span></div>
+      <button class="btn primary" id="btn-nick-ok"><svg class="ic"><use href="#i-check"/></svg><span data-i18n="nickGo"></span></button>
+      <button class="acc-link" id="btn-nick-rec" data-i18n="nickHaveCode"></button>
+      <div class="acc-rec hidden" id="nick-rec">
+        <div class="acc-row"><input id="nick-code" maxlength="20" placeholder="XXXXX-XXXXX-XXXXX" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button class="btn" id="btn-nick-rec-go" data-i18n="accRecGo"></button></div>
+        <span class="acc-msg" id="nick-rec-msg"></span>
+      </div>
+      <button class="acc-link small" data-priv data-i18n="privT"></button>
+    </div>
+  </section>
+
+  <!-- the account: the cloud, a new name, the recovery code, another phone, deleting it -->
+  <section id="scr-acc" class="screen">
+    <div class="panel fit acc-panel">
+      <div class="acc-id"><span class="acc-av"><svg class="ic"><use href="#i-user"/></svg></span><span class="cl"><small data-i18n="accT"></small><b id="acc-name"></b><em id="acc-state"></em></span></div>
+      <button class="btn" id="btn-acc-sync"><svg class="ic"><use href="#i-restart"/></svg><span data-i18n="accSync"></span></button>
+      <div class="set">
+        <span class="set-l"><b data-i18n="accRename"></b><em id="acc-rename-when"></em></span>
+        <div class="acc-row"><input id="acc-nick-in" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button class="btn" id="btn-acc-rename" data-i18n="accSave"></button></div>
+        <span class="acc-msg" id="acc-rename-msg"></span>
+      </div>
+      <div class="set" id="acc-code-box">
+        <span class="set-l"><b data-i18n="accCodeT"></b></span>
+        <span class="acc-sub" data-i18n="accCodeD"></span>
+        <div class="acc-row"><code id="acc-code"></code><button class="btn" id="btn-acc-code"></button></div>
+      </div>
+      <div class="set" id="acc-rec-box">
+        <span class="set-l"><b data-i18n="accRecT"></b></span>
+        <span class="acc-sub" data-i18n="accRecD"></span>
+        <div class="acc-row"><input id="acc-rec-in" maxlength="20" placeholder="XXXXX-XXXXX-XXXXX" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button class="btn" id="btn-acc-rec" data-i18n="accRecGo"></button></div>
+        <span class="acc-msg" id="acc-rec-msg"></span>
+      </div>
+      <div class="row2">
+        <button class="btn ghost" data-priv data-i18n="privT"></button>
+        <button class="btn ghost acc-del" id="btn-acc-del"></button>
+      </div>
+      <button class="btn primary" id="btn-acc-back" data-i18n="back"></button>
+    </div>
+  </section>
+
+  <!-- what is kept about the player -->
+  <section id="scr-priv" class="screen">
+    <div class="panel wide acc-panel priv-panel">
+      <div class="acc-head"><svg class="ic"><use href="#i-user"/></svg><h2 data-i18n="privT"></h2></div>
+      <div class="priv" id="priv-body"><div id="priv-text"></div></div>
+      <button class="btn primary" id="btn-priv-back" data-i18n="back"></button>
     </div>
   </section>
 

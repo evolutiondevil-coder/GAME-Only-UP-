@@ -230,6 +230,30 @@ const STR = {
     hit_heavy: 'По-тежък си за 7 секунди: скачаш по-ниско.', hit_fog: 'Мъгла за 5 секунди.',
     // the screen about the game (a tap on the logo in the menu)
     supT: 'Подкрепи играта', supBtn: 'Подкрепи', supD: 'Ако играта ти харесва, можеш да почерпиш автора едно кафе. Всяка подкрепа помага за нови карти и герои. Дарението е доброволно и не отключва нищо в играта.',
+    // the account (src/account/)
+    nickT: 'Избери си име', nickGo: 'Продължи', nickHaveCode: 'Имам код за възстановяване',
+    nickD: 'С това име те виждат другите играчи. С него се пази и прогресът ти: всичко, което вече имаш (ниво, постижения, рекорди, украси), остава и се прехвърля към акаунта.',
+    nickTakenAgain: 'Името, което избра без връзка, вече е заето от друг играч. Избери друго – прогресът ти е запазен.',
+    nickGone: 'Акаунтът беше изтрит. Прогресът на това устройство е запазен – избери име за нов акаунт.',
+    nickHello: 'Здравей, {n}! Прогресът ти се пази с акаунта.',
+    nick_short: 'Поне 3 знака', nick_long: 'Най-много 16 знака', nick_chars: 'Само букви, цифри, интервал и _ - .',
+    nick_taken: 'Това име е заето', nick_bad: 'Това име не е позволено', nick_free: 'Свободно ✓', nick_checking: 'Проверка…',
+    nick_offline: 'Няма връзка – ще се провери по-късно', nick_saving: 'Момент…', nick_wait: 'Името може да се смени пак по-късно',
+    accT: 'Акаунт', accOpen: 'Отвори', accSync: 'Синхронизирай сега', accSyncing: 'Запазване…', accSyncDone: 'Прогресът е запазен в облака',
+    accSynced: 'Запазено в облака · {t}', accLocal: 'Само на това устройство', accOffline: 'Няма връзка – ще се запази, щом има',
+    accRename: 'Смени името', accRenameAt: 'пак след {d}', accSave: 'Запази', accRenamed: 'Името е сменено',
+    accCodeT: 'Код за възстановяване', accCodeD: 'Запиши го на сигурно място. С него връщаш акаунта и прогреса си на друг телефон. Не го давай на никого.',
+    accShow: 'Покажи', accCopy: 'Копирай', accCopied: 'Кодът е копиран',
+    accRecT: 'Друг телефон?', accRecD: 'Въведи кода от другия телефон. Прогресът от двата се събира – нищо не се губи.',
+    accRecGo: 'Възстанови', accRecBad: 'Няма такъв код', accRecOk: 'Добре дошъл обратно, {n}!',
+    accDel: 'Изтрий акаунта', accDelSure: 'Сигурен ли си? Натисни пак', accDeleted: 'Акаунтът е изтрит от сървъра',
+    privT: 'Поверителност',
+    privHtml: '<p>Последна промяна: 17 декември 2026 г.</p>'
+      + '<h4>Какво пазим</h4><ul><li>Името (nickname), което си избрал.</li><li>Прогреса ти в играта: ниво и точки, постижения, рекорди и времена по картите, намерените кристали, идоли и сонди, избраните украси.</li><li>Ключа за достъп на телефона ти и кода за възстановяване – само като криптографски отпечатък (hash), не самите тях.</li></ul>'
+      + '<h4>Какво НЕ пазим</h4><p>Имейл, истинско име, телефон, местоположение, контакти, снимки. Няма реклами и няма проследяване. Затова не използвай истинското си име за nickname.</p>'
+      + '<h4>Къде и защо</h4><p>Данните са на сървър на Cloudflare (Cloudflare Workers), само за да пазим прогреса ти и да можеш да го върнеш на друг телефон. IP адресът се ползва само за кратко (до час, в паметта) срещу злоупотреби и не се записва при нас.</p>'
+      + '<h4>Колко дълго</h4><p>Докато акаунтът съществува. „Изтрий акаунта“ трие веднага всичко от сървъра, а името става свободно. Прогресът на самия телефон остава.</p>'
+      + '<h4>Права</h4><p>Можеш по всяко време да видиш, смениш или изтриеш данните си от екрана „Акаунт“. Въпроси – чрез страницата на играта в GitHub.</p>',
     aboutT: 'За играта', abTag: '3D игра за катерене и скачане',
     abLead: 'В The Climbway посоката е само една – нагоре. Скачаш от площадка на площадка, катериш се по кули, покриви, скали и клони, минаваш над реки, облаци и лава. Всяка карта е път от около 6–7 km, а някои те изкачват на повече от 1000 метра височина. Трябват ти точни скокове, малко търпение и желание да видиш какво има на върха.',
     abMaps: 'карти', abHeroes: 'героя', abAch: 'постижения', abPlayers: 'играчи заедно',
@@ -467,6 +491,30 @@ const STR = {
     hit_gust: 'The gust knocked you off your feet!', hit_ice: 'Ice under your feet for 6 seconds.',
     hit_heavy: 'Heavier for 7 seconds: you jump lower.', hit_fog: 'Fog for 5 seconds.',
     supT: 'Support the game', supBtn: 'Support', supD: 'If you enjoy the game, you can buy the maker a coffee. Every bit of support helps with new maps and heroes. Donations are voluntary and unlock nothing in the game.',
+    // the account (src/account/)
+    nickT: 'Choose your name', nickGo: 'Continue', nickHaveCode: 'I have a recovery code',
+    nickD: 'Other players see you by this name, and your progress is kept with it: everything you already have (level, achievements, records, looks) stays and moves to the account.',
+    nickTakenAgain: 'The name you chose offline was taken by another player meanwhile. Choose another one – your progress is safe.',
+    nickGone: 'The account was deleted. The progress on this device is kept – choose a name for a new account.',
+    nickHello: 'Hi, {n}! Your progress is kept with your account.',
+    nick_short: 'At least 3 characters', nick_long: 'At most 16 characters', nick_chars: 'Only letters, digits, space and _ - .',
+    nick_taken: 'This name is taken', nick_bad: 'This name is not allowed', nick_free: 'Available ✓', nick_checking: 'Checking…',
+    nick_offline: 'No connection – it will be checked later', nick_saving: 'One moment…', nick_wait: 'The name can be changed again later',
+    accT: 'Account', accOpen: 'Open', accSync: 'Sync now', accSyncing: 'Saving…', accSyncDone: 'Your progress is saved in the cloud',
+    accSynced: 'Saved in the cloud · {t}', accLocal: 'On this device only', accOffline: 'No connection – it will be saved when there is one',
+    accRename: 'Change your name', accRenameAt: 'again after {d}', accSave: 'Save', accRenamed: 'Name changed',
+    accCodeT: 'Recovery code', accCodeD: 'Keep it somewhere safe. It brings your account and progress to another phone. Never give it to anyone.',
+    accShow: 'Show', accCopy: 'Copy', accCopied: 'Code copied',
+    accRecT: 'Another phone?', accRecD: 'Enter the code from your other phone. The progress of both is joined – nothing is lost.',
+    accRecGo: 'Recover', accRecBad: 'No such code', accRecOk: 'Welcome back, {n}!',
+    accDel: 'Delete account', accDelSure: 'Are you sure? Tap again', accDeleted: 'The account was deleted from the server',
+    privT: 'Privacy',
+    privHtml: '<p>Last updated: 17 December 2026.</p>'
+      + '<h4>What we keep</h4><ul><li>The name (nickname) you chose.</li><li>Your progress in the game: level and points, achievements, records and times on the maps, the crystals, idols and probes found, the looks you picked.</li><li>Your phone\'s access key and the recovery code – only as a cryptographic fingerprint (hash), never the keys themselves.</li></ul>'
+      + '<h4>What we do NOT keep</h4><p>E-mail, real name, phone number, location, contacts, photos. No ads and no tracking. So please don\'t use your real name as a nickname.</p>'
+      + '<h4>Where and why</h4><p>The data is on a Cloudflare server (Cloudflare Workers), only to keep your progress and let you bring it to another phone. Your IP address is used briefly (up to an hour, in memory) against abuse and is not stored by us.</p>'
+      + '<h4>How long</h4><p>As long as the account exists. "Delete account" removes everything from the server at once and frees the name. The progress on the phone itself stays.</p>'
+      + '<h4>Your rights</h4><p>You can see, change or delete your data at any time from the Account screen. Questions – through the game\'s page on GitHub.</p>',
     aboutT: 'About the game', abTag: 'A 3D climbing and jumping game',
     abLead: 'In The Climbway there is only one way to go: up. Jump from ledge to ledge, climb towers, roofs, cliffs and branches, cross rivers, clouds and lava. Every map is a path of about 6–7 km, and some take you more than 1000 metres high. All it takes is a sure jump, a little patience and the wish to see what waits at the top.',
     abMaps: 'maps', abHeroes: 'heroes', abAch: 'trophies', abPlayers: 'players together',

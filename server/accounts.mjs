@@ -1,0 +1,190 @@
+// Accounts: a nickname and the progress kept with it (src/account/merge.js).
+//
+//   GET  /acc/nick?n=<nickname>      is it free?                 { free, why }
+//   POST /acc/new      { nick, data }   a new account            { id, token, code, nick, data }
+//   POST /acc/sync     { data }         the phone's progress in, the merged progress out
+//   POST /acc/rename   { nick }         a new nickname (the first change any time, then once in 30 days)
+//   POST /acc/recover  { code, data }   the account on this phone again, by its recovery code
+//   POST /acc/delete                    the account and everything kept with it, gone
+//
+// The phone keeps a token (sent as "Authorization: Bearer <token>"); the server
+// keeps only its SHA-256, and the same for the recovery code. Nothing else is
+// known about the player: no e-mail, no name, no address.
+//
+// The logic is plain (AccountsCore, over any SQLite: tested in Node with
+// node:sqlite); on Cloudflare it lives in one SQLite-backed Durable Object.
+import { nickProblem, nickKey, tidyNick } from '../src/account/nick.js';
+import { mergeProgress, cleanProgress, MAX_BYTES } from '../src/account/merge.js';
+
+const DAY = 86400000;
+const RENAME_EVERY = 30 * DAY;
+// requests one address may make in an hour, by kind
+const LIMITS = { nick: 600, new: 8, sync: 400, rename: 20, recover: 15, delete: 10 };
+
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+const rand = (n) => crypto.getRandomValues(new Uint8Array(n));
+const b64url = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+// a recovery code: 15 letters and digits easy to read out (no 0/O, 1/I/L, U), in three groups
+const CODE_ABC = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
+function newCode() {
+  const r = rand(15);
+  let s = '';
+  for (let i = 0; i < 15; i++) s += CODE_ABC[r[i] % CODE_ABC.length] + (i % 5 === 4 && i < 14 ? '-' : '');
+  return s;
+}
+export const tidyCode = (c) => String(c || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+
+export class AccountsCore {
+  /** db: { all(sql, ...args) -> rows, run(sql, ...args) } */
+  constructor(db, o = {}) {
+    this.db = db;
+    this.limits = o.limits || LIMITS;
+    this.hits = new Map();
+    db.run(`CREATE TABLE IF NOT EXISTS acc (id TEXT PRIMARY KEY, nick TEXT NOT NULL, nkey TEXT NOT NULL UNIQUE, nick_at INTEGER NOT NULL,
+      renames INTEGER NOT NULL DEFAULT 0, rec TEXT NOT NULL UNIQUE, data TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL)`);
+    db.run('CREATE TABLE IF NOT EXISTS tok (h TEXT PRIMARY KEY, acc TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL)');
+    db.run('CREATE INDEX IF NOT EXISTS tok_acc ON tok(acc)');
+  }
+
+  limited(ip, kind, now) {
+    const k = kind + '|' + ip, h = this.hits.get(k);
+    if (!h || now - h.t > 3600000) { this.hits.set(k, { t: now, n: 1 }); if (this.hits.size > 50000) this.hits.clear(); return false; }
+    return ++h.n > (this.limits[kind] || 100);
+  }
+
+  async who(token, now) {
+    if (!token || token.length > 100) return null;
+    const h = await sha(token);
+    const t = this.db.all('SELECT acc FROM tok WHERE h = ?', h)[0];
+    if (!t) return null;
+    const a = this.db.all('SELECT * FROM acc WHERE id = ?', t.acc)[0];
+    if (!a) return null;
+    this.db.run('UPDATE tok SET seen = ? WHERE h = ?', now, h);
+    return a;
+  }
+
+  async token(acc, now) {
+    const t = b64url(rand(32));
+    this.db.run('INSERT INTO tok (h, acc, created, seen) VALUES (?, ?, ?, ?)', await sha(t), acc, now, now);
+    return t;
+  }
+
+  data(body) {
+    const d = cleanProgress(body && body.data);
+    return JSON.stringify(d).length > MAX_BYTES ? null : d;
+  }
+
+  view(a, data) {
+    return { id: a.id, nick: a.nick, renameAt: a.renames ? a.nick_at + RENAME_EVERY : 0, data };
+  }
+
+  /** one request: { status, body } */
+  async handle({ method, path, query = {}, body = {}, token = '', ip = '?', now = Date.now() }) {
+    const kind = path.replace(/^\/acc\//, '');
+    if (!(kind in this.limits)) return { status: 404, body: { error: 'not found' } };
+    if (this.limited(ip, kind, now)) return { status: 429, body: { error: 'slow down' } };
+    if (kind === 'nick' && method === 'GET') {
+      const n = tidyNick(query.n);
+      let why = nickProblem(n);
+      if (!why && this.db.all('SELECT 1 FROM acc WHERE nkey = ?', nickKey(n)).length) why = 'taken';
+      return { status: 200, body: { free: !why, why } };
+    }
+    if (method !== 'POST') return { status: 405, body: { error: 'POST' } };
+
+    if (kind === 'new') {
+      const n = tidyNick(body.nick);
+      const why = nickProblem(n);
+      if (why) return { status: 400, body: { error: 'nick', why } };
+      if (this.db.all('SELECT 1 FROM acc WHERE nkey = ?', nickKey(n)).length) return { status: 409, body: { error: 'nick', why: 'taken' } };
+      const data = this.data(body);
+      if (!data) return { status: 413, body: { error: 'too big' } };
+      const id = b64url(rand(12)), code = newCode();
+      this.db.run('INSERT INTO acc (id, nick, nkey, nick_at, rec, data, created, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        id, n, nickKey(n), now, await sha(tidyCode(code)), JSON.stringify(data), now, now);
+      const token = await this.token(id, now);
+      return { status: 200, body: { ...this.view({ id, nick: n, renames: 0, nick_at: now }, data), token, code } };
+    }
+
+    if (kind === 'recover') {
+      const c = tidyCode(body.code);
+      if (c.length !== 15) return { status: 400, body: { error: 'code' } };
+      const a = this.db.all('SELECT * FROM acc WHERE rec = ?', await sha(c))[0];
+      if (!a) return { status: 404, body: { error: 'code' } };
+      const mine = this.data(body) || {};
+      const data = mergeProgress(JSON.parse(a.data), mine);
+      this.db.run('UPDATE acc SET data = ?, seen = ? WHERE id = ?', JSON.stringify(data), now, a.id);
+      const token = await this.token(a.id, now);
+      return { status: 200, body: { ...this.view(a, data), token } };
+    }
+
+    const a = await this.who(token, now);
+    if (!a) return { status: 401, body: { error: 'who' } };
+
+    if (kind === 'sync') {
+      const mine = this.data(body);
+      if (!mine) return { status: 413, body: { error: 'too big' } };
+      const data = mergeProgress(mine, JSON.parse(a.data));
+      const s = JSON.stringify(data);
+      if (s.length > MAX_BYTES) return { status: 413, body: { error: 'too big' } };
+      this.db.run('UPDATE acc SET data = ?, seen = ? WHERE id = ?', s, now, a.id);
+      return { status: 200, body: this.view(a, data) };
+    }
+    if (kind === 'rename') {
+      const n = tidyNick(body.nick);
+      const why = nickProblem(n);
+      if (why) return { status: 400, body: { error: 'nick', why } };
+      const k = nickKey(n);
+      if (k !== a.nkey && this.db.all('SELECT 1 FROM acc WHERE nkey = ?', k).length) return { status: 409, body: { error: 'nick', why: 'taken' } };
+      if (a.renames && now - a.nick_at < RENAME_EVERY) return { status: 429, body: { error: 'wait', at: a.nick_at + RENAME_EVERY } };
+      this.db.run('UPDATE acc SET nick = ?, nkey = ?, nick_at = ?, renames = renames + 1 WHERE id = ?', n, k, now, a.id);
+      return { status: 200, body: this.view({ ...a, nick: n, nick_at: now, renames: a.renames + 1 }, JSON.parse(a.data)) };
+    }
+    if (kind === 'delete') {
+      this.db.run('DELETE FROM tok WHERE acc = ?', a.id);
+      this.db.run('DELETE FROM acc WHERE id = ?', a.id);
+      return { status: 200, body: { ok: true } };
+    }
+    return { status: 404, body: { error: 'not found' } };
+  }
+}
+
+// ---------------------------------------------------------------- over HTTP (the Worker and the test server)
+export const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-headers': 'content-type, authorization',
+  'access-control-max-age': '86400',
+};
+
+/** a Request in, a Response out */
+export async function serveAccounts(core, req, ip) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  const url = new URL(req.url);
+  let body = {};
+  if (req.method === 'POST') {
+    const text = await req.text();
+    if (text.length > MAX_BYTES + 4096) return new Response('{"error":"too big"}', { status: 413, headers: { ...CORS, 'content-type': 'application/json' } });
+    try { body = text ? JSON.parse(text) : {}; } catch { body = {}; }
+  }
+  const auth = req.headers.get('authorization') || '';
+  const r = await core.handle({
+    method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body,
+    token: auth.startsWith('Bearer ') ? auth.slice(7).trim() : '', ip,
+  });
+  return new Response(JSON.stringify(r.body), { status: r.status, headers: { ...CORS, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
+/** on Cloudflare: all the accounts in one SQLite-backed Durable Object */
+export class AccountsDO {
+  constructor(ctx) {
+    const sql = ctx.storage.sql;
+    this.core = new AccountsCore({
+      all: (q, ...a) => sql.exec(q, ...a).toArray(),
+      run: (q, ...a) => { sql.exec(q, ...a); },
+    });
+  }
+  fetch(req) {
+    return serveAccounts(this.core, req, req.headers.get('cf-connecting-ip') || '?');
+  }
+}
