@@ -1,0 +1,11 @@
+# The badge: a six-pointed star with a ball on every point and a round boss in
+# the middle, its back on y 0 and its face to -y (the front).
+units("m")
+star = extrude2d([(0.03 * sin(k * pi / 6) * (1 - 0.47 * (k % 2)), 0.03 * cos(k * pi / 6) * (1 - 0.47 * (k % 2))) for k in range(12)], 0, 0.0035)
+  | rot(90, 0, 0)
+  | mat("gold::cfa54a")
+balls = sphere(0.0042, segs=8, rings=4, at=[(0.03 * sin(k * pi / 3), -0.0018, 0.03 * cos(k * pi / 3)) for k in range(6)])
+  | mat("gold::cfa54a")
+boss = cyl(0.0095, 0.0024, segs=20, axis=y)
+  | move(0, -0.0045, 0)
+  | mat("gold::e6c766")

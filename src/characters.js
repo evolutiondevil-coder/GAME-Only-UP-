@@ -18,6 +18,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { buildPincho, buildPanther, buildFox, buildSquirrel, buildDragon, buildFrog } from './animals.js';
 import { modelParts } from './real/models.js';
 import { BODY_MODELS } from './body/bodyModels.js';
+import { SHERIFF_MODELS } from './sheriff/sheriffModels.js';
 
 export const HEROES = [
   { id: 'alex', skill: 'edge', name: { bg: 'Алекс', en: 'Alex' }, desc: { bg: 'Момче от квартала. Кулата го вика от малък.', en: 'A kid from the block. The tower has been calling him for years.' } },
@@ -26,6 +27,7 @@ export const HEROES = [
   { id: 'orbit', skill: 'edge', name: { bg: 'Орбит', en: 'Orbit' }, desc: { bg: 'Космонавт, който тренира за още по-големи висоти.', en: 'An astronaut training to go higher.' } },
   { id: 'shade', skill: 'edge', name: { bg: 'Сенко', en: 'Shade' }, desc: { bg: 'Нинджа, тих като вятъра.', en: 'A ninja, quiet as the wind.' } },
   { id: 'spark', skill: 'edge', name: { bg: 'Спарк', en: 'Spark' }, desc: { bg: 'Андроид с безкрайна батерия.', en: 'An android with an endless battery.' } },
+  { id: 'sheriff', skill: 'edge', name: { bg: 'Шерифът', en: 'The Sheriff' }, desc: { bg: 'Шерифът на малко градче в гората. Не се плаши от тъмното: фенерчето му винаги свети.', en: 'The sheriff of a small town in the woods. Not scared of the dark: his flashlight is always on.' } },
   // skill: an ability the hero always has (the animals catch ledges with their front paws;
   // the people catch an edge too, but only when they touch its top with the hands: 'edge')
   // move: the hero's own feel; the small animals run a little slower and turn more calmly
@@ -935,6 +937,100 @@ function buildShade() {
   return r;
 }
 
+// 07 The Sheriff: a weathered lawman of a small town in the woods. A felt hat
+// with a creased crown, a brown canvas work jacket with a fleece collar over a
+// khaki shirt, the star on his chest, a radio on the belt, dark jeans and worn
+// boots; a flashlight in his right hand, always on. (The hat, the star, the
+// flashlight and the radio are modelled: art/sculta/sheriff/.)
+const _sheriff = new Map();
+function sheriffModel(parent, name, mats, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, k = 1) {
+  if (!_sheriff.has(name)) _sheriff.set(name, modelParts(SHERIFF_MODELS[name], () => [1, 1]));
+  for (const q of _sheriff.get(name)) {
+    const g = q.geo.clone();
+    g.deleteAttribute('uv');
+    if (k !== 1) g.scale(k, k, k);
+    add(parent, g, mats(q.mat), x, y, z, rx, ry, rz);
+  }
+}
+function buildSheriff() {
+  const r = skeleton(false);
+  const fm = faceMats(0xb98262, { iris: 0x3e2c1e, brow: 0x2e2219, lips: 0x9c6450 });
+  const ho = { hw: 1.05, jaw: 0.08, lid: 0.16 };
+  // a few days' stubble on the jaw and the upper lip
+  const headZones = [
+    { c: 0x5a4234, m: `smoothstep(${(HC - 0.025).toFixed(3)}, ${(HC - 0.07).toFixed(3)}, p.y) * smoothstep(-0.05, 0.03, p.z)`, k: 0.42 },
+    { c: 0x4a3426, m: `zIn(p.y, ${(HC - 0.052).toFixed(3)}, ${(HC - 0.036).toFixed(3)}) * zLt(ax, 0.028) * zGt(p.z, 0.08)`, k: 0.55 },
+  ];
+  humanHead(r, { ...ho, headZones, neckK: 0.012, headScale: 1.1 }, fm);
+  // short dark hair, grey at the temples
+  const hair = cutMat(fabric(0x2e241d, 0.75, 0.45), 'hairOut(p, 0.05, 0.0)', [{ c: 0x8a847c, m: 'smoothstep(0.55, 0.85, abs(hu(p).x)) * smoothstep(0.5, 0.0, hu(p).y)', k: 0.7 }]);
+  add(r.head, headGeo(ho, null, () => 0.004), hair);
+  // the materials of the modelled pieces: "kind::rrggbb"
+  const mats = new Map();
+  const mat = (key) => {
+    if (!mats.has(key)) {
+      const [k, hex] = key.split('::'), c = parseInt(hex, 16);
+      mats.set(key, k === 'felt' ? fabric(c, 0.9, 0.45) : k === 'leather' ? leather(c, 0.55, 0.25) : k === 'gold' ? std(c, 0.26, 0.95)
+        : k === 'metal' ? std(c, 0.35, 0.8) : k === 'plastic' ? gloss(c, 0.45, 0, 0.3) : k === 'glow' ? glowMat(c, 2.6) : std(c, 0.6));
+    }
+    return mats.get(key);
+  };
+  // the hat (r.ownHat: taken off while the player wears a hat of their own, cosmetics.js)
+  const own = new THREE.Group();
+  r.head.add(own);
+  sheriffModel(own, 'hat', mat);
+  r.ownHat = [own];
+
+  // the khaki shirt, its collar open at the neck
+  const KHAKI = 0xc2ab7f, BROWN = 0x553620, FLEECE = 0xe2d6c0;
+  add(r.spine, torsoGeo(false, 0.012, 0.014, 0.012), cutMat(fabric(KHAKI, 0.85, 0.45), 'zLt(p.y, 0.0)', [{ c: 0x8f7a55, m: 'zIn(p.x, -0.003, 0.003) * zGt(p.z, 0.0)' }]));
+  for (const sx of [-1, 1]) add(r.spine, rbox(0.05, 0.006, 0.04, 0.003), fabric(KHAKI, 0.85, 0.45), sx * 0.04, 0.405, 0.085, -0.9, 0, sx * 0.5);
+  // the jacket, open in a V down to the chest: two chest pockets with flaps,
+  // stitched seams, a darker hem band
+  const pocket = 'zIn(ax, 0.045, 0.125) * zIn(p.y, 0.215, 0.3) * zGt(p.z, 0.0)';
+  const jacket = zoned(fabric(BROWN, 0.88, 0.4), [
+    { c: 0x452b18, m: pocket, k: 0.6 },
+    { c: 0x3a2414, m: 'zIn(ax, 0.045, 0.125) * zIn(p.y, 0.28, 0.305) * zGt(p.z, 0.0)' },
+    { c: 0x8a6440, m: 'zIn(ax, 0.006, 0.01) * zGt(p.z, 0.0) * zLt(p.y, 0.25)' },
+    { c: 0x3e2817, m: 'zLt(p.y, 0.06)' },
+    { c: 0x8a6440, m: 'zIn(p.y, 0.36, 0.366) * zGt(ax, 0.1)', k: 0.7 },
+  ], 'max(zLt(p.y, 0.025), zGt(p.z, 0.0) * zGt(p.y, 0.25) * zLt(ax, 0.012 + (p.y - 0.25) * 0.62))');
+  add(r.spine, torsoGeo(false, 0.03, 0.036, 0.03), jacket);
+  // the fleece collar round the neck, open at the front
+  const fleece = cutMat(fabric(FLEECE, 0.98, 0.9), 'zGt(p.z, 0.0) * zLt(ax, (p.y - 0.36) * 0.9 + 0.02)');
+  add(r.spine, lathe([[0.135, 0.37], [0.128, 0.41], [0.112, 0.45], [0.098, 0.47], [0.086, 0.46], [0.088, 0.42], [0.1, 0.38]], 32, 1, 0.95).translate(0, 0, -0.008), fleece);
+  // the star on his left chest, just above the pocket
+  sheriffModel(r.spine, 'badge', mat, 0.085, 0.318, 0.146, -0.22, 0, 0, 1.45);
+  // sleeves of the jacket, the cuffs; bare hands
+  arms(r, { upper: fabric(BROWN, 0.88, 0.4), fore: fabric(BROWN, 0.88, 0.4), bulk: 0.008, upperK: 0.014, foreK: 0.016 });
+  for (const [side, sx] of SIDES) {
+    add(r.arms[side].el, hring(0.046, 0.009, 1, 6, 24), fabric(0x3e2817, 0.9, 0.4), 0, -M.fore + 0.03, 0);
+    hand(r, side, { skin: fm.skin, s: 1.05 });
+  }
+  // the flashlight in his right hand, pointing ahead
+  sheriffModel(r.arms.R.hand, 'flashlight', mat, 0.019, -0.07, 0.014, 0.35, 0, 0, 1.2);
+  // a leather belt with a silver buckle, the radio on the left hip, a pouch on the right
+  const belt = leather(0x3a2516, 0.55, 0.25);
+  add(r.hips, pelvisGeo(false, 0.012), fabric(0x1b263c, 0.85, 0.3));
+  add(r.hips, hring(0.17, 0.016, 0.66, 8, 40), belt, 0, 0.085, 0);
+  add(r.hips, rbox(0.055, 0.04, 0.012, 0.006), std(0xb8bcc2, 0.3, 0.9), 0, 0.085, 0.116);
+  sheriffModel(r.hips, 'radio', mat, 0.17, 0.055, 0.03, 0, -1.35);
+  add(r.hips, rbox(0.06, 0.075, 0.045, 0.01), leather(0x4a2f1c, 0.6, 0.2), -0.168, 0.04, 0.02, 0, 0, -0.05);
+  add(r.hips, rbox(0.064, 0.02, 0.05, 0.006), leather(0x3a2516, 0.6, 0.2), -0.168, 0.075, 0.02, 0, 0, -0.05);
+  // dark jeans, lighter at the knees; worn brown boots
+  const denim = 0x1b263c;
+  legs(r, {
+    thigh: zoned(fabric(denim, 0.85, 0.3), [{ c: 0x34486a, m: 'smoothstep(0.0, 0.06, p.z) * smoothstep(-0.4, -0.25, p.y)', k: 0.35 }]),
+    shin: zoned(fabric(denim, 0.85, 0.3), [{ c: 0x34486a, m: 'smoothstep(0.0, 0.05, p.z) * smoothstep(-0.12, 0.0, p.y)', k: 0.3 }]),
+    thighK: 0.01, shinK: 0.012, shinStraight: true,
+  });
+  for (const sx of [-1, 1]) add(r.hips, rbox(0.07, 0.07, 0.01, 0.006), fabric(0x1c2a44, 0.85, 0.3), sx * 0.075, -0.03, -0.106, 0.2);
+  const boot = zoned(leather(0x5a3a22, 0.6, 0.3), [{ c: 0x3e2716, m: 'zGt(p.z, 0.13) + zLt(p.z, -0.07)', k: 0.6 }]);
+  shoe(r, { upper: boot, soleMat: std(0x231a13, 0.85), hi: 0.09, sole: 0.03, s: 1.04, wide: 1.05, toe: 0.006 });
+  for (const [side] of SIDES) add(r.legs[side].an, hring(0.058, 0.012, 0.95, 8, 26), fabric(denim, 0.85, 0.45), 0, 0.075, -0.004);
+  return r;
+}
+
 // 06 Spark: glossy white and dark titanium android, visible joints, cyan eyes and chest core
 function buildSpark() {
   const r = skeleton(false);
@@ -1008,7 +1104,7 @@ function buildSpark() {
   return r;
 }
 
-const BUILDERS = { alex: buildAlex, mira: buildMira, ivo: buildIvo, orbit: buildOrbit, shade: buildShade, spark: buildSpark, pincho: buildPincho, panther: buildPanther, fox: buildFox, squirrel: buildSquirrel, dragon: buildDragon, frog: buildFrog };
+const BUILDERS = { alex: buildAlex, mira: buildMira, ivo: buildIvo, orbit: buildOrbit, shade: buildShade, spark: buildSpark, sheriff: buildSheriff, pincho: buildPincho, panther: buildPanther, fox: buildFox, squirrel: buildSquirrel, dragon: buildDragon, frog: buildFrog };
 
 export function buildHero(id, outfit = null) {
   const b = BUILDERS[id] || buildAlex;
@@ -1033,6 +1129,7 @@ const DRESS = {
   orbit: { a: [0xdfe1e4, 0xe9ebee, 0xeceef0], b: [0xff8a2a, 0x3fd0ff] },
   shade: { a: [0x24262d], b: [0x8c1a2e] },
   spark: { a: [0xf0f2f5], b: [0x00f0ff, 0x7ff8ff] },
+  sheriff: { a: [0x553620, 0x452b18, 0x3a2414, 0x3e2817], b: [0xc2ab7f] },
   pincho: { a: [], b: [0xe0141f, 0x9a0c16] },
   panther: { a: [], b: [0x2bff9a] },
 };

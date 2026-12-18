@@ -314,7 +314,7 @@ export function makeHat(id) {
 // The rest is measured on the hero's own head (hair and all): where the head
 // is at and above that line, how wide, how deep and how high.
 const HAT_AT = {
-  alex: { line: 0.14 }, mira: { line: 0.14 }, ivo: { line: 0.135 }, shade: { line: 0.135 }, spark: { line: 0.13 },
+  alex: { line: 0.14 }, mira: { line: 0.14 }, ivo: { line: 0.135 }, shade: { line: 0.135 }, spark: { line: 0.13 }, sheriff: { line: 0.135 },
   orbit: { line: 0.17 }, pincho: { line: 0.07, rx: 0.3, zmax: 0.04 }, panther: { line: 0.06, rx: 0.3, zmax: 0.04 },
   fox: { line: 0.065, rx: 0.3, zmax: 0.04 }, squirrel: { line: 0.055, rx: 0.25, zmax: 0.04 },
   dragon: { line: 0.075, rx: 0.3, zmax: 0.03, ymax: 0.095 }, frog: { line: 0.05, rx: 0.0, zmax: 0.06, s: 0.7, dz: -0.03 },

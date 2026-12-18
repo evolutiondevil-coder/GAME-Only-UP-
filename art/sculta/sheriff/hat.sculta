@@ -1,0 +1,17 @@
+# The sheriff's hat, in the head's frame (metres; the hat line at z 0.132, the
+# head joint at 0, front -y): an oval crown with a long crease on top and two
+# pinches at the front, a stiff brim curling up a little at the sides and
+# dipping at the front and back, a plaited leather band.
+units("m")
+crown = revolve([(0, 0), (0.092, 0), (0.091, 0.04), (0.088, 0.075), (0.082, 0.095), (0.068, 0.104), (0.04, 0.106), (0, 0.104)], segs=28)
+  | scale(1, 1.22, 1)
+  | move(0, 0.003, 0.132)
+  | cut(sphere(0.03, segs=16, rings=8) | scale(0.6, 2.4, 1) | move(0, 0.012, 0.25))
+  | cut(sphere(0.026, segs=12, rings=6, at=[(0.072, -0.1, 0.228), (-0.072, -0.1, 0.228)]))
+  | mat("felt::5b4330")
+brim = sheet([[((0.09 + 0.098 * j / 5) * sin(a * pi / 16), 0.003 - (0.111 + 0.1 * j / 5) * cos(a * pi / 16), 0.13 + pow(j / 5, 2) * (0.03 * pow(sin(a * pi / 16), 2) - 0.012 * pow(cos(a * pi / 16), 2))) for a in range(32)] for j in range(6)], t=0.005, closed=true)
+  | mat("felt::4f3828")
+band = revolve([(0.0925, 0.0), (0.0945, 0.0), (0.0935, 0.02), (0.0915, 0.02), (0.0925, 0.0)], segs=28)
+  | scale(1, 1.22, 1)
+  | move(0, 0.003, 0.134)
+  | mat("leather::2a1a10")

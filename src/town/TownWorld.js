@@ -750,7 +750,10 @@ export class TownWorld extends JungleWorld {
     this.mistU.uCam.value.copy(cam);
     // the hero's lantern
     const hp = this.heroPos || f;
-    this.heroLight.position.set(hp.x, hp.y + 1.7, hp.z);
+    // (on the camera's side of the hero, up a little: it lights the side of
+    // the hero, and of the platforms round them, that the player sees)
+    const ldx = cam.x - hp.x, ldz = cam.z - hp.z, ll = Math.hypot(ldx, ldz) || 1;
+    this.heroLight.position.set(hp.x + (ldx / ll) * 1.4, hp.y + 2.0, hp.z + (ldz / ll) * 1.4);
     this.heroLight.intensity = 9 * (1 - dawn * 0.7);
     // the nearest street lights get the real lights; some of them flicker
     const t = this.time;
