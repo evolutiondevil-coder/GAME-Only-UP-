@@ -1,0 +1,15 @@
+# Town: the water tower (scenery; the walkway the big zip line leaves from is a
+# platform). In metres: four legs to z = 18, a round tank 7 m across to z = 25.
+units("m")
+legs = [tube([(4.2 * (2 * (i % 2) - 1), 4.2 * (2 * floor(i / 2) - 1), 0), (2.8 * (2 * (i % 2) - 1), 2.8 * (2 * floor(i / 2) - 1), 18)], r=0.22) for i in range(4)]
+  | mat("painted:6a6a64")
+braces = [tube([(-3.8 + 0.6 * floor(i / 2), (2 * (i % 2) - 1) * (3.8 - 0.6 * floor(i / 2)), 4 + 6 * floor(i / 2)), (3.8 - 0.6 * floor(i / 2), (2 * (i % 2) - 1) * (3.8 - 0.6 * floor(i / 2)), 4 + 6 * floor(i / 2))], r=0.08) for i in range(4)] + [tube([((2 * (i % 2) - 1) * (3.8 - 0.6 * floor(i / 2)), -3.8 + 0.6 * floor(i / 2), 4 + 6 * floor(i / 2)), ((2 * (i % 2) - 1) * (3.8 - 0.6 * floor(i / 2)), 3.8 - 0.6 * floor(i / 2), 4 + 6 * floor(i / 2))], r=0.08) for i in range(4)]
+  | mat("painted:6a6a64")
+tank = cyl(3.6, 6, segs=24, at=(0, 0, 21.2))
+  | mat("painted:8a8a80")
+cap = cone(3.8, 0.3, 2.2, segs=24, at=(0, 0, 24.2))
+  | mat("painted:5a5a54")
+floor1 = cyl(4.0, 0.2, segs=24, at=(0, 0, 18.1))
+  | mat("diamond::6a6c6e")
+rail = torus(4.0, 0.05, segs=24, rings=4, at=(0, 0, 19.1))
+  | mat("iron")

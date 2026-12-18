@@ -74,6 +74,15 @@ export const ACH = [
   { id: 'jg_idols', icon: '🗿', bg: ['Иманяр', 'Намери всички златни идоли в Джунглата.'], en: ['Treasure hunter', 'Find all the golden idols in the Jungle.'] },
   { id: 'jg_combo', icon: '🔥', bg: ['Неудържим', 'Направи комбо от 15 в Джунглата.'], en: ['Unstoppable', 'Make a combo of 15 in the Jungle.'] },
   { id: 'jg_vines', icon: '🦜', bg: ['Живот по лианите', 'Хвани лиана 100 пъти.'], en: ['Life on the vines', 'Catch a liana 100 times.'], goal: 100, stat: 'swings' },
+  // the town
+  { id: 'tw_rope', icon: '🪢', bg: ['Над мъглата', 'Залюлей се на въже над мъглата в Градчето.'], en: ['Above the fog', 'Swing on a rope above the fog in the Town.'] },
+  { id: 'tw_zip', icon: '🚡', bg: ['През нощта', 'Спусни се по въже над покривите на Градчето.'], en: ['Through the night', 'Ride a zip line over the roofs of the Town.'] },
+  { id: 'tw_cemetery', icon: '🪦', bg: ['Не поглеждай назад', 'Стигни до гробището на Градчето.'], en: ['Don’t look back', 'Reach the cemetery of the Town.'] },
+  { id: 'tw_mill', icon: '🪚', bg: ['Изоставената дъскорезница', 'Излез от дълбоката гора при старата дъскорезница.'], en: ['The old sawmill', 'Get out of the deep forest to the old sawmill.'] },
+  { id: 'tw_top', icon: '🌅', bg: ['Зазоряване', 'Стигни до радиомачтата на разсъмване.'], en: ['Daybreak', 'Reach the radio mast at dawn.'] },
+  { id: 'tw_clean', icon: '🌫️', bg: ['Мъглата не те докосна', 'Прекоси Градчето, без да паднеш.'], en: ['Untouched by the fog', 'Cross the Town without a fall.'] },
+  { id: 'tw_keys', icon: '🗝️', bg: ['Ключарят', 'Намери всички стари ключове в Градчето.'], en: ['The keeper of keys', 'Find all the old keys in the Town.'] },
+  { id: 'tw_combo', icon: '🔥', bg: ['Без страх', 'Направи комбо от 15 в Градчето.'], en: ['Fearless', 'Make a combo of 15 in the Town.'] },
   // multiplayer
   { id: 'mp_play', icon: '🤝', bg: ['Не си сам', 'Изиграй игра в мултиплеър с поне един приятел.'], en: ['Not alone', 'Play a multiplayer run with at least one friend.'] },
   { id: 'mp_win', icon: '🥇', bg: ['Пръв на върха', 'Спечели състезание срещу приятели.'], en: ['First to the top', 'Win a race against friends.'] },

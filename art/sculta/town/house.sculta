@@ -1,0 +1,22 @@
+# Town: a two-storey wooden house (scenery), the front at -y. In metres:
+# 8 x 7 m, the walls to z = 5.6, a gable roof to z = 8.4, a porch at the front.
+units("m")
+walls = box(8, 7, 5.6, at=(0, 0, 2.8))
+  | mat("wood::TINT|rows:0")
+gables = [extrude2d([(-4, 0), (4, 0), (0, 2.8)], z0=-0.1, z1=0.1) | rot(90, 0, 0) | move(0, y, 5.6) for y in [-3.4, 3.4]]
+  | mat("wood::TINT|rows:0")
+_slab = box(4.9, 7.8, 0.16)
+roof = [_slab | rot(0, 35, 0) | move(2.0, 0, 7.05), _slab | rot(0, -35, 0) | move(-2.0, 0, 7.05)]
+  | mat("roofing")
+chimney = box(0.7, 0.7, 3.4, at=(2.2, 1.6, 7.6))
+  | mat("brick::7a3a2a")
+windows = [box(0.9, 0.1, 1.2, at=(-2.6 + 1.75 * (i % 4), -3.5, 1.7 + 2.6 * floor(i / 4))) for i in range(8)] + [box(0.1, 0.9, 1.2, at=(4.0 * (2 * (i % 2) - 1), -1.4 + 2.8 * floor(i / 4), 1.7 + 2.6 * (floor(i / 2) % 2))) for i in range(8)]
+  | mat("window")
+trim = [box(1.1, 0.14, 0.12, at=(-2.6 + 1.75 * (i % 4), -3.55, 1.05 + 2.6 * floor(i / 4))) for i in range(8)]
+  | mat("wood::d8d2c4")
+door = box(1.1, 0.1, 2.2, at=(0.9, -3.52, 1.1))
+  | mat("wood::4a3426|rows:0")
+porch = box(8.4, 2.2, 0.2, at=(0, -4.6, 0.4))
+  | add(box(8.6, 2.4, 0.14, at=(0, -4.6, 3.0)))
+  | add(cyl(0.1, 2.6, segs=8, at=[(-4.0, -5.55, 1.7), (-1.2, -5.55, 1.7), (1.2, -5.55, 1.7), (4.0, -5.55, 1.7)]))
+  | mat("wood::c8c0b0")

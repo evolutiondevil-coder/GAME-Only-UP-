@@ -1,0 +1,13 @@
+# Town: a garden shed with a flat tin roof. In metres: the roof spans
+# x -1.6..1.6, y -1.8..1.8 at z = 2.5; plank walls, a door at -y.
+units("m")
+walls = box(3.0, 3.4, 2.3, at=(0, 0, 1.15))
+  | mat("wood::7a6a58|rows:0")
+roof = box(3.2, 3.6, 0.14, at=(0, 0, 2.43))
+  | mat("corrugated::7a7670")
+door = box(0.9, 0.06, 1.9, at=(0.5, -1.72, 0.95))
+  | mat("wood::5a4a3a|rows:0")
+window = box(0.06, 0.8, 0.6, at=(1.52, 0.2, 1.5))
+  | mat("glass")
+trim = box(3.06, 3.46, 0.1, at=(0, 0, 2.3))
+  | mat("wood::4a3a2c")

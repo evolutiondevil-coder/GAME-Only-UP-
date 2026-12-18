@@ -1,0 +1,10 @@
+# Town: a 4 m stretch of iron cemetery fence along x (scenery), 1.6 m: square
+# bars, two rails, a spike on each bar (three parts that do not touch inside
+# each, so no boolean work and few triangles).
+units("m")
+bars = [box(0.035, 0.035, 1.42, at=(-1.8 + 0.4 * i, 0, 0.71)) for i in range(10)]
+  | mat("iron")
+rails = box(4.0, 0.03, 0.05, at=[(0, 0.04, 0.25), (0, 0.04, 1.25)])
+  | mat("iron")
+spikes = [box(0.07, 0.07, 0.07, at=(-1.8 + 0.4 * i, 0, 1.47), rot=(45, 45, 0)) for i in range(10)]
+  | mat("iron")

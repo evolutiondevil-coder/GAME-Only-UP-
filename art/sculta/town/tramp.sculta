@@ -1,0 +1,11 @@
+# Town: a backyard trampoline, rusty, a torn net on poles. Radius 1, the mat
+# at z = 1 (what throws you up), legs to z = 0.
+units("m")
+pad = torus(0.9, 0.09, segs=18, rings=5, at=(0, 0, 1.0))
+  | mat("painted:2a5a8a")
+mat1 = cyl(0.84, 0.05, segs=18, at=(0, 0, 0.98))
+  | mat("rubber::141518")
+legs = [tube([(0.92 * cos(a * pi / 3), 0.92 * sin(a * pi / 3), 0.98), (1.0 * cos(a * pi / 3), 1.0 * sin(a * pi / 3), 0)], r=0.035) for a in range(6)]
+  | mat("iron")
+poles = [tube([(0.98 * cos(a * pi / 3 + 0.5), 0.98 * sin(a * pi / 3 + 0.5), 0.9), (1.02 * cos(a * pi / 3 + 0.5), 1.02 * sin(a * pi / 3 + 0.5), 2.2 - 0.6 * (a % 2))], r=0.03) for a in range(6)]
+  | mat("iron")

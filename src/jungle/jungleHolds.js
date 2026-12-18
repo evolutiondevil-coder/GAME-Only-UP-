@@ -52,7 +52,7 @@ export class Holds {
       if (p.holdCool > 0 && p.lastHold === z) continue;
       const dx = p.x - z.ax, dz = p.z - z.az;
       const along = dx * z.ux + dz * z.uz, t = along / z.L;
-      if (t < -0.02 || t > 0.9) continue;
+      if (along < -Math.min(0.6, 0.02 * z.L) || t > 0.9) continue;   // (a long cable: not from metres behind its start)
       const side = -dx * z.uz + dz * z.ux;
       if (Math.abs(side) > ZP.CATCH_R) continue;
       // the handle: at the start a walk into it takes it, further on a jump at the cable

@@ -1,0 +1,11 @@
+# Town: a playground roundabout that turns. Radius 1, the deck's top at z = 0
+# (the post below is drawn apart); hand rails rise from the middle.
+units("m")
+deck = cyl(1.0, 0.12, segs=24, at=(0, 0, -0.06))
+  | mat("diamond::9a8a6a")
+rim = torus(0.98, 0.04, segs=24, rings=4, at=(0, 0, -0.06))
+  | mat("painted:TINT")
+hub = cyl(0.12, 0.7, segs=10, at=(0, 0, 0.35))
+  | mat("iron")
+rails = [tube([(0, 0, 0.62), (0.7 * cos(a * pi / 2), 0.7 * sin(a * pi / 2), 0.62), (0.7 * cos(a * pi / 2), 0.7 * sin(a * pi / 2), 0.0)], r=0.03) for a in range(4)]
+  | mat("painted:TINT")

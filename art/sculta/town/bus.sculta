@@ -1,0 +1,23 @@
+# Town: an old coach bus, facing -y. In metres: the flat roof spans
+# x -1.25..1.25, y -5..5 at z = 3.0, a short front and back below it.
+units("m")
+body = box(2.5, 10.6, 2.45, at=(0, 0, 1.75))
+  | bevel(all, 0.14)
+  | cut(box(1.0, 1.25, 1.0, at=[(1.25, -3.4, 0.4), (-1.25, -3.4, 0.4), (1.25, 3.3, 0.4), (-1.25, 3.3, 0.4)]))
+  | mat("painted:TINT")
+band = box(2.54, 10.64, 0.22, at=(0, 0, 1.2))
+  | mat("painted:3a3a3c")
+glass = [box(0.06, 1.25, 0.8, at=((2 * (i % 2) - 1) * 1.26, -4.0 + 1.42 * floor(i / 2), 2.15)) for i in range(12)] + [box(2.3, 0.06, 1.0, at=(0, -5.31, 2.1)), box(2.0, 0.06, 0.6, at=(0, 5.31, 2.3))]
+  | mat("glass")
+door = box(0.06, 0.9, 1.9, at=(-1.27, -4.35, 1.5))
+  | mat("glass")
+roofline = box(2.3, 9.6, 0.08, at=(0, 0, 3.0))
+  | mat("painted:d8d2c4")
+bumpers = [box(2.56, 0.16, 0.26, at=(0, y, 0.55)) for y in [-5.36, 5.36]]
+  | mat("iron")
+wheels = cyl(0.5, 0.34, segs=14, axis=x, at=[((2 * (i % 2) - 1) * 1.08, -3.4 + 6.7 * floor(i / 2), 0.5) for i in range(4)])
+  | mat("rubber::2a2b2e")
+hubs = cyl(0.22, 0.36, segs=10, axis=x, at=[((2 * (i % 2) - 1) * 1.08, -3.4 + 6.7 * floor(i / 2), 0.5) for i in range(4)])
+  | mat("iron")
+lamps = box(0.34, 0.05, 0.2, at=[(0.85, -5.33, 0.9), (-0.85, -5.33, 0.9)])
+  | mat("headlamp")

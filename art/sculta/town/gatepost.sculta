@@ -1,0 +1,10 @@
+# Town: a square brick pillar with a stone cap (cemetery gate, fences).
+# In metres: the cap spans x -1..1, y -1..1 at z = 2; the brick shaft below.
+units("m")
+shaft = box(1.7, 1.7, 1.85, at=(0, 0, 0.925))
+  | mat("brick::8a4a3a")
+bands = box(1.8, 1.8, 0.12, at=[(0, 0, 0.3), (0, 0, 1.5)])
+  | mat("stone::a8a69c")
+cap = box(2.0, 2.0, 0.18, at=(0, 0, 1.91))
+  | bevel(top_rim, 0.04)
+  | mat("stone::b4b2a8")

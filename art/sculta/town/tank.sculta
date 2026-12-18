@@ -1,0 +1,13 @@
+# Town: a round steel tank on a ring of concrete. In metres: the top spans a
+# radius of 1 at z = 4; a ladder up the side (+x), rivet bands.
+units("m")
+base = cyl(1.08, 0.3, segs=20, at=(0, 0, 0.15))
+  | mat("concrete::8a8a86")
+shell = cyl(1.0, 3.7, segs=20, at=(0, 0, 2.15))
+  | mat("painted:TINT")
+bands = [cyl(1.03, 0.08, segs=20, at=(0, 0, 0.6 + 0.85 * i)) for i in range(4)]
+  | mat("iron")
+lid = cyl(1.0, 0.04, segs=20, at=(0, 0, 3.98))
+  | mat("diamond::8a8c8e")
+ladder = [box(0.05, 0.05, 3.9, at=(1.08, y, 2.0)) for y in [-0.2, 0.2]] + [box(0.05, 0.4, 0.04, at=(1.08, 0, 0.4 + 0.3 * i)) for i in range(12)]
+  | mat("iron")

@@ -1,0 +1,15 @@
+# Town: the old sawmill (scenery): a long barn of boards, a tin roof, a
+# chimney stack. In metres: 18 x 10 m, the walls to z = 6.
+units("m")
+walls = box(18, 10, 6, at=(0, 0, 3))
+  | mat("wood::6a5a48|rows:0")
+roof = [box(18.8, 5.6, 0.16) | rot(-30, 0, 0) | move(0, 2.4, 7.45), box(18.8, 5.6, 0.16) | rot(30, 0, 0) | move(0, -2.4, 7.45)]
+  | mat("corrugated::7a6a5a")
+ends = [extrude2d([(-5, 0), (5, 0), (0, 2.9)], z0=-0.1, z1=0.1) | rot(90, 0, 90) | move(x, 0, 6) for x in [-9, 9]]
+  | mat("wood::6a5a48|rows:0")
+door = box(0.12, 4, 4.4, at=(-9.02, 0, 2.2))
+  | mat("wood::3a2e24|rows:0")
+stack = cyl(0.5, 14, segs=10, at=(6, 3, 7))
+  | mat("iron")
+windows = [box(1.2, 0.1, 0.9, at=(-6 + 3 * i, -5.02, 4)) for i in range(5)]
+  | mat("window")

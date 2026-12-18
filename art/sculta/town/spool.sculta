@@ -1,0 +1,11 @@
+# Town: a giant wooden cable spool on its side? No: standing up, a big round
+# deck of planks. Radius 1, the top at z = 1, the bottom at z = 0.
+units("m")
+plates = cyl(1.0, 0.12, segs=16, at=[(0, 0, 0.06), (0, 0, 0.94)])
+  | mat("wood::8a7458|rows:0")
+drum = cyl(0.62, 0.8, segs=14, at=(0, 0, 0.5))
+  | mat("wood::6a5a44")
+cable = torus(0.66, 0.05, segs=14, rings=3, at=[(0, 0, 0.3), (0, 0, 0.45), (0, 0, 0.6)])
+  | mat("painted:2a2a2c")
+bolts = [cyl(0.04, 0.02, segs=4, at=(0.8 * cos(a * pi / 4), 0.8 * sin(a * pi / 4), 1.005)) for a in range(8)]
+  | mat("iron")

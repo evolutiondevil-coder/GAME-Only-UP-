@@ -5,8 +5,8 @@ import { levelOf } from './cosmetics.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-export const BOARD_MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle', 'gym'];
-const NAME = { tower: 'mapTower', city: 'mapCity', river: 'mapRiver', sky: 'mapSky', house: 'mapHouseS', volcano: 'mapVolcanoS', jungle: 'mapJungleS', gym: 'mapGymS' };
+export const BOARD_MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle', 'town', 'gym'];
+const NAME = { tower: 'mapTower', city: 'mapCity', river: 'mapRiver', sky: 'mapSky', house: 'mapHouseS', volcano: 'mapVolcanoS', jungle: 'mapJungleS', town: 'mapTownS', gym: 'mapGymS' };
 export const mapName = (t, m) => t(NAME[m] || m);
 const KEEP = 60000;   // a list shown again within a minute is not asked for again
 

@@ -1,0 +1,23 @@
+# Town: a box truck, facing -y. In metres: the cargo box's flat roof spans
+# x -1.15..1.15, y -3..3 at z = 3.2; the cab sticks out at the front, lower.
+units("m")
+cargo = box(2.3, 6.0, 2.5, at=(0, 0, 1.95))
+  | bevel(all, 0.05)
+  | mat("corrugated:TINT")
+frame = box(1.3, 8.0, 0.3, at=(0, -0.9, 0.55))
+  | mat("iron")
+cab = box(2.2, 1.9, 1.75, at=(0, -4.0, 1.45))
+  | bevel(all, 0.1)
+  | add(box(2.1, 0.6, 0.6, at=(0, -4.95, 0.9)) | bevel(all, 0.08))
+  | mat("painted:c8c0b0")
+glass = [box(2.0, 0.06, 0.7, at=(0, -4.96, 1.85), rot=(10, 0, 0))] + [box(0.06, 1.0, 0.6, at=(sx * 1.11, -4.1, 1.85)) for sx in [-1, 1]]
+  | mat("glass")
+door = box(0.04, 6.04, 0.06, at=[((2 * (i % 2) - 1) * 1.16, 0, 0.75 + 2.4 * floor(i / 2)) for i in range(4)])
+  | add(box(2.34, 0.06, 2.5, at=(0, 3.02, 1.95)))
+  | mat("iron")
+wheels = cyl(0.48, 0.34, segs=14, axis=x, at=[((2 * (i % 2) - 1) * 0.98, -4.1 + 5.5 * min(1, floor(i / 2)) + 1.1 * max(0, floor(i / 2) - 1), 0.48) for i in range(6)])
+  | mat("rubber::2a2b2e")
+hubs = cyl(0.2, 0.36, segs=10, axis=x, at=[((2 * (i % 2) - 1) * 0.98, -4.1 + 5.5 * min(1, floor(i / 2)) + 1.1 * max(0, floor(i / 2) - 1), 0.48) for i in range(6)])
+  | mat("iron")
+lamps = box(0.3, 0.05, 0.18, at=[(0.75, -5.26, 0.95), (-0.75, -5.26, 0.95)])
+  | mat("headlamp")

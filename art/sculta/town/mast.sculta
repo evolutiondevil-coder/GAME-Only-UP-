@@ -1,0 +1,15 @@
+# Town: the radio mast at the end of the way (scenery; its top platform is the
+# goal). In metres: a lattice of three legs to z = 30, a red light on top.
+units("m")
+legs = [tube([(2.6 * cos(a * 2 * pi / 3), 2.6 * sin(a * 2 * pi / 3), 0), (1.0 * cos(a * 2 * pi / 3), 1.0 * sin(a * 2 * pi / 3), 30)], r=0.12) for a in range(3)]
+  | mat("painted:8a2a24")
+rungs0 = [tube([((2.6 - 0.16 * k) * cos(0 * 2 * pi / 3), (2.6 - 0.16 * k) * sin(0 * 2 * pi / 3), 3 * k), ((2.6 - 0.16 * (k + 1)) * cos(1 * 2 * pi / 3), (2.6 - 0.16 * (k + 1)) * sin(1 * 2 * pi / 3), 3 * k + 3)], r=0.05) for k in range(10)]
+  | mat("painted:d8d4c8")
+rungs1 = [tube([((2.6 - 0.16 * k) * cos(1 * 2 * pi / 3), (2.6 - 0.16 * k) * sin(1 * 2 * pi / 3), 3 * k), ((2.6 - 0.16 * (k + 1)) * cos(2 * 2 * pi / 3), (2.6 - 0.16 * (k + 1)) * sin(2 * 2 * pi / 3), 3 * k + 3)], r=0.05) for k in range(10)]
+  | mat("painted:d8d4c8")
+rungs2 = [tube([((2.6 - 0.16 * k) * cos(2 * 2 * pi / 3), (2.6 - 0.16 * k) * sin(2 * 2 * pi / 3), 3 * k), ((2.6 - 0.16 * (k + 1)) * cos(3 * 2 * pi / 3), (2.6 - 0.16 * (k + 1)) * sin(3 * 2 * pi / 3), 3 * k + 3)], r=0.05) for k in range(10)]
+  | mat("painted:d8d4c8")
+aerial = cyl(0.08, 8, segs=6, at=(0, 0, 34))
+  | mat("iron")
+light = sphere(0.3, segs=10, at=(0, 0, 38.1))
+  | mat("redlight")

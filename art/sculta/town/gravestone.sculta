@@ -1,0 +1,7 @@
+# Town: a headstone (scenery), rounded top, on a little base; 1.1 m tall.
+units("m")
+stone = box(0.7, 0.16, 0.8, at=(0, 0, 0.55))
+  | add(cyl(0.35, 0.16, segs=8, axis=y, at=(0, 0, 0.95)))
+  | mat("stone::9a9a92")
+base = box(0.9, 0.36, 0.15, at=(0, 0, 0.075))
+  | mat("stone::7a7a74")

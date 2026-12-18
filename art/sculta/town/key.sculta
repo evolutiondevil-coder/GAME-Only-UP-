@@ -1,0 +1,12 @@
+# Town: an old iron key (what you find on the way). It stands up, the bow on
+# top: about 0.9 m tall (z -0.45..0.45), facing -y.
+units("m")
+bow = torus(0.16, 0.045, segs=12, rings=5) | rot(90, 0, 0) | move(0, 0, 0.27)
+  | add(sphere(0.06, segs=8, rings=5, at=(0, 0, 0.09)))
+  | mat("brass")
+shaft = cyl(0.035, 0.6, segs=8, at=(0, 0, -0.18))
+  | mat("brass")
+bit = box(0.04, 0.05, 0.14, at=(0.07, 0, -0.38))
+  | add(box(0.04, 0.05, 0.06, at=(0.12, 0, -0.42)))
+  | add(box(0.04, 0.05, 0.05, at=(0.07, 0, -0.22)))
+  | mat("brass")

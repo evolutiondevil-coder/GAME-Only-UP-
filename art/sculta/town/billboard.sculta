@@ -1,0 +1,13 @@
+# Town: an old billboard on two poles, its walkway on top. In metres: the
+# walkway spans x -0.45..0.45, y -2..2 at z = 4; the board faces -x.
+units("m")
+board = box(0.12, 4.0, 2.2, at=(0, 0, 2.8))
+  | mat("painted:TINT")
+frame = box(0.2, 4.1, 0.14, at=[(0, 0, 1.7), (0, 0, 3.9)])
+  | mat("wood::5a4634")
+walk = box(0.9, 4.0, 0.1, at=(0.2, 0, 3.95))
+  | mat("diamond::6a6c6e")
+poles = cyl(0.12, 4.0, segs=8, at=[(0.2, -1.4, 2.0), (0.2, 1.4, 2.0)])
+  | mat("wood::4a3a2c")
+lamps = [tube([(0.2, y, 3.9), (-0.5, y, 4.1)], r=0.03) for y in [-1.0, 1.0]]
+  | mat("iron")

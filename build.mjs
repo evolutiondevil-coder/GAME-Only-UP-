@@ -8,7 +8,7 @@ cpSync('public', out, { recursive: true });
 await esbuild.build({
   entryPoints: ['src/main.js'],
   bundle: true,
-  minify: true,
+  minify: !process.env.DEV,
   format: 'iife',
   target: ['chrome90', 'safari15'],
   outfile: `${out}/game.js`,

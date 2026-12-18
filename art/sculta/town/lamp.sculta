@@ -1,0 +1,15 @@
+# Town: an old round stone pillar with an iron street lantern on a bracket
+# (+y). In metres: the cap spans a radius of 1 at z = 3.
+units("m")
+shaft = cyl(0.86, 2.75, segs=16, at=(0, 0, 1.375))
+  | mat("stone::8e8c84")
+cap = cyl(1.0, 0.25, segs=16, at=(0, 0, 2.875))
+  | mat("stone::a8a69c")
+bracket = tube([(0, 0.85, 2.2), (0, 1.35, 2.3), (0, 1.5, 2.15)], r=0.04)
+  | mat("iron")
+hood = cone(0.25, 0.05, 0.22, at=(0, 1.5, 2.05))
+  | mat("iron")
+lantern = box(0.26, 0.26, 0.36, at=(0, 1.5, 1.78))
+  | mat("lamp")
+frame = box(0.3, 0.3, 0.05, at=[(0, 1.5, 1.98), (0, 1.5, 1.58)])
+  | mat("iron")

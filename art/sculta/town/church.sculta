@@ -1,0 +1,28 @@
+# Town: a small white wooden church (scenery), the door at -y. In metres:
+# the nave 8 x 14 m to z = 6, a steep roof, a square tower and spire at the front.
+units("m")
+nave = box(8, 14, 6, at=(0, 1, 3))
+  | mat("wood::d8d4c8|rows:0")
+gables = [extrude2d([(-4, 0), (4, 0), (0, 4.6)], z0=-0.1, z1=0.1) | rot(90, 0, 0) | move(0, y, 6) for y in [-5.9, 7.9]]
+  | mat("wood::d8d4c8|rows:0")
+_slab = box(5.7, 14.6, 0.18)
+roof = [_slab | rot(0, 49, 0) | move(1.95, 1, 8.25), _slab | rot(0, -49, 0) | move(-1.95, 1, 8.25)]
+  | mat("roofing")
+tower = box(3.6, 3.6, 11, at=(0, -7.6, 5.5))
+  | add(box(3.8, 3.8, 0.24, at=(0, -7.6, 10.9)))
+  | mat("wood::d8d4c8|rows:0")
+belfry = box(3.0, 3.0, 2.2, at=(0, -7.6, 12.1))
+  | cut(box(1.2, 4, 1.4, at=(0, -7.6, 12.1)))
+  | cut(box(4, 1.2, 1.4, at=(0, -7.6, 12.1)))
+  | mat("wood::c8c4b8")
+spire = cone(2.3, 0.05, 7, segs=4) | rot(0, 0, 45) | move(0, -7.6, 13.2)
+  | mat("roofing")
+cross = box(0.14, 0.14, 1.4, at=(0, -7.6, 20.7))
+  | add(box(0.8, 0.14, 0.14, at=(0, -7.6, 20.9)))
+  | mat("iron")
+windows = [box(0.1, 1.0, 2.6, at=(4.0 * (2 * (i % 2) - 1), -3 + 3 * floor(i / 2), 3.2)) for i in range(8)]
+  | mat("window")
+door = box(1.5, 0.1, 2.8, at=(0, -9.42, 1.4))
+  | mat("wood::4a3426|rows:0")
+steps = box(3.2, 1.6, 0.4, at=(0, -10.2, 0.2))
+  | mat("concrete::8a8a86")
