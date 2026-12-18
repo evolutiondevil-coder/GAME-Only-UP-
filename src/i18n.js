@@ -155,6 +155,11 @@ const STR = {
     lvFrom: 'от', dec: ',', lvE_step: 'Нова платформа', lvE_clean: 'Чисто кацане (в средата)', lvE_hold: 'Нова лиана или въже (Джунгла)', lvE_flag: 'Ново знаме',
     lvE_zone: 'Нова зона', lvE_find: 'Находка (сонда, кристал, идол)', lvE_back: 'Завръщане след падане', lvE_finish: 'Стигаш върха', lvE_flawless: '…без нито едно падане',
     lvE_hard: 'Хардкор: всички точки накрая', lvAllT: 'Всички нива', lvGo: 'Към моето ниво',
+    topT: 'КЛАСАЦИЯ', topWait: 'Зареждане…', topOffline: 'Няма връзка със сървъра. Опитай пак след малко.', topNoServer: 'Класацията е достъпна в онлайн версията на играта.',
+    topEmpty: 'Още никой не е изкачил тази карта в този режим. Бъди първият!', topYou: 'Твоето място', topTotal: '{n} играчи в класацията',
+    topBanned: 'Акаунтът ти е блокиран и не участва в класацията.', topNotYou: 'изкачи върха, за да влезеш', topNoAcc: 'нужен е профил', topPlace: 'Ти си №{n} от {t} в света!',
+    topOpen: 'Класация', banT: 'Акаунтът е блокиран', banUntil: 'До {d}. Дотогава играта онлайн и класацията не са достъпни.', banForever: 'Блокиран е за постоянно. Играта онлайн и класацията не са достъпни.',
+    banWhy: 'Причина: {w}', banMp: 'Акаунтът ти е блокиран: играта онлайн не е достъпна.', admOpen: 'Администрация',
     lvRule: 'До ниво 50 всяко следващо ниво иска с 1 000 опит повече (от {a} за ниво 2 до {b} за ниво 50). След ниво 50 всяко иска по {c}.',
     lvT_need: 'Опит', lvT_total: 'Общо', lvT_brings: 'Носи',
     lvShort: 'Ниво', lvUp: 'Ново ниво!', lvUnlocked: 'Отключено:', lvMax: 'Най-високото ниво', xp: 'опит',
@@ -267,11 +272,12 @@ const STR = {
     gOther: 'Този Google профил вече е свързан с акаунта „{n}“.',
     accNewCode: 'Нов код', accCodeNew: 'Новият код е готов – запиши го. Старият вече не работи.',
     accNoCode: 'Кодът се вижда само на телефона, където е създаден акаунтът. Можеш да направиш нов – старият спира да работи.',
-    privHtml: '<p>Последна промяна: 17 декември 2026 г.</p>'
-      + '<h4>Какво пазим</h4><ul><li>Името (nickname), което си избрал.</li><li>Прогреса ти в играта: ниво и точки, постижения, рекорди и времена по картите, намерените кристали, идоли и сонди, избраните украси.</li><li>Ключа за достъп на телефона ти и кода за възстановяване – само като криптографски отпечатък (hash), не самите тях.</li><li>Ако свържеш акаунта с Google: само отпечатък (hash) на номера на Google профила, за да те познаем при „Влез с Google“. Имейлът и името от Google не се записват.</li></ul>'
+    privHtml: '<p>Последна промяна: 18 декември 2026 г.</p>'
+      + '<h4>Какво пазим</h4><ul><li>Името (nickname), което си избрал.</li><li>Прогреса ти в играта: ниво и точки, постижения, рекорди и времена по картите, намерените кристали, идоли и сонди, избраните украси.</li><li>Ключа за достъп на телефона ти и кода за възстановяване – само като криптографски отпечатък (hash), не самите тях.</li><li>Ако свържеш акаунта с Google: само отпечатък (hash) на номера на Google профила, за да те познаем при „Влез с Google“. Имейлът и името от Google не се записват.</li><li>Докато играта е отворена: на коя карта и в какъв режим си, с кой герой, в менюто ли си или се катериш (и кодът на онлайн стаята). Вижда се само от администраторите на играта и се забравя до няколко минути след като спреш.</li></ul>'
+      + '<h4>Класацията</h4><p>Ако изкачиш карта до върха, най-доброто ти време се показва на всички в световната класация на картата, заедно с името (nickname) и нивото ти.</p>'
       + '<h4>Какво НЕ пазим</h4><p>Имейл, истинско име, телефон, местоположение, контакти, снимки. Няма реклами и няма проследяване. Затова не използвай истинското си име за nickname.</p>'
       + '<h4>Къде и защо</h4><p>Данните са на сървър на Cloudflare (Cloudflare Workers), само за да пазим прогреса ти и да можеш да го върнеш на друг телефон. IP адресът се ползва само за кратко (до час, в паметта) срещу злоупотреби и не се записва при нас.</p>'
-      + '<h4>Колко дълго</h4><p>Докато акаунтът съществува. „Изтрий акаунта“ трие веднага всичко от сървъра, а името става свободно. Прогресът на самия телефон остава.</p>'
+      + '<h4>Колко дълго</h4><p>Докато акаунтът съществува. „Изтрий акаунта“ трие веднага всичко от сървъра, а името става свободно. Ако акаунтът е бил блокиран за нарушение, остава само записът за блокирането (с отпечатъка на Google профила, ако е бил свързан), за да не може да се заобиколи. Прогресът на самия телефон остава.</p>'
       + '<h4>Права</h4><p>Можеш по всяко време да видиш, смениш или изтриеш данните си от екрана „Акаунт“, както и да откачиш Google. Въпроси – чрез страницата на играта в GitHub.</p>',
     aboutT: 'За играта', abTag: '3D игра за катерене и скачане',
     abLead: 'В The Climbway посоката е само една – нагоре. Скачаш от площадка на площадка, катериш се по кули, покриви, скали и клони, минаваш над реки, облаци и лава. Всяка карта е път от около 6–7 km, а някои те изкачват на повече от 1000 метра височина. Трябват ти точни скокове, малко търпение и желание да видиш какво има на върха.',
@@ -437,6 +443,11 @@ const STR = {
     lvFrom: 'from', dec: '.', lvE_step: 'A new platform', lvE_clean: 'A clean landing (in the middle)', lvE_hold: 'A new liana or rope (Jungle)', lvE_flag: 'A new flag',
     lvE_zone: 'A new zone', lvE_find: 'A find (probe, crystal, idol)', lvE_back: 'A comeback after a fall', lvE_finish: 'Reaching the top', lvE_flawless: '…without a single fall',
     lvE_hard: 'Hardcore: all points at the end', lvAllT: 'All levels', lvGo: 'To my level',
+    topT: 'LEADERBOARD', topWait: 'Loading…', topOffline: 'No connection to the server. Try again in a moment.', topNoServer: 'The leaderboard is in the online version of the game.',
+    topEmpty: 'Nobody has climbed this map in this mode yet. Be the first!', topYou: 'Your place', topTotal: '{n} players on the board',
+    topBanned: 'Your account is banned and is not on the leaderboard.', topNotYou: 'reach the top to get in', topNoAcc: 'an account is needed', topPlace: 'You are #{n} of {t} in the world!',
+    topOpen: 'Leaderboard', banT: 'The account is banned', banUntil: 'Until {d}. Until then online play and the leaderboard are off.', banForever: 'Banned for good. Online play and the leaderboard are off.',
+    banWhy: 'Reason: {w}', banMp: 'Your account is banned: online play is off.', admOpen: 'Administration',
     lvRule: 'Up to level 50 each level asks 1,000 XP more than the one before ({a} for level 2 up to {b} for level 50). After level 50 each asks {c}.',
     lvT_need: 'XP', lvT_total: 'Total', lvT_brings: 'Brings',
     lvShort: 'Level', lvUp: 'Level up!', lvUnlocked: 'Unlocked:', lvMax: 'Top level', xp: 'XP',
@@ -547,11 +558,12 @@ const STR = {
     gOther: 'This Google account is already linked with "{n}".',
     accNewCode: 'New code', accCodeNew: 'The new code is ready – write it down. The old one no longer works.',
     accNoCode: 'The code shows only on the phone where the account was made. You can make a new one – the old one stops working.',
-    privHtml: '<p>Last updated: 17 December 2026.</p>'
-      + '<h4>What we keep</h4><ul><li>The name (nickname) you chose.</li><li>Your progress in the game: level and points, achievements, records and times on the maps, the crystals, idols and probes found, the looks you picked.</li><li>Your phone\'s access key and the recovery code – only as a cryptographic fingerprint (hash), never the keys themselves.</li><li>If you link the account with Google: only a fingerprint (hash) of the Google account\'s number, to know you at "Sign in with Google". The e-mail and name from Google are not stored.</li></ul>'
+    privHtml: '<p>Last updated: 18 December 2026.</p>'
+      + '<h4>What we keep</h4><ul><li>The name (nickname) you chose.</li><li>Your progress in the game: level and points, achievements, records and times on the maps, the crystals, idols and probes found, the looks you picked.</li><li>Your phone\'s access key and the recovery code – only as a cryptographic fingerprint (hash), never the keys themselves.</li><li>If you link the account with Google: only a fingerprint (hash) of the Google account\'s number, to know you at "Sign in with Google". The e-mail and name from Google are not stored.</li><li>While the game is open: which map and mode you are on, with which hero, whether you are in the menu or climbing (and the online room code). Only the game\'s administrators see it, and it is forgotten a few minutes after you stop.</li></ul>'
+      + '<h4>The leaderboard</h4><p>If you climb a map to the top, your best time is shown to everyone on the map\'s world leaderboard, with your nickname and level.</p>'
       + '<h4>What we do NOT keep</h4><p>E-mail, real name, phone number, location, contacts, photos. No ads and no tracking. So please don\'t use your real name as a nickname.</p>'
       + '<h4>Where and why</h4><p>The data is on a Cloudflare server (Cloudflare Workers), only to keep your progress and let you bring it to another phone. Your IP address is used briefly (up to an hour, in memory) against abuse and is not stored by us.</p>'
-      + '<h4>How long</h4><p>As long as the account exists. "Delete account" removes everything from the server at once and frees the name. The progress on the phone itself stays.</p>'
+      + '<h4>How long</h4><p>As long as the account exists. "Delete account" removes everything from the server at once and frees the name. If the account was banned for abuse, only the record of the ban stays (with the Google fingerprint, if one was linked), so that it cannot be got around. The progress on the phone itself stays.</p>'
       + '<h4>Your rights</h4><p>You can see, change or delete your data at any time from the Account screen, and unlink Google. Questions – through the game\'s page on GitHub.</p>',
     aboutT: 'About the game', abTag: 'A 3D climbing and jumping game',
     abLead: 'In The Climbway there is only one way to go: up. Jump from ledge to ledge, climb towers, roofs, cliffs and branches, cross rivers, clouds and lava. Every map is a path of about 6–7 km, and some take you more than 1000 metres high. All it takes is a sure jump, a little patience and the wish to see what waits at the top.',

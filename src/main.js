@@ -59,6 +59,8 @@ import { Achievements, ACH } from './achievements.js';
 import { MP, ONLINE_URL } from './mp/mp.js';
 import { Account, accountsURL } from './account/account.js';
 import { bindAccountUI } from './account/accountUI.js';
+import { bindAdmin } from './account/admin.js';
+import { bindBoard } from './board.js';
 import { nickProblem } from './account/nick.js';
 import { MAX_PLAYERS } from './mp/net/room.js';
 import { Score, SCORE } from './score.js';
@@ -390,7 +392,7 @@ const account = new Account({
 // something new to keep (an achievement, a record, the level...): to the cloud a little later
 const ACC_KEYS = /^(ach|profile|([a-z]+\.)?(records|crystals|idols|idolsV|probes|probesV))$/;
 baseStore.onSave((k) => { if (ACC_KEYS.test(k)) account.soon(); });
-let accUI = null, lvInfo = null;
+let accUI = null, lvInfo = null, board = null, adminUI = null;
 function accountChip() { if (accUI) accUI.chip(); }
 const sparkles = new Sparkles(scene);
 const trailAcc = { acc: 0 };
@@ -939,6 +941,7 @@ function burnedInLava() {
 function win() {
   G.state = 'win';
   $('win-ach').innerHTML = '';
+  $('win-rank-t').textContent = '';
   $('win-ach').classList.remove('on');
   if (achShowing) addWinAch(achShowing);
   while (achQueue.length) addWinAch(achQueue.shift());
@@ -958,6 +961,8 @@ function win() {
     if (isBest) { records.time[G.mode] = G.time; records.splits[G.mode] = G.splits.slice(); }
     records.height[G.mode] = Math.max(records.height[G.mode], SUMMIT);
     saveRecords();
+    // the time up to the world's leaderboard, then the place in it
+    if (board) { const md = G.mode; setTimeout(() => board.placeAfterWin(MAP, md, $('win-rank-t')), 1500); }
     offerGhost(true);
     if (RIVER) {
       ach.unlock('rv_spring');
@@ -2663,7 +2668,10 @@ function bindUI() {
   window.addEventListener('keydown', (e) => { if (e.code === 'KeyC' && G.state === 'playing') placePoint(); });
   click('btn-restart', () => askRestart('scr-pause'));
   click('btn-menu', () => { if (G.mp) G.mp.quitRun(); else toMenu(); });
-  click('btn-mp', () => mp.openLobby());
+  click('btn-mp', () => { if (account.ban) toast(t('banMp'), true); else mp.openLobby(); });
+  const boardMode = () => (isRecMode(G.mode) ? G.mode : settings.mode === 'hardcore' ? 'hardcore' : 'normal');
+  click('btn-top', () => board.open({ map: MAP, mode: boardMode(), from: 'scr-title' }));
+  click('win-rank', () => board.open({ map: MAP, mode: boardMode(), from: 'scr-win' }));
   click('btn-again', () => { store.remove('run'); newGame(); });
   click('btn-wmenu', () => toMenu());
   click('btn-load', () => openSlots('load'));
@@ -2757,7 +2765,7 @@ function bindUI() {
   input.onAnyInput = () => sound.resume();
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); sound.suspend(); account.sync({ keepalive: true }); }
+    if (document.hidden) { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); sound.suspend(); account.sync({ keepalive: true }); presence(true); }
     else if (sound.ctx) sound.resume();   // the menu's music comes back too
   });
   window.addEventListener('pagehide', () => { saveRun(); persistRecording(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); });
@@ -2998,12 +3006,40 @@ window.addEventListener('keydown', (e) => {
   toggleFullscreen();
 });
 
+// ---------------------------------------------------------------- presence
+// Who plays now and where (seen only by the administrators): a word to the
+// server each minute while the game is in view, soon after the player starts
+// or leaves a climb, and 'off' when it is hidden.
+let presKey = '', presAt = 0, presSoon = 0;
+function presInfo() {
+  const st = G.state === 'playing' || G.state === 'paused' ? (G.mp ? 'mp' : 'play') : 'menu';
+  return { map: MAP, mode: G.mode, st, room: G.mp && mp.code ? mp.code : '', hero: settings.hero, app: !!(window.AndroidUpdater || window.AndroidLinks) };
+}
+function presence(off) {
+  if (!account.linked || account.ban) return;
+  if (off) { presKey = ''; account.ping({ st: 'off' }, { keepalive: true }); return; }
+  const i = presInfo();
+  presKey = i.st + i.mode + i.room;
+  presAt = performance.now();
+  account.ping(i);
+}
+function presenceTick() {
+  if (document.hidden || !booted) return;
+  const i = presInfo(), k = i.st + i.mode + i.room, now = performance.now();
+  // (a change: told 3 s later, so a quick back-and-forth is one word)
+  if (k !== presKey) { if (!presSoon) presSoon = now + 3000; else if (now >= presSoon) { presSoon = 0; presence(); } return; }
+  presSoon = 0;
+  if (now - presAt > 60000) presence();
+}
+
 const onPauseSubScreen = () => ['scr-settings', 'scr-slots', 'scr-confirm'].some((id) => $(id).classList.contains('on'));
 // Android hardware back button (called from the native wrapper).
 window.__androidBack = () => {
   if (updaterOpen()) { updaterBack(); return 'handled'; }
   if (accUI && accUI.back()) return 'handled';
   if (lvInfo && lvInfo.back()) return 'handled';
+  if (adminUI && adminUI.back()) return 'handled';
+  if (board && board.back()) return 'handled';
   if ($('scr-layout').classList.contains('on')) { closeLayout(true); return 'handled'; }
   if (G.state === 'playing') { pause(); return 'handled'; }
   if (G.state === 'paused') {
@@ -3052,7 +3088,7 @@ const mp = new MP({
   },
 });
 
-window.__appPause = () => { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); sound.suspend(); account.sync({ keepalive: true }); };
+window.__appPause = () => { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); sound.suspend(); account.sync({ keepalive: true }); presence(true); };
 window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); };
 
 // Test hook, only with ?debug in the URL (used by the automated browser tests).
@@ -3075,6 +3111,9 @@ function boot() {
   showFps();
   booted = true;
   lvInfo = bindLevelInfo({ profile, t, getLang, fmtPts, showScreen, sound });
+  const toTitle = () => { refreshTitle(); showScreen('scr-title'); };
+  board = bindBoard({ account, t, getLang, showScreen, sound, fitUI, map: MAP, toTitle, xp: () => profile.xp });
+  adminUI = bindAdmin({ account, t, getLang, showScreen, sound, fitUI, back: () => { showScreen('scr-acc'); accUI.fill(); } });
   accUI = bindAccountUI({
     account, t, getLang, showScreen, toast, sound, fitUI,
     toTitle: () => {
@@ -3084,7 +3123,9 @@ function boot() {
     isTitle: () => $('scr-title').classList.contains('on'),
     // (the name already used in multiplayer, when it may be a nickname)
     suggest: () => { const n = (settings.mpName || '').trim(); return n && !nickProblem(n) ? n : ''; },
+    openAdmin: () => adminUI.open(),
   });
+  setInterval(presenceTick, 1000);
   refreshTitle();
   // no nickname yet: chosen first (the progress so far goes with it); else a sync
   if (account.needsNick) accUI.openNick();

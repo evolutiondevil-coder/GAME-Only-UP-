@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
- * d: { account, t, getLang, showScreen, toTitle(), toast, sound, isTitle(), suggest() }
+ * d: { account, t, getLang, showScreen, toTitle(), toast, sound, isTitle(), suggest(), openAdmin() }
  */
 export function bindAccountUI(d) {
   const { account: A, t } = d;
@@ -125,12 +125,21 @@ export function bindAccountUI(d) {
     $('acc-name').textContent = A.nick;
     let st;
     if (!A.url) st = t('accLocal');
+    else if (A.ban) st = t('banT');
     else if (A.busy) st = t('accSyncing');
     else if (A.linked && !A.err && A.syncedAt) st = t('accSynced').replace('{t}', timeOf(A.syncedAt));
     else st = t('accOffline');
     $('acc-state').textContent = st;
     $('acc-state').className = A.linked && !A.err ? 'good' : '';
     $('btn-acc-sync').classList.toggle('hidden', !A.url);
+    // a ban: until when and why; the administrators' screen for them
+    const ban = A.ban;
+    $('acc-ban').classList.toggle('hidden', !ban);
+    if (ban) {
+      $('acc-ban-d').textContent = (ban.until ? t('banUntil').replace('{d}', `${dateOf(ban.until)} ${timeOf(ban.until)}`) : t('banForever'))
+        + (ban.why ? ' ' + t('banWhy').replace('{w}', ban.why) : '');
+    }
+    $('btn-acc-admin').classList.toggle('hidden', !A.role || !!ban || !d.openAdmin);
     const wait = A.renameAt > Date.now();
     $('acc-rename-when').textContent = wait ? t('accRenameAt').replace('{d}', dateOf(A.renameAt)) : '';
     $('acc-nick-in').disabled = wait;
@@ -170,6 +179,7 @@ export function bindAccountUI(d) {
   // back where it was opened from: the hero screen, the settings or the menu
   const leaveAcc = () => (accBack === 'scr-title' ? d.toTitle() : d.showScreen(accBack));
   tap('btn-acc-back', leaveAcc);
+  tap('btn-acc-admin', () => d.openAdmin());
   tap('btn-acc-sync', async () => {
     const p = A.sync();
     fill();
@@ -242,5 +252,5 @@ export function bindAccountUI(d) {
     if ($('scr-acc').classList.contains('on')) { leaveAcc(); return 'handled'; }
     return '';
   }
-  return { chip, openNick, back, maxLen: NICK_MAX, esc };
+  return { chip, openNick, back, fill, maxLen: NICK_MAX, esc };
 }

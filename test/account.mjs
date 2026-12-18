@@ -143,5 +143,102 @@ ok(mergeProgress({ profile: { xp: 5, look: { hat: 'cap' } } }, null).profile.loo
   ok(db2.prepare('SELECT COUNT(*) AS n FROM gl').get().n === 0, 'deleting the account removes the link');
 }
 
+// the leaderboards, who is playing, the administrators and bans (server/board.mjs)
+{
+  const G = await fakeGoogle();
+  const db3 = new DatabaseSync(':memory:');
+  const c3 = new AccountsCore({ all: (q, ...a) => db3.prepare(q).all(...a), run: (q, ...a) => { db3.prepare(q).run(...a); } },
+    { google: { clientId: 'game-client', keys: G.keys } });
+  let T = Date.UTC(2026, 11, 10);
+  const h = (path, o = {}) => c3.handle({ method: 'POST', path, now: T, ip: '7.7.7.' + (o.ipn || 1), ...o });
+  const rec = (v, tn, th = 0) => ({ maps: { tower: { records: { v, dist: 1, height: { normal: 900, hardcore: 0 }, time: { normal: tn, hardcore: th } } } } });
+  const mk = async (nick, data) => (await h('/acc/new', { body: { nick, data }, ipn: nick.length })).body;
+  const P = await mk('Pesho', rec(5, 900));
+  const Q = await mk('Gosho', rec(5, 700, 2000));
+  const R = await mk('Mitko', rec(4, 300));          // an older laying of the map
+  const S = await mk('Speedy', rec(5, 12));          // too fast to be true
+  let r = await h('/acc/top', { method: 'GET', query: { map: 'tower', mode: 'normal' } });
+  ok(r.status === 200 && r.body.v === 5 && r.body.rows.map((x) => x.nick).join() === 'Gosho,Pesho' && r.body.total === 2, 'board: the best first, this laying only, nothing impossible');
+  ok(!('acc' in r.body.rows[0]) && !('id' in r.body.rows[0]), 'board: no account numbers given out');
+  r = await h('/acc/top', { method: 'GET', query: { map: 'tower', mode: 'normal' }, token: P.token });
+  ok(r.body.me && r.body.me.n === 2 && r.body.rows[1].me, 'board: my place');
+  // a better time comes with a sync
+  await h('/acc/sync', { token: P.token, body: { data: rec(5, 650) } });
+  r = await h('/acc/top', { method: 'GET', query: { map: 'tower', mode: 'normal' }, token: P.token });
+  ok(r.body.rows[0].nick === 'Pesho' && r.body.rows[0].t === 650 && r.body.me.n === 1, 'board: a better time after a sync');
+  ok((await h('/acc/top', { method: 'GET', query: { map: 'tower', mode: 'hardcore' } })).body.rows.length === 1, 'board: each mode its own');
+  // the map laid again: the new times only
+  await h('/acc/sync', { token: R.token, body: { data: rec(6, 1200) } });
+  r = await h('/acc/top', { method: 'GET', query: { map: 'tower', mode: 'normal' } });
+  ok(r.body.v === 6 && r.body.rows.map((x) => x.nick).join() === 'Mitko', 'board: a new laying of the map starts a new board');
+  await h('/acc/sync', { token: P.token, body: { data: rec(6, 1000) } });
+  await h('/acc/sync', { token: Q.token, body: { data: rec(6, 1100) } });
+
+  // playing now
+  ok((await h('/acc/ping', { token: P.token, body: { map: 'tower', mode: 'normal', st: 'play', hero: 'fox' } })).status === 200, 'ping');
+  // the owner: the account named Borko, once linked with Google
+  const B = await mk('Borko', rec(6, 5000));
+  ok((await h('/acc/admin', { token: B.token, body: { op: 'me' } })).status === 403, 'Borko without Google: not the owner');
+  const gt = (sub) => G.token({ sub, aud: 'game-client', iat: Math.floor(T / 1000), exp: Math.floor(T / 1000) + 3600 });
+  const tb = await gt('777');
+  ok((await h('/acc/glink', { token: B.token, body: { idToken: tb } })).status === 200, 'Borko links Google');
+  r = await h('/acc/admin', { token: B.token, body: { op: 'me' } });
+  ok(r.status === 200 && r.body.role === 'owner', 'Borko (Google) is the owner');
+  ok((await h('/acc/admin', { token: P.token, body: { op: 'stats' } })).status === 403, 'others: no admin');
+  r = await h('/acc/admin', { token: B.token, body: { op: 'stats' } });
+  ok(r.status === 200 && r.body.users === 5 && r.body.online === 1 && r.body.google === 1 && r.body.where[0].map === 'tower', 'stats: users, online, where');
+  r = await h('/acc/admin', { token: B.token, body: { op: 'online' } });
+  ok(r.body.rows.length === 1 && r.body.rows[0].nick === 'Pesho' && r.body.rows[0].hero === 'fox', 'online: who and where');
+  T += 200000;
+  ok((await h('/acc/admin', { token: B.token, body: { op: 'stats' } })).body.online === 0, 'online: gone after no ping');
+  r = await h('/acc/admin', { token: B.token, body: { op: 'users', q: 'go' } });
+  ok(r.body.rows.length === 1 && r.body.rows[0].nick === 'Gosho', 'users: search by nickname');
+  r = await h('/acc/admin', { token: B.token, body: { op: 'user', id: Q.id } });
+  ok(r.body.nick === 'Gosho' && r.body.board.length === 2 && r.body.maps.tower.time.normal === 1100, 'user: the details');
+
+  // a moderator
+  ok((await h('/acc/admin', { token: B.token, body: { op: 'role', id: Q.id, role: 'mod' } })).status === 200, 'a moderator named');
+  ok((await h('/acc/admin', { token: Q.token, body: { op: 'ban', id: P.id, hours: 0 } })).status === 403, 'a moderator: no ban for good');
+  ok((await h('/acc/admin', { token: Q.token, body: { op: 'ban', id: B.id, hours: 2 } })).status === 403, 'no one bans the owner');
+  ok((await h('/acc/admin', { token: Q.token, body: { op: 'delete', id: P.id } })).status === 403, 'a moderator: no deleting');
+  // a ban for a day
+  r = await h('/acc/admin', { token: Q.token, body: { op: 'ban', id: P.id, hours: 24, why: 'cheating' } });
+  ok(r.status === 200, 'a moderator bans for a day');
+  r = await h('/acc/sync', { token: P.token, body: { data: rec(6, 900) } });
+  ok(r.status === 403 && r.body.error === 'ban' && r.body.why === 'cheating', 'banned: sync refused, with the reason');
+  ok((await h('/acc/ping', { token: P.token, body: { st: 'play' } })).status === 403, 'banned: no ping');
+  r = await h('/acc/top', { method: 'GET', query: { map: 'tower', mode: 'normal' } });
+  ok(!r.body.rows.some((x) => x.nick === 'Pesho'), 'banned: off the board');
+  ok((await h('/acc/admin', { token: B.token, body: { op: 'bans' } })).body.rows[0].nick === 'Pesho', 'the bans listed');
+  T += 25 * 3600000;
+  ok((await h('/acc/sync', { token: P.token, body: { data: rec(6, 900) } })).status === 200, 'the ban ends by itself');
+  ok((await h('/acc/top', { method: 'GET', query: { map: 'tower', mode: 'normal' } })).body.rows[0].nick === 'Pesho', 'back on the board');
+  // a time taken down; a nickname changed by force
+  await h('/acc/admin', { token: B.token, body: { op: 'hide', id: P.id, map: 'tower', mode: 'normal', hid: 1 } });
+  ok((await h('/acc/top', { method: 'GET', query: { map: 'tower', mode: 'normal' } })).body.rows[0].nick === 'Gosho', 'a time taken down');
+  r = await h('/acc/admin', { token: B.token, body: { op: 'rename', id: R.id, nick: 'Kaloyan' } });
+  ok(r.status === 200 && (await h('/acc/nick', { method: 'GET', query: { n: 'Mitko' } })).body.free, 'renamed by an administrator');
+  // a ban for good follows the Google link to a new account
+  const tp = await gt('888');
+  await h('/acc/glink', { token: R.token, body: { idToken: tp } });
+  ok((await h('/acc/admin', { token: B.token, body: { op: 'ban', id: R.id, hours: 0, why: 'x' } })).status === 200, 'the owner bans for good');
+  await h('/acc/delete', { token: R.token });
+  const R2 = await mk('Mitko2', {});
+  ok((await h('/acc/glink', { token: R2.token, body: { idToken: tp } })).status === 403, 'a new account with the banned Google link: refused');
+  T += 400 * 86400000;
+  ok((await h('/acc/glink', { token: R2.token, body: { idToken: await gt('888') } })).status === 403, 'for good is for good');
+  r = await h('/acc/admin', { token: B.token, body: { op: 'log' } });
+  ok(r.body.rows.length >= 6 && r.body.rows.some((x) => x.op === 'ban' && x.byNick === 'Gosho'), 'the log of what the administrators did');
+  ok((await h('/acc/admin', { token: B.token, body: { op: 'delete', id: S.id } })).status === 200 && (await h('/acc/sync', { token: S.token, body: { data: {} } })).status === 401, 'the owner deletes an account');
+  // the boards filled from what was kept before they were there
+  const db4 = new DatabaseSync(':memory:');
+  db4.exec(`CREATE TABLE acc (id TEXT PRIMARY KEY, nick TEXT NOT NULL, nkey TEXT NOT NULL UNIQUE, nick_at INTEGER NOT NULL, renames INTEGER NOT NULL DEFAULT 0,
+    rec TEXT NOT NULL UNIQUE, data TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL)`);
+  db4.prepare('INSERT INTO acc VALUES (?, ?, ?, 0, 0, ?, ?, 0, 0)').run('x1', 'Old', 'old', 'r1', JSON.stringify(rec(5, 800)));
+  const c4 = new AccountsCore({ all: (q, ...a) => db4.prepare(q).all(...a), run: (q, ...a) => { db4.prepare(q).run(...a); } });
+  r = await c4.handle({ method: 'GET', path: '/acc/top', query: { map: 'tower' }, now: T, ip: '1' });
+  ok(r.body.rows.length === 1 && r.body.rows[0].nick === 'Old', 'the boards filled from the times kept before');
+}
+
 console.log(`account: failures ${failures}`);
 process.exit(failures ? 1 : 0);

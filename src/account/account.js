@@ -52,6 +52,10 @@ export class Account {
   /** a nickname has to be chosen (none yet, or the one chosen offline was taken meanwhile) */
   /** the account was deleted (from another phone): nothing is made again until a name is chosen */
   get gone() { return !!this.s.gone; }
+  /** an administrator's role: 'owner' | 'mod' | '' */
+  get role() { return this.s.role || ''; }
+  /** banned now: { until (0: for good), why } | null */
+  get ban() { const b = this.s.ban; return b && (!b.until || b.until > Date.now()) ? b : null; }
   get needsNick() { return !this.nick || this.err === 'taken' || this.gone; }
   save() { baseStore.save(KEY, this.s); if (this.o.changed) this.o.changed(); }
 
@@ -95,6 +99,8 @@ export class Account {
     if (body.nick) this.s.nick = body.nick;
     if (body.renameAt !== undefined) this.s.renameAt = body.renameAt;
     if (body.google !== undefined) this.s.google = !!body.google;
+    this.s.role = body.role || '';
+    delete this.s.ban;
     this.s.syncedAt = Date.now();
     this.err = '';
     this.save();
@@ -170,6 +176,7 @@ export class Account {
         if (!this.linked) return await this.create();
         const r = await this.req('/acc/sync', { body: { data: this.collect() }, keepalive: o.keepalive });
         if (r.status === 200) { this.take(r.body); return ''; }
+        if (this.banned(r)) return 'ban';
         if (r.status === 401) {
           // the account is gone (deleted from another phone): the progress stays
           // here, and a nickname is chosen again for a new one
@@ -185,6 +192,31 @@ export class Account {
     })();
     return this.busy;
   }
+  /** a ban in a reply: kept (shown on the account screen; online play off) */
+  banned(r) {
+    if (r.status !== 403 || r.body.error !== 'ban') return false;
+    this.s.ban = { until: r.body.until || 0, why: r.body.why || '' };
+    this.err = 'ban';
+    this.save();
+    return true;
+  }
+  /** "playing now": { map, mode, st: 'menu' | 'play' | 'mp' | 'off', room, hero, app } */
+  async ping(info, o = {}) {
+    if (!this.url || !this.linked || this.gone) return;
+    const r = await this.req('/acc/ping', { body: info, keepalive: o.keepalive });
+    if (r.status === 200) {
+      const role = r.body.role || '';
+      if (role !== this.role || this.s.ban) { this.s.role = role; delete this.s.ban; this.save(); }
+    } else this.banned(r);
+  }
+  /** a leaderboard: { rows, me, total, v } | null (offline) */
+  async top(map, mode, n = 50) {
+    if (!this.url) return null;
+    const r = await this.req(`/acc/top?map=${encodeURIComponent(map)}&mode=${encodeURIComponent(mode)}&n=${n}`, { method: 'GET', auth: this.linked });
+    return r.status === 200 ? r.body : null;
+  }
+  /** an administrator's request -> { status, body } */
+  admin(op, o = {}) { return this.req('/acc/admin', { body: { ...o, op } }); }
   /** something new to keep: a sync a little later (many at once make one) */
   soon() {
     if (!this.url || this.timer || this.writing) return;

@@ -10,6 +10,8 @@
 //   POST /acc/glogin   { idToken, data }   the account linked with this Google account, on this phone
 //   POST /acc/glink    { idToken }      this account linked with a Google account
 //   POST /acc/gunlink                   and unlinked again
+//   GET  /acc/top, POST /acc/ping, POST /acc/admin: the leaderboards, who is
+//                                       playing now, the administrators (board.mjs)
 //
 // The phone keeps a token (sent as "Authorization: Bearer <token>"); the server
 // keeps only its SHA-256, and the same for the recovery code and for the
@@ -21,11 +23,12 @@
 import { nickProblem, nickKey, tidyNick } from '../src/account/nick.js';
 import { mergeProgress, cleanProgress, MAX_BYTES } from '../src/account/merge.js';
 import { verifyGoogle, googleKeys, GOOGLE_CLIENT_ID } from '../src/account/google.js';
+import { boardTables, boardIn, boardTop, ping, admin, ownerCheck, roleOf, banOf, gBanned } from './board.mjs';
 
 const DAY = 86400000;
 const RENAME_EVERY = 30 * DAY;
 // requests one address may make in an hour, by kind
-const LIMITS = { nick: 600, new: 8, sync: 400, rename: 20, recover: 15, delete: 10, newcode: 10, glogin: 30, glink: 20, gunlink: 20 };
+const LIMITS = { nick: 600, new: 8, sync: 400, rename: 20, recover: 15, delete: 10, newcode: 10, glogin: 30, glink: 20, gunlink: 20, top: 900, ping: 300, admin: 3000 };
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
@@ -55,6 +58,13 @@ export class AccountsCore {
     db.run('CREATE TABLE IF NOT EXISTS gl (h TEXT PRIMARY KEY, acc TEXT NOT NULL UNIQUE, created INTEGER NOT NULL)');
     /** o.google: { clientId, keys(now, fresh) } (none: no Google sign-in) */
     this.google = o.google && o.google.clientId ? o.google : null;
+    boardTables(db);
+    // (the leaderboards started after the accounts: the times kept so far, in once)
+    if (!db.all("SELECT 1 FROM meta WHERE k = 'lb1'").length) {
+      const now = Date.now();
+      for (const a of db.all('SELECT id, data FROM acc')) { try { boardIn(db, a.id, JSON.parse(a.data), now); } catch { /* broken: skipped */ } }
+      db.run("INSERT OR REPLACE INTO meta (k, v) VALUES ('lb1', '1')");
+    }
   }
 
   limited(ip, kind, now) {
@@ -86,8 +96,8 @@ export class AccountsCore {
   }
 
   view(a, data) {
-    const google = this.db.all('SELECT 1 FROM gl WHERE acc = ?', a.id).length > 0;
-    return { id: a.id, nick: a.nick, renameAt: a.renames ? a.nick_at + RENAME_EVERY : 0, google, data };
+    const google = this.db.all('SELECT 1 FROM gl WHERE acc = ?', a.id).length > 0, role = roleOf(this.db, a.id);
+    return { id: a.id, nick: a.nick, renameAt: a.renames ? a.nick_at + RENAME_EVERY : 0, google, ...(role ? { role } : {}), data };
   }
 
   /** one request: { status, body } */
@@ -101,6 +111,10 @@ export class AccountsCore {
       if (!why && this.db.all('SELECT 1 FROM acc WHERE nkey = ?', nickKey(n)).length) why = 'taken';
       return { status: 200, body: { free: !why, why } };
     }
+    if (kind === 'top' && method === 'GET') {
+      const me = token ? await this.who(token, now) : null;
+      return { status: 200, body: boardTop(this.db, query, me ? me.id : '', now) };
+    }
     if (method !== 'POST') return { status: 405, body: { error: 'POST' } };
 
     if (kind === 'new') {
@@ -113,6 +127,7 @@ export class AccountsCore {
       const id = b64url(rand(12)), code = newCode();
       this.db.run('INSERT INTO acc (id, nick, nkey, nick_at, rec, data, created, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         id, n, nickKey(n), now, await sha(tidyCode(code)), JSON.stringify(data), now, now);
+      boardIn(this.db, id, data, now);
       const token = await this.token(id, now);
       return { status: 200, body: { ...this.view({ id, nick: n, renames: 0, nick_at: now }, data), token, code } };
     }
@@ -125,6 +140,7 @@ export class AccountsCore {
       const mine = this.data(body) || {};
       const data = mergeProgress(JSON.parse(a.data), mine);
       this.db.run('UPDATE acc SET data = ?, seen = ? WHERE id = ?', JSON.stringify(data), now, a.id);
+      boardIn(this.db, a.id, data, now);
       const token = await this.token(a.id, now);
       return { status: 200, body: { ...this.view(a, data), token } };
     }
@@ -141,15 +157,33 @@ export class AccountsCore {
       const l = this.db.all('SELECT acc FROM gl WHERE h = ?', g)[0];
       const a = l && this.db.all('SELECT * FROM acc WHERE id = ?', l.acc)[0];
       if (!a) return { status: 404, body: { error: 'google', why: 'none' } };
+      const b = banOf(this.db, a.id, now);
+      if (b) return { status: 403, body: { error: 'ban', until: b.until, why: b.why } };
       const mine = this.data(body) || {};
       const data = mergeProgress(JSON.parse(a.data), mine);
       this.db.run('UPDATE acc SET data = ?, seen = ? WHERE id = ?', JSON.stringify(data), now, a.id);
+      boardIn(this.db, a.id, data, now);
       const token = await this.token(a.id, now);
       return { status: 200, body: { ...this.view(a, data), token } };
     }
 
     const a = await this.who(token, now);
     if (!a) return { status: 401, body: { error: 'who' } };
+    // a banned account: nothing kept, nothing on the boards (it may still be deleted)
+    if (kind !== 'delete') {
+      const b = banOf(this.db, a.id, now);
+      if (b) return { status: 403, body: { error: 'ban', until: b.until, why: b.why } };
+    }
+    if (kind === 'ping') {
+      ownerCheck(this.db, a, now);
+      ping(this.db, a, body, now);
+      const role = roleOf(this.db, a.id);
+      return { status: 200, body: { ok: true, ...(role ? { role } : {}) } };
+    }
+    if (kind === 'admin') {
+      ownerCheck(this.db, a, now);
+      return admin(this.db, a, body, now);
+    }
 
     if (kind === 'sync') {
       const mine = this.data(body);
@@ -158,6 +192,7 @@ export class AccountsCore {
       const s = JSON.stringify(data);
       if (s.length > MAX_BYTES) return { status: 413, body: { error: 'too big' } };
       this.db.run('UPDATE acc SET data = ?, seen = ? WHERE id = ?', s, now, a.id);
+      boardIn(this.db, a.id, data, now);
       return { status: 200, body: this.view(a, data) };
     }
     if (kind === 'rename') {
@@ -171,6 +206,8 @@ export class AccountsCore {
       return { status: 200, body: this.view({ ...a, nick: n, nick_at: now, renames: a.renames + 1 }, JSON.parse(a.data)) };
     }
     if (kind === 'glink') {
+      const gb = gBanned(this.db, g, now);
+      if (gb) return { status: 403, body: { error: 'ban', until: gb.until, why: gb.why } };
       const l = this.db.all('SELECT acc FROM gl WHERE h = ?', g)[0];
       if (l && l.acc !== a.id) {
         const o = this.db.all('SELECT nick FROM acc WHERE id = ?', l.acc)[0];
@@ -192,9 +229,9 @@ export class AccountsCore {
       return { status: 200, body: { code } };
     }
     if (kind === 'delete') {
-      this.db.run('DELETE FROM gl WHERE acc = ?', a.id);
-      this.db.run('DELETE FROM tok WHERE acc = ?', a.id);
-      this.db.run('DELETE FROM acc WHERE id = ?', a.id);
+      // (a ban stays: kept by the account's number and its Google link)
+      for (const q of ['DELETE FROM gl WHERE acc = ?', 'DELETE FROM tok WHERE acc = ?', 'DELETE FROM lb WHERE acc = ?', 'DELETE FROM pres WHERE acc = ?',
+        'DELETE FROM role WHERE acc = ?', 'DELETE FROM acc WHERE id = ?']) this.db.run(q, a.id);
       return { status: 200, body: { ok: true } };
     }
     return { status: 404, body: { error: 'not found' } };

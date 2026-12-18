@@ -2,7 +2,7 @@
 
 ## Български
 
-Последна промяна: 17 декември 2026 г.
+Последна промяна: 18 декември 2026 г.
 
 ### Какво пазим
 
@@ -10,6 +10,11 @@
 - Прогреса ти в играта: ниво и точки, постижения, рекорди и времена по картите, намерените кристали, идоли и сонди, избраните украси.
 - Ключа за достъп на телефона ти и кода за възстановяване – само като криптографски отпечатък (hash), не самите тях.
 - Ако свържеш акаунта с Google: само отпечатък (hash) на номера на Google профила, за да те познаем при „Влез с Google“. Имейлът и името от Google не се записват.
+- Докато играта е отворена: на коя карта и в какъв режим си, с кой герой, в менюто ли си или се катериш (и кодът на онлайн стаята). Вижда се само от администраторите на играта и се забравя до няколко минути след като спреш.
+
+### Класацията
+
+Ако изкачиш карта до върха, най-доброто ти време се показва на всички в световната класация на картата, заедно с името (nickname) и нивото ти.
 
 ### Какво НЕ пазим
 
@@ -21,7 +26,7 @@
 
 ### Колко дълго
 
-Докато акаунтът съществува. „Изтрий акаунта“ трие веднага всичко от сървъра, а името става свободно. Прогресът на самия телефон остава.
+Докато акаунтът съществува. „Изтрий акаунта“ трие веднага всичко от сървъра, а името става свободно. Ако акаунтът е бил блокиран за нарушение, остава само записът за блокирането (с отпечатъка на Google профила, ако е бил свързан), за да не може да се заобиколи. Прогресът на самия телефон остава.
 
 ### Права
 
@@ -29,7 +34,7 @@
 
 ## English
 
-Last updated: 17 December 2026.
+Last updated: 18 December 2026.
 
 ### What we keep
 
@@ -37,6 +42,11 @@ Last updated: 17 December 2026.
 - Your progress in the game: level and points, achievements, records and times on the maps, the crystals, idols and probes found, the looks you picked.
 - Your phone's access key and the recovery code – only as a cryptographic fingerprint (hash), never the keys themselves.
 - If you link the account with Google: only a fingerprint (hash) of the Google account's number, to know you at "Sign in with Google". The e-mail and name from Google are not stored.
+- While the game is open: which map and mode you are on, with which hero, whether you are in the menu or climbing (and the online room code). Only the game's administrators see it, and it is forgotten a few minutes after you stop.
+
+### The leaderboard
+
+If you climb a map to the top, your best time is shown to everyone on the map's world leaderboard, with your nickname and level.
 
 ### What we do NOT keep
 
@@ -48,7 +58,7 @@ The data is on a Cloudflare server (Cloudflare Workers), only to keep your progr
 
 ### How long
 
-As long as the account exists. "Delete account" removes everything from the server at once and frees the name. The progress on the phone itself stays.
+As long as the account exists. "Delete account" removes everything from the server at once and frees the name. If the account was banned for abuse, only the record of the ban stays (with the Google fingerprint, if one was linked), so that it cannot be got around. The progress on the phone itself stays.
 
 ### Your rights
 
