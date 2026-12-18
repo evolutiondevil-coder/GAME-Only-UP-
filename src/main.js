@@ -2482,7 +2482,8 @@ function openAbout() {
   const fact = (n, k) => `<div class="ab-fact"><b>${n}</b><span>${t(k)}</span></div>`;
   $('ab-facts').innerHTML = fact(ABOUT_MAPS.length, 'abMaps') + fact(HEROES.length, 'abHeroes') + fact(ACH.length, 'abAch') + fact(MAX_PLAYERS, 'abPlayers');
   $('ab-maps').innerHTML = ABOUT_MAPS.map((m) => {
-    const img = `img/maps/${m === 'tower' || m === 'city' ? m + '-' + WORLD : m}.webp`;
+    const path = `img/maps/${m === 'tower' || m === 'city' ? m + '-' + WORLD : m}.webp`;
+    const img = (window.__ASSETS && window.__ASSETS[path]) || path;   // (the one-file game: the picture is in the page)
     return `<div class="ab-map"><img src="${img}" alt="" width="560" height="280" loading="lazy"><b>${t(MAP_KEY[m])}</b><small>${t(MAP_KEY[m] + 'Sub')}</small></div>`;
   }).join('');
   const items = [

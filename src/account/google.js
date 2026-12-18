@@ -1,6 +1,7 @@
 // Sign in with Google (optional, on top of the nickname).
 //
-// The phone (Android, Credential Manager) gives a Google ID token; the server
+// The phone (Android, Credential Manager) or, in a browser, the server's own
+// sign-in page (/acc/gweb, server/accounts.mjs) gives a Google ID token; the server
 // checks it against Google's public keys and keeps only a SHA-256 of the
 // Google account's number ("sub") with the game account: no e-mail, no name.
 //

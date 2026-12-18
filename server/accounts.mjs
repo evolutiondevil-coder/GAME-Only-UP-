@@ -28,7 +28,7 @@ import { boardTables, boardIn, boardTop, ping, admin, ownerCheck, roleOf, banOf,
 const DAY = 86400000;
 const RENAME_EVERY = 30 * DAY;
 // requests one address may make in an hour, by kind
-const LIMITS = { nick: 600, new: 8, sync: 400, rename: 20, recover: 15, delete: 10, newcode: 10, glogin: 30, glink: 20, gunlink: 20, top: 900, ping: 300, admin: 3000 };
+const LIMITS = { nick: 600, new: 8, sync: 400, rename: 20, recover: 15, delete: 10, newcode: 10, glogin: 30, glink: 20, gunlink: 20, gweb: 120, gput: 60, gget: 1500, top: 900, ping: 300, admin: 3000 };
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
@@ -50,6 +50,7 @@ export class AccountsCore {
     this.db = db;
     this.limits = o.limits || LIMITS;
     this.hits = new Map();
+    this.gweb = new Map();   // the browser's Google sign-in: sha(the game's secret) -> { tok, at } (a few minutes)
     db.run(`CREATE TABLE IF NOT EXISTS acc (id TEXT PRIMARY KEY, nick TEXT NOT NULL, nkey TEXT NOT NULL UNIQUE, nick_at INTEGER NOT NULL,
       renames INTEGER NOT NULL DEFAULT 0, rec TEXT NOT NULL UNIQUE, data TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL)`);
     db.run('CREATE TABLE IF NOT EXISTS tok (h TEXT PRIMARY KEY, acc TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL)');
@@ -115,7 +116,34 @@ export class AccountsCore {
       const me = token ? await this.who(token, now) : null;
       return { status: 200, body: boardTop(this.db, query, me ? me.id : '', now) };
     }
+    if (kind === 'gweb' && method === 'GET') {
+      if (!this.google) return { status: 503, body: { error: 'google off' } };
+      return { status: 200, html: googlePage(this.google.clientId) };
+    }
     if (method !== 'POST') return { status: 405, body: { error: 'POST' } };
+
+    // the browser's Google sign-in (the one-file game has no web address of its
+    // own for Google): the game opens /acc/gweb?c=sha(secret), that page hands
+    // the token in here, and the game, which alone knows the secret, takes it
+    if (kind === 'gput') {
+      if (!this.google) return { status: 503, body: { error: 'google off' } };
+      const c = String(body.c || '');
+      if (!/^[0-9a-f]{64}$/.test(c)) return { status: 400, body: { error: 'c' } };
+      const v = await verifyGoogle(body.idToken, { ...this.google, now });
+      if (!v.sub) return { status: v.error === 'keys' ? 503 : 400, body: { error: 'google', why: v.error } };
+      for (const [k, e] of this.gweb) if (now - e.at > GWEB_KEEP) this.gweb.delete(k);
+      if (this.gweb.size >= 5000) return { status: 429, body: { error: 'slow down' } };
+      this.gweb.set(c, { tok: body.idToken, at: now });
+      return { status: 200, body: { ok: true } };
+    }
+    if (kind === 'gget') {
+      const s = String(body.s || '');
+      if (!/^[0-9a-f]{64}$/.test(s)) return { status: 400, body: { error: 's' } };
+      const c = await sha(s), e = this.gweb.get(c);
+      if (!e || now - e.at > GWEB_KEEP) { this.gweb.delete(c); return { status: 200, body: { wait: true } }; }
+      this.gweb.delete(c);
+      return { status: 200, body: { idToken: e.tok } };
+    }
 
     if (kind === 'new') {
       const n = tidyNick(body.nick);
@@ -238,6 +266,38 @@ export class AccountsCore {
   }
 }
 
+const GWEB_KEEP = 300000;
+/** the page the browser game opens to sign in with Google (Google Identity Services) */
+export function googlePage(clientId) {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Climbway · Google</title>
+<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+background:#0f141c;color:#e9edf3;font:16px/1.4 system-ui,sans-serif;text-align:center;padding:20px;box-sizing:border-box}
+h1{font-size:22px;margin:0}p{margin:0;max-width:340px;color:#aab4c3}#b{min-height:44px}</style></head><body>
+<h1>The Climbway</h1><p id="t">Влез с Google<br>Sign in with Google</p><div id="b"></div>
+<script>
+var c = new URLSearchParams(location.search).get('c') || '', t = document.getElementById('t');
+function say(bg, en) { t.innerHTML = bg + '<br>' + en; }
+function got(r) {
+  say('Момент…', 'One moment…');
+  fetch('gput', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ c: c, idToken: r.credential }) })
+    .then(function (x) {
+      if (!x.ok) return say('Входът не успя. Опитай пак.', 'Sign-in did not work. Try again.');
+      say('Готово – върни се в играта.', 'Done – back to the game.');
+      setTimeout(function () { window.close(); }, 700);
+    }).catch(function () { say('Няма връзка.', 'No connection.'); });
+}
+function go() {
+  if (!/^[0-9a-f]{64}$/.test(c)) return say('Отвори това от играта.', 'Open this from the game.');
+  google.accounts.id.initialize({ client_id: ${JSON.stringify(clientId)}, callback: got, ux_mode: 'popup', auto_select: false, cancel_on_tap_outside: false });
+  google.accounts.id.renderButton(document.getElementById('b'), { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'signin_with' });
+  google.accounts.id.prompt();
+}
+</script>
+<script src="https://accounts.google.com/gsi/client" async defer onload="go()" onerror="say('Google не отговаря.', 'Google does not answer.')"></script>
+</body></html>`;
+}
+
 // ---------------------------------------------------------------- over HTTP (the Worker and the test server)
 export const CORS = {
   'access-control-allow-origin': '*',
@@ -261,6 +321,10 @@ export async function serveAccounts(core, req, ip) {
     method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body,
     token: auth.startsWith('Bearer ') ? auth.slice(7).trim() : '', ip,
   });
+  if (r.html) {
+    return new Response(r.html, { status: r.status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' } });
+  }
   return new Response(JSON.stringify(r.body), { status: r.status, headers: { ...CORS, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 }
 

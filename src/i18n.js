@@ -293,9 +293,9 @@ const STR = {
       + '<h4>Колко дълго</h4><p>Докато акаунтът съществува. „Изтрий акаунта“ трие веднага всичко от сървъра, а името става свободно. Ако акаунтът е бил блокиран за нарушение, остава само записът за блокирането (с отпечатъка на Google профила, ако е бил свързан), за да не може да се заобиколи. Прогресът на самия телефон остава.</p>'
       + '<h4>Права</h4><p>Можеш по всяко време да видиш, смениш или изтриеш данните си от екрана „Акаунт“, както и да откачиш Google. Въпроси – чрез страницата на играта в GitHub.</p>',
     aboutT: 'За играта', abTag: '3D игра за катерене и скачане',
-    abLead: 'В The Climbway посоката е само една – нагоре. Скачаш от площадка на площадка, катериш се по кули, покриви, скали и клони, минаваш над реки, облаци и лава. Всяка карта е път от около 6–7 km, а някои те изкачват на повече от 1000 метра височина. Трябват ти точни скокове, малко търпение и желание да видиш какво има на върха.',
+    abLead: 'В The Climbway посоката е само една – нагоре. Скачаш от площадка на площадка, катериш се по кули, покриви, скали и клони, минаваш над реки, облаци и лава. Всяка карта е път от 6 до 10 km, а някои те изкачват на повече от 1000 метра височина. Трябват ти точни скокове, малко търпение и желание да видиш какво има на върха.',
     abMaps: 'карти', abHeroes: 'героя', abAch: 'постижения', abPlayers: 'играчи заедно',
-    abMapsT: 'Седем свята',
+    abMapsT: 'Световете',
     abModesT: 'Три режима',
     abModesD: '„Нормален“: паднеш ли, продължаваш от последното знаме. „Хардкор“: без знамена и бонуси, падането ти струва целия път. „Тренировка“: поставяш свои точки и избираш зона, без резултатът да влиза в рекордите.',
     abHeroesT: 'Герои', abHeroesD: 'Седем катерачи – {h} – и шест четириноги: {p}. Четириногите се хващат сами за ръба, когато скокът не стига. Хората също се хващат и се издърпват, но само ако са докоснали горния край на стъпалото с ръцете си, докато се насочват към него.',
@@ -592,9 +592,9 @@ const STR = {
       + '<h4>How long</h4><p>As long as the account exists. "Delete account" removes everything from the server at once and frees the name. If the account was banned for abuse, only the record of the ban stays (with the Google fingerprint, if one was linked), so that it cannot be got around. The progress on the phone itself stays.</p>'
       + '<h4>Your rights</h4><p>You can see, change or delete your data at any time from the Account screen, and unlink Google. Questions – through the game\'s page on GitHub.</p>',
     aboutT: 'About the game', abTag: 'A 3D climbing and jumping game',
-    abLead: 'In The Climbway there is only one way to go: up. Jump from ledge to ledge, climb towers, roofs, cliffs and branches, cross rivers, clouds and lava. Every map is a path of about 6–7 km, and some take you more than 1000 metres high. All it takes is a sure jump, a little patience and the wish to see what waits at the top.',
+    abLead: 'In The Climbway there is only one way to go: up. Jump from ledge to ledge, climb towers, roofs, cliffs and branches, cross rivers, clouds and lava. Every map is a path of 6 to 10 km, and some take you more than 1000 metres high. All it takes is a sure jump, a little patience and the wish to see what waits at the top.',
     abMaps: 'maps', abHeroes: 'heroes', abAch: 'trophies', abPlayers: 'players together',
-    abMapsT: 'Seven worlds',
+    abMapsT: 'The worlds',
     abModesT: 'Three modes',
     abModesD: '“Normal”: fall and you go on from the last flag. “Hardcore”: no flags and no power-ups, a fall costs you the whole climb. “Practice”: place your own points and pick a zone; it doesn’t count for records.',
     abHeroesT: 'Heroes', abHeroesD: 'Seven climbers – {h} – and six four-legged friends: {p}. The four-legged ones catch the edge by themselves when a jump falls short. People catch it and pull up too, but only if their hands touched the top of the edge while heading for it.',

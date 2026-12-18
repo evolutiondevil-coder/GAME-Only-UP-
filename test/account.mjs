@@ -141,6 +141,24 @@ ok(mergeProgress({ profile: { xp: 5, look: { hat: 'cap' } } }, null).profile.loo
   ok((await g('/acc/glink', { token: Q.token, body: { idToken: t1 } })).status === 200, 'now free for another account');
   await g('/acc/delete', { token: Q.token });
   ok(db2.prepare('SELECT COUNT(*) AS n FROM gl').get().n === 0, 'deleting the account removes the link');
+
+  // the browser: the server's page hands the token over, only to the game that knows the secret
+  const { createHash } = await import('node:crypto');
+  const sec = 'ab'.repeat(32), cc = createHash('sha256').update(sec).digest('hex');
+  const page = await c2.handle({ method: 'GET', path: '/acc/gweb', query: { c: cc }, now: Date.now(), ip: '6' });
+  ok(page.status === 200 && page.html.includes('"game-client"') && page.html.includes('accounts.google.com/gsi/client'), 'the sign-in page');
+  ok((await core.handle({ method: 'GET', path: '/acc/gweb', now: Date.now(), ip: '6' })).status === 503, 'no Google client: no page');
+  ok((await g('/acc/gget', { body: { s: sec } })).body.wait, 'nothing yet: wait');
+  ok((await g('/acc/gput', { body: { c: cc, idToken: 'abc' } })).status === 400, 'the page cannot hand in a bad token');
+  ok((await g('/acc/gput', { body: { c: 'zz', idToken: t1 } })).status === 400, 'a bad key');
+  ok((await g('/acc/gput', { body: { c: cc, idToken: t1 } })).status === 200, 'the page hands the token in');
+  ok(!(await g('/acc/gget', { body: { s: cc } })).body.idToken, 'the key alone does not give the token');
+  ok((await g('/acc/gget', { body: { s: 'cd'.repeat(32) } })).body.wait, 'another secret: nothing');
+  r = await g('/acc/gget', { body: { s: sec } });
+  ok(r.body.idToken === t1, 'the game takes the token');
+  ok((await g('/acc/gget', { body: { s: sec } })).body.wait, 'once only');
+  await g('/acc/gput', { body: { c: cc, idToken: t1 } });
+  ok((await c2.handle({ method: 'POST', path: '/acc/gget', body: { s: sec }, now: Date.now() + 400000, ip: '5.5.5.5' })).body.wait, 'kept a few minutes only');
 }
 
 // the leaderboards, who is playing, the administrators and bans (server/board.mjs)

@@ -47,8 +47,14 @@ export class Account {
   get renameAt() { return this.s.renameAt || 0; }
   /** the account is linked with a Google account */
   get google() { return !!this.s.google; }
-  /** Google sign-in can be offered (the Android app, the game's Google client set up) */
-  get googleOn() { return !!(this.url && this.gclient && typeof window !== 'undefined' && window.AndroidGoogle); }
+  /**
+   * Google sign-in can be offered (the game's Google client set up): the
+   * Android app through its own bridge, a browser through a page on the server
+   */
+  get googleOn() {
+    if (!this.url || !this.gclient || typeof window === 'undefined') return false;
+    return !!(window.AndroidGoogle || (window.open && window.crypto && window.crypto.subtle));
+  }
   /** a nickname has to be chosen (none yet, or the one chosen offline was taken meanwhile) */
   /** the account was deleted (from another phone): nothing is made again until a name is chosen */
   get gone() { return !!this.s.gone; }
@@ -258,12 +264,40 @@ export class Account {
   /** a Google ID token from the phone -> { idToken } | { error: 'cancel' | 'none' | 'fail' } */
   googleToken() {
     if (!this.googleOn) return Promise.resolve({ error: 'fail' });
+    if (!window.AndroidGoogle) return this.webToken();
     return new Promise((done) => {
       const end = (o) => { clearTimeout(timer); window.__googleSignIn = null; done(o); };
       const timer = setTimeout(() => end({ error: 'fail' }), 180000);
       window.__googleSignIn = (json) => { let o; try { o = JSON.parse(json); } catch { o = { error: 'fail' }; } end(o); };
       try { window.AndroidGoogle.signIn(this.gclient); } catch { end({ error: 'fail' }); }
     });
+  }
+  /**
+   * in a browser (the one-file game too, which has no web address Google
+   * knows): the server's sign-in page in a window of its own; it hands the
+   * token to the server under sha(a secret), and only this game knows the
+   * secret. (Called straight from a tap: the window is opened before any wait.)
+   */
+  async webToken() {
+    const w = window.open('about:blank', 'climbway-google', 'popup=yes,width=480,height=620');
+    if (!w) return { error: 'fail' };
+    const hex = (b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join('');
+    const s = hex(crypto.getRandomValues(new Uint8Array(32)));
+    try {
+      w.location.href = this.url + '/acc/gweb?c=' + hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+    } catch { try { w.close(); } catch { /* gone */ } return { error: 'fail' }; }
+    const until = Date.now() + 240000;
+    let shut = 0;
+    while (Date.now() < until) {
+      await new Promise((ok) => setTimeout(ok, 1500));
+      const r = await this.req('/acc/gget', { body: { s }, auth: false });
+      if (r.status === 200 && r.body.idToken) { try { w.close(); } catch { /* gone */ } return { idToken: r.body.idToken }; }
+      if (r.status === 400) break;
+      // the window closed: the token may still be on its way (a few more asks)
+      if (w.closed) { if (!shut) shut = Date.now(); else if (Date.now() - shut > 4500) return { error: 'cancel' }; }
+    }
+    try { w.close(); } catch { /* gone */ }
+    return { error: 'fail' };
   }
   /**
    * this phone into the account linked with a Google account (its own
