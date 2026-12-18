@@ -520,6 +520,20 @@ export class RealWorld {
       let { x: dx, z: dz } = this.flagOut(c);
       const nx = cp.nx - c.x, nz = cp.nz - c.z, nl = Math.hypot(nx, nz);
       if (nl > 0.1 && (dx * nx + dz * nz) / nl > 0.6) { dx = -nz / nl; dz = nx / nl; }
+      // (not into a bank or a rock wall: the pole on the ground's side turned until the cloth is clear)
+      if (typeof this.groundAt === 'function') {
+        const fits = (ux, uz) => {
+          const o = (c.shape === 'cyl' ? c.r : extentAlong(c, ux, uz)) - 0.35;
+          for (const k of [0, 0.7, 1.45]) if (this.groundAt(c.x + ux * o + ux * k, c.z + uz * o + uz * k) > cp.y + 0.25) return false;
+          return true;
+        };
+        if (!fits(dx, dz)) {
+          for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI, Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4]) {
+            const ux = dx * Math.cos(a) - dz * Math.sin(a), uz = dx * Math.sin(a) + dz * Math.cos(a);
+            if (fits(ux, uz)) { dx = ux; dz = uz; break; }
+          }
+        }
+      }
       const off = (c.shape === 'cyl' ? c.r : extentAlong(c, dx, dz)) - 0.35;
       const g = new THREE.Group();
       g.position.set(c.x + dx * off, cp.y, c.z + dz * off);

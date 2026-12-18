@@ -24,6 +24,7 @@ import { PLAN, smooth } from './jungleCourse.js';
 import { jungleParts, registerJungleMaterials } from './jungleParts.js';
 import { cableY } from './jungleHolds.js';
 import { mulberry32 } from '../rng.js';
+import { pathChecker } from '../real/limbs.js';
 
 const TAU = Math.PI * 2;
 const J = JUNGLE, W = J.WATER;
@@ -222,9 +223,9 @@ export class JungleWorld extends RealWorld {
       if (!c.render || c.kind === 'ground') continue;
       const top = c.y + c.hy;
       if (c.type === 'branch' || c.type === 'monkey' || c.type === 'nest') {
-        if (above(c) > 3) needs.push({ x: c.x, y: top - 0.55, z: c.z, under: true, r: c.br });
+        if (above(c) > 3) needs.push({ x: c.x, y: top - 0.55, z: c.z, under: true, r: c.br, own: c.id });
       } else if ((c.type === 'deck' || c.type === 'launch' || c.type === 'landing') && above(c) > 6) {
-        needs.push({ x: c.x, y: top + (c.type === 'landing' ? 4.2 : 3.6), z: c.z, over: true });
+        needs.push({ x: c.x, y: top + (c.type === 'landing' ? 4.2 : 3.6), z: c.z, over: true, own: c.id });
       }
     }
     for (const r of level.ropes) needs.push({ x: r.x, y: r.y, z: r.z, over: true, rope: r });
@@ -267,34 +268,56 @@ export class JungleWorld extends RealWorld {
     };
     const trunks = this.trunks = [];
     const limbs = [];
+    // a bough from a trunk to what it holds (it must not go through any other platform)
+    const pathOK = pathChecker(cols);
+    const limbOf = (t, nd) => {
+      const dx = nd.x - t.x, dz = nd.z - t.z, dl = Math.hypot(dx, dz) || 1;
+      const ux = dx / dl, uz = dz / dl;
+      const from = V(t.x + ux * t.r * 0.7, nd.y + (nd.under ? -1.6 : 0.4), t.z + uz * t.r * 0.7);
+      const to = nd.over ? V(nd.x + ux * 1.0, nd.y, nd.z + uz * 1.0) : V(nd.x, nd.y, nd.z);
+      const mid = from.clone().lerp(to, 0.55); mid.y += 0.5;
+      return { from, mid, to };
+    };
+    const limbOK = (t, nd) => {
+      const r = nd.under ? 0.34 : 0.26, l = limbOf(t, nd);
+      return pathOK(l.from, l.mid, r * 1.15, nd.own) && pathOK(l.mid, l.to, r, nd.own);
+    };
     for (const nd of needs) {
       const pr = C.project(nd.x, nd.z);
       const canopy = pr.s > PLAN.CANOPY - 60 && pr.s < PLAN.DESCENT + 40;
-      // the nearest giant tree that can reach
-      let best = null, bd = 14;
+      // the nearest giant tree that can reach, its bough clear of the rest
+      const near = [];
       for (const t of trunks) {
         const d = Math.hypot(t.x - nd.x, t.z - nd.z) - t.r;
-        if (d < bd && t.top > nd.y + 2) { bd = d; best = t; }
+        if (d < 14 && t.top > nd.y + 2) near.push([d, t]);
       }
+      near.sort((a, b) => a[0] - b[0]);
+      let best = null, spare = null;
+      for (const [, t] of near) if (limbOK(t, nd)) { best = t; break; }
       if (!best) {
+        // a new tree beside it (where its bough is clear), else the nearest one after all
         const f = C.frame(pr.s);
         const nx = -f.tz, nz = f.tx;
         const sides = pr.d > 0 ? [1, -1] : [-1, 1];
         const r = canopy ? 1.5 + rnd() * 0.8 : 0.9 + rnd() * 0.5;
+        const top = Math.max(nd.y + 7, canopy ? 50 + rnd() * 8 : nd.y + 9 + rnd() * 4);
         out: for (const dist of [5, 7, 9, 11, 13]) for (const sg of sides) for (const along of [0, -3, 3]) {
           const x = nd.x + nx * sg * dist + f.tx * along, z = nd.z + nz * sg * dist + f.tz * along;
           if (!clear(x, z, r)) continue;
-          best = { x, z, r, top: Math.max(nd.y + 7, canopy ? 50 + rnd() * 8 : nd.y + 9 + rnd() * 4), y0: this.groundAt(x, z) - 1.5, canopy };
-          trunks.push(best);
-          { const k = key(Math.floor(x / G), Math.floor(z / G)); if (!grid.has(k)) grid.set(k, []); grid.get(k).push({ x, z, r: r + 1.5 }); }
+          const t = { x, z, r, top, y0: this.groundAt(x, z) - 1.5, canopy };
+          if (!limbOK(t, nd)) { if (!spare) spare = t; continue; }
+          best = t;
           break out;
+        }
+        if (!best && near.length) best = near[0][1];
+        else if (!best) best = spare;
+        if (best && !trunks.includes(best)) {
+          trunks.push(best);
+          { const k = key(Math.floor(best.x / G), Math.floor(best.z / G)); if (!grid.has(k)) grid.set(k, []); grid.get(k).push({ x: best.x, z: best.z, r: best.r + 1.5 }); }
         }
       }
       if (!best) continue;
-      const dx = nd.x - best.x, dz = nd.z - best.z, dl = Math.hypot(dx, dz) || 1;
-      const ux = dx / dl, uz = dz / dl;
-      const from = V(best.x + ux * best.r * 0.7, nd.y + (nd.under ? -1.6 : 0.4), best.z + uz * best.r * 0.7);
-      const to = nd.over ? V(nd.x + ux * 1.0, nd.y, nd.z + uz * 1.0) : V(nd.x, nd.y, nd.z);
+      const { from, to } = limbOf(best, nd);
       limbs.push({ from, to, r: nd.under ? 0.34 : 0.26, t: best });
       if (nd.rope) nd.rope.limb = true;
     }
@@ -320,12 +343,16 @@ export class JungleWorld extends RealWorld {
       for (let k = 0; k < nr; k++) {
         const a = (k / nr) * TAU + t.x;
         const base = this.groundAt(t.x + Math.cos(a) * (t.r + 2.6), t.z + Math.sin(a) * (t.r + 2.6));
-        addGeo(s, this.uvTube(rod(V(t.x + Math.cos(a) * t.r * 0.6, t.y0 + 1.5 + h * 0.06, t.z + Math.sin(a) * t.r * 0.6), V(t.x + Math.cos(a) * (t.r + 2.6), base - 0.3, t.z + Math.sin(a) * (t.r + 2.6)), t.r * 0.32, 6), t.r * 0.3));
+        const ra = V(t.x + Math.cos(a) * t.r * 0.6, t.y0 + 1.5 + h * 0.06, t.z + Math.sin(a) * t.r * 0.6), rb = V(t.x + Math.cos(a) * (t.r + 2.6), base - 0.3, t.z + Math.sin(a) * (t.r + 2.6));
+        if (!pathOK(ra.clone().lerp(rb, 0.3), rb, t.r * 0.32)) continue;
+        addGeo(s, this.uvTube(rod(ra, rb, t.r * 0.32, 6), t.r * 0.3));
       }
       // a few boughs at the top, under the crown
       for (let k = 0; k < 4; k++) {
         const a = (k / 4) * TAU + t.z, L = 3 + t.r * 2;
-        addGeo(s, this.uvTube(rod(V(t.x, t.top - 3, t.z), V(t.x + Math.cos(a) * L, t.top + 1.5, t.z + Math.sin(a) * L), t.r * 0.25, 6), t.r * 0.25));
+        const ba = V(t.x, t.top - 3, t.z), bb = V(t.x + Math.cos(a) * L, t.top + 1.5, t.z + Math.sin(a) * L);
+        if (!pathOK(ba.clone().lerp(bb, t.r / L), bb, t.r * 0.25)) continue;
+        addGeo(s, this.uvTube(rod(ba, bb, t.r * 0.25, 6), t.r * 0.25));
       }
     }
     for (const l of limbs) {

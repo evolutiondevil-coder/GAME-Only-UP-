@@ -205,10 +205,14 @@ export function buildFurniture(level, mats, bat) {
         for (const [px, pz] of [[60, -34], [78, -34], [60, 34], [78, 34]]) b.add('paint:#1c1d22', at(box(4, hy * 2, 4, 0.3, [1, 1]), px, y, pz));
         for (const pz of [-34, 34]) b.add('paint:#1c1d22', at(box(22, 4, 4, 0.3, [1, 1]), 69, y1 - 2, pz));
         for (const px of [60, 78]) b.add('paint:#1c1d22', at(box(4, 4, 72, 0.3, [1, 1]), px, y1 - 2, 0));
-        for (const pz of [-34, 34]) b.add('paint:#c8302a', at(box(3, 4, 6, 0.3, [1, 1]), 60, y0 + 96, pz + (pz < 0 ? 4 : -4)));
-        // the barbell racked in it, a big plate at each end
-        b.add('metal:#c9ccd2', at(new THREE.CylinderGeometry(1.2, 1.2, 104, 16).rotateX(Math.PI / 2), 62, y0 + 100, 0));
-        for (const s of [-1, 1]) add(model('plate', [20, 3.2, 20], [62, y0 + 100, s * 44], { tint: PLATE[0], tilt: Math.PI / 2 }));
+        // the J-hooks: out of the front uprights' inner faces, a lip at the end
+        for (const pz of [-34, 34]) {
+          b.add('paint:#c8302a', at(box(5, 2.4, 3, 0.3, [1, 1]), 64.5, y0 + 97.6, pz));
+          b.add('paint:#c8302a', at(box(1, 3.2, 3, 0.2, [1, 1]), 67.9, y0 + 98.4, pz));
+        }
+        // the barbell racked on them (clear of the uprights), a big plate at each end
+        b.add('metal:#c9ccd2', at(new THREE.CylinderGeometry(1.2, 1.2, 104, 16).rotateX(Math.PI / 2), 66, y0 + 100, 0));
+        for (const s of [-1, 1]) add(model('plate', [10, 1.6, 10], [66, y0 + 100, s * 44], { tint: PLATE[0], tilt: Math.PI / 2 }));
         break;
       }
       case 'bigBench': add(model('bench', [hz, hy, hx], [x, y, z], { yaw: Math.PI / 2 })); break;
@@ -217,13 +221,15 @@ export function buildFurniture(level, mats, bat) {
         b.add('metal:#30333a', at(new THREE.CylinderGeometry(2, 2, hy * 2, 12), x, y, z));
         b.add('metal:#30333a', at(cylinder(r, 2, 0.3, [1, 1], 24), x, y0 + 1, z));
         for (let i = 0; i < 4; i++) {
-          const a = i * Math.PI / 2, pr = 18 - i * 2, py = y0 + 24 + (i % 2) * 34, d = 6;
-          add(model('plate', [pr, 2.6, pr], [x + Math.cos(a) * d, py, z + Math.sin(a) * d], { tint: PLATE[i], tilt: Math.PI / 2, yaw: -a + Math.PI / 2 }));
+          const a = i * Math.PI / 2, pr = 9.5 - i * 0.8, py = y0 + 22 + (i % 2) * 30, d = 4.6;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          b.add('metal:#30333a', at(new THREE.CylinderGeometry(0.9, 0.9, 7, 10).rotateZ(Math.PI / 2).rotateY(-a), x + ca * 4.5, py, z + sa * 4.5));
+          add(model('plate', [pr, 1.5, pr], [x + ca * d, py, z + sa * d], { tint: PLATE[i], tilt: Math.PI / 2, yaw: -a + Math.PI / 2 }));
         }
         break;
       }
       case 'leanPlate': {
-        for (const [dx, dz, pr, c] of [[-1, -8, 30, 1], [6.5, 10, 26, 2]]) add(model('plate', [pr, 3, pr], [x + dx, y0 + pr * 0.98, z + dz], { tint: PLATE[c], tilt: Math.PI / 2, yaw: Math.PI / 2 }));
+        for (const [px, pz, pr, c] of [[-H + 3.4, 34, 26, 1], [-H + 10, 48, 22, 2]]) add(model('plate', [pr, 3, pr], [px, y0 + pr, pz], { tint: PLATE[c], tilt: Math.PI / 2, yaw: Math.PI / 2 }));
         break;
       }
       case 'bigBarbell': {
@@ -234,16 +240,16 @@ export function buildFurniture(level, mats, bat) {
       }
       // ------------------------------------------------------------ 2. the cardio hall
       case 'bigTread': {
-        add(model('tread', [hx, 5, hz * 0.8], [x, y0 + 5, z + hz * 0.2]));
-        for (const s of [-1, 1]) b.add('metal:#5a5f68', at(box(1.6, 40, 2, 0.3, [1, 1]).rotateX(-0.2), x + s * (hx - 1), y0 + 24, z - hz + 4));
-        b.add('plastic:#2a2c30', at(box(hx * 2, 8, 6, 0.6, [1, 1]).rotateX(-0.5), x, y0 + 44, z - hz + 1));
-        b.add('screen', at(new THREE.PlaneGeometry(hx * 1.2, 5).rotateX(-0.5 - Math.PI / 2 + Math.PI / 2), x, y0 + 46.5, z - hz + 2.6));
+        add(model('tread', [hx * 0.97, 5, hz * 0.7], [x, y0 + 5, z + hz * 0.2]));
+        for (const s of [-1, 1]) b.add('metal:#5a5f68', at(box(1.6, 40, 2, 0.3, [1, 1]).rotateX(-0.2), x + s * (hx - 1), y0 + 24, z - hz + 8.5));
+        b.add('plastic:#2a2c30', at(box(hx * 2, 8, 6, 0.6, [1, 1]).rotateX(-0.5), x, y0 + 44, z - hz + 6));
+        b.add('screen', at(new THREE.PlaneGeometry(hx * 1.2, 5).rotateX(-0.5 - Math.PI / 2 + Math.PI / 2), x, y0 + 46.5, z - hz + 7.6));
         break;
       }
       case 'bigBike': add(model('bike', [hz * 1.4, hy, hx * 0.8], [x, y, z], { yaw: Math.PI / 2 })); break;
       case 'bigRower': {
         b.add('metal:#b8bcc2', at(box(4, 3, hz * 2, 0.3, [1, 1]), x, y0 + 4, z));
-        for (const s of [-1, 1]) b.add('plastic:#1c1d22', at(box(hx * 1.4, 4, 3, 0.3, [1, 1]), x, y0 + 2, z + s * (hz - 2)));
+        for (const s of [-1, 1]) b.add('plastic:#1c1d22', at(box(hx * 1.2, 4, 3, 0.3, [1, 1]), x, y0 + 2, z + s * (hz - (s < 0 ? 6 : 2))));
         add(model('rowseat', [6, 2.5, 5], [x, y0 + 8, z + 10]));
         b.add('plastic:#2a2c30', at(cylinder(9, 6, 0.5, [1, 1], 24).rotateZ(Math.PI / 2), x, y0 + 10, z - hz + 9));
         break;
@@ -280,7 +286,7 @@ export function buildFurniture(level, mats, bat) {
         }
         break;
       }
-      case 'bigPlyo': add(model('plyo', [hx, hy, hz], [x, y, z])); break;
+      case 'bigPlyo': add(model('plyo', [hx * 0.98, hy, hz * 0.98], [x, y, z])); break;
       case 'kbRack': {
         b.add('metal:#30333a', at(box(hx * 2, 2, hz * 2, 0.3, [1, 1]), x, y1 - 1, z));
         for (const s of [-1, 1]) b.add('metal:#30333a', at(box(hx * 2, hy * 2, 2, 0.3, [1, 1]), x, y, z + s * (hz - 1)));
@@ -290,10 +296,10 @@ export function buildFurniture(level, mats, bat) {
         }
         break;
       }
-      case 'leanTire': add(model('tire', [hz * 1.4, 7, hz * 1.4], [x + 6, y0 + hz * 1.36, z], { tilt: Math.PI / 2, yaw: Math.PI / 2 })); break;
+      case 'leanTire': add(model('tire', [hz * 1.4, 7, hz * 1.4], [x + 6, y0 + hz * 1.4 * 1.03, z], { tilt: Math.PI / 2, yaw: Math.PI / 2 })); break;
       case 'wallBall': {
         b.add('rubber:#26272c', at(new THREE.SphereGeometry(r, 24, 16), x, y0 + r, z));
-        b.add('rubber:#c8302a', at(new THREE.TorusGeometry(r, 0.35, 4, 32), x, y0 + r, z));
+        b.add('rubber:#c8302a', at(new THREE.TorusGeometry(r - 0.3, 0.35, 4, 32), x, y0 + r, z));
         break;
       }
       case 'climbRope': {

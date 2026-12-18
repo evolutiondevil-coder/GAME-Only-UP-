@@ -31,6 +31,7 @@ import { PLAN, smooth } from './townCourse.js';
 import { townParts, registerTownMaterials, BOARDS, PAINT } from './townParts.js';
 import { TOWN_MODELS as M } from './townModels.js';
 import { mulberry32 } from '../rng.js';
+import { pathChecker } from '../real/limbs.js';
 
 const TAU = Math.PI * 2;
 const T = TOWN, BED = T.GROUND, FOG_TOP = T.WATER;
@@ -267,7 +268,7 @@ export class TownWorld extends JungleWorld {
     const needs = [];
     for (const c of cols) {
       if (!c.render || c.kind === 'ground') continue;
-      if (c.type === 'branch' && c.y + c.hy - BED > 3) needs.push({ x: c.x, y: c.y + c.hy - 0.55, z: c.z, under: true });
+      if (c.type === 'branch' && c.y + c.hy - BED > 3) needs.push({ x: c.x, y: c.y + c.hy - 0.55, z: c.z, under: true, own: c.id });
     }
     for (const r of level.ropes) needs.push({ x: r.x, y: r.y, z: r.z, over: true, rope: r });
     for (const z of level.zips) {
@@ -290,32 +291,49 @@ export class TownWorld extends JungleWorld {
     this.treeGrid = { clear, put };
     const trunks = this.trunks;
     const limbs = [];
+    // a bough from a trunk to what it holds (it must not go through any other platform)
+    const pathOK = pathChecker(cols);
+    const limbOf = (t, nd) => {
+      const dx = nd.x - t.x, dz = nd.z - t.z, dl = Math.hypot(dx, dz) || 1;
+      const ux = dx / dl, uz = dz / dl;
+      const from = V(t.x + ux * t.r * 0.7, nd.y + (nd.under ? -1.4 : 0.4), t.z + uz * t.r * 0.7);
+      const to = nd.over ? V(nd.x + ux * 0.9, nd.y, nd.z + uz * 0.9) : V(nd.x, nd.y, nd.z);
+      const mid = from.clone().lerp(to, 0.55); mid.y += 0.4;
+      return { from, mid, to };
+    };
+    const limbOK = (t, nd) => {
+      const r = nd.under ? 0.3 : 0.2, l = limbOf(t, nd);
+      return pathOK(l.from, l.mid, r * 1.15, nd.own) && pathOK(l.mid, l.to, r, nd.own);
+    };
     for (const nd of needs) {
       const pr = C.project(nd.x, nd.z);
-      let best = null, bd = 12;
+      const near = [];
       for (const t of trunks) {
         const d = Math.hypot(t.x - nd.x, t.z - nd.z) - t.r;
-        if (d < bd && t.top > nd.y + 2) { bd = d; best = t; }
+        if (d < 12 && t.top > nd.y + 2) near.push([d, t]);
       }
+      near.sort((a, b) => a[0] - b[0]);
+      let best = null, spare = null;
+      for (const [, t] of near) if (limbOK(t, nd)) { best = t; break; }
       if (!best) {
         const f = C.frame(pr.s);
         const nx = -f.tz, nz = f.tx;
         const sides = pr.d > 0 ? [1, -1] : [-1, 1];
-        const r = 0.6 + rnd() * 0.35;
+        const r = 0.6 + rnd() * 0.35, top = nd.y + 6 + rnd() * 5;
         out: for (const dist of [5, 7, 9, 11]) for (const sg of sides) for (const along of [0, -3, 3]) {
           const x = nd.x + nx * sg * dist + f.tx * along, z = nd.z + nz * sg * dist + f.tz * along;
           if (!clear(x, z, r)) continue;
-          best = { x, z, r, top: nd.y + 6 + rnd() * 5, y0: this.groundAt(x, z) - 1.0 };
-          trunks.push(best);
-          put({ x, z, r: r + 1.5 });
+          const t = { x, z, r, top, y0: this.groundAt(x, z) - 1.0 };
+          if (!limbOK(t, nd)) { if (!spare) spare = t; continue; }
+          best = t;
           break out;
         }
+        if (!best && near.length) best = near[0][1];
+        else if (!best) best = spare;
+        if (best && !trunks.includes(best)) { trunks.push(best); put({ x: best.x, z: best.z, r: best.r + 1.5 }); }
       }
       if (!best) continue;
-      const dx = nd.x - best.x, dz = nd.z - best.z, dl = Math.hypot(dx, dz) || 1;
-      const ux = dx / dl, uz = dz / dl;
-      const from = V(best.x + ux * best.r * 0.7, nd.y + (nd.under ? -1.4 : 0.4), best.z + uz * best.r * 0.7);
-      const to = nd.over ? V(nd.x + ux * 0.9, nd.y, nd.z + uz * 0.9) : V(nd.x, nd.y, nd.z);
+      const { from, to } = limbOf(best, nd);
       limbs.push({ from, to, r: nd.under ? 0.3 : 0.2 });
       if (nd.rope) nd.rope.limb = true;
     }
@@ -337,8 +355,10 @@ export class TownWorld extends JungleWorld {
       for (let k = 0; k < 5; k++) {
         const a = (k / 5) * TAU + t.z, L = 2 + rnd() * 2.5, y = t.top - 3.5 + k * 0.6;
         const a0 = V(t.x, y, t.z), a1 = V(t.x + Math.cos(a) * L, y + 1.2 + rnd() * 1.5, t.z + Math.sin(a) * L);
-        batch.add(b, bark, this.uvTube(rod(a0, a1, t.r * 0.22, 5), 0.2));
         const a2 = a1.clone().add(V(Math.cos(a + 0.8) * L * 0.5, 0.8 + rnd(), Math.sin(a + 0.8) * L * 0.5));
+        // (none through a platform)
+        if (!pathOK(a0.clone().lerp(a1, Math.min(0.9, t.r / L)), a1, t.r * 0.22) || !pathOK(a1, a2, t.r * 0.1)) continue;
+        batch.add(b, bark, this.uvTube(rod(a0, a1, t.r * 0.22, 5), 0.2));
         batch.add(b, bark, this.uvTube(rod(a1, a2, t.r * 0.1, 4), 0.1));
       }
     }
