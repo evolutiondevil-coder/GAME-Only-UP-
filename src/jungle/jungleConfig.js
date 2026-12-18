@@ -25,7 +25,7 @@ export function JS(s) {
 
 export const JUNGLE = Object.freeze({
   SEED: 0x6a756e67,
-  VERSION: 2,             // 2: six kilometres long
+  VERSION: 3,             // 2: six kilometres long; 3: wider gaps between the steps
   S_END: JS(2460),        // the temple's top (the goal)
   CP_EVERY: 50,           // a flag about this often along the way
   WATER: 0,               // the river, the swamp and the temple's moat

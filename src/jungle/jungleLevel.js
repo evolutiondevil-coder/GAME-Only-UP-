@@ -21,15 +21,15 @@ const BED = W - 1.6;
 const D2R = Math.PI / 180;
 
 export const JUNGLE_ZONES = [
-  { id: 0, key: 'j1', s0: J.ZONES[0].s0, color: 0x9be35a, gap: [1.0, 1.7],
+  { id: 0, key: 'j1', s0: J.ZONES[0].s0, color: 0x9be35a, gap: [1.45, 2.15],
     types: [['rock', 4], ['stump', 3], ['bamboo', 3], ['pole', 2], ['lily', 3], ['leaf', 1], ['mush', 1], ['log', 1]] },
-  { id: 1, key: 'j2', s0: J.ZONES[1].s0, color: 0x6fd46a, gap: [1.0, 1.75],
+  { id: 1, key: 'j2', s0: J.ZONES[1].s0, color: 0x6fd46a, gap: [1.45, 2.2],
     types: [['branch', 4], ['nest', 3], ['deck', 2], ['fungus', 3], ['leaf', 2], ['mush', 1]] },
-  { id: 2, key: 'j3', s0: J.ZONES[2].s0, color: 0x6fc8e8, gap: [1.0, 1.7],
+  { id: 2, key: 'j3', s0: J.ZONES[2].s0, color: 0x6fc8e8, gap: [1.45, 2.15],
     types: [['wet', 3], ['turtle', 3], ['croc', 2], ['hippo', 2], ['lily', 2], ['root', 2], ['raft', 1], ['log', 1], ['mush', 1]] },
-  { id: 3, key: 'j4', s0: J.ZONES[3].s0, color: 0xc8a8ff, gap: [1.0, 1.75],
+  { id: 3, key: 'j4', s0: J.ZONES[3].s0, color: 0xc8a8ff, gap: [1.45, 2.2],
     types: [['ruin', 4], ['crumble', 2], ['pillar', 2], ['spin', 1], ['glow', 2], ['root', 1]] },
-  { id: 4, key: 'j5', s0: J.ZONES[4].s0, color: 0xffd34d, gap: [1.0, 1.75],
+  { id: 4, key: 'j5', s0: J.ZONES[4].s0, color: 0xffd34d, gap: [1.45, 2.2],
     types: [['block', 4], ['statue', 2], ['goldspin', 1], ['slide', 2], ['crumble', 1], ['pillar', 1], ['glow', 1]] },
 ];
 export const jungleZone = (s) => jungleZoneAt(s);
@@ -390,8 +390,8 @@ function buildJungle(seed, opts) {
     if (top - cur.top < -dropMax - 0.01 && !afterBounce) return null;
     const rise = top - cur.top;
     let g0 = o.gap0, g1 = o.gap1;
-    if (o.tutorial) { g0 = 0.6; g1 = 1.3; }
-    if (type === 'checkpoint' || type === 'goal' || type === 'stair') g1 = Math.min(g1, 1.4);
+    if (o.tutorial) { g0 = 1.1; g1 = 1.7; }
+    if (type === 'checkpoint' || type === 'goal' || type === 'stair') g1 = Math.min(g1, 1.8);
     let gmax;
     // a leaf throws you less high than a mushroom: a little less far from it, or a slower hero falls short
     if (afterBounce) { g0 = 0.8; gmax = afterBounce === 'leaf' ? 1.55 : 1.8; }
@@ -401,7 +401,7 @@ function buildJungle(seed, opts) {
     if (type === 'branch' || type === 'log' || type === 'croc') gmax -= 0.1;
     if (cur.slip) gmax -= 0.4;
     if (cur.small) gmax -= 0.15;
-    const gap = o.fixedGap !== undefined ? o.fixedGap : rr(g0, Math.max(g0, gmax));
+    const gap = o.fixedGap !== undefined ? o.fixedGap : rr(Math.max(0.6, Math.min(g0, gmax)), Math.max(0.6, gmax));
     const dd = e0 + gap + ext;
     const ax = cur.x + dir.x * dd, az = cur.z + dir.z * dd;
     const pa = course.project(ax, az);

@@ -12,7 +12,7 @@ import { JUNGLE } from '../jungle/jungleConfig.js';
 
 export const TOWN = Object.freeze({
   SEED: 0x746f776e,
-  VERSION: 1,
+  VERSION: 2,   // 2: wider gaps between the steps
   S_END: 9200,            // the radio mast's top (the goal)
   CP_EVERY: 55,           // a flag about this often along the way
   WATER: 0,               // the top of the fog (the name the jungle's code knows it by)

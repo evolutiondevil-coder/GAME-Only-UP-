@@ -8,7 +8,7 @@
 
 export const VOLCANO = Object.freeze({
   // the layout's version: changing it makes old runs and ghosts of this map invalid
-  VERSION: 1,
+  VERSION: 2,   // 2: wider gaps between the steps
   SEED: 0x7a1c0de5,
 
   // ---------------------------------------------------------------- the zones
@@ -37,11 +37,11 @@ export const VOLCANO = Object.freeze({
   RING: Object.freeze({ S: 27, WAVE: 6 }),
   // per zone: gap between edges (m), rise per step (m), platform types (weights)
   ZONE_SET: Object.freeze([
-    Object.freeze({ gap: [0.9, 2.0], rise: [0.3, 0.82], types: [['mossy', 4], ['ruin', 3], ['branch', 3], ['stump', 2], ['wetstone', 2], ['vine', 2.5], ['flower', 1.2], ['idol', 1.5], ['slab', 2]] }),
-    Object.freeze({ gap: [0.9, 2.0], rise: [0.3, 0.8], types: [['basalt', 5], ['crust', 3], ['scoria', 3], ['slab', 1.5], ['hexcol', 1.5], ['chain', 1]] }),
-    Object.freeze({ gap: [0.9, 1.95], rise: [0.28, 0.76], types: [['obsidian', 4], ['shard', 3], ['hexcol', 3], ['basalt', 2], ['spinner', 2], ['crust', 1.5]] }),
-    Object.freeze({ gap: [0.9, 1.9], rise: [0.28, 0.76], types: [['ashrock', 4], ['pumice', 3], ['crust', 2.5], ['scoria', 2], ['chain', 2], ['hexcol', 1]] }),
-    Object.freeze({ gap: [0.9, 1.85], rise: [0.28, 0.74], types: [['dome', 3], ['float', 3.5], ['obsidian', 2], ['chain', 2], ['spinner', 2], ['crust', 1.5]] }),
+    Object.freeze({ gap: [1.45, 2.4], rise: [0.3, 0.82], types: [['mossy', 4], ['ruin', 3], ['branch', 3], ['stump', 2], ['wetstone', 2], ['vine', 2.5], ['flower', 1.2], ['idol', 1.5], ['slab', 2]] }),
+    Object.freeze({ gap: [1.45, 2.4], rise: [0.3, 0.8], types: [['basalt', 5], ['crust', 3], ['scoria', 3], ['slab', 1.5], ['hexcol', 1.5], ['chain', 1]] }),
+    Object.freeze({ gap: [1.45, 2.4], rise: [0.28, 0.76], types: [['obsidian', 4], ['shard', 3], ['hexcol', 3], ['basalt', 2], ['spinner', 2], ['crust', 1.5]] }),
+    Object.freeze({ gap: [1.45, 2.35], rise: [0.28, 0.76], types: [['ashrock', 4], ['pumice', 3], ['crust', 2.5], ['scoria', 2], ['chain', 2], ['hexcol', 1]] }),
+    Object.freeze({ gap: [1.45, 2.3], rise: [0.28, 0.74], types: [['dome', 3], ['float', 3.5], ['obsidian', 2], ['chain', 2], ['spinner', 2], ['crust', 1.5]] }),
   ]),
 
   // ---------------------------------------------------------------- mechanics

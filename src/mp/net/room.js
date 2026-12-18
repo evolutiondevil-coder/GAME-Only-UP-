@@ -33,8 +33,9 @@
 // 10: points, series and looks: older games would not count or show them;
 // 11: players drawn on the moving platforms they stand on, a hand up (your flag) to a friend behind;
 // 12: the Titan's gym: older games do not have the map;
-// 13: the town: older games do not have the map)
-export const PROTO = 13;
+// 13: the town: older games do not have the map;
+// 14: wider gaps between the steps on every map: older games lay them otherwise)
+export const PROTO = 14;
 export const MAX_PLAYERS = 4;
 export const GRACE_MS = 20000;   // a dropped player keeps the seat this long
 

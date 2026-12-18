@@ -18,15 +18,15 @@ export const SPIRE_H = SUMMIT_Y - 6;  // the spire's roof, just under the summit
 export const LEVEL_SEED = 0x5eed2026;
 
 export const ZONES = [
-  { id: 0, key: 'z1', y0: 0, color: 0x00e5ff, gap: [0.8, 2.0], rise: [0.35, 1.0],
+  { id: 0, key: 'z1', y0: 0, color: 0x00e5ff, gap: [1.45, 2.4], rise: [0.35, 1.0],
     types: [['pad', 5], ['disc', 4], ['beam', 1]] },
-  { id: 1, key: 'z2', y0: TY(42), color: 0xff2bd6, gap: [0.9, 2.1], rise: [0.3, 0.95],
+  { id: 1, key: 'z2', y0: TY(42), color: 0xff2bd6, gap: [1.45, 2.4], rise: [0.3, 0.95],
     types: [['beam', 6], ['pole', 3], ['pad', 1]] },
-  { id: 2, key: 'z3', y0: TY(86), color: 0xb4ff1f, gap: [0.9, 2.0], rise: [0.3, 0.8],
+  { id: 2, key: 'z3', y0: TY(86), color: 0xb4ff1f, gap: [1.45, 2.4], rise: [0.3, 0.8],
     types: [['mover', 4], ['elevator', 2], ['disc', 2], ['beam', 2]] },
-  { id: 3, key: 'z4', y0: TY(130), color: 0xff8c1a, gap: [0.9, 1.9], rise: [0.3, 0.8],
+  { id: 3, key: 'z4', y0: TY(130), color: 0xff8c1a, gap: [1.45, 2.35], rise: [0.3, 0.8],
     types: [['bar', 3], ['sweeper', 3], ['spin', 2], ['pole', 2], ['disc', 1]] },
-  { id: 4, key: 'z5', y0: TY(175), color: 0xff3b6b, gap: [0.9, 1.9], rise: [0.3, 0.8],
+  { id: 4, key: 'z5', y0: TY(175), color: 0xff3b6b, gap: [1.45, 2.35], rise: [0.3, 0.8],
     types: [['blink', 4], ['crumble', 3], ['bounce', 2], ['beam', 1]] },
 ];
 
@@ -148,16 +148,16 @@ function chooseDir(cur, attempt, rnd) {
 function build(type, cur, dir, zone, rnd, ctx) {
   const rr = (a, b) => a + (b - a) * rnd();
   let rise0 = zone.rise[0], rise1 = zone.rise[1], gap0 = zone.gap[0], gap1 = zone.gap[1];
-  if (ctx.tutorial) { rise0 = 0.35; rise1 = 0.75; gap0 = 0.6; gap1 = 1.3; }
+  if (ctx.tutorial) { rise0 = 0.35; rise1 = 0.75; gap0 = 1.1; gap1 = 1.7; }
   if (ctx.afterBounce) { rise0 = 3.8; rise1 = 4.5; gap0 = 0.8; gap1 = 1.8; }
   if (type === 'elevator' || type === 'bounce') { rise0 = 0.2; rise1 = 0.5; }
-  if (type === 'checkpoint' || type === 'goal') { rise0 = 0.3; rise1 = 0.7; gap1 = Math.min(gap1, 1.6); }
+  if (type === 'checkpoint' || type === 'goal') { rise0 = 0.3; rise1 = 0.7; gap1 = Math.min(gap1, 1.95); }
   const rise = rr(rise0, rise1);
   let gmax = ctx.afterBounce ? gap1 : Math.min(gap1, 2.9 - 0.55 * rise);
   if (type === 'pole') gmax -= 0.2;
   if (type === 'beam') gmax -= 0.15;
   if (type === 'bar' || type === 'spin') gmax -= 0.25;
-  const gap = rr(gap0, Math.max(gap0, gmax));
+  const gap = rr(Math.max(0.6, Math.min(gap0, gmax)), Math.max(0.6, gmax));
   const e0 = extentAlong(cur, dir.x, dir.z);
   const top = cur.top + rise;
   const yaw = Math.atan2(dir.x, dir.z);

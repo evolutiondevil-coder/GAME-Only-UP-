@@ -162,7 +162,7 @@ const store = PREFIX ? {
 } : baseStore;
 // a changed map (the river re-laid with bigger pads; all three made half as
 // long again): old saved runs and ghosts no longer fit it
-const LEVEL_VERSION = RIVER ? 6 : JLIKE ? JCFG.VERSION : ROUTE ? 3 : SKY ? SKY_CFG.VERSION : HOUSE ? HOUSE_CFG.VERSION : GYM ? GYM_CFG.VERSION : VOLCANO ? VOLCANO_CFG.VERSION : TOWER_VERSION;   // river 4, city 2: half as long again; river 5: the tree, the falls and the pillar re-laid; river 6, city 3, jungle 2: about 6 km each
+const LEVEL_VERSION = RIVER ? 7 : JLIKE ? JCFG.VERSION : ROUTE ? 4 : SKY ? SKY_CFG.VERSION : HOUSE ? HOUSE_CFG.VERSION : GYM ? GYM_CFG.VERSION : VOLCANO ? VOLCANO_CFG.VERSION : TOWER_VERSION;   // river 4, city 2: half as long again; river 5: the tree, the falls and the pillar re-laid; river 6, city 3, jungle 2: about 6 km each; river 7, city 4 and every other map one up: wider gaps between the steps
 
 const records = store.load('records', null) || { v: LEVEL_VERSION, height: { normal: 0, hardcore: 0 }, time: { normal: 0, hardcore: 0 } };
 records.splits = records.splits || { normal: null, hardcore: null };
@@ -1715,15 +1715,17 @@ function updatePwHud() {
 }
 
 let pwToastTimer = 0;
+const pwToldOf = new Set();   // (what a power does is told the first time it is taken in a session; then only its name)
 function pwToast(id) {
-  const p = POWER[id], el = $('pw-toast');
+  const p = POWER[id], el = $('pw-toast'), first = !pwToldOf.has(id);
+  pwToldOf.add(id);
   el.style.setProperty('--c', p.color);
   el.querySelector('img').src = iconURL(id);
   el.querySelector('b').textContent = t('pw_' + id);
-  el.querySelector('small').textContent = t('pw_' + id + '_d');
+  el.querySelector('small').textContent = first ? t('pw_' + id + '_d') : '';
   el.classList.add('show');
   clearTimeout(pwToastTimer);
-  pwToastTimer = setTimeout(() => el.classList.remove('show'), 3400);
+  pwToastTimer = setTimeout(() => el.classList.remove('show'), first ? 3000 : 1600);
 }
 
 function updateHud() {

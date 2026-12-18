@@ -98,10 +98,10 @@ function build(type, cur, dir, zi, rnd, ctx) {
   const kind = type === 'checkpoint' ? 'checkpoint' : KIND_OF[type] || 'static';
   const rr = (a, b) => a + (b - a) * rnd();
   let rise0 = R.rise[0], rise1 = R.rise[1], gap0 = R.gap[0], gap1 = R.gap[1];
-  if (ctx.tutorial) { rise0 = 0.35; rise1 = 0.75; gap0 = 0.6; gap1 = 1.3; }
+  if (ctx.tutorial) { rise0 = 0.35; rise1 = 0.75; gap0 = 1.1; gap1 = 1.7; }
   if (ctx.afterBounce) { rise0 = 3.8; rise1 = 4.5; gap0 = 0.8; gap1 = 1.8; }
   if (kind === 'elevator' || kind === 'bounce') { rise0 = 0.2; rise1 = 0.5; }
-  if (kind === 'checkpoint') { rise0 = 0.3; rise1 = 0.7; gap1 = Math.min(gap1, 1.6); }
+  if (kind === 'checkpoint') { rise0 = 0.3; rise1 = 0.7; gap1 = Math.min(gap1, 1.95); }
   // (off a wet towel, or a treadmill that pulls you back, the run-up is short)
   if (ctx.afterSlow) gap1 = Math.min(gap1, 1.35);
   const rise = rr(rise0, rise1);
@@ -110,7 +110,7 @@ function build(type, cur, dir, zi, rnd, ctx) {
   if (BEAM.has(type)) gmax -= 0.15;
   if (kind === 'bar' || kind === 'spin') gmax -= 0.25;
   if (kind === 'pendulum') gmax -= 0.3;
-  const gap = rr(gap0, Math.max(gap0, gmax));
+  const gap = rr(Math.max(0.6, Math.min(gap0, gmax)), Math.max(0.6, gmax));
   const e0 = extentAlong(cur, dir.x, dir.z);
   const top = cur.top + rise;
   const yaw = Math.atan2(dir.x, dir.z);

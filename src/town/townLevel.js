@@ -26,19 +26,19 @@ const BED = J.GROUND;
 const D2R = Math.PI / 180;
 
 export const TOWN_ZONES = [
-  { id: 0, key: 't1', s0: J.ZONES[0].s0, color: 0x9aa4b0, gap: [1.0, 1.7],
+  { id: 0, key: 't1', s0: J.ZONES[0].s0, color: 0x9aa4b0, gap: [1.45, 2.15],
     types: [['car', 4], ['van', 2], ['truck', 2], ['stump', 3], ['post', 2], ['logpile', 2], ['crates', 1], ['sign', 1]] },
-  { id: 1, key: 't2', s0: J.ZONES[1].s0, color: 0xd8b070, gap: [1.0, 1.75],
+  { id: 1, key: 't2', s0: J.ZONES[1].s0, color: 0xd8b070, gap: [1.45, 2.2],
     types: [['car', 3], ['van', 2], ['truck', 1], ['bus', 1], ['awning', 3], ['roof', 3], ['lamp', 2], ['crates', 1], ['cart', 1], ['sign', 1]] },
-  { id: 2, key: 't3', s0: J.ZONES[2].s0, color: 0xa8c890, gap: [1.0, 1.75],
+  { id: 2, key: 't3', s0: J.ZONES[2].s0, color: 0xa8c890, gap: [1.45, 2.2],
     types: [['ridge', 3], ['porch', 3], ['roof', 1], ['shed', 2], ['tramp', 3], ['spin', 1], ['post', 1], ['car', 1], ['rotten', 1], ['deck', 1]] },
-  { id: 3, key: 't4', s0: J.ZONES[3].s0, color: 0xb0b0c8, gap: [1.0, 1.7],
+  { id: 3, key: 't4', s0: J.ZONES[3].s0, color: 0xb0b0c8, gap: [1.45, 2.15],
     types: [['tomb', 4], ['crypt', 3], ['pillar', 2], ['stump', 1], ['rotten', 2], ['branch', 1]] },
-  { id: 4, key: 't5', s0: J.ZONES[4].s0, color: 0x7fa070, gap: [1.0, 1.75],
+  { id: 4, key: 't5', s0: J.ZONES[4].s0, color: 0x7fa070, gap: [1.45, 2.2],
     types: [['stump', 3], ['rock', 3], ['branch', 3], ['deck', 2], ['logpile', 2], ['rotten', 1], ['bus', 1], ['car', 1]] },
-  { id: 5, key: 't6', s0: J.ZONES[5].s0, color: 0xc89a60, gap: [1.0, 1.75],
+  { id: 5, key: 't6', s0: J.ZONES[5].s0, color: 0xc89a60, gap: [1.45, 2.2],
     types: [['logpile', 4], ['crates', 2], ['shed', 2], ['deck', 1], ['cart', 2], ['spin', 1], ['rotten', 2], ['tank', 1]] },
-  { id: 6, key: 't7', s0: J.ZONES[6].s0, color: 0xe0a0a0, gap: [1.0, 1.75],
+  { id: 6, key: 't7', s0: J.ZONES[6].s0, color: 0xe0a0a0, gap: [1.45, 2.2],
     types: [['grate', 4], ['roof', 1], ['tank', 2], ['pillar', 2], ['crates', 1], ['rotten', 1], ['spin', 1]] },
 ];
 export const townZone = (s) => townZoneAt(s);
@@ -386,8 +386,8 @@ function buildTown(seed, opts) {
     const ext = shape === 'cyl' ? r : hz;
     const rise = top - cur.top;
     let g0 = o.gap0, g1 = o.gap1;
-    if (o.tutorial) { g0 = 0.6; g1 = 1.3; }
-    if (type === 'checkpoint' || type === 'goal' || type === 'stair') g1 = Math.min(g1, 1.4);
+    if (o.tutorial) { g0 = 1.1; g1 = 1.7; }
+    if (type === 'checkpoint' || type === 'goal' || type === 'stair') g1 = Math.min(g1, 1.8);
     let gmax;
     if (afterBounce) { g0 = 0.8; gmax = 1.55; }
     else if (rise >= 0) gmax = Math.min(g1, 2.5 - 0.55 * rise);
@@ -396,7 +396,7 @@ function buildTown(seed, opts) {
     if (type === 'branch' || type === 'ridge' || type === 'sign') gmax -= 0.1;
     if (cur.slip) gmax -= 0.4;
     if (cur.small) gmax -= 0.15;
-    const gap = o.fixedGap !== undefined ? o.fixedGap : rr(g0, Math.max(g0, gmax));
+    const gap = o.fixedGap !== undefined ? o.fixedGap : rr(Math.max(0.6, Math.min(g0, gmax)), Math.max(0.6, gmax));
     const dd = e0 + gap + ext;
     const ax = cur.x + dir.x * dd, az = cur.z + dir.z * dd;
     const pa = course.project(ax, az);

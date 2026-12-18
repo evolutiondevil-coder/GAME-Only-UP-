@@ -12,11 +12,11 @@ import { Course, PLAN, RS, smooth } from './course.js';
 export const RIVER_SEED = 0x7a11e5;
 
 export const RIVER_ZONES = [
-  { id: 0, key: 'v1', s0: 0, color: 0x6fd0ff, gap: [1.0, 1.7], types: [['stone', 5], ['lily', 3], ['post', 2], ['log', 2]] },
-  { id: 1, key: 'v2', s0: PLAN.LAKE_END, color: 0x8fe36a, gap: [1.0, 1.75], types: [['stone', 4], ['sinkstone', 3], ['raft', 2], ['post', 2], ['lily', 1]] },
-  { id: 2, key: 'v3', s0: PLAN.RAPIDS, color: 0x5fb8e8, gap: [1.0, 1.7], types: [['wet', 5], ['stone', 2], ['sinkstone', 2], ['log', 2]] },
-  { id: 3, key: 'v4', s0: PLAN.FOREST, color: 0xb5d86a, gap: [1.0, 1.7], types: [['stump', 4], ['trunk', 3], ['mush', 2], ['lily', 1], ['stone', 1]] },
-  { id: 4, key: 'v5', s0: PLAN.POOL, color: 0x9fe8ff, gap: [1.0, 1.7], types: [['wet', 3], ['stone', 3], ['sinkstone', 2], ['lily', 1]] },
+  { id: 0, key: 'v1', s0: 0, color: 0x6fd0ff, gap: [1.45, 2.15], types: [['stone', 5], ['lily', 3], ['post', 2], ['log', 2]] },
+  { id: 1, key: 'v2', s0: PLAN.LAKE_END, color: 0x8fe36a, gap: [1.45, 2.2], types: [['stone', 4], ['sinkstone', 3], ['raft', 2], ['post', 2], ['lily', 1]] },
+  { id: 2, key: 'v3', s0: PLAN.RAPIDS, color: 0x5fb8e8, gap: [1.45, 2.15], types: [['wet', 5], ['stone', 2], ['sinkstone', 2], ['log', 2]] },
+  { id: 3, key: 'v4', s0: PLAN.FOREST, color: 0xb5d86a, gap: [1.45, 2.15], types: [['stump', 4], ['trunk', 3], ['mush', 2], ['lily', 1], ['stone', 1]] },
+  { id: 4, key: 'v5', s0: PLAN.POOL, color: 0x9fe8ff, gap: [1.45, 2.15], types: [['wet', 3], ['stone', 3], ['sinkstone', 2], ['lily', 1]] },
 ];
 export function riverZoneAt(s) {
   let z = 0;
@@ -218,8 +218,8 @@ function buildRiver(seed) {
     const rise = top - cur.top;
     if (o.tutorial) { /* keep it gentle */ }
     let g0 = o.gap0, g1 = o.gap1;
-    if (o.tutorial) { g0 = 0.6; g1 = 1.3; }
-    if (type === 'checkpoint' || type === 'goal') g1 = Math.min(g1, 1.6);
+    if (o.tutorial) { g0 = 1.1; g1 = 1.7; }
+    if (type === 'checkpoint' || type === 'goal') g1 = Math.min(g1, 1.85);
     let gmax;
     if (afterBounce) { g0 = 0.8; gmax = 1.8; }
     else if (rise >= 0) gmax = Math.min(g1, 2.5 - 0.55 * rise);
@@ -228,7 +228,7 @@ function buildRiver(seed) {
     if (type === 'log' || type === 'trunk') gmax -= 0.1;
     if (cur.slip) gmax -= 0.45;
     if (cur.small) gmax -= 0.15;
-    const gap = o.fixedGap !== undefined ? o.fixedGap : rr(g0, Math.max(g0, gmax));
+    const gap = o.fixedGap !== undefined ? o.fixedGap : rr(Math.max(0.6, Math.min(g0, gmax)), Math.max(0.6, gmax));
     const dd = e0 + gap + ext;
     const ax = cur.x + dir.x * dd, az = cur.z + dir.z * dd;
     const pa = course.project(ax, az);

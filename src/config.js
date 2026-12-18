@@ -36,7 +36,7 @@ export const CRUMBLE_DELAY = 0.7;
 export const CRUMBLE_RESPAWN = 3.5;
 export const RESPAWN_DROP = 8;     // normal mode: respawn when this far below checkpoint
 export const FALL_MSG_DROP = 8;    // show "-N m" when a fall is at least this big
-export const LEVEL_VERSION = 7;  // 7: the tower is 1000 m tall
+export const LEVEL_VERSION = 8;  // 7: the tower is 1000 m tall; 8: wider gaps between the steps
 export const TAU = Math.PI * 2;
 
 // Pattern ids used by the platform shader.

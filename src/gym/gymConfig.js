@@ -7,7 +7,7 @@
 
 export const GYM = Object.freeze({
   // the layout's version: changing it makes old runs and ghosts of this map invalid
-  VERSION: 1,
+  VERSION: 2,   // 2: wider gaps between the steps
   SEED: 0x71a2026b,
 
   // ---------------------------------------------------------------- the halls
@@ -38,11 +38,11 @@ export const GYM = Object.freeze({
   ROOF_LOOP: Object.freeze({ S0: 42, S1: 16, WAVE: 2.5 }),
   // per hall: gap between edges (m), rise per step (m), platform types (weights)
   ROOMS: Object.freeze([
-    Object.freeze({ gap: [0.9, 2.0], rise: [0.3, 0.82], types: [['plate', 4], ['bench', 3], ['dumbbell', 3], ['stack', 2], ['chalk', 2.5], ['bosu', 1], ['smith', 2], ['swing', 2.5]] }),
-    Object.freeze({ gap: [0.9, 2.0], rise: [0.3, 0.8], types: [['tread', 4], ['step', 3], ['shaker', 2.5], ['flywheel', 2.5], ['rower', 3], ['towel', 1.5], ['monitor', 2], ['bosu', 0.8]] }),
-    Object.freeze({ gap: [0.9, 1.95], rise: [0.28, 0.76], types: [['plyo', 4], ['tire', 3], ['beam', 3], ['sandbag', 2.5], ['tramp', 1], ['rope', 1.5], ['trx', 2.5], ['cable', 2]] }),
-    Object.freeze({ gap: [0.9, 1.9], rise: [0.28, 0.76], types: [['tatami', 4], ['stool', 3], ['belt', 2], ['bag', 2.5], ['reflex', 2], ['mitt', 1], ['timer', 2], ['wraps', 2]] }),
-    Object.freeze({ gap: [0.9, 1.85], rise: [0.28, 0.74], types: [['medal', 3], ['kick', 3], ['lounger', 2.5], ['scale', 2], ['float', 1], ['hurdle', 2], ['pbar', 2.5], ['neon', 1.5]] }),
+    Object.freeze({ gap: [1.45, 2.4], rise: [0.3, 0.82], types: [['plate', 4], ['bench', 3], ['dumbbell', 3], ['stack', 2], ['chalk', 2.5], ['bosu', 1], ['smith', 2], ['swing', 2.5]] }),
+    Object.freeze({ gap: [1.45, 2.4], rise: [0.3, 0.8], types: [['tread', 4], ['step', 3], ['shaker', 2.5], ['flywheel', 2.5], ['rower', 3], ['towel', 1.5], ['monitor', 2], ['bosu', 0.8]] }),
+    Object.freeze({ gap: [1.45, 2.4], rise: [0.28, 0.76], types: [['plyo', 4], ['tire', 3], ['beam', 3], ['sandbag', 2.5], ['tramp', 1], ['rope', 1.5], ['trx', 2.5], ['cable', 2]] }),
+    Object.freeze({ gap: [1.45, 2.35], rise: [0.28, 0.76], types: [['tatami', 4], ['stool', 3], ['belt', 2], ['bag', 2.5], ['reflex', 2], ['mitt', 1], ['timer', 2], ['wraps', 2]] }),
+    Object.freeze({ gap: [1.45, 2.3], rise: [0.28, 0.74], types: [['medal', 3], ['kick', 3], ['lounger', 2.5], ['scale', 2], ['float', 1], ['hurdle', 2], ['pbar', 2.5], ['neon', 1.5]] }),
   ]),
 
   // ---------------------------------------------------------------- mechanics

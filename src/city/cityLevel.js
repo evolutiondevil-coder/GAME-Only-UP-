@@ -18,11 +18,11 @@ export const CITY_BPM = 112;
 export const BEAT = 60 / CITY_BPM;
 
 export const CITY_ZONES = [
-  { id: 0, key: 'c1', s0: 0, color: 0x29f6ff, gap: [1.15, 2.05], types: [['chimney', 3], ['mast', 2], ['pad', 2]] },
-  { id: 1, key: 'c2', s0: CPLAN.AVENUE, color: 0xff2bd6, gap: [1.15, 2.05], types: [['board', 3], ['sign', 3], ['car', 3], ['drone', 2], ['pad', 1], ['boost', 1]] },
-  { id: 2, key: 'c3', s0: CPLAN.SKYWAY, color: 0xb4ff1f, gap: [1.15, 2.0], types: [['deck', 3], ['car', 3], ['drone', 2], ['pad', 1], ['boost', 2]] },
-  { id: 3, key: 'c4', s0: CPLAN.BEAT, color: 0xff8c1a, gap: [1.15, 1.95], types: [['beat', 5], ['pad', 2], ['speaker', 1], ['drone', 1]] },
-  { id: 4, key: 'c5', s0: CPLAN.ZENITH, color: 0xff3b6b, gap: [1.1, 1.85], types: [['ledge', 5], ['gondola', 1], ['beatledge', 1]] },
+  { id: 0, key: 'c1', s0: 0, color: 0x29f6ff, gap: [1.45, 2.4], types: [['chimney', 3], ['mast', 2], ['pad', 2]] },
+  { id: 1, key: 'c2', s0: CPLAN.AVENUE, color: 0xff2bd6, gap: [1.45, 2.4], types: [['board', 3], ['sign', 3], ['car', 3], ['drone', 2], ['pad', 1], ['boost', 1]] },
+  { id: 2, key: 'c3', s0: CPLAN.SKYWAY, color: 0xb4ff1f, gap: [1.45, 2.4], types: [['deck', 3], ['car', 3], ['drone', 2], ['pad', 1], ['boost', 2]] },
+  { id: 3, key: 'c4', s0: CPLAN.BEAT, color: 0xff8c1a, gap: [1.45, 2.4], types: [['beat', 5], ['pad', 2], ['speaker', 1], ['drone', 1]] },
+  { id: 4, key: 'c5', s0: CPLAN.ZENITH, color: 0xff3b6b, gap: [1.45, 2.3], types: [['ledge', 5], ['gondola', 1], ['beatledge', 1]] },
 ];
 export function cityZoneAt(s) {
   let z = 0;
@@ -188,8 +188,8 @@ function buildCity(seed) {
     }
     const rise = top - cur.top;
     let g0 = o.gap0, g1 = o.gap1;
-    if (o.tutorial) { g0 = 0.7; g1 = 1.4; }
-    if (type === 'checkpoint') g1 = Math.min(g1, 1.6);
+    if (o.tutorial) { g0 = 1.1; g1 = 1.7; }
+    if (type === 'checkpoint') g1 = Math.min(g1, 1.85);
     let gmax;
     if (afterBounce) { g0 = 0.8; gmax = 1.8; }
     else if (rise >= 0) gmax = Math.min(g1, 2.9 - 0.55 * rise);
@@ -198,7 +198,7 @@ function buildCity(seed) {
     if (type === 'board') gmax -= 0.1;
     if (cur.small) gmax -= 0.15;
     if (type === 'roof') { g0 = Math.max(g0, 1.3); gmax = Math.max(g0, gmax); }
-    const gap = o.fixedGap !== undefined ? o.fixedGap : rr(g0, Math.max(g0, gmax));
+    const gap = o.fixedGap !== undefined ? o.fixedGap : rr(Math.max(0.6, Math.min(g0, gmax)), Math.max(0.6, gmax));
     const dd = e0 + gap + ext;
     const ax = cur.x + dir.x * dd, az = cur.z + dir.z * dd;
     const pa = course.project(ax, az);

@@ -5,7 +5,7 @@
 
 export const HOUSE = Object.freeze({
   // the layout's version: changing it makes old runs and ghosts of this map invalid
-  VERSION: 1,
+  VERSION: 2,   // 2: wider gaps between the steps
   SEED: 0x40ae2026,
 
   // ---------------------------------------------------------------- the rooms
@@ -34,11 +34,11 @@ export const HOUSE = Object.freeze({
   ROOF_LOOP: Object.freeze({ S: 16, WAVE: 3, MAST_S: 9 }),
   // per room: gap between edges (m), rise per step (m), platform types (weights)
   ROOMS: Object.freeze([
-    Object.freeze({ gap: [0.9, 2.0], rise: [0.3, 0.82], types: [['cap', 4], ['sugar', 3], ['spoon', 3], ['matchbox', 2], ['cookie', 2.5], ['honey', 2], ['toast', 2], ['sponge', 1], ['plate', 1.5]] }),
-    Object.freeze({ gap: [0.9, 2.0], rise: [0.3, 0.8], types: [['book', 4], ['coin', 2], ['domino', 2.5], ['record', 2.5], ['pendulum', 2.5], ['hand', 2], ['cushion', 1], ['lamp', 1.5]] }),
-    Object.freeze({ gap: [0.9, 1.95], rise: [0.28, 0.76], types: [['block', 4], ['lego', 3], ['crayon', 3], ['top', 2.5], ['train', 3], ['trampoline', 1], ['star', 2], ['honey', 0.6]] }),
-    Object.freeze({ gap: [0.9, 1.9], rise: [0.28, 0.76], types: [['trunk', 2], ['carton', 3], ['spool', 2.5], ['thimble', 1.5], ['bucket', 2], ['coil', 1], ['lantern', 2.5], ['book', 1.5]] }),
-    Object.freeze({ gap: [0.9, 1.85], rise: [0.28, 0.74], types: [['tile', 3], ['leaf', 3], ['feather', 3], ['dry', 2.5], ['vane', 2], ['ball', 1], ['feeder', 1.5]] }),
+    Object.freeze({ gap: [1.45, 2.4], rise: [0.3, 0.82], types: [['cap', 4], ['sugar', 3], ['spoon', 3], ['matchbox', 2], ['cookie', 2.5], ['honey', 2], ['toast', 2], ['sponge', 1], ['plate', 1.5]] }),
+    Object.freeze({ gap: [1.45, 2.4], rise: [0.3, 0.8], types: [['book', 4], ['coin', 2], ['domino', 2.5], ['record', 2.5], ['pendulum', 2.5], ['hand', 2], ['cushion', 1], ['lamp', 1.5]] }),
+    Object.freeze({ gap: [1.45, 2.4], rise: [0.28, 0.76], types: [['block', 4], ['lego', 3], ['crayon', 3], ['top', 2.5], ['train', 3], ['trampoline', 1], ['star', 2], ['honey', 0.6]] }),
+    Object.freeze({ gap: [1.45, 2.35], rise: [0.28, 0.76], types: [['trunk', 2], ['carton', 3], ['spool', 2.5], ['thimble', 1.5], ['bucket', 2], ['coil', 1], ['lantern', 2.5], ['book', 1.5]] }),
+    Object.freeze({ gap: [1.45, 2.3], rise: [0.28, 0.74], types: [['tile', 3], ['leaf', 3], ['feather', 3], ['dry', 2.5], ['vane', 2], ['ball', 1], ['feeder', 1.5]] }),
   ]),
 
   // ---------------------------------------------------------------- mechanics

@@ -13,11 +13,11 @@ const ground = collider({ kind: 'ground', x: 0, y: -0.5, z: 0, hx: 40, hy: 0.5, 
 const block = (h) => collider({ x: 0, y: h / 2, z: 0, hx: 2, hy: h / 2, hz: 2 });
 
 // run (stick: mz) from z0 towards the block, jump after `jumpAt` s; report what happened
-function run(grab, h, { z0 = 3.2, mz = -1, jumpAt = 0.05, stickAfter = mz, y0 = 0, vy0 = 0, T = 2.5 } = {}) {
-  const b = block(h), cols = [ground, b];
+function run(grab, h, { z0 = 3.2, mz = -1, jumpAt = 0.05, stickAfter = mz, y0 = 0, vy0 = 0, T = 2.5, leapt = false, under = null } = {}) {
+  const b = block(h), cols = [under || ground, b];
   const p = createPlayer(0, y0, z0, Math.PI);
   p.mods = defaultMods(); p.mods.grab = grab; p.mods.hangY = 1.9;
-  p.vy = vy0;
+  p.vy = vy0; p.leapt = leapt;
   const inp = { mx: 0, mz, jumpPressed: false, jumpHeld: false };
   let grabbed = false, climbed = false;
   for (let i = 0, t = 0; t < T; i++, t += DT) {
@@ -65,12 +65,21 @@ const H = 2.6;
 }
 {
   // falling past the edge: slow enough to hold, or too fast
-  const slow = run('edge', H, { z0: 2.0 + PHYS.RADIUS + 0.01, y0: H - 1.0, vy0: -3, jumpAt: -1, T: 1.5 });
+  const slow = run('edge', H, { z0: 2.0 + PHYS.RADIUS + 0.01, y0: H - 1.0, vy0: -3, jumpAt: -1, T: 1.5, leapt: true });
   ok(slow.grabbed, 'sliding down the wall slowly with the top at the chest: a person catches it');
-  const fast = run('edge', H, { z0: 2.0 + PHYS.RADIUS + 0.01, y0: H - 1.0, vy0: GRAB.EDGE_VY - 3, jumpAt: -1, T: 1.5 });
+  const fast = run('edge', H, { z0: 2.0 + PHYS.RADIUS + 0.01, y0: H - 1.0, vy0: GRAB.EDGE_VY - 3, jumpAt: -1, T: 1.5, leapt: true });
   ok(!fast.grabbed, 'falling past it fast: the hands slip');
-  const animal = run(true, H, { z0: 2.0 + PHYS.RADIUS + 0.01, y0: H - 1.0, vy0: GRAB.EDGE_VY - 3, jumpAt: -1, T: 1.5 });
+  const animal = run(true, H, { z0: 2.0 + PHYS.RADIUS + 0.01, y0: H - 1.0, vy0: GRAB.EDGE_VY - 3, jumpAt: -1, T: 1.5, leapt: true });
   ok(animal.grabbed, '...an animal catches even that');
+}
+{
+  // walking off a platform towards a higher one, no jump: the hands catch nothing
+  // (a 1.2 m high platform ending 0.6 m before the wall of a 2.6 m one)
+  const shelf = collider({ x: 0, y: 0.6, z: 4.6, hx: 2, hy: 0.6, hz: 2 });
+  for (const g of ['edge', true]) {
+    const r = run(g, H, { z0: 4.2, y0: 1.2, jumpAt: -1, T: 2.0, under: shelf });
+    ok(!r.grabbed, `${g === 'edge' ? 'a person' : 'an animal'} walking off a platform does not catch the next one's edge`);
+  }
 }
 console.log(fails ? `grab: failures ${fails}` : 'grab: failures 0');
 process.exit(fails ? 1 : 0);

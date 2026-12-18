@@ -67,16 +67,18 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .pw.blink { animation: pwBlink .6s ease-in-out infinite; }
 @keyframes pwIn { from { transform: scale(0.2); opacity: 0; } }
 @keyframes pwBlink { 50% { opacity: 0.3; transform: scale(0.92); } }
-#pw-toast { position: absolute; top: calc(8% + var(--sat)); left: 50%; display: flex; align-items: center; gap: 12px; max-width: min(78vw, 560px);
-  padding: 9px 18px 9px 10px; border-radius: 18px; background: rgba(8, 12, 28, 0.82); border: 1.5px solid var(--c, #29f6ff);
-  box-shadow: 0 0 22px color-mix(in srgb, var(--c, #29f6ff) 45%, transparent); opacity: 0; transform: translate(-50%, -12px) scale(0.96);
-  transition: opacity .25s, transform .3s; }
+/* a small pill under the top of the screen: it tells, it does not cover the game */
+#pw-toast { position: absolute; top: calc(10px + var(--sat)); left: 50%; display: flex; align-items: center; gap: 7px; max-width: min(44vw, 330px);
+  padding: 4px 12px 4px 5px; border-radius: 14px; background: rgba(8, 12, 28, 0.72); border: 1px solid var(--c, #29f6ff);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--c, #29f6ff) 35%, transparent); opacity: 0; transform: translate(-50%, -8px) scale(0.96);
+  transition: opacity .2s, transform .25s; pointer-events: none; }
 #pw-toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
-#pw-toast img { width: 44px; height: 44px; flex: none; }
-#pw-toast b { display: block; font-size: 17px; font-weight: 900; letter-spacing: 0.5px; color: var(--c, #fff); }
-#pw-toast small { display: block; font-size: 12.5px; line-height: 1.35; opacity: 0.9; }
-body.big-text #pw-toast b { font-size: 20px; }
-body.big-text #pw-toast small { font-size: 14.5px; }
+#pw-toast img { width: 26px; height: 26px; flex: none; }
+#pw-toast b { display: block; font-size: 13px; font-weight: 900; letter-spacing: 0.3px; color: var(--c, #fff); line-height: 1.2; }
+#pw-toast small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 10.5px; line-height: 1.25; opacity: 0.85; }
+#pw-toast small:empty { display: none; }
+body.big-text #pw-toast b { font-size: 15px; }
+body.big-text #pw-toast small { font-size: 12px; }
 .help-item.pw-head { grid-column: 1 / -1; }
 .help-item img.ic { padding: 4px; }
 #toast.bad { background: rgba(40, 6, 16, 0.75); border-color: rgba(255, 59, 107, 0.7); color: #ffc2d2; }

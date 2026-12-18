@@ -95,6 +95,7 @@ export function createPlayer(x, y, z, facing = 0) {
     facing, airPeak: y, events: [],
     mods: defaultMods(), hang: null, grabCool: 0, gliding: false, boost: 0, lifting: false,
     grabbed: null,   // the ledge last climbed: one grab per platform until we stand on another
+    leapt: false,    // in the air by a jump (a rope, a booster): only then do the hands catch an edge
     hold: null, holdCool: 0, lastHold: null, fling: 0, flingV: 0,
   };
 }
@@ -258,6 +259,7 @@ export function stepPlayer(p, inp, cols, dt) {
   if (p.hang) { stepHang(p, inp, dt); return; }
   if (p.hold && holdsFn) { holdsFn.step(p, inp, dt); return; }
   if (p.grabCool > 0) p.grabCool -= dt;
+  if (p.fling > 0 || p.boost > 0) p.leapt = true;
 
   // 1. ride moving / rotating platforms
   const g = p.ground;
@@ -313,6 +315,7 @@ export function stepPlayer(p, inp, cols, dt) {
       p.vy = PHYS.JUMP_V * m.jump;
       p.grounded = false; p.ground = null; p.coyote = 0; p.buffer = 0; p.jumpHold = true;
       p.airPeak = Math.max(p.airPeak, p.y);
+      p.leapt = true;
       p.events.push({ t: 'jump' });
     } else if (p.airJumps > 0) {
       // Double jump: resets vertical speed and lets you redirect instantly.
@@ -324,6 +327,7 @@ export function stepPlayer(p, inp, cols, dt) {
         const sp = Math.max(Math.hypot(p.vx, p.vz), run * mag * 0.85);
         p.vx = inp.mx / mag * sp; p.vz = inp.mz / mag * sp;
       }
+      p.leapt = true;
       p.events.push({ t: 'jump2' });
     }
   }
@@ -373,6 +377,8 @@ export function stepPlayer(p, inp, cols, dt) {
   if (p.grounded) p.airPeak = p.y;
   // (a glide is no fall: a drop counts from where the glide ended)
   if (p.gliding && !p.grounded) p.airPeak = p.y;
+  if (p.grounded) p.leapt = false;
+  else if (p.vy > 1.5) p.leapt = true;   // (thrown up: a spring, a blast, a geyser, a friend's rope)
 
   if (m.grab && !p.grounded && p.vy <= 0.5 && p.grabCool <= 0) tryGrab(p, inp, cols);
   if (holdsFn && !p.hang && holdsFn.grab(p)) return;
@@ -422,6 +428,8 @@ function headroom(cols, c, x, z, top) {
 }
 
 function tryGrab(p, inp, cols) {
+  // (walking off a platform catches nothing: the next step is reached by a jump)
+  if (!p.leapt) return false;
   const edge = p.mods && p.mods.grab === 'edge';
   if (edge && p.vy < GRAB.EDGE_VY) return false;
   const im = Math.hypot(inp.mx, inp.mz);
