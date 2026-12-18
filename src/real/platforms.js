@@ -334,6 +334,7 @@ export function buildPlatforms(scene, level, lib, opts = {}) {
       group.userData.hinge = hinge;
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), new THREE.MeshBasicMaterial({ color: 0x33ff66 }));
       lamp.position.set(c.hx - 0.15, c.hy + 0.02, c.hz - 0.15);
+      lamp.updateMatrix(); lamp.matrixAutoUpdate = false;
       holder.add(lamp);
       group.userData.lamp = lamp;
     }
@@ -342,6 +343,7 @@ export function buildPlatforms(scene, level, lib, opts = {}) {
     for (const [mat, geos] of byMat) {
       const m = new THREE.Mesh(merge(geos), lib.get(mat, true));
       m.castShadow = true; m.receiveShadow = true;
+      m.matrixAutoUpdate = false;   // (it never moves in its group: the group moves it)
       holder.add(m);
     }
     group.position.set(c.x, c.y, c.z);
@@ -354,10 +356,29 @@ export function buildPlatforms(scene, level, lib, opts = {}) {
     const g = merge(geos);
     const m = new THREE.Mesh(g, lib.get(mat, true));
     m.castShadow = shadow; m.receiveShadow = true;
+    // (never moves: its matrices are not worked out again every frame; on
+    // the long maps there are thousands of these)
+    m.matrixAutoUpdate = false;
+    m.updateMatrixWorld(true);
     scene.add(m);
     statics.push(m);
   }
   return { dyn, statics };
+}
+
+// Show or hide a culled thing. A hidden one is also taken out of the scene
+// (and put back when it is shown): the renderer skips what is not visible,
+// but the scene's matrices are still walked every frame, and on a long map
+// thousands of hidden things are most of that walk.
+export function setShown(it, on) {
+  const o = it.o;
+  if (on) {
+    if (it.home) { it.home.add(o); it.home = null; }
+    o.visible = true;
+  } else {
+    if (!it.home && o.parent) { it.home = o.parent; it.home.remove(o); }
+    o.visible = false;
+  }
 }
 
 // Draw distance: platforms (merged bands and moving ones) further from the
@@ -389,8 +410,8 @@ export class DrawCull {
       const dx = it.x - cam.x, dy = it.y - cam.y, dz = it.z - cam.z, lim = (it.k || (it.small ? 0.6 : 1)) * D + it.r;
       const far = dx * dx + dy * dy + dz * dz > lim * lim;
       if (it.d) {
-        if (far !== !!it.d.far) { it.d.far = far; it.o.visible = !far; }
-      } else it.o.visible = !far;
+        if (far !== !!it.d.far) { it.d.far = far; setShown(it, !far); }
+      } else if (far !== !!it.far) { it.far = far; setShown(it, !far); }
     }
   }
 }

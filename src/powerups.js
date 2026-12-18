@@ -308,7 +308,8 @@ export class PickupView {
       const want = avail(it.s.i) ? 1 : 0;
       it.show += (want - it.show) * Math.min(1, dt * (want ? 4 : 9));
       const on = near && it.show > 0.01;
-      it.g.visible = on;
+      // (one out of sight is out of the scene too: there are a few hundred on a long map)
+      if (on !== it.vis) { it.vis = on; it.g.visible = on; if (on) this.root.add(it.g); else this.root.remove(it.g); }
       if (!on) continue;
       const k = it.s.i * 1.7;
       const pop = want ? 1 + (1 - it.show) * 0.6 : 0.4 + it.show * 0.6;

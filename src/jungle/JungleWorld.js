@@ -11,7 +11,7 @@
 //   the monkeys that throw you, the golden idols to find, the temple.
 import * as THREE from 'three';
 import { RealWorld, prepareKeys, glowTexture } from '../real/RealWorld.js';
-import { buildPlatforms, DrawCull, rod } from '../real/platforms.js';
+import { buildPlatforms, DrawCull, rod, setShown } from '../real/platforms.js';
 import { Forest, foliageMaterial } from '../real/vegetation.js';
 import { jungleSpecies, jungleColor } from './jungleFlora.js';
 import { cylinder, merge, box, place } from '../real/geometry.js';
@@ -391,8 +391,13 @@ export class JungleWorld extends RealWorld {
   updateRopes(dt) {
     const h = this.holdState, t = this.time;
     const q = new THREE.Quaternion(), down = V(0, -1, 0), d = V(0, 0, 0);
+    // (a rope out in the fog is neither drawn nor swung)
+    const c = this.cullCam, D2 = (this.drawDist() * 1.2) ** 2;
     for (const R of this.ropes) {
       const r = R.r;
+      const show = !c || (r.x - c.x) ** 2 + (r.z - c.z) ** 2 < D2 + r.L * r.L;
+      R.m.visible = show;
+      if (!show) continue;
       if (h && h.kind === 'swing' && h.o === r && this.heroPos) {
         // the rope runs from where it hangs to the hero's hands
         const hp = this.heroPos;
@@ -457,7 +462,11 @@ export class JungleWorld extends RealWorld {
   }
   updateZips(dt) {
     const h = this.holdState;
+    const c = this.cullCam, D = this.drawDist() * 1.2;
     for (const H of this.zipHandles) {
+      // (a handle out in the fog is not drawn)
+      const p = H.g.position;
+      H.g.visible = !c || (p.x - c.x) ** 2 + (p.z - c.z) ** 2 < D * D;
       if (h && h.kind === 'zip' && h.o === H.z) { H.t = h.t; H.back = 2.5; }
       else if (H.t > 0) {
         H.back -= dt;
@@ -956,7 +965,8 @@ export class JungleWorld extends RealWorld {
     const D = 2.5 * k, Ds = (this.low ? 1.38 : this.quality === 'high' ? 2.1 : 1.8) * k;
     for (const f of this.farList) {
       const dx = f.x - cam.x, dz = f.z - cam.z, lim = (f.small ? Ds : D) + f.r;
-      f.o.visible = dx * dx + dz * dz < lim * lim;
+      const on = dx * dx + dz * dz < lim * lim;
+      if (on) setShown(f, true); else if (!f.home) setShown(f, false);   // (hidden: out of the scene too)
     }
   }
   updateExtras(dt, camera, focus) {

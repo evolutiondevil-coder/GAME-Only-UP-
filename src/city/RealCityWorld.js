@@ -7,7 +7,7 @@
 // grav beams and a dance floor of LED tiles that plays to the beat.
 import * as THREE from 'three';
 import { RealWorld, prepareKeys, glowTexture } from '../real/RealWorld.js';
-import { buildPlatforms, DrawCull, PAINT, rod } from '../real/platforms.js';
+import { buildPlatforms, DrawCull, PAINT, rod, setShown } from '../real/platforms.js';
 import { annulus, box, cylinder, merge, place } from '../real/geometry.js';
 import { Forest, foliageMaterial } from '../real/vegetation.js';
 import { radialDisc } from '../disc.js';
@@ -982,7 +982,8 @@ export class RealCityWorld extends RealWorld {
     const D = 2.5 / Math.max(1e-4, this.fog.density);
     for (const f of this.farList) {
       const dx = f.x - cam.x, dy = f.y - cam.y, dz = f.z - cam.z, lim = D + f.r;
-      f.o.visible = dx * dx + dy * dy + dz * dz < lim * lim;
+      const on = dx * dx + dy * dy + dz * dz < lim * lim;
+      if (on) setShown(f, true); else if (!f.home) setShown(f, false);   // (hidden: out of the scene too)
     }
   }
 

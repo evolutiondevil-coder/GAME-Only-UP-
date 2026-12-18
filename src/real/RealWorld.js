@@ -112,6 +112,7 @@ export class RealWorld {
     this.build();
     this.bakeEnvironments();
     this.apply(this.sample(this.hs), null);
+    this.trackGpu();
   }
 
   // ------------------------------------------------------------------ what a map overrides
@@ -563,6 +564,51 @@ export class RealWorld {
     }
   }
 
+  // Graphics memory. A long map (6 to 10 km) is far more than a phone wants
+  // in its graphics memory at once, and what was drawn once stays there:
+  // the further along the way, the more it holds, and the slower it gets.
+  // So what the culling has hidden (out of the fog, out of the draw distance)
+  // and is far from the camera gives its buffers back; the geometry keeps its
+  // data and is sent again if it comes back into view (a fall back to a flag).
+  // A geometry shared by several meshes goes only when all of them are hidden
+  // and far. What no culling hides (the sky, the hero, the mist) never goes.
+  trackGpu() {
+    this.scene.updateMatrixWorld(true);
+    const byGeo = new Map();
+    this.scene.traverse((o) => {
+      if (!(o.isMesh || o.isPoints || o.isLine) || o.isSkinnedMesh || o.isInstancedMesh || !o.geometry || !o.frustumCulled) return;
+      const g = o.geometry;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const r = g.boundingSphere ? g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() : NaN;
+      if (!(r < 300)) return;
+      let e = byGeo.get(g);
+      if (!e) byGeo.set(g, (e = { g, users: [], r: 0, sent: true }));
+      e.users.push(o);
+      e.r = Math.max(e.r, r);
+    });
+    this.gpu = { list: [...byGeo.values()], i: 0 };
+  }
+  gpuRelease(cam) {
+    const G = this.gpu;
+    if (!G || !G.list.length) return;
+    const R = this.drawDist() * 1.5 + 100, list = G.list;
+    for (let k = Math.min(list.length, 250); k > 0; k--) {
+      const e = list[G.i];
+      G.i = (G.i + 1) % list.length;
+      let keep = false;
+      const c = e.g.boundingSphere.center, lim = R + e.r;
+      for (const o of e.users) {
+        let shown = true;
+        for (let p = o; p; p = p.parent) if (!p.visible) { shown = false; break; }
+        const m = o.matrixWorld.elements;
+        const dx = m[0] * c.x + m[4] * c.y + m[8] * c.z + m[12] - cam.x, dz = m[2] * c.x + m[6] * c.y + m[10] * c.z + m[14] - cam.z;
+        if (shown || dx * dx + dz * dz < lim * lim) { keep = true; break; }
+      }
+      if (keep) e.sent = true;
+      else if (e.sent) { e.g.dispose(); e.sent = false; }
+    }
+  }
+
   // which way is "out" for the flag on a checkpoint
   flagOut(c) {
     const R = Math.hypot(c.x, c.z) || 1;
@@ -905,7 +951,9 @@ export class RealWorld {
     }
     this.goal.sh.t.value = this.time;
     this.goal.beacon.material.opacity = 0.6 + 0.4 * Math.sin(this.time * 2.5);
+    this.cullCam = camera.position;
     this.updateExtras(dt, camera, focus);
+    this.gpuRelease(camera.position);
   }
 
   updateExtras(dt, camera) {

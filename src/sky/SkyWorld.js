@@ -13,7 +13,7 @@
 // останало — там, където мъглата и без това го скрива.
 import * as THREE from 'three';
 import { RealWorld } from '../real/RealWorld.js';
-import { buildPlatforms, DrawCull } from '../real/platforms.js';
+import { buildPlatforms, DrawCull, setShown } from '../real/platforms.js';
 import { box, cylinder, merge, place } from '../real/geometry.js';
 import { rod, PAINT, RIM } from '../real/platforms.js';
 import { mulberry32 } from '../rng.js';
@@ -796,7 +796,8 @@ export class SkyWorld extends RealWorld {
     const D = 2.5 / Math.max(1e-4, this.fog.density);
     for (const f of this.farList) {
       const dx = f.x - cam.x, dy = f.y - cam.y, dz = f.z - cam.z, lim = D + f.r;
-      f.o.visible = dx * dx + dy * dy + dz * dz < lim * lim;
+      const on = dx * dx + dy * dy + dz * dz < lim * lim;
+      if (on) setShown(f, true); else if (!f.home) setShown(f, false);   // (hidden: out of the scene too)
     }
   }
 

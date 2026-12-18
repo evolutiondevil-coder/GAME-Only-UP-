@@ -3,7 +3,7 @@
 // The sky goes from early morning on the lake to sunset at the spring.
 import * as THREE from 'three';
 import { RealWorld, prepareKeys, glowTexture } from '../real/RealWorld.js';
-import { buildPlatforms } from '../real/platforms.js';
+import { buildPlatforms, setShown } from '../real/platforms.js';
 import { box, cylinder, merge, place, projectUV } from '../real/geometry.js';
 import { rod } from '../real/platforms.js';
 import { PLAN, RS, smooth } from './course.js';
@@ -117,7 +117,8 @@ export class RiverWorld extends RealWorld {
     const Ds = (this.quality === 'low' ? 1.38 : this.quality === 'high' ? 2.1 : 1.8) / Math.max(1e-4, this.fog.density);
     for (const f of this.farList) {
       const dx = f.x - cam.x, dy = f.y - cam.y, dz = f.z - cam.z, lim = (f.r < 150 ? Ds : D) + f.r;
-      f.o.visible = dx * dx + dy * dy + dz * dz < lim * lim;
+      const on = dx * dx + dy * dy + dz * dz < lim * lim;
+      if (on) setShown(f, true); else if (!f.home) setShown(f, false);   // (hidden: out of the scene too)
     }
   }
 
