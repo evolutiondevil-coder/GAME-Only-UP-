@@ -70,6 +70,7 @@ import { MAX_PLAYERS } from './mp/net/room.js';
 import { Score, SCORE } from './score.js';
 import { bindLevelInfo } from './levelInfo.js';
 import { createMenuRes } from './menuRes.js';
+import { createAutoQ, deviceInfo, startQuality, Q_ORDER } from './autoQuality.js';
 import { Profile, COS, KINDS, levelOf, titleOf, wearHat, keepHat, wearBack, wearOutfit, Sparkles, trail, landing, preview as looksPreview, itemOf, OUTFITS } from './cosmetics.js';
 import {
   POWERS, POWER, CLIMB_POWERS, PK_VERSION, PK_RESPAWN, PK_RADIUS, emptyEffects, sanitizeEffects, grant, active, consume, tickEffects,
@@ -87,7 +88,7 @@ if (isTouch) document.body.classList.add('touch');
 // ---------------------------------------------------------------- settings
 const DEFAULTS = {
   // (medium on computers too: high is heavy for a weak graphics card; it is one tap away in the settings)
-  sens: 1, camDist: 4.2, invertY: false, quality: 'medium',
+  sens: 1, camDist: 4.2, invertY: false, quality: 'medium', autoQ: true,
   sfx: true, music: true, vibrate: true, guide: true, lang: 'bg', mode: 'normal',
   world: 'real', map: 'tower', hero: 'alex', autoCam: true,
   ghost: true, splits: true, practiceSpeed: 1, contrast: false, bigText: false, vib: 0.6, seenHelp: false, cfgV: 3,
@@ -181,8 +182,15 @@ const isRecMode = (m) => m === 'normal' || m === 'hardcore';
 const hasCP = () => G.mode !== 'hardcore';
 
 // ---------------------------------------------------------------- renderer
+// the graphics for this device (autoQuality.js): a guess for a new device, then
+// the menu's flight timed at the start ("min" builds the worlds as "low", with
+// fewer pixels, no edge smoothing and a shorter view)
+const devInfo = deviceInfo(isTouch);
+if (startQuality(settings, devInfo, stored.quality !== undefined && stored.autoQ === undefined)) baseStore.save('settings', settings);
+const MINQ = settings.quality === 'min';
+const worldQ = MINQ ? 'low' : settings.quality;
 const canvas = $('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !MINQ, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 const scene = new THREE.Scene();
@@ -218,6 +226,10 @@ function setupComposer() {
   composer.addPass(new OutputPass());
 }
 // the flight behind the menu: a little less resolution where it cannot keep up (menuRes.js)
+// the graphics for this device: the menu's flight timed at the start (autoQuality.js);
+// a change starts the game again at once, still in the menu
+let titleOn = true;
+const autoQ = createAutoQ({ settings, info: devInfo, save: saveSettings, apply: () => reloadGame() });
 const menuRes = createMenuRes(() => {
   renderer.setPixelRatio(pixelRatio());
   if (composer) { composer.setPixelRatio(pixelRatio()); composer.setSize(window.innerWidth, window.innerHeight); }
@@ -225,6 +237,7 @@ const menuRes = createMenuRes(() => {
 function pixelRatio() {
   const dpr = window.devicePixelRatio || 1;
   const k = menuRes.scale();
+  if (MINQ) return Math.min(dpr, 1) * 0.75 * k;
   if (settings.quality === 'low') return Math.min(dpr, 1) * k;
   if (settings.quality === 'medium') return Math.min(dpr, 1.5) * k;
   return Math.min(dpr, 2) * k;
@@ -271,18 +284,20 @@ const savedProg = (r) => Math.max(0, ROUTE || r.dist ? +r.prog || 0 : fromHeight
 setupComposer();
 // the sky road's zone signs: the name of the zone and its height
 const signText = (z, top) => [t('s' + (z + 1)).toUpperCase(), `${Math.round(fromHeight(top))} m`];
-const world = JUNGLE ? new JungleWorld(scene, level, renderer, { quality: settings.quality })
-  : TOWN ? new TownWorld(scene, level, renderer, { quality: settings.quality })
-  : SKY ? new SkyWorld(scene, level, renderer, { quality: settings.quality, signText })
-  : HOUSE ? new HouseWorld(scene, level, renderer, { quality: settings.quality })
-  : GYM ? new GymWorld(scene, level, renderer, { quality: settings.quality })
-  : VOLCANO ? new VolcanoWorld(scene, level, renderer, { quality: settings.quality })
-  : RIVER ? new RiverWorld(scene, level, renderer, { quality: settings.quality })
-  : CITY ? (WORLD === 'neon' ? new CityWorld(scene, level, renderer, { quality: settings.quality }) : new RealCityWorld(scene, level, renderer, { quality: settings.quality }))
-    : WORLD === 'real' ? new RealWorld(scene, level, renderer, { quality: settings.quality })
+const world = JUNGLE ? new JungleWorld(scene, level, renderer, { quality: worldQ })
+  : TOWN ? new TownWorld(scene, level, renderer, { quality: worldQ })
+  : SKY ? new SkyWorld(scene, level, renderer, { quality: worldQ, signText })
+  : HOUSE ? new HouseWorld(scene, level, renderer, { quality: worldQ })
+  : GYM ? new GymWorld(scene, level, renderer, { quality: worldQ })
+  : VOLCANO ? new VolcanoWorld(scene, level, renderer, { quality: worldQ })
+  : RIVER ? new RiverWorld(scene, level, renderer, { quality: worldQ })
+  : CITY ? (WORLD === 'neon' ? new CityWorld(scene, level, renderer, { quality: worldQ }) : new RealCityWorld(scene, level, renderer, { quality: worldQ }))
+    : WORLD === 'real' ? new RealWorld(scene, level, renderer, { quality: worldQ })
       : new World(scene, level);
 world.postFX = !!composer;
-const realShadows = WORLD === 'real' && !SKY && settings.quality !== 'low';   // (the sky: cloud shadows only)
+// "min": the world is drawn a fifth less far
+if (MINQ && typeof world.drawDist === 'function') { const dd = world.drawDist.bind(world); world.drawDist = () => dd() * 0.8; }
+const realShadows = WORLD === 'real' && !SKY && worldQ !== 'low';   // (the sky: cloud shadows only)
 const view = new PlayerView(scene, {
   lights: WORLD === 'neon', blob: !realShadows, guideColor: WORLD === 'real' ? 0xffffff : 0x29f6ff, hero: settings.hero,
 });
@@ -669,13 +684,13 @@ const vibrate = (p) => {
 const copyPrev = () => { prev.x = player.x; prev.y = player.y; prev.z = player.z; };
 
 let toastTimer = 0;
-function toast(text, bad = false) {
+function toast(text, bad = false, ms = 1600) {
   const el = $('toast');
   el.textContent = text;
   el.classList.toggle('bad', bad);
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 let bannerTimer = 0;
 function zoneBanner(z, delta = null) {
@@ -2289,7 +2304,10 @@ function frame(now) {
     sound.beatLock(steady ? G.T : null);
   }
   const attract = G.state === 'menu' && !G.heroView;
-  menuRes.frame(attract && bootGone, frameMs);
+  // the graphics checked at the start, on the title screen only (never in a run or a room);
+  // the menu's own resolution steps come after that
+  autoQ.frame(attract && bootGone && !G.mp && titleOn, frameMs);
+  if (autoQ.done) menuRes.frame(attract && bootGone, frameMs);
   if (SKY) world.T = G.state === 'menu' ? G.menuT : G.T;
   // the jungle: the liana or the zip line's handle follows the hero's hands
   if (JLIKE) { world.holdState = G.state === 'menu' ? null : player.hold; world.heroPos = jungleHero; jungleHero.x = rx; jungleHero.y = ry; jungleHero.z = rz; }
@@ -2334,6 +2352,7 @@ function frame(now) {
 // ---------------------------------------------------------------- UI wiring
 let settingsReturn = 'scr-title';
 function showScreen(id) {
+  titleOn = id === 'scr-title';
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
   $('screens').classList.toggle('on', !!id);
   fitUI();
@@ -2633,7 +2652,12 @@ function syncSettingsUI() {
   $('v-appver').textContent = canUpdate ? `${t('version')} ${appVersion()}` : '';
   document.querySelectorAll('#set-pspeed button').forEach((b) => b.classList.toggle('on', +b.dataset.v === +settings.practiceSpeed));
   showTab(settingsTab);
-  document.querySelectorAll('#set-quality button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.quality));
+  // (auto: "Auto" lit, and the level it picked marked)
+  document.querySelectorAll('#set-quality button').forEach((b) => {
+    const v = b.dataset.v;
+    b.classList.toggle('on', settings.autoQ ? v === 'auto' : v === settings.quality);
+    b.classList.toggle('cur', !!settings.autoQ && v === settings.quality);
+  });
   document.querySelectorAll('#set-lang button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.lang));
   document.querySelectorAll('#set-menusize button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.menuSize));
 }
@@ -2733,9 +2757,18 @@ function bindUI() {
   }));
   document.querySelectorAll('#set-quality button').forEach((b) => b.addEventListener('click', () => {
     sound.click();
-    if (settings.quality === b.dataset.v) return;
-    settings.quality = b.dataset.v; saveSettings();
-    if (WORLD === 'real') { reloadGame(); return; }
+    const v = b.dataset.v;
+    if (v === 'auto') {
+      // auto again: a fresh guess for this device and a fresh check at the start
+      if (settings.autoQ) return;
+      settings.autoQ = true; settings.aq = {}; saveSettings(); reloadGame(); return;
+    }
+    if (settings.quality === v && !settings.autoQ) return;
+    const was = settings.quality;
+    settings.autoQ = false; settings.quality = v; saveSettings();
+    if (was === v) { syncSettingsUI(); return; }
+    // ("min" is set when the game starts: edge smoothing cannot be changed later)
+    if (WORLD === 'real' || MINQ || v === 'min') { reloadGame(); return; }
     setupComposer(); resize(); syncSettingsUI();
   }));
   document.querySelectorAll('#set-menusize button').forEach((b) => b.addEventListener('click', () => {
@@ -2956,6 +2989,15 @@ function closeHeroes() {
   view.turntable = false;
   refreshTitle();
   showScreen('scr-title');
+}
+
+// the graphics changed on their own at the start: say so once, after the loading screen
+function aqNote() {
+  const aq = settings.aq;
+  if (!aq || !aq.msg) return;
+  const q = t(settings.quality === 'min' ? 'qMin' : settings.quality);
+  toast(t(aq.msg === 'down' ? 'aqDown' : 'aqUp').replace('{q}', q), false, 3800);
+  aq.msg = ''; saveSettings();
 }
 
 function reloadGame() {
@@ -3188,7 +3230,7 @@ function boot() {
     // (barely see-through while it waits: the browser then draws the menu and
     // the world under it already, and the fade does not start with a stall)
     $('boot').classList.add('ready');
-    setTimeout(() => { fitUI(); $('boot').classList.add('gone'); bootGone = true; }, hold);
+    setTimeout(() => { fitUI(); $('boot').classList.add('gone'); bootGone = true; aqNote(); }, hold);
     // the Android app: a new version on GitHub? (asked in a menu, never mid-climb)
     if (canUpdate && settings.autoUpdate !== false) setTimeout(() => checkForUpdate(false), hold + 2500);
   });
