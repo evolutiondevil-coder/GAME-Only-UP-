@@ -89,10 +89,10 @@ if (isTouch) document.body.classList.add('touch');
 // ---------------------------------------------------------------- settings
 const DEFAULTS = {
   // (medium on computers too: high is heavy for a weak graphics card; it is one tap away in the settings)
-  sens: 1, camDist: 4.2, invertY: false, quality: 'medium', autoQ: true,
+  sens: 1, camDist: 4.2, invertY: false, quality: 'medium', autoQ: false,
   sfx: true, music: true, vibrate: true, guide: true, lang: 'bg', mode: 'normal',
   world: 'real', map: 'tower', hero: 'alex', autoCam: true,
-  ghost: true, splits: true, practiceSpeed: 1, contrast: false, bigText: false, vib: 0.6, seenHelp: false, cfgV: 3,
+  ghost: true, splits: true, practiceSpeed: 1, contrast: false, bigText: false, vib: 0.6, seenHelp: false, cfgV: 4,
   powerups: true, shake: true, autoUpdate: true, fps: false, mpName: '', mpMode: 'race', ghostPick: 'me',
   // the title menu: large on phones and tablets, compact (all five maps in a row) on computers
   menuSize: isTouch ? 'big' : 'compact',
@@ -104,6 +104,14 @@ if (stored.vib === undefined && stored.vibrate === false) settings.vib = 0; // o
 if (!(stored.cfgV >= 2)) { if (!(stored.camDist < 6.4) || stored.camDist === undefined) settings.camDist = DEFAULTS.camDist; settings.cfgV = 2; }
 // the game starts in Bulgarian (earlier versions followed the phone's language)
 if (!(stored.cfgV >= 3)) { settings.lang = 'bg'; settings.cfgV = 3; }
+// the graphics no longer change on their own (they made the picture coarse and
+// the view short): as before, "medium" unless the player chose more; "Auto" is
+// still there in the settings, for whoever picks it
+if (!(stored.cfgV >= 4)) {
+  if (settings.autoQ) { settings.autoQ = false; if (!['medium', 'high'].includes(settings.quality)) settings.quality = 'medium'; }
+  settings.cfgV = 4;
+  baseStore.save('settings', settings);
+}
 settings.camDist = Math.min(9.5, Math.max(2.2, +settings.camDist || DEFAULTS.camDist));
 settings.layout = sanitizeLayout(stored.layout);
 if (!['normal', 'hardcore', 'practice'].includes(settings.mode)) settings.mode = 'normal';
@@ -185,7 +193,7 @@ const hasCP = () => G.mode !== 'hardcore';
 // ---------------------------------------------------------------- renderer
 // the graphics for this device (autoQuality.js): a guess for a new device, then
 // the menu's flight timed at the start ("min" builds the worlds as "low", with
-// fewer pixels, no edge smoothing and a shorter view)
+// fewer pixels and no edge smoothing; the view as far as on "low")
 const devInfo = deviceInfo(isTouch);
 if (startQuality(settings, devInfo, stored.quality !== undefined && stored.autoQ === undefined)) baseStore.save('settings', settings);
 const MINQ = settings.quality === 'min';
@@ -296,8 +304,6 @@ const world = JUNGLE ? new JungleWorld(scene, level, renderer, { quality: worldQ
     : WORLD === 'real' ? new RealWorld(scene, level, renderer, { quality: worldQ })
       : new World(scene, level);
 world.postFX = !!composer;
-// "min": the world is drawn a fifth less far
-if (MINQ && typeof world.drawDist === 'function') { const dd = world.drawDist.bind(world); world.drawDist = () => dd() * 0.8; }
 const realShadows = WORLD === 'real' && !SKY && worldQ !== 'low';   // (the sky: cloud shadows only)
 const view = new PlayerView(scene, {
   lights: WORLD === 'neon', blob: !realShadows, guideColor: WORLD === 'real' ? 0xffffff : 0x29f6ff, hero: settings.hero,
