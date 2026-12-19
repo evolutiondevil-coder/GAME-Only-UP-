@@ -395,6 +395,7 @@ function showAch(a) {
     el.querySelector('small').textContent = t('achUnlocked');
     el.querySelector('b').textContent = x[getLang()][0];
     el.classList.toggle('low', G.state !== 'playing');
+    noteHost(el);
     el.classList.add('show');
     sound.checkpoint();
     vibrate([15, 50, 15]);
@@ -722,6 +723,13 @@ const vibrate = (p) => {
 const copyPrev = () => { prev.x = player.x; prev.y = player.y; prev.z = player.z; };
 
 let toastTimer = 0;
+// A notice while playing goes in the lane at the side (#notes, under the
+// height): never over the middle of the screen, where the hero and the way are;
+// in the menus it is shown as before, by itself.
+function noteHost(el) {
+  const host = $('hud').classList.contains('hidden') ? document.body : $('notes');
+  if (el.parentNode !== host) { el.classList.remove('show'); host.appendChild(el); void el.offsetWidth; }
+}
 function toast(text, bad = false, ms = 1600) {
   const el = $('toast');
   el.textContent = text;
@@ -1910,8 +1918,10 @@ function nextLevelToast() {
   if (!u) { lvBusy = false; return; }
   lvBusy = true;
   const L = getLang(), el = $('lvl-toast');
+  noteHost(el);
   el.querySelector('.lv-n').textContent = u.lv;
-  el.querySelector('.lv-title').textContent = titleOf(u.lv, L);
+  // (the level said in words too: "Level 2 · Rookie", the number big in the badge)
+  el.querySelector('.lv-title').textContent = `${t('lvShort')} ${u.lv} · ${titleOf(u.lv, L)}`;
   el.querySelector('.lv-new').innerHTML = u.items.length ? `${t('lvUnlocked')} ${u.items.map((x) => `<span>${x.item.icon} ${x.item[L]}</span>`).join(' ')}` : '';
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   sound.levelUp();
