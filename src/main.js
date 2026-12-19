@@ -403,6 +403,21 @@ function showAch(a) {
   next();
 }
 const ach = new Achievements(showAch);
+// The profile's figures (kept with the achievements' counters, synced with
+// them; shown on the player's card in the leaderboards): the way climbed (m),
+// the time played (s; and on each map, with each hero: the favourites), the
+// tricks, the longest series. Gathered here, put in every 10 s (and on a save).
+const pst = { d: 0, t: 0, T: 0 };
+function statFlush() {
+  pst.T = 0;
+  if (pst.d >= 1) { const m = Math.floor(pst.d); pst.d -= m; ach.add('dist', m); }
+  if (pst.t >= 1) {
+    const s = Math.floor(pst.t);
+    pst.t -= s;
+    ach.add('ptime', s); ach.add('tm_' + MAP, s); ach.add('th_' + settings.hero, s);
+  }
+  if (scoreOn()) ach.best('series', score.best);
+}
 // points and the series of the run (score.js); the player's level and looks (cosmetics.js)
 // (each platform's step along the way: a jump that leaves one out is a trick)
 const stepOrder = new Int32Array(cols.length).fill(-1);
@@ -417,7 +432,7 @@ const accParam = (k) => { const q = new RegExp('[?&]' + k + '=([^&]+)').exec(loc
 const account = new Account({
   url: accURL,
   googleClient: accParam('gcid'),
-  flush: () => { if (ach.dirty) ach.save(); if (profile.dirty) profile.save(); if (recDirty) saveRecords(); },
+  flush: () => { statFlush(); if (ach.dirty) ach.save(); if (profile.dirty) profile.save(); if (recDirty) saveRecords(); },
   apply: () => reloadProgress(),
   changed: () => { if (booted) accountChip(); },
 });
@@ -893,7 +908,7 @@ function pause() {
   saveRun();
   if (recDirty) saveRecords();
   persistRecording();
-  if (ach.dirty) ach.save();
+  statFlush(); if (ach.dirty) ach.save();
   if (profile.dirty) profile.save();
 }
 function resume() {
@@ -905,7 +920,7 @@ function toMenu() {
   saveRun();
   if (recDirty) saveRecords();
   persistRecording();
-  if (ach.dirty) ach.save();
+  statFlush(); if (ach.dirty) ach.save();
   if (profile.dirty) profile.save();
   ghost.hide();
   stopCele();
@@ -1060,7 +1075,7 @@ function win() {
     if (beatGhost) ach.unlock('ghost');
     if (G.mode === 'normal' && G.cpsHit >= level.checkpoints.length - 2) ach.unlock('allcp');
   }
-  ach.save();
+  statFlush(); ach.save();
   store.remove('run');
   store.remove('ghostRec');
   G.hasRun = false;
@@ -1152,7 +1167,7 @@ function mpFinish(label) {
   input.releaseAll();
   if (document.pointerLockElement) document.exitPointerLock();
   ghost.hide();
-  if (ach.dirty) ach.save();
+  statFlush(); if (ach.dirty) ach.save();
   if (scoreOn()) score.finish(G.falls, false);
   scoreFrame(0);
   profile.save();
@@ -1555,6 +1570,8 @@ function physicsStep(dt) {
   }
   const pg = progNow();
   if (pg > G.runBest) {
+    // (the way climbed: new ground only; a jump of the count, a flight to a flag, not)
+    if (G.mode !== 'practice' && pg - G.runBest < 20) pst.d += pg - G.runBest;
     G.runBest = pg;
     if (G.mode !== 'practice') {
       if (G.runBest >= 10) { if (!ROUTE && !SKY && !INDOOR && !VOLCANO) ach.unlock('start'); ach.heroUsed(settings.hero); }
@@ -1857,6 +1874,7 @@ function scoreEvent(e) {
     const names = e.parts.map((k) => (k.startsWith('skip') && k.length > 4 ? `${t('tkSkip')} ×${k.slice(4)}` : t('tk' + k[0].toUpperCase() + k.slice(1))));
     scPop(`<b>+${fmtPts(e.v)}</b> ${e.parts.length > 1 ? t('tkCombo') + ' ' : ''}${names.join(' + ')}`, 'trick');
     sound.trick(e.parts.length);
+    ach.add('tricks');
     vibrate(e.parts.length > 1 ? [10, 25, 10] : 12);
   } else if (e.t === 'back') {
     scPop(`<b>+${fmtPts(e.v)}</b> ↩️ ${t('scBack')}`, 'back');
@@ -2119,6 +2137,10 @@ function frame(now) {
     sound.setWind(Math.max(0, Math.min(1, (-player.vy - 7) / 18)));
 
     scoreFrame(realDt);
+    // (the time played: the real time, also on a very slow device; a pause in the background not)
+    const ft = Math.min(1, Math.max(0, frameMs / 1000));
+    pst.t += ft;
+    if ((pst.T += ft) >= 10) statFlush();
     G.hudT -= dt;
     if (G.hudT <= 0) { updateHud(); G.hudT = 0.1; }
     G.saveT -= dt;
@@ -2879,10 +2901,10 @@ function bindUI() {
   input.onAnyInput = () => sound.resume();
 
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); sound.suspend(); account.sync({ keepalive: true }); presence(true); }
+    if (document.hidden) { pause(); saveRun(); persistRecording(); statFlush(); if (ach.dirty) ach.save(); sound.suspend(); account.sync({ keepalive: true }); presence(true); }
     else if (sound.ctx) sound.resume();   // the menu's music comes back too
   });
-  window.addEventListener('pagehide', () => { saveRun(); persistRecording(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); });
+  window.addEventListener('pagehide', () => { saveRun(); persistRecording(); statFlush(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); });
   // the mouse leaving pointer lock pauses (desktop)
   document.addEventListener('pointerlockchange', () => {
     if (!document.pointerLockElement && G.state === 'playing' && !isTouch && input.mouseLocked) pause();
@@ -3211,7 +3233,7 @@ const mp = new MP({
   },
 });
 
-window.__appPause = () => { pause(); saveRun(); persistRecording(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); sound.suspend(); account.sync({ keepalive: true }); presence(true); };
+window.__appPause = () => { pause(); saveRun(); persistRecording(); statFlush(); if (ach.dirty) ach.save(); if (recDirty) saveRecords(); sound.suspend(); account.sync({ keepalive: true }); presence(true); };
 window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); };
 
 // Test hook, only with ?debug in the URL (used by the automated browser tests).

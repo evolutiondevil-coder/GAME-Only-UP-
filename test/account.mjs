@@ -203,6 +203,22 @@ ok(mergeProgress({ profile: { xp: 5, look: { hat: 'cap' } } }, null).profile.loo
   await h('/acc/sync', { token: Q.token, body: { data: withXp(rec(6, 1100), 100) } });
   ok((await h('/acc/top', { method: 'GET', query: { map: 'xp' } })).body.rows[0].xp === 9000, 'points board: never down');
 
+  // a player's card: the level, the maps climbed, the figures, the favourites
+  {
+    const d = withXp(rec(6, 1100, 2000), 9000);
+    d.maps.jungle = { records: { v: 3, fin: { normal: 2, hardcore: 0 } } };
+    d.ach = { done: { start: 1, z2: 2, summit: 3 }, stats: { jumps: 400, dist: 12345, ptime: 7200, tricks: 33, series: 41, heroes: ['alex', 'fox'],
+      tm_tower: 600, tm_jungle: 6000, th_alex: 100, th_fox: 7000 } };
+    await h('/acc/sync', { token: Q.token, body: { data: d } });
+    r = await h('/acc/prof', { method: 'GET', query: { n: 'gosho' } });
+    const b = r.body;
+    ok(r.status === 200 && b.nick === 'Gosho' && b.xp === 9000 && b.maps.tower === 3 && b.maps.jungle === 1 && !b.maps.city, 'card: the points, the maps climbed (and in Hardcore)');
+    ok(b.stats.dist === 12345 && b.stats.ptime === 7200 && b.stats.tricks === 33 && b.stats.series === 41 && b.heroes === 2 && b.ach.length === 3, 'card: the figures');
+    ok(b.fav.map === 'jungle' && b.fav.hero === 'fox', 'card: the favourite map and hero');
+    ok(!('id' in b) && !('acc' in b) && !JSON.stringify(b).includes(Q.id), 'card: no account numbers');
+    ok((await h('/acc/prof', { method: 'GET', query: { n: 'nobody' } })).status === 404, 'card: no such player');
+  }
+
   // playing now
   ok((await h('/acc/ping', { token: P.token, body: { map: 'tower', mode: 'normal', st: 'play', hero: 'fox' } })).status === 200, 'ping');
   // the owner: the account named Borko, once linked with Google
@@ -238,6 +254,7 @@ ok(mergeProgress({ profile: { xp: 5, look: { hat: 'cap' } } }, null).profile.loo
   ok((await h('/acc/ping', { token: P.token, body: { st: 'play' } })).status === 403, 'banned: no ping');
   r = await h('/acc/top', { method: 'GET', query: { map: 'tower', mode: 'normal' } });
   ok(!r.body.rows.some((x) => x.nick === 'Pesho'), 'banned: off the board');
+  ok((await h('/acc/prof', { method: 'GET', query: { n: 'Pesho' } })).status === 404, 'banned: no card');
   ok((await h('/acc/admin', { token: B.token, body: { op: 'bans' } })).body.rows[0].nick === 'Pesho', 'the bans listed');
   T += 25 * 3600000;
   ok((await h('/acc/sync', { token: P.token, body: { data: rec(6, 900) } })).status === 200, 'the ban ends by itself');

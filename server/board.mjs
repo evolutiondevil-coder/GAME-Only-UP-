@@ -9,6 +9,7 @@
 //
 //   GET  /acc/top?map=tower&mode=normal&n=50   the best (and the asker's place, with a token)
 //   GET  /acc/top?map=xp&n=50                  all the points ever collected (the experience: the level)
+//   GET  /acc/prof?n=<nickname>                 a player's card: the level, the maps climbed, the figures
 //   POST /acc/ping   { map, mode, st, room, hero, app }   "I am playing": who is on now, and where
 //   POST /acc/admin  { op, ... }                the administrators' tools (op below)
 //
@@ -108,6 +109,44 @@ function xpTop(db, q, me, now) {
     if (m) mine = { n: db.all(`SELECT COUNT(*) AS n FROM xpb l WHERE ${W} AND (l.xp > ? OR (l.xp = ? AND (l.at < ? OR (l.at = ? AND l.acc < ?))))`, now, m.xp, m.xp, m.at, m.at, me)[0].n + 1, xp: m.xp };
   }
   return { map: 'xp', total, me: mine, rows: rows.map((r, i) => ({ n: i + 1, nick: r.nick, xp: r.xp, at: r.at, ...(r.acc === me ? { me: true } : {}) })) };
+}
+
+// ---------------------------------------------------------------- a player's card
+// What anyone may see of a player who is on the leaderboards: the nickname, the
+// points (the level), the maps climbed to the end, the achievements won, a few
+// figures (achievements' counters, src/main.js statFlush) and the favourite
+// map and hero (the most time played). No id, nothing about the account itself.
+const SHOW = ['dist', 'ptime', 'tricks', 'series', 'jumps'];
+const favOf = (st, pre) => {
+  let best = '', t = 0;
+  for (const [k, v] of Object.entries(st)) if (k.startsWith(pre) && num(v) > t && k.length - pre.length <= 20) { best = k.slice(pre.length); t = num(v); }
+  return best;
+};
+/** GET /acc/prof: { status, body } */
+export function profileOf(db, q, now) {
+  const k = nickKey(tidyNick(str(q.n, 40)));
+  const a = k && db.all('SELECT id, nick, created, data FROM acc WHERE nkey = ?', k)[0];
+  if (!a || activeBan(db, a.id, now)) return { status: 404, body: { error: 'none' } };
+  let data = {};
+  try { data = JSON.parse(a.data) || {}; } catch { /* broken: shown empty */ }
+  const maps = {};
+  for (const m of Object.keys(MAP_PREFIX)) {
+    const r = (data.maps && data.maps[m] && data.maps[m].records) || {};
+    const fin = r.fin || {}, tm = r.time || {};
+    const n = num(fin.normal) > 0 || num(tm.normal) > 0, h = num(fin.hardcore) > 0 || num(tm.hardcore) > 0;
+    if (n || h) maps[m] = (n ? 1 : 0) | (h ? 2 : 0);
+  }
+  const ach = data.ach || {}, st = (ach.stats && typeof ach.stats === 'object') ? ach.stats : {};
+  const stats = {};
+  for (const s of SHOW) stats[s] = Math.floor(num(st[s]));
+  const xp = db.all('SELECT xp, hid FROM xpb WHERE acc = ?', a.id)[0];
+  return {
+    status: 200, body: {
+      nick: a.nick, since: a.created, xp: xp && !xp.hid ? xp.xp : 0, maps, stats,
+      ach: Object.keys(ach.done || {}).filter((x) => x.length <= 40).slice(0, 300),
+      heroes: Array.isArray(st.heroes) ? st.heroes.length : 0, fav: { map: favOf(st, 'tm_'), hero: favOf(st, 'th_') },
+    },
+  };
 }
 
 // ---------------------------------------------------------------- roles and bans

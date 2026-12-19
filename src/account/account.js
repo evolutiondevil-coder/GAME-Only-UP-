@@ -221,6 +221,12 @@ export class Account {
     const r = await this.req(`/acc/top?map=${encodeURIComponent(map)}&mode=${encodeURIComponent(mode)}&n=${n}`, { method: 'GET', auth: this.linked });
     return r.status === 200 ? r.body : null;
   }
+  /** a player's card (by the nickname shown on a board): {...} | 'none' | null (offline) */
+  async prof(nick) {
+    if (!this.url) return null;
+    const r = await this.req(`/acc/prof?n=${encodeURIComponent(nick)}`, { method: 'GET', auth: false });
+    return r.status === 200 ? r.body : r.status === 404 ? 'none' : null;
+  }
   /** an administrator's request -> { status, body } */
   admin(op, o = {}) { return this.req('/acc/admin', { body: { ...o, op } }); }
   /** something new to keep: a sync a little later (many at once make one) */

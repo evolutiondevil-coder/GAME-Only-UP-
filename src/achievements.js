@@ -127,6 +127,12 @@ export class Achievements {
     this.dirty = true;
     for (const a of ACH) if (a.stat === stat && this.value(a) >= a.goal) this.unlock(a.id);
   }
+  /** a best kept (the longest series): only up */
+  best(stat, n) {
+    if (!(n > (this.stats[stat] || 0))) return;
+    this.stats[stat] = n;
+    this.dirty = true;
+  }
   heroUsed(id) {
     if (this.stats.heroes.includes(id)) return;
     this.stats.heroes.push(id);

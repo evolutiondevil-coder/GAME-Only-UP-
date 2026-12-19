@@ -3,6 +3,8 @@
 // records); and one of the most points ever collected (the experience, with
 // the level and its title). Opened from the menu (the map in play) and from the results.
 import { levelOf, titleOf } from './cosmetics.js';
+import { ACH } from './achievements.js';
+import { HEROES } from './characters.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -58,11 +60,11 @@ export function bindBoard(d) {
     const lv = levelOf(r.xp || 0).lv;
     if (kind === 'xp') {
       // the points: the level and its title beside them
-      return `<div class="top-row${r.n <= 3 ? ' p' + r.n : ''}${me ? ' me' : ''}"><b class="rk">${r.n}</b>`
+      return `<div class="top-row${r.n <= 3 ? ' p' + r.n : ''}${me ? ' me' : ''}" data-n="${esc(r.nick)}"><b class="rk">${r.n}</b>`
         + `<span class="nk"><b>${esc(r.nick)}</b><small>${esc(titleOf(lv, d.getLang()))}</small></span>`
         + `<b class="pt">${fmtPts(r.xp || 0)}</b><span class="lvb"><small>${t('lvShort')}</small>${lv}</span></div>`;
     }
-    return `<div class="top-row${r.n <= 3 ? ' p' + r.n : ''}${me ? ' me' : ''}"><b class="rk">${r.n}</b>`
+    return `<div class="top-row${r.n <= 3 ? ' p' + r.n : ''}${me ? ' me' : ''}" data-n="${esc(r.nick)}"><b class="rk">${r.n}</b>`
       + `<span class="nk"><b>${esc(r.nick)}</b><small>${t('lvShort')} ${lv}</small></span>`
       + `<b class="tm">${fmtRace(r.t)}</b><small class="dt">${r.at ? dateOf(r.at) : ''}</small></div>`;
   };
@@ -77,6 +79,7 @@ export function bindBoard(d) {
     if (A.ban) n = t('topBanned');
     else if (!b.me && A.linked) n += ' · ' + t(kind === 'xp' ? 'topNotYouXp' : 'topNotYou');
     else if (!A.linked) n += ' · ' + t('topNoAcc');
+    if (b.rows.length) n += ' · ' + t('topTapHint');
     note.textContent = n;
     pin(b);
   }
@@ -93,6 +96,67 @@ export function bindBoard(d) {
     meBox.innerHTML = want ? `<small>${t('topYou')}</small>` + row({ ...b.me, nick: A.nick, xp: kind === 'xp' ? b.me.xp : d.xp(), at: (mine && b.rows.find((r) => r.me) || {}).at || 0 }, true) : '';
   }
   $('top-list').addEventListener('scroll', () => { if (last) pin(last); }, { passive: true });
+  // ------------------------------------------------ a player's card (a row tapped)
+  const profs = new Map();   // nickname -> { b, at } (a card seen again within a minute: not asked for again)
+  const card = $('tp-card'), cardBox = $('top-prof');
+  let cardAsk = 0;
+  const lang = () => d.getLang();
+  const fmtDist = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 100000 ? 1 : 0).replace('.', lang() === 'bg' ? ',' : '.')} km`);
+  const fmtHours = (s) => {
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return h ? `${h} ${t('tpH')} ${m} ${t('tpM')}` : `${m} ${t('tpM')}`;
+  };
+  const heroName = (id) => { const h = HEROES.find((x) => x.id === id); return h ? h.name[lang()] || h.name.en : ''; };
+  const tile = (ic, v, k, wide) => `<div class="tp-t${wide ? ' w' : ''}"><i>${ic}</i><b>${v}</b><small>${t(k)}</small></div>`;
+  function cardHtml(nick, b) {
+    if (b === 'wait' || !b || b === 'none') {
+      const msg = b === 'wait' ? t('topWait') : b === 'none' ? t('tpNone') : t('topOffline');
+      return `<div class="tp-head"><span class="tp-nk"><b>${esc(nick)}</b></span><button class="tp-x" aria-label="${t('back')}">✕</button></div><p class="top-empty">${msg}</p>`;
+    }
+    const L = levelOf(b.xp || 0), st = b.stats || {}, maps = b.maps || {};
+    const ids = new Set(b.ach || []), won = ACH.filter((a) => ids.has(a.id)).length;
+    const done = BOARD_MAPS.filter((m) => maps[m] & 1).length, hard = BOARD_MAPS.filter((m) => maps[m] & 2).length;
+    const since = b.since ? new Date(b.since).toLocaleDateString(lang() === 'bg' ? 'bg-BG' : 'en-GB', { month: 'long', year: 'numeric' }) : '';
+    const pct = Math.round(Math.max(0, Math.min(1, L.need ? L.into / L.need : 1)) * 100);
+    return `<div class="tp-head"><span class="tp-lv"><small>${t('lvShort')}</small>${L.lv}</span>`
+      + `<span class="tp-nk"><b>${esc(b.nick)}</b><small>${esc(titleOf(L.lv, lang()))}</small></span><button class="tp-x" aria-label="${t('back')}">✕</button></div>`
+      + `<div class="tp-xp"><span>⭐ <b>${fmtPts(b.xp || 0)}</b> ${t('tpPts')}</span><span class="tp-bar"><i style="width:${pct}%"></i></span></div>`
+      + `<div class="tp-maps">${BOARD_MAPS.map((m) => `<span class="${maps[m] ? 'on' : ''}">${maps[m] & 2 ? '☠ ' : maps[m] ? '✓ ' : ''}${esc(mapName(t, m))}</span>`).join('')}</div>`
+      + `<div class="tp-grid">`
+      + tile('🏁', `${done} / ${BOARD_MAPS.length}${hard ? ` <em>☠ ${hard}</em>` : ''}`, 'tpMaps')
+      + tile('⛰️', fmtDist(st.dist || 0), 'tpDist')
+      + tile('⏱', fmtHours(st.ptime || 0), 'tpTime')
+      + tile('🏆', `${won} / ${ACH.length}`, 'tpAch')
+      + tile('🤸', fmtPts(st.tricks || 0), 'tpTricks')
+      + tile('🔥', fmtPts(st.series || 0), 'tpSeries')
+      + tile('🦸', esc(heroName(b.fav && b.fav.hero) || '—'), 'tpHero')
+      + tile('🗺️', esc(b.fav && BOARD_MAPS.includes(b.fav.map) ? mapName(t, b.fav.map) : '—'), 'tpMap')
+      + `</div><p class="tp-foot">${t('tpJumps').replace('{n}', fmtPts(st.jumps || 0))}${since ? ' · ' + t('tpSince').replace('{d}', esc(since)) : ''}</p>`;
+  }
+  async function openCard(nick) {
+    const my = ++cardAsk;
+    cardBox.hidden = false;
+    const c = profs.get(nick);
+    if (c && Date.now() - c.at < KEEP) { card.innerHTML = cardHtml(nick, c.b); return; }
+    card.innerHTML = cardHtml(nick, 'wait');
+    const b = await A.prof(nick);
+    if (my !== cardAsk) return;
+    if (b && b !== 'none') profs.set(nick, { b, at: Date.now() });
+    card.innerHTML = cardHtml(nick, b);
+  }
+  function closeCard() { cardAsk++; cardBox.hidden = true; }
+  const onRow = (e) => {
+    const r = e.target.closest('.top-row');
+    if (!r || !r.dataset.n || !A.url) return;
+    d.sound.click(); openCard(r.dataset.n);
+  };
+  $('top-list').addEventListener('click', onRow);
+  $('top-me').addEventListener('click', onRow);
+  cardBox.addEventListener('click', (e) => {
+    // the cross, or a tap outside the card
+    if (e.target === cardBox || e.target.closest('.tp-x')) { d.sound.click(); closeCard(); }
+  });
+
   async function load() {
     chips();
     const k = kind === 'xp' ? 'xp' : map + '/' + mode, c = cache.get(k), my = ++ask;
@@ -111,6 +175,7 @@ export function bindBoard(d) {
     map = BOARD_MAPS.includes(o.map) ? o.map : d.map;
     mode = o.mode === 'hardcore' ? 'hardcore' : 'normal';
     back = o.from || 'scr-title';
+    closeCard();
     d.showScreen('scr-top');
     // a new time waiting to be synced goes up first (else the list misses it)
     if (A.timer && A.linked) {
@@ -134,7 +199,8 @@ export function bindBoard(d) {
   }
   function back_() {
     if (!$('scr-top').classList.contains('on')) return '';
+    if (!cardBox.hidden) { closeCard(); return 'handled'; }
     leave(); return 'handled';
   }
-  return { open, back: back_, placeAfterWin, forget: () => cache.clear() };
+  return { open, back: back_, placeAfterWin, forget: () => { cache.clear(); profs.clear(); } };
 }

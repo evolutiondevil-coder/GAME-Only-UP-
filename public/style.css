@@ -1272,6 +1272,40 @@ body.world-real .acc-av { background: linear-gradient(135deg, #14b8a6, #0f766e);
 .top-me { display: flex; flex-direction: column; gap: 3px; flex: none; } .top-me > small { font-size: 11px; opacity: 0.7; padding-left: 4px; }
 .top-empty { margin: auto; text-align: center; font-size: 13.5px; opacity: 0.75; padding: 18px 8px; line-height: 1.5; }
 .top-note { margin: 0; font-size: 11.5px; text-align: center; opacity: 0.7; flex: none; }
+.top-panel { position: relative; }
+.top-list .top-row, .top-me .top-row { cursor: pointer; }
+@media (hover: hover) { .top-list .top-row:hover { background-color: rgba(255, 255, 255, 0.09); } }
+/* a player's card, over the list */
+.top-prof { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 10px; background: rgba(6, 10, 20, 0.62);
+  border-radius: inherit; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.top-prof[hidden] { display: none; }
+.tp-card { width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 9px; padding: 13px;
+  border-radius: 16px; border: 1px solid var(--line); background: linear-gradient(160deg, #1d2742, #121a2e); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5); animation: tpIn 0.16s ease-out; }
+@keyframes tpIn { from { transform: scale(0.94); opacity: 0; } }
+.tp-head { display: flex; align-items: center; gap: 10px; }
+.tp-lv { flex: none; width: 48px; height: 48px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font: 900 19px/1 'Exo 2', system-ui, sans-serif; color: #1b1300; background: radial-gradient(circle at 35% 30%, #fff1a8, #ffc93d 60%, #c98a12); box-shadow: 0 0 0 2px rgba(255, 211, 77, 0.35); }
+.tp-lv small { font-size: 8.5px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.75; }
+.tp-nk { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.tp-nk b { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-nk small { font-size: 12px; color: #ffe27a; opacity: 0.85; }
+.tp-x { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); color: inherit; font-size: 15px; cursor: pointer; }
+.tp-xp { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+.tp-xp b { font: 800 16px/1 'Exo 2', system-ui, sans-serif; color: #ffe27a; }
+.tp-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.tp-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #ffb52e, #ffe27a); }
+.tp-maps { display: flex; flex-wrap: wrap; gap: 4px; }
+.tp-maps span { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); opacity: 0.45; white-space: nowrap; }
+.tp-maps span.on { opacity: 1; border-color: rgba(120, 230, 160, 0.6); background: rgba(80, 200, 130, 0.16); color: #c9ffdc; }
+.tp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tp-t { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 11px; background: rgba(255, 255, 255, 0.05); text-align: center; min-width: 0; }
+.tp-t i { font-style: normal; font-size: 17px; line-height: 1; }
+.tp-t b { font: 800 14px/1.15 'Exo 2', system-ui, sans-serif; font-variant-numeric: tabular-nums; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-t b em { font-style: normal; font-size: 11px; color: #ff8a8a; }
+.tp-t small { font-size: 10px; opacity: 0.62; line-height: 1.15; }
+.tp-foot { margin: 0; font-size: 11px; text-align: center; opacity: 0.6; }
+@media (max-width: 440px) { .tp-grid { grid-template-columns: repeat(2, 1fr); } .tp-t { padding: 7px 4px; } .tp-t b { font-size: 15px; } }
+@media (max-height: 460px) { .tp-card { padding: 9px 12px; gap: 6px; } .tp-lv { width: 40px; height: 40px; font-size: 16px; } .tp-t { padding: 5px 4px; } .tp-maps span { padding: 2px 7px; } }
 .win-rank { display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid rgba(255, 211, 77, 0.45); background: rgba(255, 211, 77, 0.1);
   border-radius: 12px; padding: 8px 12px; font-size: 13.5px; cursor: pointer; }
 .win-rank .ic { width: 20px; height: 20px; } .win-rank b { color: #ffe27a; text-decoration: underline; text-underline-offset: 3px; }

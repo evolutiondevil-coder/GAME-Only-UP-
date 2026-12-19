@@ -10,8 +10,8 @@
 //   POST /acc/glogin   { idToken, data }   the account linked with this Google account, on this phone
 //   POST /acc/glink    { idToken }      this account linked with a Google account
 //   POST /acc/gunlink                   and unlinked again
-//   GET  /acc/top, POST /acc/ping, POST /acc/admin: the leaderboards, who is
-//                                       playing now, the administrators (board.mjs)
+//   GET  /acc/top, GET /acc/prof, POST /acc/ping, POST /acc/admin: the leaderboards,
+//                                       a player's card, who is playing now, the administrators (board.mjs)
 //
 // The phone keeps a token (sent as "Authorization: Bearer <token>"); the server
 // keeps only its SHA-256, and the same for the recovery code and for the
@@ -23,12 +23,12 @@
 import { nickProblem, nickKey, tidyNick } from '../src/account/nick.js';
 import { mergeProgress, cleanProgress, MAX_BYTES } from '../src/account/merge.js';
 import { verifyGoogle, googleKeys, GOOGLE_CLIENT_ID } from '../src/account/google.js';
-import { boardTables, boardIn, boardTop, ping, admin, ownerCheck, roleOf, banOf, gBanned } from './board.mjs';
+import { boardTables, boardIn, boardTop, profileOf, ping, admin, ownerCheck, roleOf, banOf, gBanned } from './board.mjs';
 
 const DAY = 86400000;
 const RENAME_EVERY = 30 * DAY;
 // requests one address may make in an hour, by kind
-const LIMITS = { nick: 600, new: 8, sync: 400, rename: 20, recover: 15, delete: 10, newcode: 10, glogin: 30, glink: 20, gunlink: 20, gweb: 120, gput: 60, gget: 1500, top: 900, ping: 300, admin: 3000 };
+const LIMITS = { nick: 600, new: 8, sync: 400, rename: 20, recover: 15, delete: 10, newcode: 10, glogin: 30, glink: 20, gunlink: 20, gweb: 120, gput: 60, gget: 1500, top: 900, prof: 900, ping: 300, admin: 3000 };
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
@@ -122,6 +122,7 @@ export class AccountsCore {
       const me = token ? await this.who(token, now) : null;
       return { status: 200, body: boardTop(this.db, query, me ? me.id : '', now) };
     }
+    if (kind === 'prof' && method === 'GET') return profileOf(this.db, query, now);
     if (kind === 'gweb' && method === 'GET') {
       if (!this.google) return { status: 503, body: { error: 'google off' } };
       return { status: 200, html: googlePage(this.google.clientId) };
