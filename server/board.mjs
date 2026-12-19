@@ -8,6 +8,7 @@
 // administrator took down.
 //
 //   GET  /acc/top?map=tower&mode=normal&n=50   the best (and the asker's place, with a token)
+//   GET  /acc/top?map=xp&n=50                  all the points ever collected (the experience: the level)
 //   POST /acc/ping   { map, mode, st, room, hero, app }   "I am playing": who is on now, and where
 //   POST /acc/admin  { op, ... }                the administrators' tools (op below)
 //
@@ -20,6 +21,7 @@ import { MAP_PREFIX } from '../src/account/merge.js';
 export const OWNER_NICK = 'Borko';
 export const MODES = ['normal', 'hardcore'];
 export const MIN_T = 60;            // s: nothing faster counts
+export const XP_MAX = 1e9;          // points: more than anyone could have
 const ONLINE = 150000;              // ms since the last ping: still playing
 const MOD_MAX_H = 168;              // a moderator's ban: a week at most
 const DAY = 86400000;
@@ -29,6 +31,9 @@ export function boardTables(db) {
     at INTEGER NOT NULL, hid INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (map, mode, acc))`);
   db.run('CREATE INDEX IF NOT EXISTS lb_t ON lb(map, mode, v, t)');
   db.run('CREATE INDEX IF NOT EXISTS lb_acc ON lb(acc)');
+  // the points board: each account's experience (all its points), kept apart from its data to be sorted fast
+  db.run('CREATE TABLE IF NOT EXISTS xpb (acc TEXT PRIMARY KEY, xp INTEGER NOT NULL, at INTEGER NOT NULL, hid INTEGER NOT NULL DEFAULT 0)');
+  db.run('CREATE INDEX IF NOT EXISTS xpb_xp ON xpb(hid, xp DESC, at, acc)');
   db.run(`CREATE TABLE IF NOT EXISTS pres (acc TEXT PRIMARY KEY, at INTEGER NOT NULL, since INTEGER NOT NULL, map TEXT, mode TEXT, st TEXT,
     room TEXT, hero TEXT, app INTEGER NOT NULL DEFAULT 0)`);
   // a ban: until 0 is for good; g: the account's Google link then (so a new account linked with it is banned too)
@@ -46,6 +51,12 @@ const BANNED = '(SELECT 1 FROM ban b WHERE b.acc = l.acc AND (b.until = 0 OR b.u
 
 /** an account's best times in from its progress (after a sync) */
 export function boardIn(db, acc, data, now) {
+  // the points: only up (a merge never loses any); at: when it got this many (ties: who was first)
+  const xp = Math.floor(num(data && data.profile && data.profile.xp));
+  if (xp > 0 && xp <= XP_MAX) {
+    db.run(`INSERT INTO xpb (acc, xp, at) VALUES (?, ?, ?) ON CONFLICT(acc) DO UPDATE SET xp = excluded.xp, at = excluded.at
+      WHERE excluded.xp > xpb.xp`, acc, xp, now);
+  }
   const maps = (data && data.maps) || {};
   for (const map of Object.keys(MAP_PREFIX)) {
     const r = maps[map] && maps[map].records;
@@ -65,6 +76,7 @@ export function boardIn(db, acc, data, now) {
 
 /** GET /acc/top: { map, mode, v, total, rows: [{ n, nick, t, at, xp, me }], me: { n, t } | null } */
 export function boardTop(db, q, me, now) {
+  if (q.map === 'xp') return xpTop(db, q, me, now);
   const map = MAP_PREFIX[q.map] !== undefined ? q.map : 'tower', mode = MODES.includes(q.mode) ? q.mode : 'normal';
   const n = Math.min(100, Math.max(1, Math.floor(+q.n) || 50));
   const v = (db.all('SELECT MAX(v) AS v FROM lb WHERE map = ? AND mode = ?', map, mode)[0] || {}).v;
@@ -82,6 +94,20 @@ export function boardTop(db, q, me, now) {
     map, mode, v, total, me: mine,
     rows: rows.map((r, i) => ({ n: i + 1, nick: r.nick, t: r.t, at: r.at, xp: num(r.xp), ...(r.acc === me ? { me: true } : {}) })),
   };
+}
+
+/** GET /acc/top?map=xp: { map: 'xp', total, rows: [{ n, nick, xp, at, me }], me: { n, xp } | null } */
+function xpTop(db, q, me, now) {
+  const n = Math.min(100, Math.max(1, Math.floor(+q.n) || 50));
+  const W = `l.hid = 0 AND NOT EXISTS ${BANNED}`;
+  const rows = db.all(`SELECT l.acc, l.xp, l.at, a.nick FROM xpb l JOIN acc a ON a.id = l.acc WHERE ${W} ORDER BY l.xp DESC, l.at, l.acc LIMIT ?`, now, n);
+  const total = db.all(`SELECT COUNT(*) AS n FROM xpb l WHERE ${W}`, now)[0].n;
+  let mine = null;
+  if (me) {
+    const m = db.all(`SELECT l.xp, l.at FROM xpb l WHERE l.acc = ? AND ${W}`, me, now)[0];
+    if (m) mine = { n: db.all(`SELECT COUNT(*) AS n FROM xpb l WHERE ${W} AND (l.xp > ? OR (l.xp = ? AND (l.at < ? OR (l.at = ? AND l.acc < ?))))`, now, m.xp, m.xp, m.at, m.at, me)[0].n + 1, xp: m.xp };
+  }
+  return { map: 'xp', total, me: mine, rows: rows.map((r, i) => ({ n: i + 1, nick: r.nick, xp: r.xp, at: r.at, ...(r.acc === me ? { me: true } : {}) })) };
 }
 
 // ---------------------------------------------------------------- roles and bans
@@ -184,6 +210,7 @@ export function admin(db, a, body, now) {
         google: db.all('SELECT 1 FROM gl WHERE acc = ?', t.id).length > 0, devices: db.all('SELECT COUNT(*) AS n FROM tok WHERE acc = ?', t.id)[0].n,
         xp: num(data.profile && data.profile.xp), ach: Object.keys((data.ach && data.ach.done) || {}).length, maps,
         board: db.all('SELECT map, mode, t, v, at, hid FROM lb WHERE acc = ? ORDER BY map, mode', t.id),
+        xpb: db.all('SELECT xp, hid FROM xpb WHERE acc = ?', t.id)[0] || null,
         ban: activeBan(db, t.id, now), role: roleOf(db, t.id),
         pres: db.all('SELECT map, mode, st, room, hero, app, since, at FROM pres WHERE acc = ? AND at > ?', t.id, now - ONLINE)[0] || null,
       },
@@ -214,7 +241,8 @@ export function admin(db, a, body, now) {
     if (!t) return { status: 404, body: { error: 'none' } };
     if (above(t)) return { status: 403, body: { error: 'role' } };
     const hid = body.hid ? 1 : 0;
-    db.run('UPDATE lb SET hid = ? WHERE acc = ? AND map = ? AND mode = ?', hid, t.id, str(body.map, 12), str(body.mode, 12));
+    if (body.map === 'xp') db.run('UPDATE xpb SET hid = ? WHERE acc = ?', hid, t.id);
+    else db.run('UPDATE lb SET hid = ? WHERE acc = ? AND map = ? AND mode = ?', hid, t.id, str(body.map, 12), str(body.mode, 12));
     log(db, now, a.id, hid ? 'hide' : 'show', t.id, `${body.map} ${body.mode}`);
     return { status: 200, body: { ok: true } };
   }
@@ -243,7 +271,7 @@ export function admin(db, a, body, now) {
     if (!owner) return { status: 403, body: { error: 'role' } };
     const t = target();
     if (!t || t.id === a.id) return { status: 400, body: { error: 'none' } };
-    for (const q of ['DELETE FROM gl WHERE acc = ?', 'DELETE FROM tok WHERE acc = ?', 'DELETE FROM lb WHERE acc = ?', 'DELETE FROM pres WHERE acc = ?',
+    for (const q of ['DELETE FROM gl WHERE acc = ?', 'DELETE FROM tok WHERE acc = ?', 'DELETE FROM lb WHERE acc = ?', 'DELETE FROM xpb WHERE acc = ?', 'DELETE FROM pres WHERE acc = ?',
       'DELETE FROM role WHERE acc = ?', 'DELETE FROM acc WHERE id = ?']) db.run(q, t.id);
     log(db, now, a.id, 'delete', t.id, t.nick);
     return { status: 200, body: { ok: true } };

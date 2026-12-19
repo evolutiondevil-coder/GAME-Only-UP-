@@ -1256,6 +1256,12 @@ body.world-real .acc-av { background: linear-gradient(135deg, #14b8a6, #0f766e);
 .top-row .nk b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
 .top-row .nk small { font-size: 10.5px; opacity: 0.6; }
 .top-row .tm { font: 800 15px/1 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; color: #bff8ff; }
+.top-row .pt { font: 800 15px/1 'Exo 2', system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #ffe27a; text-align: right; white-space: nowrap; }
+.top-row .lvb { justify-self: end; min-width: 40px; padding: 4px 6px; border-radius: 8px; text-align: center; font: 900 12px/1 'Exo 2', system-ui, sans-serif;
+  background: rgba(41, 246, 255, 0.14); color: #bff8ff; }
+.top-row .lvb small { display: block; font-size: 8.5px; font-weight: 700; opacity: 0.7; letter-spacing: 0.5px; margin-bottom: 1px; }
+.top-panel.xp .top-maps, .top-panel.xp #top-mode { display: none; }
+#top-kind { flex: none; }
 .top-row .dt { font-size: 10.5px; opacity: 0.55; text-align: right; }
 .top-row.p1 { background: linear-gradient(90deg, rgba(255, 211, 77, 0.3), rgba(255, 211, 77, 0.06)); } .top-row.p1 .rk { color: #ffd34d; }
 .top-row.p2 { background: linear-gradient(90deg, rgba(210, 222, 240, 0.24), rgba(210, 222, 240, 0.05)); } .top-row.p2 .rk { color: #dfe8f5; }

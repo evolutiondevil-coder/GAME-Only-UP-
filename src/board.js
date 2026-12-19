@@ -1,7 +1,8 @@
-// The world's leaderboard: one for each map and mode, the fastest climbs of
+// The world's leaderboards: one for each map and mode, the fastest climbs of
 // everyone with an account (the best time kept on the server from the synced
-// records). Opened from the menu (the map in play) and from the results.
-import { levelOf } from './cosmetics.js';
+// records); and one of the most points ever collected (the experience, with
+// the level and its title). Opened from the menu (the map in play) and from the results.
+import { levelOf, titleOf } from './cosmetics.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -20,7 +21,8 @@ export function fmtRace(s) {
 /** d: { account, t, getLang, showScreen, sound, fitUI, map, toTitle, xp() } */
 export function bindBoard(d) {
   const { account: A, t } = d;
-  let map = d.map, mode = 'normal', back = 'scr-title', ask = 0;
+  let map = d.map, mode = 'normal', kind = 'time', back = 'scr-title', ask = 0;
+  const fmtPts = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   const cache = new Map();
   const dateOf = (ms) => new Date(ms).toLocaleDateString(d.getLang() === 'bg' ? 'bg-BG' : 'en-GB', { day: 'numeric', month: 'short' });
 
@@ -37,9 +39,16 @@ export function bindBoard(d) {
     if (!b || b.dataset.v === mode) return;
     d.sound.click(); mode = b.dataset.v; load();
   });
+  $('top-kind').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.dataset.v === kind) return;
+    d.sound.click(); kind = b.dataset.v; load();
+  });
   $('btn-top-back').addEventListener('click', (e) => { e.preventDefault(); d.sound.click(); leave(); });
 
   function chips() {
+    for (const b of $('top-kind').children) b.classList.toggle('on', b.dataset.v === kind);
+    document.querySelector('.top-panel').classList.toggle('xp', kind === 'xp');
     for (const b of maps.children) { b.textContent = mapName(t, b.dataset.v); b.classList.toggle('on', b.dataset.v === map); }
     for (const b of $('top-mode').children) b.classList.toggle('on', b.dataset.v === mode);
     const on = maps.querySelector('.on');
@@ -47,6 +56,12 @@ export function bindBoard(d) {
   }
   const row = (r, me) => {
     const lv = levelOf(r.xp || 0).lv;
+    if (kind === 'xp') {
+      // the points: the level and its title beside them
+      return `<div class="top-row${r.n <= 3 ? ' p' + r.n : ''}${me ? ' me' : ''}"><b class="rk">${r.n}</b>`
+        + `<span class="nk"><b>${esc(r.nick)}</b><small>${esc(titleOf(lv, d.getLang()))}</small></span>`
+        + `<b class="pt">${fmtPts(r.xp || 0)}</b><span class="lvb"><small>${t('lvShort')}</small>${lv}</span></div>`;
+    }
     return `<div class="top-row${r.n <= 3 ? ' p' + r.n : ''}${me ? ' me' : ''}"><b class="rk">${r.n}</b>`
       + `<span class="nk"><b>${esc(r.nick)}</b><small>${t('lvShort')} ${lv}</small></span>`
       + `<b class="tm">${fmtRace(r.t)}</b><small class="dt">${r.at ? dateOf(r.at) : ''}</small></div>`;
@@ -56,11 +71,11 @@ export function bindBoard(d) {
     meBox.innerHTML = '';
     if (b === 'wait') { list.innerHTML = `<p class="top-empty">${t('topWait')}</p>`; note.textContent = ''; return; }
     if (!b) { list.innerHTML = `<p class="top-empty">${t(A.url ? 'topOffline' : 'topNoServer')}</p>`; note.textContent = ''; return; }
-    list.innerHTML = b.rows.length ? b.rows.map((r) => row(r, r.me)).join('') : `<p class="top-empty">${t('topEmpty')}</p>`;
+    list.innerHTML = b.rows.length ? b.rows.map((r) => row(r, r.me)).join('') : `<p class="top-empty">${t(kind === 'xp' ? 'topEmptyXp' : 'topEmpty')}</p>`;
     list.scrollTop = 0;
     let n = t('topTotal').replace('{n}', b.total);
     if (A.ban) n = t('topBanned');
-    else if (!b.me && A.linked) n += ' · ' + t('topNotYou');
+    else if (!b.me && A.linked) n += ' · ' + t(kind === 'xp' ? 'topNotYouXp' : 'topNotYou');
     else if (!A.linked) n += ' · ' + t('topNoAcc');
     note.textContent = n;
     pin(b);
@@ -75,23 +90,24 @@ export function bindBoard(d) {
     if (mine) { const r = mine.getBoundingClientRect(), l = list.getBoundingClientRect(); seen = r.top >= l.top - 2 && r.bottom <= l.bottom + 2; }
     const want = !!(b && b.me) && !seen;
     if (want === !!meBox.firstChild) return;
-    meBox.innerHTML = want ? `<small>${t('topYou')}</small>` + row({ ...b.me, nick: A.nick, xp: d.xp(), at: (mine && b.rows.find((r) => r.me) || {}).at || 0 }, true) : '';
+    meBox.innerHTML = want ? `<small>${t('topYou')}</small>` + row({ ...b.me, nick: A.nick, xp: kind === 'xp' ? b.me.xp : d.xp(), at: (mine && b.rows.find((r) => r.me) || {}).at || 0 }, true) : '';
   }
   $('top-list').addEventListener('scroll', () => { if (last) pin(last); }, { passive: true });
   async function load() {
     chips();
-    const k = map + '/' + mode, c = cache.get(k), my = ++ask;
+    const k = kind === 'xp' ? 'xp' : map + '/' + mode, c = cache.get(k), my = ++ask;
     if (c && Date.now() - c.at < KEEP) { show(c.b); return; }
     show('wait');
-    const b = await A.top(map, mode);
+    const b = await A.top(kind === 'xp' ? 'xp' : map, mode);
     if (my !== ask) return;
     if (b) cache.set(k, { b, at: Date.now() });
     show(b);
     if (d.fitUI) d.fitUI();
     pin(b);
   }
-  /** open on a map and mode, coming back to `from` */
+  /** open on a map and mode (or o.kind 'xp': the points), coming back to `from` */
   async function open(o = {}) {
+    if (o.kind) kind = o.kind === 'xp' ? 'xp' : 'time';
     map = BOARD_MAPS.includes(o.map) ? o.map : d.map;
     mode = o.mode === 'hardcore' ? 'hardcore' : 'normal';
     back = o.from || 'scr-title';

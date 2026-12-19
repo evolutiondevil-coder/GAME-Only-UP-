@@ -229,8 +229,13 @@ export function bindAdmin(d) {
       }
       h += '</div>';
     }
-    if (u.board.length) {
+    if (u.board.length || u.xpb) {
       h += `<h3 class="adm-h">${w('boardT')}</h3><div class="adm-tbl"><small></small><small></small><small></small><small></small>`;
+      // the points board
+      if (u.xpb) {
+        h += `<span>${esc(d.t('topKXp'))}</span><span></span><span class="num">${u.xpb.xp}${u.xpb.hid ? ` <span class="adm-tag bad">${w('hidden')}</span>` : ''}</span>`
+          + `<span>${theirs ? '' : `<button class="acc-link" data-hide="${u.xpb.hid ? 0 : 1}" data-map="xp" data-mode="">${w(u.xpb.hid ? 'show' : 'hide')}</button>`}</span>`;
+      }
       for (const b of u.board) {
         h += `<span>${esc(mapName(d.t, b.map))}</span><span>${esc(d.t(b.mode))}</span><span class="num">${fmtRace(b.t)}${b.hid ? ` <span class="adm-tag bad">${w('hidden')}</span>` : ''}</span>`
           + `<span>${theirs ? '' : `<button class="acc-link" data-hide="${b.hid ? 0 : 1}" data-map="${esc(b.map)}" data-mode="${esc(b.mode)}">${w(b.hid ? 'show' : 'hide')}</button>`}</span>`;

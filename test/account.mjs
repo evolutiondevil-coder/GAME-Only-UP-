@@ -191,6 +191,17 @@ ok(mergeProgress({ profile: { xp: 5, look: { hat: 'cap' } } }, null).profile.loo
   ok(r.body.v === 6 && r.body.rows.map((x) => x.nick).join() === 'Mitko', 'board: a new laying of the map starts a new board');
   await h('/acc/sync', { token: P.token, body: { data: rec(6, 1000) } });
   await h('/acc/sync', { token: Q.token, body: { data: rec(6, 1100) } });
+  // the points board: all the points of each account, the most first
+  const withXp = (d, xp) => ({ ...d, profile: { xp, look: {}, seenLv: 1 } });
+  await h('/acc/sync', { token: P.token, body: { data: withXp(rec(6, 1000), 5000) } });
+  await h('/acc/sync', { token: Q.token, body: { data: withXp(rec(6, 1100), 9000) } });
+  await h('/acc/sync', { token: S.token, body: { data: withXp(rec(5, 12), 5000) } });
+  r = await h('/acc/top', { method: 'GET', query: { map: 'xp' }, token: S.token });
+  ok(r.status === 200 && r.body.map === 'xp' && r.body.rows.map((x) => x.xp).join() === '9000,5000,5000' && r.body.rows[0].nick === 'Gosho' && r.body.total === 3,
+    'points board: the most first');
+  ok(r.body.me && r.body.rows[r.body.me.n - 1].me && !('acc' in r.body.rows[0]), 'points board: my place (as in the list), no account numbers');
+  await h('/acc/sync', { token: Q.token, body: { data: withXp(rec(6, 1100), 100) } });
+  ok((await h('/acc/top', { method: 'GET', query: { map: 'xp' } })).body.rows[0].xp === 9000, 'points board: never down');
 
   // playing now
   ok((await h('/acc/ping', { token: P.token, body: { map: 'tower', mode: 'normal', st: 'play', hero: 'fox' } })).status === 200, 'ping');
@@ -234,6 +245,10 @@ ok(mergeProgress({ profile: { xp: 5, look: { hat: 'cap' } } }, null).profile.loo
   // a time taken down; a nickname changed by force
   await h('/acc/admin', { token: B.token, body: { op: 'hide', id: P.id, map: 'tower', mode: 'normal', hid: 1 } });
   ok((await h('/acc/top', { method: 'GET', query: { map: 'tower', mode: 'normal' } })).body.rows[0].nick === 'Gosho', 'a time taken down');
+  await h('/acc/admin', { token: B.token, body: { op: 'hide', id: S.id, map: 'xp', hid: 1 } });
+  r = await h('/acc/top', { method: 'GET', query: { map: 'xp' } });
+  ok(!r.body.rows.some((x) => x.nick === 'Speedy') && r.body.total === 2, 'points taken down');
+  ok((await h('/acc/admin', { token: B.token, body: { op: 'user', id: S.id } })).body.xpb.hid === 1, 'user: the points board shown');
   r = await h('/acc/admin', { token: B.token, body: { op: 'rename', id: R.id, nick: 'Kaloyan' } });
   ok(r.status === 200 && (await h('/acc/nick', { method: 'GET', query: { n: 'Mitko' } })).body.free, 'renamed by an administrator');
   // a ban for good follows the Google link to a new account
