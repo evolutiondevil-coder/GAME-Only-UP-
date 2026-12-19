@@ -524,6 +524,13 @@ body.world-real .chip.dot::after { background: #c2410c; box-shadow: none; }
 .mc-check { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; display: none; place-items: center;
   background: var(--acc); color: var(--acc-ink); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
 .mcard.on .mc-check { display: grid; }
+/* a map climbed to the end: a small mark on its picture (not a seal: it is still there to be played) */
+.mc-done { position: absolute; top: 8px; left: 8px; display: none; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 6px;
+  border-radius: 11px; background: rgba(12, 10, 24, 0.62); color: #ffe7a6; font-size: 11.5px; font-weight: 800; letter-spacing: 0.3px;
+  backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); pointer-events: none; }
+.mc-done .ic { width: 12px; height: 12px; stroke-width: 3; }
+.mc-done em { font-style: normal; color: #ff9b9b; margin-left: 1px; }
+.mcard.done .mc-done { display: flex; }
 .mc-check .ic { width: 16px; height: 16px; stroke-width: 3; }
 /* the look of the map: neon or real (the river, the sky road, the house and the volcano
    have only the real one). Six cards side by side: the switch sits on the picture. */
@@ -622,6 +629,7 @@ body.world-real .tm-mode { box-shadow: 0 4px 16px rgba(40, 30, 10, 0.12); }
   .mc-pick { flex-direction: row; }
   .mc-img { width: 132px; height: 100%; }
   .mc-check { top: 6px; left: 6px; right: auto; width: 24px; height: 24px; }
+  .mc-done { top: auto; bottom: 6px; left: 6px; height: 20px; font-size: 10.5px; }
   .mc-txt { padding-right: 132px; }
   .mc-style, .mc-only { left: auto; right: 10px; top: 50%; transform: translateY(-50%); box-shadow: none; background: var(--well); }
   .tm-bottom { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -907,6 +915,8 @@ body.mp-run #sc-pops { right: calc(196px + var(--sar)); }
 .scp.tier { font-size: 16px; background: rgba(90, 40, 160, 0.7); }
 .scp.tier b { color: #fff; }
 .scp.back { background: rgba(20, 90, 60, 0.7); }
+.scp.trick { font-size: 14.5px; background: linear-gradient(90deg, rgba(200, 70, 20, 0.78), rgba(160, 40, 120, 0.72)); }
+.scp.trick b { color: #fff3a0; }
 .scp.end { opacity: 0.85; font-weight: 600; }
 @keyframes scp { 0% { opacity: 0; transform: translateX(14px); } 12% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
 body.big-text #sc-pops { zoom: 1.22; }

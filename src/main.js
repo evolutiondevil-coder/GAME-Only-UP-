@@ -403,7 +403,10 @@ function showAch(a) {
 }
 const ach = new Achievements(showAch);
 // points and the series of the run (score.js); the player's level and looks (cosmetics.js)
-const score = new Score(cols.length);
+// (each platform's step along the way: a jump that leaves one out is a trick)
+const stepOrder = new Int32Array(cols.length).fill(-1);
+if (level.path) level.path.forEach((e, i) => { for (const id of e.ids) if (id >= 0 && id < cols.length && stepOrder[id] < 0) stepOrder[id] = i; });
+const score = new Score(cols.length, stepOrder);
 const profile = new Profile(baseStore, settings.hero);
 // ---------------------------------------------------------------- the account
 // (the nickname, and the progress kept in the cloud: src/account/account.js)
@@ -982,7 +985,14 @@ function win() {
   const isBest = rec && (!prevBest || G.time < prevBest);
   const pbSplits = rec ? records.splits[G.mode] : null;
   addSplit(NZONES - 1); // the finish
-  if (scoreOn()) score.finish(G.falls, G.mode === 'hardcore');
+  // the map climbed to the end: counted (the title menu marks it), the first time a big bonus
+  let first = null;
+  if (rec) {
+    const fin = records.fin || (records.fin = { normal: 0, hardcore: 0 });
+    first = { map: !(fin.normal > 0 || fin.hardcore > 0), hard: G.mode === 'hardcore' && !(fin.hardcore > 0) };
+    fin[G.mode] = (+fin[G.mode] || 0) + 1;
+  }
+  if (scoreOn()) score.finish(G.falls, G.mode === 'hardcore', first);
   scoreFrame(0);
   const beatGhost = rec && ghostData && ghostData.finished && G.time < ghostData.time;
   if (rec) {
@@ -1318,8 +1328,10 @@ function handleEvent(e) {
     case 'jump2':
       G.jumps++; sound.doubleJump(); view.onDoubleJump(player.x, player.y, player.z); vibrate(10); ach.add('jumps'); ach.add('doubles'); if (G.mp) G.mp.jumped(true); break;
     case 'bounce':
+      score.assist();
       sound.bounce(); view.onJump(); vibrate(18); ach.add('bounces'); if (G.mp) G.mp.jumped(false); break;
     case 'boost':
+      score.assist();
       if (JLIKE && e.c.type === 'monkey') {
         // a monkey throws you on
         world.monkeyThrow(e.c.id); jungleAudio.monkey(); view.onJump(); vibrate([12, 30, 20]);
@@ -1365,7 +1377,7 @@ function handleEvent(e) {
         sound.fall();
         if (scoreOn()) { score.fall(G.prog); if (G.mp) G.mp.onFallScore(); }
       } else if (!floorBack) seriesFall(e.c, player.y);
-      if (scoreOn()) score.land(e.c, player.x, player.z);
+      if (scoreOn()) score.land(e.c, player.x, player.z, player.y);
       if (floorBack) respawn(false, { floor: true });
       // the player's landing effect (cosmetics.js)
       if (e.impact > 4.5 && G.respawnT < 0) landing(sparkles, profile.look.land, player.x, player.y, player.z, Math.min(1, e.impact / 18), heroTop());
@@ -1820,6 +1832,12 @@ function scoreEvent(e) {
     vibrate(12);
   } else if (e.t === 'end') {
     if (e.n >= 5) { scPop(`${t('scEnd')} <b>${e.n}</b>`, 'end'); if (e.why === 'time') sound.seriesEnd(); }
+  } else if (e.t === 'trick') {
+    // the tricks of one jump: "Skip ×2 + Flight", a combo when there are more
+    const names = e.parts.map((k) => (k.startsWith('skip') && k.length > 4 ? `${t('tkSkip')} ×${k.slice(4)}` : t('tk' + k[0].toUpperCase() + k.slice(1))));
+    scPop(`<b>+${fmtPts(e.v)}</b> ${e.parts.length > 1 ? t('tkCombo') + ' ' : ''}${names.join(' + ')}`, 'trick');
+    sound.trick(e.parts.length);
+    vibrate(e.parts.length > 1 ? [10, 25, 10] : 12);
   } else if (e.t === 'back') {
     scPop(`<b>+${fmtPts(e.v)}</b> ↩️ ${t('scBack')}`, 'back');
     sound.comeback();
@@ -1874,8 +1892,8 @@ function winScore(rec) {
   if (!scoreOn() && !G.mp) { box.innerHTML = ''; box.classList.remove('on'); return; }
   const b = score.by, L = getLang();
   const rows = [
-    ['step', `${t('scSteps')} (${score.steps})`], ['clean', `${t('scCleanN')} (${score.clean})`], ['flag', t('scFlags')], ['zone', t('scZones')],
-    ['find', t('scFinds')], ['back', `${t('scBacks')} (${score.backs})`], ['finish', t('scFinish')], ['flawless', t('scFlawless')], ['hard', t('scHard')],
+    ['step', `${t('scSteps')} (${score.steps})`], ['clean', `${t('scCleanN')} (${score.clean})`], ['trick', `${t('scTricks')} (${score.tricks})`], ['flag', t('scFlags')], ['zone', t('scZones')],
+    ['find', t('scFinds')], ['back', `${t('scBacks')} (${score.backs})`], ['finish', t('scFinish')], ['flawless', t('scFlawless')], ['hard', t('scHard')], ['first', t('scFirst')],
   ].filter(([k]) => b[k] > 0);
   let isBest = false;
   if (rec) {
@@ -2406,6 +2424,18 @@ function mapBest(map) {
   const h = r && r.height;
   return h ? Math.floor(Math.max(+h.normal || 0, +h.hardcore || 0)) : 0;
 }
+// a map climbed to the end: how many times, in Hardcore too, the best time
+// (a finish from before the count: its best time says it was done)
+function mapDone(map) {
+  const r = map === MAP ? records : baseStore.load(map === 'tower' ? 'records' : map + '.records', null);
+  if (!r) return null;
+  const f = r.fin || {}, tm = r.time || {};
+  const hard = +f.hardcore || (+tm.hardcore > 0 ? 1 : 0);
+  const n = Math.max(+f.normal || 0, +tm.normal > 0 ? 1 : 0) + hard;
+  if (!(n > 0)) return null;
+  const ts = [+tm.normal, +tm.hardcore].filter((x) => x > 0);
+  return { n, hard: hard > 0, time: ts.length ? Math.min(...ts) : 0 };
+}
 function refreshTitle() {
   const L = getLang();
   const heroName = HEROES[heroIndex(settings.hero)].name[L] || '';
@@ -2428,8 +2458,15 @@ function refreshTitle() {
       b.classList.toggle('on', sel);
       b.setAttribute('aria-pressed', String(sel));
     });
-    const best = mapBest(v);
-    c.querySelector('.mc-sub').textContent = best > 0 ? `${t('best')} ${best} m` : t('map' + v[0].toUpperCase() + v.slice(1) + 'Sub');
+    const best = mapBest(v), done = mapDone(v);
+    c.classList.toggle('done', !!done);
+    const dm = c.querySelector('.mc-done');
+    if (done) {
+      const html = `<svg class="ic"><use href="#i-flag"/></svg>${done.n > 1 ? t('mcDoneN').replace('{n}', done.n) : t('mcDone')}${done.hard ? '<em>☠</em>' : ''}`;
+      if (dm.innerHTML !== html) dm.innerHTML = html;
+    }
+    c.querySelector('.mc-sub').textContent = done && done.time ? t('mcRecord').replace('{t}', fmtTime(done.time))
+      : best > 0 ? `${t('best')} ${best} m` : t('map' + v[0].toUpperCase() + v.slice(1) + 'Sub');
   });
   const r = loadRun();
   const m = settings.mode;

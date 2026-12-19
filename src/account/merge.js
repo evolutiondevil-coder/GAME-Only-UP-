@@ -97,6 +97,11 @@ function mergeRecords(a, b) {
     out.splits[m] = (useB ? (num(b.v) === v ? obj(b.splits)?.[m] : null) : (num(a.v) === v ? obj(a.splits)?.[m] : null)) ?? null;
     out.score[m] = Math.max(num(obj(a.score)?.[m]), num(obj(b.score)?.[m]));
   }
+  // the times the map was climbed to the end (the title menu's mark): the more of the two
+  if (a.fin || b.fin) {
+    out.fin = {};
+    for (const m of MODES) out.fin[m] = Math.min(1e6, Math.max(num(obj(a.fin)?.[m]), num(obj(b.fin)?.[m])));
+  }
   return out;
 }
 

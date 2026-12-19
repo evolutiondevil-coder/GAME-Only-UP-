@@ -12,9 +12,13 @@
 //   the multiplier starts again from ×1.
 // - The comeback: after a fall, climbing back to where you fell from is worth
 //   a bonus for the way you had to do again.
+// - Tricks: a jump onto a new platform that leaves out a step of the way (or
+//   more), a long flight under the paraglider, a triple jump, a high jump
+//   (the rocket or the moon). Two or more in one jump: a combo, worth more.
 // - A new flag, a new zone, a find (probe, crystal, idol), the finish and a
-//   finish without a fall are worth points of their own; Hardcore counts the
-//   whole run half as much again at the end.
+//   finish without a fall are worth points of their own; the first time a map
+//   is climbed to the end (and the first time in Hardcore) a big bonus on top.
+//   Hardcore counts the whole run half as much again at the end.
 //
 // This module only counts. The game (main.js) tells it what happens and shows
 // what it says: the events in `ev` ({ t: 'pts' | 'tier' | 'end' | 'back', ... }).
@@ -26,8 +30,20 @@ export const SCORE = Object.freeze({
   FLAG: 50,          // a new flag
   ZONE: 250,         // a new zone
   FIND: 200,         // a probe, a crystal, an idol found
-  FINISH: 1000,      // at the top
-  FLAWLESS: 1000,    // ...without a fall
+  FINISH: 3000,      // at the top
+  FLAWLESS: 2000,    // ...without a fall
+  FIRST: 10000,      // the first time this map is climbed to the end
+  FIRST_HARD: 10000, // ...and the first time in Hardcore
+  // tricks (times the multiplier)
+  SKIP: 40,          // each step of the way left out (up to SKIP_MAX)
+  SKIP_MAX: 3,
+  SKIP_DROP: 2.5,    // m: landing lower than the take-off by more than this is no skip (a drop)
+  GLIDE_MIN: 1.2,    // s under the paraglider
+  GLIDE: 25, GLIDE_S: 15, GLIDE_MAX: 100,
+  TRIPLE: 40,        // both jumps in the air used (the triple jump)
+  HIGH: 40,          // the rocket or the moon: landed this high above the take-off
+  HIGH_RISE: 2.5,
+  COMBO_K: 1.5,      // two tricks or more in one jump
   HARD_K: 1.5,       // Hardcore: the whole run counts this much more at the end
   WINDOW: 9,         // s from one new platform to the next, or the series ends
   // [series length, multiplier]
@@ -67,8 +83,9 @@ export function cleanSpot(c, x, z) {
 
 export class Score {
   /** @param {number} nCols how many colliders the level has */
-  constructor(nCols) {
+  constructor(nCols, order = null) {
     this.n = nCols;
+    this.order = order;    // collider id -> its step on the way (-1: none): the skips
     this.ev = [];
     this.reset();
   }
@@ -87,9 +104,11 @@ export class Score {
     this.holds = new Set();
     this.back = null;      // a fall to make good: { from, low }
     this.air = 0;
+    this.tricks = 0;       // tricks landed
+    this.tk = { from: -1, y: 0, glide: 0, used: 0, high: false, assist: false };   // the jump now
     this.done = false;     // the finish counted
     // where the points came from (the finish screen)
-    this.by = { step: 0, clean: 0, flag: 0, zone: 0, find: 0, back: 0, finish: 0, flawless: 0, hard: 0 };
+    this.by = { step: 0, clean: 0, trick: 0, flag: 0, zone: 0, find: 0, back: 0, finish: 0, flawless: 0, first: 0, hard: 0 };
     this.ev.length = 0;
   }
 
@@ -105,7 +124,24 @@ export class Score {
 
   /** every physics step, after the player's events */
   step(dt, p) {
-    if (p.grounded || p.hang || p.hold) this.air = 0; else this.air += dt;
+    const k = this.tk;
+    if (p.grounded || p.hang || p.hold) {
+      this.air = 0;
+      // the take-off: where the next jump starts from
+      const c = p.grounded ? p.ground : p.hang ? p.hang.c : null;
+      k.from = c ? this.stepOf(c) : -1;
+      k.y = p.y; k.glide = 0; k.used = 0; k.high = false; k.assist = !!p.hold;
+    } else {
+      this.air += dt;
+      if (p.gliding) k.glide += dt;
+      const m = p.mods;
+      if (m) {
+        const u = m.airJumps - p.airJumps;
+        if (u > k.used) k.used = u;
+        if (m.jump > 1.05 || m.grav < 0.95) k.high = true;
+      }
+      if (p.boost > 0) k.assist = true;
+    }
     if (p.grounded && p.ground) this.touch(p.ground, false);
     if (this.series > 0) {
       this.win -= dt;
@@ -114,10 +150,42 @@ export class Score {
   }
 
   /** a landing (the physics' land event): a new platform, maybe a clean one */
-  land(c, x, z) {
+  land(c, x, z, y) {
     if (!c || this.isSeen(c.id)) return;
-    const clean = this.air >= SCORE.AIR_MIN && cleanSpot(c, x, z);
+    const jumped = this.air >= SCORE.AIR_MIN;
+    const clean = jumped && cleanSpot(c, x, z);
+    const isStep = this.isNew(c);
     this.touch(c, clean);
+    if (jumped && isStep) this.trick(c, y);
+  }
+
+  /** a bounce pad or a booster threw the hero: no skip and no high jump this time */
+  assist() { this.tk.assist = true; }
+
+  /** the step of the way a collider is (-1: none) */
+  stepOf(c) {
+    const o = this.order, id = c && c.id;
+    return o && Number.isInteger(id) && id >= 0 && id < o.length ? o[id] : -1;
+  }
+
+  /** landed on a new platform from a jump: what tricks it was */
+  trick(c, y) {
+    const k = this.tk, S = SCORE, parts = [];
+    let v = 0;
+    const to = this.stepOf(c);
+    const dy = Number.isFinite(y) ? y - k.y : 0;
+    if (!k.assist && k.from >= 0 && to >= 0 && dy >= -S.SKIP_DROP) {
+      const n = to - k.from - 1;
+      if (n >= 1) { v += S.SKIP * Math.min(n, S.SKIP_MAX); parts.push(n > 1 ? 'skip' + Math.min(n, 9) : 'skip'); }
+    }
+    if (k.glide >= S.GLIDE_MIN) { v += Math.min(S.GLIDE_MAX, S.GLIDE + S.GLIDE_S * k.glide); parts.push('glide'); }
+    if (k.used >= 2) { v += S.TRIPLE; parts.push('triple'); }
+    if (k.high && !k.assist && dy >= S.HIGH_RISE) { v += S.HIGH; parts.push('high'); }
+    if (!parts.length) return;
+    if (parts.length > 1) v *= S.COMBO_K;
+    this.tricks++;
+    const got = this.add(v * this.mult, 'trick');
+    this.ev.push({ t: 'trick', v: got, parts });
   }
 
   isSeen(id) { return !!(this.seen[id >> 3] & (1 << (id & 7))); }
@@ -197,13 +265,18 @@ export class Score {
     this.ev.push({ t: 'back', v, lost });
   }
 
-  /** at the top: the finish, a clean run, Hardcore */
-  finish(falls, hard) {
+  /**
+   * at the top: the finish, a clean run, Hardcore; first: { map, hard } the
+   * first time this map (or Hardcore on it) is climbed to the end
+   */
+  finish(falls, hard, first) {
     if (this.done) return;
     this.done = true;
     this.add(SCORE.FINISH, 'finish');
     if (falls === 0) this.add(SCORE.FLAWLESS, 'flawless');
     if (hard) this.add(this.pts * (SCORE.HARD_K - 1), 'hard');
+    if (first && first.map) this.add(SCORE.FIRST, 'first');
+    if (first && first.hard) this.add(SCORE.FIRST_HARD, 'first');
     this.endSeries('finish');
     this.ev.length = 0;
   }
@@ -213,7 +286,7 @@ export class Score {
 
   save() {
     return {
-      p: this.pts, s: this.series, w: +this.win.toFixed(2), b: this.best, c: this.clean, k: this.backs, st: this.steps,
+      p: this.pts, s: this.series, w: +this.win.toFixed(2), b: this.best, c: this.clean, k: this.backs, st: this.steps, tk: this.tricks,
       sn: toB64(this.seen), h: [...this.holds], bk: this.back, by: this.by, d: this.done,
     };
   }
@@ -223,7 +296,7 @@ export class Score {
     if (!o || typeof o !== 'object') return;
     const num = (v) => (Number.isFinite(+v) && +v > 0 ? +v : 0);
     this.pts = Math.round(num(o.p)); this.series = Math.round(num(o.s)); this.win = Math.min(SCORE.WINDOW, num(o.w));
-    this.best = Math.round(num(o.b)); this.clean = Math.round(num(o.c)); this.backs = Math.round(num(o.k)); this.steps = Math.round(num(o.st));
+    this.best = Math.round(num(o.b)); this.clean = Math.round(num(o.c)); this.backs = Math.round(num(o.k)); this.steps = Math.round(num(o.st)); this.tricks = Math.round(num(o.tk));
     if (typeof o.sn === 'string') this.seen = fromB64(o.sn, this.seen.length);
     if (Array.isArray(o.h)) for (const k of o.h) if (typeof k === 'string') this.holds.add(k);
     if (o.bk && Number.isFinite(o.bk.from) && Number.isFinite(o.bk.low)) this.back = { from: o.bk.from, low: o.bk.low };
