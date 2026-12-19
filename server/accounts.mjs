@@ -72,6 +72,12 @@ export class AccountsCore {
       for (const a of db.all('SELECT id, data FROM acc')) { try { boardIn(db, a.id, JSON.parse(a.data), now); } catch { /* broken: skipped */ } }
       db.run("INSERT OR REPLACE INTO meta (k, v) VALUES ('xp1', '1')");
     }
+    // (and the boards of the km travelled and the time played: the figures kept so far, in once)
+    if (!db.all("SELECT 1 FROM meta WHERE k = 'st1'").length) {
+      const now = Date.now();
+      for (const a of db.all('SELECT id, data FROM acc')) { try { boardIn(db, a.id, JSON.parse(a.data), now); } catch { /* broken: skipped */ } }
+      db.run("INSERT OR REPLACE INTO meta (k, v) VALUES ('st1', '1')");
+    }
   }
 
   limited(ip, kind, now) {
@@ -265,7 +271,7 @@ export class AccountsCore {
     }
     if (kind === 'delete') {
       // (a ban stays: kept by the account's number and its Google link)
-      for (const q of ['DELETE FROM gl WHERE acc = ?', 'DELETE FROM tok WHERE acc = ?', 'DELETE FROM lb WHERE acc = ?', 'DELETE FROM xpb WHERE acc = ?', 'DELETE FROM pres WHERE acc = ?',
+      for (const q of ['DELETE FROM gl WHERE acc = ?', 'DELETE FROM tok WHERE acc = ?', 'DELETE FROM lb WHERE acc = ?', 'DELETE FROM xpb WHERE acc = ?', 'DELETE FROM stb WHERE acc = ?', 'DELETE FROM pres WHERE acc = ?',
         'DELETE FROM role WHERE acc = ?', 'DELETE FROM acc WHERE id = ?']) this.db.run(q, a.id);
       return { status: 200, body: { ok: true } };
     }

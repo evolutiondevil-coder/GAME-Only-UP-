@@ -217,6 +217,18 @@ ok(mergeProgress({ profile: { xp: 5, look: { hat: 'cap' } } }, null).profile.loo
     ok(b.fav.map === 'jungle' && b.fav.hero === 'fox', 'card: the favourite map and hero');
     ok(!('id' in b) && !('acc' in b) && !JSON.stringify(b).includes(Q.id), 'card: no account numbers');
     ok((await h('/acc/prof', { method: 'GET', query: { n: 'nobody' } })).status === 404, 'card: no such player');
+    // the boards of the km travelled and the time played
+    const st = (walk, ptime, d = rec(6, 1000)) => ({ ...withXp(d, 5000), ach: { done: {}, stats: { walk, ptime } } });
+    await h('/acc/sync', { token: P.token, body: { data: st(50000, 9000) } });
+    await h('/acc/sync', { token: S.token, body: { data: st(9e9, 100, rec(5, 12)) } });   // more than anyone could walk: not on the board
+    r = await h('/acc/top', { method: 'GET', query: { map: 'walk' }, token: P.token });
+    ok(r.status === 200 && r.body.map === 'walk' && r.body.rows.map((x) => x.nick + ':' + x.v).join() === 'Pesho:50000' && r.body.me.n === 1 && r.body.rows[0].xp === 5000,
+      'km board: the most first, nothing impossible');
+    r = await h('/acc/top', { method: 'GET', query: { map: 'ptime' }, token: S.token });
+    ok(r.body.rows.map((x) => x.nick + ':' + x.v).join() === 'Pesho:9000,Gosho:7200,Speedy:100' && r.body.me.n === 3 && r.body.rows[2].me, 'time board: the most first, my place');
+    await h('/acc/sync', { token: P.token, body: { data: st(100, 100) } });
+    ok((await h('/acc/top', { method: 'GET', query: { map: 'walk' } })).body.rows[0].v === 50000, 'km board: never down');
+    ok((await h('/acc/prof', { method: 'GET', query: { n: 'Pesho' } })).body.stats.walk === 50000, 'card: the km travelled');
   }
 
   // playing now
@@ -265,6 +277,7 @@ ok(mergeProgress({ profile: { xp: 5, look: { hat: 'cap' } } }, null).profile.loo
   await h('/acc/admin', { token: B.token, body: { op: 'hide', id: S.id, map: 'xp', hid: 1 } });
   r = await h('/acc/top', { method: 'GET', query: { map: 'xp' } });
   ok(!r.body.rows.some((x) => x.nick === 'Speedy') && r.body.total === 2, 'points taken down');
+  ok(!(await h('/acc/top', { method: 'GET', query: { map: 'ptime' } })).body.rows.some((x) => x.nick === 'Speedy'), 'points taken down: off the time board too');
   ok((await h('/acc/admin', { token: B.token, body: { op: 'user', id: S.id } })).body.xpb.hid === 1, 'user: the points board shown');
   r = await h('/acc/admin', { token: B.token, body: { op: 'rename', id: R.id, nick: 'Kaloyan' } });
   ok(r.status === 200 && (await h('/acc/nick', { method: 'GET', query: { n: 'Mitko' } })).body.free, 'renamed by an administrator');

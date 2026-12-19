@@ -12,7 +12,7 @@ import { JUNGLE } from '../jungle/jungleConfig.js';
 
 export const TOWN = Object.freeze({
   SEED: 0x746f776e,
-  VERSION: 2,   // 2: wider gaps between the steps
+  VERSION: 3,   // 2: wider gaps between the steps; 3: the big zip line a third shorter
   S_END: 9200,            // the radio mast's top (the goal)
   CP_EVERY: 55,           // a flag about this often along the way
   CP_KEEP: 100,           // ...but a flag is kept only this far from the last one (levelling: half as many)
@@ -40,7 +40,7 @@ export const TOWN = Object.freeze({
     [8560, 7.0], [8640, 6.0], [8780, 12.0], [8900, 19.0], [9020, 27.0], [9120, 33.0], [9230, 38.0],
   ],
   // the big zip line down from the water tower
-  BIGZIP: { FROM: 8400, TO: 8560 },
+  BIGZIP: { FROM: 8400, TO: 8504 },   // (was to 8560: a third shorter, it went on too long)
   SWING: JUNGLE.SWING,
   ZIP: JUNGLE.ZIP,
   // a trampoline throws you up like the jungle's leaf

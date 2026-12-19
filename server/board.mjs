@@ -9,6 +9,7 @@
 //
 //   GET  /acc/top?map=tower&mode=normal&n=50   the best (and the asker's place, with a token)
 //   GET  /acc/top?map=xp&n=50                  all the points ever collected (the experience: the level)
+//   GET  /acc/top?map=walk|ptime&n=50           the most km travelled, the most time played (the achievements' counters)
 //   GET  /acc/prof?n=<nickname>                 a player's card: the level, the maps climbed, the figures
 //   POST /acc/ping   { map, mode, st, room, hero, app }   "I am playing": who is on now, and where
 //   POST /acc/admin  { op, ... }                the administrators' tools (op below)
@@ -23,6 +24,8 @@ export const OWNER_NICK = 'Borko';
 export const MODES = ['normal', 'hardcore'];
 export const MIN_T = 60;            // s: nothing faster counts
 export const XP_MAX = 1e9;          // points: more than anyone could have
+// the boards of the profile's figures (data.ach.stats), with what no one could have
+export const STAT_MAX = { walk: 5e7, ptime: 3.2e7 };   // m (50 000 km), s (a year without a break)
 const ONLINE = 150000;              // ms since the last ping: still playing
 const MOD_MAX_H = 168;              // a moderator's ban: a week at most
 const DAY = 86400000;
@@ -35,6 +38,9 @@ export function boardTables(db) {
   // the points board: each account's experience (all its points), kept apart from its data to be sorted fast
   db.run('CREATE TABLE IF NOT EXISTS xpb (acc TEXT PRIMARY KEY, xp INTEGER NOT NULL, at INTEGER NOT NULL, hid INTEGER NOT NULL DEFAULT 0)');
   db.run('CREATE INDEX IF NOT EXISTS xpb_xp ON xpb(hid, xp DESC, at, acc)');
+  // the figures' boards: k the figure (STAT_MAX), v how much (taken down with the points: xpb.hid)
+  db.run('CREATE TABLE IF NOT EXISTS stb (k TEXT NOT NULL, acc TEXT NOT NULL, v INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (k, acc))');
+  db.run('CREATE INDEX IF NOT EXISTS stb_v ON stb(k, v DESC, at, acc)');
   db.run(`CREATE TABLE IF NOT EXISTS pres (acc TEXT PRIMARY KEY, at INTEGER NOT NULL, since INTEGER NOT NULL, map TEXT, mode TEXT, st TEXT,
     room TEXT, hero TEXT, app INTEGER NOT NULL DEFAULT 0)`);
   // a ban: until 0 is for good; g: the account's Google link then (so a new account linked with it is banned too)
@@ -58,6 +64,16 @@ export function boardIn(db, acc, data, now) {
     db.run(`INSERT INTO xpb (acc, xp, at) VALUES (?, ?, ?) ON CONFLICT(acc) DO UPDATE SET xp = excluded.xp, at = excluded.at
       WHERE excluded.xp > xpb.xp`, acc, xp, now);
   }
+  const st = data && data.ach && data.ach.stats;
+  if (st && typeof st === 'object') {
+    for (const [k, max] of Object.entries(STAT_MAX)) {
+      const v = Math.floor(num(st[k]));
+      if (v > 0 && v <= max) {
+        db.run(`INSERT INTO stb (k, acc, v, at) VALUES (?, ?, ?, ?) ON CONFLICT(k, acc) DO UPDATE SET v = excluded.v, at = excluded.at
+          WHERE excluded.v > stb.v`, k, acc, v, now);
+      }
+    }
+  }
   const maps = (data && data.maps) || {};
   for (const map of Object.keys(MAP_PREFIX)) {
     const r = maps[map] && maps[map].records;
@@ -78,6 +94,7 @@ export function boardIn(db, acc, data, now) {
 /** GET /acc/top: { map, mode, v, total, rows: [{ n, nick, t, at, xp, me }], me: { n, t } | null } */
 export function boardTop(db, q, me, now) {
   if (q.map === 'xp') return xpTop(db, q, me, now);
+  if (STAT_MAX[q.map]) return statTop(db, q.map, q, me, now);
   const map = MAP_PREFIX[q.map] !== undefined ? q.map : 'tower', mode = MODES.includes(q.mode) ? q.mode : 'normal';
   const n = Math.min(100, Math.max(1, Math.floor(+q.n) || 50));
   const v = (db.all('SELECT MAX(v) AS v FROM lb WHERE map = ? AND mode = ?', map, mode)[0] || {}).v;
@@ -111,12 +128,27 @@ function xpTop(db, q, me, now) {
   return { map: 'xp', total, me: mine, rows: rows.map((r, i) => ({ n: i + 1, nick: r.nick, xp: r.xp, at: r.at, ...(r.acc === me ? { me: true } : {}) })) };
 }
 
+/** GET /acc/top?map=walk|ptime: { map, total, rows: [{ n, nick, v, xp, me }], me: { n, v } | null } */
+function statTop(db, k, q, me, now) {
+  const n = Math.min(100, Math.max(1, Math.floor(+q.n) || 50));
+  const W = `l.k = ? AND NOT EXISTS ${BANNED} AND NOT EXISTS (SELECT 1 FROM xpb x WHERE x.acc = l.acc AND x.hid = 1)`;
+  const rows = db.all(`SELECT l.acc, l.v, l.at, a.nick, json_extract(a.data, '$.profile.xp') AS xp FROM stb l JOIN acc a ON a.id = l.acc
+    WHERE ${W} ORDER BY l.v DESC, l.at, l.acc LIMIT ?`, k, now, n);
+  const total = db.all(`SELECT COUNT(*) AS n FROM stb l WHERE ${W}`, k, now)[0].n;
+  let mine = null;
+  if (me) {
+    const m = db.all(`SELECT l.v, l.at FROM stb l WHERE l.acc = ? AND ${W}`, me, k, now)[0];
+    if (m) mine = { n: db.all(`SELECT COUNT(*) AS n FROM stb l WHERE ${W} AND (l.v > ? OR (l.v = ? AND (l.at < ? OR (l.at = ? AND l.acc < ?))))`, k, now, m.v, m.v, m.at, m.at, me)[0].n + 1, v: m.v };
+  }
+  return { map: k, total, me: mine, rows: rows.map((r, i) => ({ n: i + 1, nick: r.nick, v: r.v, xp: num(r.xp), ...(r.acc === me ? { me: true } : {}) })) };
+}
+
 // ---------------------------------------------------------------- a player's card
 // What anyone may see of a player who is on the leaderboards: the nickname, the
 // points (the level), the maps climbed to the end, the achievements won, a few
 // figures (achievements' counters, src/main.js statFlush) and the favourite
 // map and hero (the most time played). No id, nothing about the account itself.
-const SHOW = ['dist', 'ptime', 'tricks', 'series', 'jumps'];
+const SHOW = ['dist', 'walk', 'ptime', 'tricks', 'series', 'jumps'];
 const favOf = (st, pre) => {
   let best = '', t = 0;
   for (const [k, v] of Object.entries(st)) if (k.startsWith(pre) && num(v) > t && k.length - pre.length <= 20) { best = k.slice(pre.length); t = num(v); }
@@ -310,7 +342,7 @@ export function admin(db, a, body, now) {
     if (!owner) return { status: 403, body: { error: 'role' } };
     const t = target();
     if (!t || t.id === a.id) return { status: 400, body: { error: 'none' } };
-    for (const q of ['DELETE FROM gl WHERE acc = ?', 'DELETE FROM tok WHERE acc = ?', 'DELETE FROM lb WHERE acc = ?', 'DELETE FROM xpb WHERE acc = ?', 'DELETE FROM pres WHERE acc = ?',
+    for (const q of ['DELETE FROM gl WHERE acc = ?', 'DELETE FROM tok WHERE acc = ?', 'DELETE FROM lb WHERE acc = ?', 'DELETE FROM xpb WHERE acc = ?', 'DELETE FROM stb WHERE acc = ?', 'DELETE FROM pres WHERE acc = ?',
       'DELETE FROM role WHERE acc = ?', 'DELETE FROM acc WHERE id = ?']) db.run(q, t.id);
     log(db, now, a.id, 'delete', t.id, t.nick);
     return { status: 200, body: { ok: true } };

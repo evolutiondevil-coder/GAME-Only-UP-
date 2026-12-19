@@ -1,7 +1,7 @@
 // The world's leaderboards: one for each map and mode, the fastest climbs of
 // everyone with an account (the best time kept on the server from the synced
-// records); and one of the most points ever collected (the experience, with
-// the level and its title). Opened from the menu (the map in play) and from the results.
+// records); one of the most points ever collected (the experience, with
+// the level and its title); and of the most km travelled and time played. Opened from the menu (the map in play) and from the results.
 import { levelOf, titleOf } from './cosmetics.js';
 import { ACH } from './achievements.js';
 import { HEROES } from './characters.js';
@@ -11,7 +11,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 export const BOARD_MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle', 'town', 'gym'];
 const NAME = { tower: 'mapTower', city: 'mapCity', river: 'mapRiver', sky: 'mapSky', house: 'mapHouseS', volcano: 'mapVolcanoS', jungle: 'mapJungleS', town: 'mapTownS', gym: 'mapGymS' };
 export const mapName = (t, m) => t(NAME[m] || m);
-const KEEP = 60000;   // a list shown again within a minute is not asked for again
+const KEEP = 60000;
+const KINDS = ['time', 'xp', 'walk', 'ptime'];   // the fastest; the most points, km, hours   // a list shown again within a minute is not asked for again
 
 /** a time with tenths: 4:07.3, 1:02:07.3 */
 export function fmtRace(s) {
@@ -25,6 +26,13 @@ export function bindBoard(d) {
   const { account: A, t } = d;
   let map = d.map, mode = 'normal', kind = 'time', back = 'scr-title', ask = 0;
   const fmtPts = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const fmtDist = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 100000 ? 1 : 0).replace('.', d.getLang() === 'bg' ? ',' : '.')} km`);
+  const fmtHours = (s) => {
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return h ? `${fmtPts(h)} ${t('tpH')} ${m} ${t('tpM')}` : `${m} ${t('tpM')}`;
+  };
+  // a board of the most (points, km, time): how much, shown
+  const amount = (r) => (kind === 'walk' ? fmtDist(r.v || 0) : kind === 'ptime' ? fmtHours(r.v || 0) : fmtPts(r.xp || 0));
   const cache = new Map();
   const dateOf = (ms) => new Date(ms).toLocaleDateString(d.getLang() === 'bg' ? 'bg-BG' : 'en-GB', { day: 'numeric', month: 'short' });
 
@@ -50,7 +58,7 @@ export function bindBoard(d) {
 
   function chips() {
     for (const b of $('top-kind').children) b.classList.toggle('on', b.dataset.v === kind);
-    document.querySelector('.top-panel').classList.toggle('xp', kind === 'xp');
+    document.querySelector('.top-panel').classList.toggle('xp', kind !== 'time');
     for (const b of maps.children) { b.textContent = mapName(t, b.dataset.v); b.classList.toggle('on', b.dataset.v === map); }
     for (const b of $('top-mode').children) b.classList.toggle('on', b.dataset.v === mode);
     const on = maps.querySelector('.on');
@@ -58,11 +66,11 @@ export function bindBoard(d) {
   }
   const row = (r, me) => {
     const lv = levelOf(r.xp || 0).lv;
-    if (kind === 'xp') {
-      // the points: the level and its title beside them
+    if (kind !== 'time') {
+      // the points (km, time): the level and its title beside them
       return `<div class="top-row${r.n <= 3 ? ' p' + r.n : ''}${me ? ' me' : ''}" data-n="${esc(r.nick)}"><b class="rk">${r.n}</b>`
         + `<span class="nk"><b>${esc(r.nick)}</b><small>${esc(titleOf(lv, d.getLang()))}</small></span>`
-        + `<b class="pt">${fmtPts(r.xp || 0)}</b><span class="lvb"><small>${t('lvShort')}</small>${lv}</span></div>`;
+        + `<b class="pt">${amount(r)}</b><span class="lvb"><small>${t('lvShort')}</small>${lv}</span></div>`;
     }
     return `<div class="top-row${r.n <= 3 ? ' p' + r.n : ''}${me ? ' me' : ''}" data-n="${esc(r.nick)}"><b class="rk">${r.n}</b>`
       + `<span class="nk"><b>${esc(r.nick)}</b><small>${t('lvShort')} ${lv}</small></span>`
@@ -73,11 +81,11 @@ export function bindBoard(d) {
     meBox.innerHTML = '';
     if (b === 'wait') { list.innerHTML = `<p class="top-empty">${t('topWait')}</p>`; note.textContent = ''; return; }
     if (!b) { list.innerHTML = `<p class="top-empty">${t(A.url ? 'topOffline' : 'topNoServer')}</p>`; note.textContent = ''; return; }
-    list.innerHTML = b.rows.length ? b.rows.map((r) => row(r, r.me)).join('') : `<p class="top-empty">${t(kind === 'xp' ? 'topEmptyXp' : 'topEmpty')}</p>`;
+    list.innerHTML = b.rows.length ? b.rows.map((r) => row(r, r.me)).join('') : `<p class="top-empty">${t(kind === 'xp' ? 'topEmptyXp' : kind === 'time' ? 'topEmpty' : 'topEmptySt')}</p>`;
     list.scrollTop = 0;
     let n = t('topTotal').replace('{n}', b.total);
     if (A.ban) n = t('topBanned');
-    else if (!b.me && A.linked) n += ' · ' + t(kind === 'xp' ? 'topNotYouXp' : 'topNotYou');
+    else if (!b.me && A.linked) n += ' · ' + t(kind !== 'time' ? 'topNotYouXp' : 'topNotYou');
     else if (!A.linked) n += ' · ' + t('topNoAcc');
     if (b.rows.length) n += ' · ' + t('topTapHint');
     note.textContent = n;
@@ -101,11 +109,6 @@ export function bindBoard(d) {
   const card = $('tp-card'), cardBox = $('top-prof');
   let cardAsk = 0;
   const lang = () => d.getLang();
-  const fmtDist = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 100000 ? 1 : 0).replace('.', lang() === 'bg' ? ',' : '.')} km`);
-  const fmtHours = (s) => {
-    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
-    return h ? `${h} ${t('tpH')} ${m} ${t('tpM')}` : `${m} ${t('tpM')}`;
-  };
   const heroName = (id) => { const h = HEROES.find((x) => x.id === id); return h ? h.name[lang()] || h.name.en : ''; };
   const tile = (ic, v, k, wide) => `<div class="tp-t${wide ? ' w' : ''}"><i>${ic}</i><b>${v}</b><small>${t(k)}</small></div>`;
   function cardHtml(nick, b) {
@@ -124,14 +127,16 @@ export function bindBoard(d) {
       + `<div class="tp-maps">${BOARD_MAPS.map((m) => `<span class="${maps[m] ? 'on' : ''}">${maps[m] & 2 ? '☠ ' : maps[m] ? '✓ ' : ''}${esc(mapName(t, m))}</span>`).join('')}</div>`
       + `<div class="tp-grid">`
       + tile('🏁', `${done} / ${BOARD_MAPS.length}${hard ? ` <em>☠ ${hard}</em>` : ''}`, 'tpMaps')
+      + tile('🥾', fmtDist(st.walk || 0), 'tpWalk')
       + tile('⛰️', fmtDist(st.dist || 0), 'tpDist')
       + tile('⏱', fmtHours(st.ptime || 0), 'tpTime')
       + tile('🏆', `${won} / ${ACH.length}`, 'tpAch')
       + tile('🤸', fmtPts(st.tricks || 0), 'tpTricks')
       + tile('🔥', fmtPts(st.series || 0), 'tpSeries')
+      + tile('🦘', fmtPts(st.jumps || 0), 'tpJumpsT')
       + tile('🦸', esc(heroName(b.fav && b.fav.hero) || '—'), 'tpHero')
       + tile('🗺️', esc(b.fav && BOARD_MAPS.includes(b.fav.map) ? mapName(t, b.fav.map) : '—'), 'tpMap')
-      + `</div><p class="tp-foot">${t('tpJumps').replace('{n}', fmtPts(st.jumps || 0))}${since ? ' · ' + t('tpSince').replace('{d}', esc(since)) : ''}</p>`;
+      + `</div>${since ? `<p class="tp-foot">${t('tpSince').replace('{d}', esc(since))}</p>` : ''}`;
   }
   async function openCard(nick) {
     const my = ++cardAsk;
@@ -159,19 +164,19 @@ export function bindBoard(d) {
 
   async function load() {
     chips();
-    const k = kind === 'xp' ? 'xp' : map + '/' + mode, c = cache.get(k), my = ++ask;
+    const k = kind !== 'time' ? kind : map + '/' + mode, c = cache.get(k), my = ++ask;
     if (c && Date.now() - c.at < KEEP) { show(c.b); return; }
     show('wait');
-    const b = await A.top(kind === 'xp' ? 'xp' : map, mode);
+    const b = await A.top(kind !== 'time' ? kind : map, mode);
     if (my !== ask) return;
     if (b) cache.set(k, { b, at: Date.now() });
     show(b);
     if (d.fitUI) d.fitUI();
     pin(b);
   }
-  /** open on a map and mode (or o.kind 'xp': the points), coming back to `from` */
+  /** open on a map and mode (or o.kind 'xp', 'walk', 'ptime': the points, km, time), coming back to `from` */
   async function open(o = {}) {
-    if (o.kind) kind = o.kind === 'xp' ? 'xp' : 'time';
+    if (o.kind) kind = KINDS.includes(o.kind) ? o.kind : 'time';
     map = BOARD_MAPS.includes(o.map) ? o.map : d.map;
     mode = o.mode === 'hardcore' ? 'hardcore' : 'normal';
     back = o.from || 'scr-title';

@@ -404,13 +404,15 @@ function showAch(a) {
 }
 const ach = new Achievements(showAch);
 // The profile's figures (kept with the achievements' counters, synced with
-// them; shown on the player's card in the leaderboards): the way climbed (m),
+// them; shown on the player's card in the leaderboards): the way climbed (m,
+// new ground along the map), the way travelled (m: walked, run, flown, up),
 // the time played (s; and on each map, with each hero: the favourites), the
 // tricks, the longest series. Gathered here, put in every 10 s (and on a save).
-const pst = { d: 0, t: 0, T: 0 };
+const pst = { d: 0, w: 0, t: 0, T: 0, x: NaN, y: 0, z: 0 };
 function statFlush() {
   pst.T = 0;
   if (pst.d >= 1) { const m = Math.floor(pst.d); pst.d -= m; ach.add('dist', m); }
+  if (pst.w >= 1) { const m = Math.floor(pst.w); pst.w -= m; ach.add('walk', m); }
   if (pst.t >= 1) {
     const s = Math.floor(pst.t);
     pst.t -= s;
@@ -2140,6 +2142,10 @@ function frame(now) {
     // (the time played: the real time, also on a very slow device; a pause in the background not)
     const ft = Math.min(1, Math.max(0, frameMs / 1000));
     pst.t += ft;
+    // (the way travelled: across, and up; a fall down not; a jump to a flag, a respawn not)
+    const mx = player.x - pst.x, my = player.y - pst.y, mz = player.z - pst.z, mv = Math.hypot(mx, mz) + Math.max(0, my);
+    if (mv < 5 && G.respawnT < 0 && !G.rescue) pst.w += mv;
+    pst.x = player.x; pst.y = player.y; pst.z = player.z;
     if ((pst.T += ft) >= 10) statFlush();
     G.hudT -= dt;
     if (G.hudT <= 0) { updateHud(); G.hudT = 0.1; }
