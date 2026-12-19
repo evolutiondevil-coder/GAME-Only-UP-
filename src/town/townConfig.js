@@ -15,6 +15,7 @@ export const TOWN = Object.freeze({
   VERSION: 2,   // 2: wider gaps between the steps
   S_END: 9200,            // the radio mast's top (the goal)
   CP_EVERY: 55,           // a flag about this often along the way
+  CP_KEEP: 100,           // ...but a flag is kept only this far from the last one (levelling: half as many)
   WATER: 0,               // the top of the fog (the name the jungle's code knows it by)
   GROUND: -1.2,           // the ground under it
   ZONES: [

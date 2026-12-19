@@ -55,6 +55,33 @@ export function zoneIndexAt(y) {
   return z;
 }
 
+/**
+ * Fewer flags on a map whose flags came too close together (the jungle, the
+ * town): a flag is kept only this far (m along the way) from the last one
+ * kept; the others become plain platforms (same place, same look, no flag).
+ * The start and the goal always stay. Returns old flag index -> new one (the
+ * last flag kept at or before it), for runs saved with the old flags.
+ */
+export function thinCheckpoints(cols, checkpoints, minGap) {
+  const keep = [], map = [];
+  let last = -Infinity;
+  checkpoints.forEach((cp, i) => {
+    const k = i === 0 || cp.goal || i === checkpoints.length - 1 || (cp.dist || 0) - last >= minGap;
+    if (k) { keep.push(cp); last = cp.dist || 0; }
+    map.push(keep.length - 1);
+  });
+  checkpoints.forEach((cp, i) => {
+    const c = cols[cp.id];
+    if (!c) return;
+    const n = keep.indexOf(cp);
+    if (n >= 0) c.cp = n;
+    else if (c.kind === 'checkpoint') { c.kind = 'static'; c.pattern = PAT.NORMAL; c.cp = -1; }
+  });
+  checkpoints.length = 0;
+  checkpoints.push(...keep);
+  return map;
+}
+
 export function collider(o) {
   const c = Object.assign({
     id: -1, shape: 'box', hx: 1, hy: 0.25, hz: 1, r: 1,

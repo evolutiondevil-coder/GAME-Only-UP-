@@ -28,6 +28,7 @@ export const JUNGLE = Object.freeze({
   VERSION: 3,             // 2: six kilometres long; 3: wider gaps between the steps
   S_END: JS(2460),        // the temple's top (the goal)
   CP_EVERY: 50,           // a flag about this often along the way
+  CP_KEEP: 100,           // ...but a flag is kept only this far from the last one (levelling: half as many)
   WATER: 0,               // the river, the swamp and the temple's moat
   ZONES: [
     { s0: 0 },            // the camp and the bamboo forest

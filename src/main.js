@@ -757,7 +757,7 @@ function snapshot() {
   return {
     v: LEVEL_VERSION, mode: G.mode, x: player.x, y: player.y, z: player.z,
     vx: player.vx, vy: player.vy, vz: player.vz, facing: player.facing, camYaw: rig.yaw, camPitch: rig.pitch,
-    cp: G.cp, time: G.time, jumps: G.jumps, falls: G.falls, T: G.T, zone: G.zone, runBest: G.runBest,
+    cp: G.cp, cpv: level.cpv || 1, time: G.time, jumps: G.jumps, falls: G.falls, T: G.T, zone: G.zone, runBest: G.runBest,
     date: Date.now(), hero: settings.hero, world: WORLD,
     runId: G.runId, splits: G.splits, pcp: G.pcp, cpsHit: G.cpsHit,
     fx: G.fx, pk: G.pk, pkv: PK_VERSION, safe: G.safe, low: G.low, prog: G.prog, dist: 1, wet: G.wet, map: MAP,
@@ -804,7 +804,9 @@ function continueGame(from) {
   if (from && G.hasRun && G.runId !== r.runId) offerGhost(false);
   G.mode = ['normal', 'hardcore', 'practice'].includes(r.mode) ? r.mode : 'normal';
   G.T = r.T || 0; G.acc = 0; G.time = r.time; G.jumps = r.jumps; G.falls = r.falls;
-  G.cp = r.cp; G.zone = r.zone || 0; G.runBest = ROUTE || r.dist ? +r.runBest || +r.prog || 0 : fromHeight(r.runBest || r.y); G.respawnT = -1; G.hasRun = true;
+  // (a run saved before the jungle's and the town's flags were thinned: its flag now)
+  const cpOk = (i) => (Number.isInteger(i) && i >= 0 && i < level.checkpoints.length ? i : 0);
+  G.cp = cpOk(level.cpMap && (r.cpv || 1) !== level.cpv ? level.cpMap[r.cp] : r.cp); G.zone = r.zone || 0; G.runBest = ROUTE || r.dist ? +r.runBest || +r.prog || 0 : fromHeight(r.runBest || r.y); G.respawnT = -1; G.hasRun = true;
   G.runId = r.runId || 0; G.splits = Array.isArray(r.splits) ? r.splits.slice() : []; G.pcp = r.pcp || null; G.cpsHit = r.cpsHit || 0;
   G.fx = pwOn() ? sanitizeEffects(r.fx) : emptyEffects();
   G.pk = r.pkv === PK_VERSION && r.pk && typeof r.pk === 'object' ? Object.assign({}, r.pk) : {};

@@ -12,7 +12,7 @@
 // generator this is, with the town's own platforms).
 import { mulberry32 } from '../rng.js';
 import { PAT, TAU, PHYS } from '../config.js';
-import { collider, extentAlong, boundOf, cursorOf } from '../level.js';
+import { collider, extentAlong, boundOf, cursorOf, thinCheckpoints } from '../level.js';
 import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setHolds } from '../physics.js';
 import { TOWN, townZoneAt, townHeight as wayHeight } from './townConfig.js';
 import { TownCourse as JungleCourse, PLAN } from './townCourse.js';
@@ -818,6 +818,9 @@ function buildTown(seed, opts) {
   const stepOf = new Map();
   path.forEach((e, i) => { for (const id of e.ids) stepOf.set(id, i); e.R = R[i]; });
   for (const cp of checkpoints) cp.dist = R[stepOf.get(cp.id)];
+  // (the flags are laid every CP_EVERY m while the way is built; every other one
+  // or so is taken away again: they came far too often. The way stays the same.)
+  const cpMap = thinCheckpoints(cols, checkpoints, J.CP_KEEP);
   for (const c of cols) {
     if (c.kind === 'ground') continue;
     c.zone = jungleZoneAt(sOf(c.kind === 'mover' ? c.ax : c.x, c.kind === 'mover' ? c.az : c.z));
@@ -916,7 +919,7 @@ function buildTown(seed, opts) {
   }
   const holds = new Holds(ropes, zips);
   return {
-    map: 'town', colliders: cols, dynamic, checkpoints, path, alts, goal, summitY: goal.y + goal.hy,
+    map: 'town', colliders: cols, dynamic, checkpoints, cpMap, cpv: 2, path, alts, goal, summitY: goal.y + goal.hy,
     course, routeLen, stepOf, ropes, zips, monkeys, holds, idols, dives: dynamic.filter((c) => c.kind === 'dive'), bridges: bridgeList.filter((b) => b.to !== undefined).map((b) => ({ from: b.from, to: b.to, planks: b.ids, ...b })),
     features: { bridges: bridgeList, goal: { x: goal.x, y: goal.y + goal.hy, z: goal.z } },
     zones: TOWN_ZONES, staticTypes: STATICS, problems,
