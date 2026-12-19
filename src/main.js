@@ -39,6 +39,7 @@ import { VolcanoWorld } from './volcano/VolcanoWorld.js';
 import { VolcanoAudio } from './volcano/volcanoAudio.js';
 import { updateVolcanoDynamics, initVolcanoDynamics, volcanoHazard, bombHit, makeVolcanoWind } from './volcano/volcanoDynamics.js';
 import { JUNGLE as JUNGLE_CFG, wayHeight } from './jungle/jungleConfig.js';
+import { cableY } from './jungle/jungleHolds.js';
 import { generateJungle } from './jungle/jungleLevel.js';
 import { JungleWorld } from './jungle/JungleWorld.js';
 import { JungleAudio } from './jungle/jungleAudio.js';
@@ -639,6 +640,23 @@ function zoneNow() {
 const waterLevel = (x, z) => course.Wd(course.project(x, z, course.hint).s);
 // (where the hero is drawn, for the liana in the hands)
 const jungleHero = { x: 0, y: 0, z: 0 };
+const gripAt = { x: 0, y: 0, z: 0 };
+function heldPose(vs, h) {
+  const o = h.o;
+  vs.hold = h.kind;
+  vs.grip = gripAt;
+  if (h.kind === 'swing') {
+    // the hands on the liana, the body along it: its angle from straight down
+    gripAt.x = vs.x; gripAt.y = vs.y + JUNGLE_CFG.SWING.HAND; gripAt.z = vs.z;
+    vs.tilt = Math.atan2((gripAt.x - o.x) * o.ux + (gripAt.z - o.z) * o.uz, o.y - gripAt.y);
+    vs.swingW = h.w;
+  } else {
+    // the bar under the cable, right over the hero
+    const t = Math.max(0, Math.min(1, ((vs.x - o.ax) * o.ux + (vs.z - o.az) * o.uz) / o.L));
+    gripAt.x = o.ax + (o.bx - o.ax) * t; gripAt.z = o.az + (o.bz - o.az) * t;
+    gripAt.y = cableY(o, t) - JUNGLE_CFG.ZIP.BAR;
+  }
+}
 // the jungle: the water under the hero, or the forest floor where the bank is higher
 const jungleFloor = (x, z) => {
   const g = world.groundAt(x, z, course.hint), w = JCFG.WATER;
@@ -2295,6 +2313,8 @@ function frame(now) {
     x: rx, y: ry, z: rz, facing: G.cele ? G.cele.face : player.facing, vx: player.vx, vy: player.vy, vz: player.vz, grounded: player.grounded,
     hang: player.hang ? player.hang.phase : null, hangK: player.hang ? player.hang.k : 0, glide: player.gliding || !!player.hold,
   };
+  // a liana or a zip line in the hands: where the hands hold (from where the hero is drawn)
+  if (JLIKE && player.hold && G.state !== 'menu') heldPose(vs, player.hold);
   let gb = groundBelow(cols, rx, ry + 0.05, rz);
   if (RIVER) gb = Math.max(gb, course.W(course.project(rx, rz, course.hint).s));
   else if (JLIKE) gb = Math.max(gb, jungleFloor(rx, rz).y);

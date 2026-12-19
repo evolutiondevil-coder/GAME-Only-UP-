@@ -62,6 +62,7 @@ export const JUNGLE = Object.freeze({
   // a zip line
   ZIP: {
     HANG: 1.75,            // feet under the cable
+    BAR: 0.26,             // the handle's bar under the cable: the hands hold it (drawn only)
     V0: 5, VMAX: 15, ACC: 9, DRAG: 0.022,
     CATCH_R: 0.95,
     END_V: 3.2,            // the speed you are put down with at the end

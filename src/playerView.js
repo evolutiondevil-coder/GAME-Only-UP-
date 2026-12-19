@@ -22,6 +22,7 @@ function blobTexture() {
 const JOINTS = ['thL', 'knL', 'anL', 'thR', 'knR', 'anR', 'shLx', 'shLz', 'elL', 'shRx', 'shRz', 'elR', 'lean', 'twist', 'hipTwist', 'neck', 'roll'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+const GA = new THREE.Vector3(), GB = new THREE.Vector3();
 export class PlayerView {
   constructor(scene, { lights = true, blob = true, guideColor = 0x29f6ff, hero = 'alex', ghostMat = null } = {}) {
     this.scene = scene;
@@ -264,6 +265,19 @@ export class PlayerView {
       for (const j of Object.keys(HANG)) T[j] = A[j] + (B[j] - A[j]) * w;
       T.thL += sway; T.thR -= sway;
       return T;
+    } else if (s.hold === 'swing') {
+      // a liana: both hands round it over the head, one above the other, the
+      // body along it; legs together, trailing the swing a little
+      const lag = clamp(-(s.swingW || 0) * 0.22, -0.35, 0.35), br = Math.sin(time * 2.1) * 0.04;
+      Object.assign(T, { shLx: -2.62, shRx: -2.88, shLz: -0.2, shRz: 0.2, elL: -0.42, elR: -0.12,
+        thL: -0.22 + lag + br, knL: 0.42, anL: 0.3, thR: -0.12 + lag - br, knR: 0.32, anR: 0.3, lean: -0.06, neck: -0.32 });
+      return T;
+    } else if (s.hold === 'zip') {
+      // a zip line: both hands on the bar, elbows bent, knees drawn up a little
+      const sw = Math.sin(time * 3.1) * 0.05;
+      Object.assign(T, { shLx: -2.55, shRx: -2.55, shLz: 0.1, shRz: -0.1, elL: -0.75, elR: -0.75,
+        thL: -0.62 + sw, knL: 1.05, anL: 0.35, thR: -0.48 - sw, knR: 0.9, anR: 0.35, lean: -0.1, neck: -0.12 });
+      return T;
     } else if (s.glide) {
       // paraglider: hands up on the lines, legs dangling and swinging a little
       const sw = Math.sin(time * 2.4) * 0.1;
@@ -322,7 +336,16 @@ export class PlayerView {
     this.holder.position.set(s.x, s.y + hop, s.z);
     this.holder.rotation.y = (this.turntable ? this.turnYaw : s.facing) + spin;
     // (a backflip turns the hero over about the middle of the body)
-    this.holder.rotation.x = flip;
+    // a liana: the body hangs along it (turned about the hands, see grip below)
+    if (s.hold === 'swing' || this.gripW > 0) this.tiltNow = s.hold === 'swing' ? s.tilt || 0 : this.tiltNow || 0;
+    const tilt = (this.tiltNow || 0) * (this.gripW || 0);
+    this.holder.rotation.x = flip - tilt;
+    if (tilt) {
+      // (turned about the hands, not the feet: the hands stay where they hold)
+      const hp = r.quad ? 0.6 : 1.95, yaw = this.holder.rotation.y, dz = hp * Math.sin(tilt);
+      this.holder.position.x += dz * Math.sin(yaw); this.holder.position.z += dz * Math.cos(yaw);
+      this.holder.position.y += hp * (1 - Math.cos(tilt));
+    }
     if (flip) {
       const hc = r.quad ? 0.3 : 0.95, yaw = this.holder.rotation.y, dz = -hc * Math.sin(flip);
       this.holder.position.x += dz * Math.sin(yaw); this.holder.position.z += dz * Math.cos(yaw);
@@ -345,10 +368,32 @@ export class PlayerView {
 
     if (r.quad) animateQuad(r, this, dt, st, time);
     else this.poseHuman(dt, st, time);
+    this.grip(dt, s);
 
     if (r.update) r.update(dt, time, st);
     if (this.ghostMat) return;
     this.updateHelpers(dt, s, groundY, time);
+  }
+
+  // Holding a liana or a zip line's bar (s.grip: the point in the world the
+  // hands hold): the body is moved so that the hands are right there, whatever
+  // the hero's size; in and out over a moment (no jump at the catch or the let-go)
+  grip(dt, s) {
+    const on = !!s.grip && !this.turntable;
+    this.gripW = clamp((this.gripW || 0) + (on ? dt / 0.12 : -dt / 0.18), 0, 1);
+    if (!this.gripW) { this.gripOff = null; return; }
+    const r = this.rig, h = this.holder;
+    const A = r.quad ? r.legs.LF.p : r.arms.L.hand, B = r.quad ? r.legs.RF.p : r.arms.R.hand;
+    if (!A || !B) return;
+    const o = this.gripOff || (this.gripOff = new THREE.Vector3());
+    if (on) {
+      h.updateMatrixWorld(true);
+      const a = A.localToWorld(GA.set(0, r.quad ? -0.02 : -0.06, 0)), b = B.localToWorld(GB.set(0, r.quad ? -0.02 : -0.06, 0));
+      o.set(s.grip.x - (a.x + b.x) / 2, s.grip.y - (a.y + b.y) / 2, s.grip.z - (a.z + b.z) / 2);
+      if (o.length() > 2) o.setLength(2);   // (never far off: a rig without hands where they should be)
+    }
+    const w = this.gripW * this.gripW * (3 - 2 * this.gripW);
+    h.position.addScaledVector(o, w);
   }
 
   // the human skeleton: blend towards the target pose, keep a foot on the ground

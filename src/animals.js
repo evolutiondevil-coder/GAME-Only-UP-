@@ -510,6 +510,14 @@ export function animateQuad(r, v, dt, s, time) {
     T.LHl = 0.7 + 0.9 * Math.sin(u * Math.PI); T.RHl = 0.7 + 0.9 * Math.sin(u * Math.PI);
     T.neck = 0.45 - 0.3 * pu; T.head = 0.25 - 0.25 * pu; T.ears = -0.6; T.tailUp = -0.4;
     wag = Math.sin(time * 9) * 0.3;
+  } else if (s.hold) {
+    // a liana or a zip line's bar: hanging by the front paws, the body below
+    // them, the hind legs dangling with the swing
+    const sw = Math.sin(time * 2.3) * 0.12;
+    T.pitch = -1.15; T.LFu = -1.5; T.RFu = -1.5; T.LFl = 0.12; T.RFl = 0.12;
+    T.LHu = 0.25 + sw; T.RHu = 0.25 - sw; T.LHl = 0.45; T.RHl = 0.45;
+    T.neck = 0.45; T.head = 0.3; T.ears = -0.5; T.tailUp = -0.7;
+    wag = Math.sin(time * 4) * 0.2;
   } else if (s.glide) {
     // gliding like a flying squirrel: legs spread, ears back, tail out
     const sw = Math.sin(time * 2.4) * 0.08;

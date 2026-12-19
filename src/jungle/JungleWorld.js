@@ -462,14 +462,19 @@ export class JungleWorld extends RealWorld {
       }
       pts.push(V(z.bx + z.ux * 0.8, z.by + 0.5, z.bz + z.uz * 0.8));
       cables.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.03, 5));
-      // the handle: a pulley on the cable, two straps, a bar to hold
-      const g = new THREE.Group();
-      const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 12).rotateZ(Math.PI / 2), lib.get('iron'));
+      // the handle (a trolley): a pulley riding the cable in a frame, two short
+      // straps and a bar right under it where the hands hold on
+      const g = new THREE.Group(), B = J.ZIP.BAR;
+      const pulley = new THREE.Mesh(merge([
+        new THREE.CylinderGeometry(0.075, 0.075, 0.05, 14).rotateZ(Math.PI / 2),
+        box(0.03, 0.2, 0.17, 0.005, [1, 1]).translate(0.035, -0.04, 0), box(0.03, 0.2, 0.17, 0.005, [1, 1]).translate(-0.035, -0.04, 0),
+      ]), lib.get('iron'));
       g.add(pulley);
       const strapMat = lib.get('painted:e8c040');
-      const straps = merge([box(0.04, 1.55, 0.04, 0.005, [1, 1]).translate(0.18, -0.85, 0), box(0.04, 1.55, 0.04, 0.005, [1, 1]).translate(-0.18, -0.85, 0)]);
+      const sl = B - 0.1;
+      const straps = merge([box(0.035, sl, 0.03, 0.005, [1, 1]).rotateZ(0.5).translate(0.13, -0.1 - sl / 2, 0), box(0.035, sl, 0.03, 0.005, [1, 1]).rotateZ(-0.5).translate(-0.13, -0.1 - sl / 2, 0)]);
       g.add(new THREE.Mesh(straps, strapMat));
-      g.add(new THREE.Mesh(cylinder(0.045, 0.62, 0.01, [1, 1], 8).rotateZ(Math.PI / 2).translate(0, -1.6, 0), lib.get('bark::8c7a66')));
+      g.add(new THREE.Mesh(cylinder(0.022, 0.56, 0.01, [1, 1], 8).rotateZ(Math.PI / 2).translate(0, -B, 0), lib.get('bark::8c7a66')));
       g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       this.scene.add(g);
       const H = { z, g, t: 0, back: 0 };
@@ -484,8 +489,8 @@ export class JungleWorld extends RealWorld {
   }
   placeHandle(H, t) {
     const z = H.z;
-    H.g.position.set(z.ax + (z.bx - z.ax) * t, cableY(z, t) - 0.08, z.az + (z.bz - z.az) * t);
-    H.g.rotation.set(0, Math.atan2(z.ux, z.uz) + Math.PI / 2, 0);
+    H.g.position.set(z.ax + (z.bx - z.ax) * t, cableY(z, t) - 0.02, z.az + (z.bz - z.az) * t);
+    H.g.rotation.set(0, Math.atan2(z.ux, z.uz), 0);   // (the bar across the cable, the wheel along it)
   }
   updateZips(dt) {
     const h = this.holdState;
@@ -494,7 +499,12 @@ export class JungleWorld extends RealWorld {
       // (a handle out in the fog is not drawn)
       const p = H.g.position;
       H.g.visible = !c || (p.x - c.x) ** 2 + (p.z - c.z) ** 2 < D * D;
-      if (h && h.kind === 'zip' && h.o === H.z) { H.t = h.t; H.back = 2.5; }
+      if (h && h.kind === 'zip' && h.o === H.z) {
+        // (where the hero is drawn, not the physics' step: the hands and the bar move as one)
+        const hp = this.heroPos, z = H.z;
+        H.t = hp ? Math.max(0, Math.min(1, ((hp.x - z.ax) * z.ux + (hp.z - z.az) * z.uz) / z.L)) : h.t;
+        H.back = 2.5;
+      }
       else if (H.t > 0) {
         H.back -= dt;
         if (H.back < 0) H.t = Math.max(0, H.t - dt * 0.35);
