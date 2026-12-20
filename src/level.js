@@ -98,6 +98,25 @@ export function collider(o) {
   return c;
 }
 
+// A solid part of the scenery added after the level is laid out (a flag's
+// pole, a machine's guide, a chain): you cannot walk or fall through it, you
+// cannot stand on its top (noStand: a pole is no step) or grab it. It is not
+// drawn from the collider (the world draws it). Returns the collider.
+// solid parts that ride with a platform (see resolveAttached in physics.js)
+export function attach(c, parts) {
+  if (!parts || !parts.length) return;
+  (c.att || (c.att = [])).push(...parts);
+  for (const a of parts) c.br = Math.max(c.br, Math.hypot(a.x, a.z) + (a.r || Math.hypot(a.hx, a.hz)));
+}
+
+export function addSolid(level, o) {
+  const c = collider({ kind: 'furn', type: 'solid', noGrab: true, noStand: true, render: false, pattern: PAT.NONE, ...o });
+  c.id = level.colliders.length;
+  level.colliders.push(c);
+  if (c.dynamic && level.dynamic) level.dynamic.push(c);
+  return c;
+}
+
 // Distance from the centre of a shape to its edge along a horizontal unit direction.
 export function extentAlong(s, dx, dz) {
   if (s.shape === 'cyl') return s.r;

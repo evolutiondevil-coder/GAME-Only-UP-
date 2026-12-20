@@ -69,3 +69,16 @@ export function gymZoneAt(y) {
 }
 // the roof (the top of the fight hall's ceiling)
 export const ROOF_Y = GYM.ZONES[4].y0;
+
+// Where the chains (or straps) of a swinging plate, board or bag hold it: four
+// points just outside its rim, 45° either side of the way it swings, so none
+// is on the way on or off it (that runs across the swing). From there they go
+// straight up to the pivot. In the pan's own frame: [x, z] pairs.
+export const HANG_OUT = 0.05;
+// (c.hangA: the turn of the four chains, chosen by the level away from the
+// jumps to the neighbours; 45° from the swing when there is none)
+export function hangPoints(c) {
+  const a0 = Math.atan2(c.wnz, c.wnx) + (c.hangA === undefined ? Math.PI / 4 : c.hangA), R = c.r + HANG_OUT, out = [];
+  for (let k = 0; k < 4; k++) { const a = a0 + (k * Math.PI) / 2; out.push([Math.cos(a) * R, Math.sin(a) * R]); }
+  return out;
+}

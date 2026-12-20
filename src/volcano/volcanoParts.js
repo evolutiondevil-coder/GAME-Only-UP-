@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { box, cylinder, merge, place, projectUV } from '../real/geometry.js';
 import { rod } from '../real/platforms.js';
 import { boulder, rockBlock } from '../river/props.js';
+import { pendulumRopes } from './volcanoLevel.js';
 
 const TAU = Math.PI * 2;
 const hash = (id, k) => { const x = Math.sin(id * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -178,7 +179,8 @@ export function volcanoParts() {
         for (let k = 0; k < 7; k++) {
           const a = (k / 7) * TAU + hash(c.id, k) * 0.2;
           const pg = new THREE.SphereGeometry(1, 10, 6, 0, TAU, 0, Math.PI / 2).scale(0.75, 0.18, 1.25);
-          P(place(pg, Math.cos(a) * (c.r * 0.55 + 0.6), top - 0.3, Math.sin(a) * (c.r * 0.55 + 0.6), -a + Math.PI / 2, 0.35, 0), 'petal');
+          // (the petals stay below the springy middle's top: you don't stand in them)
+          P(place(pg, Math.cos(a) * (c.r * 0.55 + 0.6), top - 0.62, Math.sin(a) * (c.r * 0.55 + 0.6), -a + Math.PI / 2, 0.35, 0), 'petal');
         }
         P(cylinder(0.22, 3.2, 0.02, [1, 1], 8).translate(0, bottom - 1.6, 0), 'liana');
         for (let k = 0; k < 2; k++) {
@@ -197,10 +199,11 @@ export function volcanoParts() {
         }
         // the ropes, up to the bough (or the arm of rock) it hangs from: one mesh, tilted each frame
         const mat = isVine ? 'liana' : 'chain', rr = isVine ? 0.07 : 0.06;
-        const pts = [[0.7, 0], [-0.35, 0.6], [-0.35, -0.6]];
-        for (const [px, pz] of pts) {
-          // (fixed at the rim, so the middle where you stand stays clear)
-          P(rod(new THREE.Vector3(px * c.r * 1.2, top, pz * c.r * 1.2), new THREE.Vector3(0, top + c.len, 0), rr, 5), mat, { rope: true });
+        // two on each side, out from the rim across the swing, straight up to the
+        // spreader under the bough: they lean with the swing (along it), so they
+        // never come over the stone; where they come down they are solid
+        for (const [px, pz] of pendulumRopes(c)) {
+          P(rod(new THREE.Vector3(px, top - 0.3, pz), new THREE.Vector3(px, top + c.len - 0.15, pz), rr, 5), mat, { rope: true });
         }
         break;
       }

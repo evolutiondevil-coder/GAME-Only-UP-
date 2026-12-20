@@ -1013,7 +1013,8 @@ export class World {
   // ---------------------------------------------------------------- checkpoints
   buildCheckpoints() {
     this.cpVisuals = [];
-    const ringGeo = new THREE.TorusGeometry(1.0, 0.07, 8, 48);
+    // (a halo lying over the head, not a hoop to walk through: a light, but out of the way)
+    const ringGeo = new THREE.TorusGeometry(1.0, 0.07, 8, 48).rotateX(Math.PI / 2);
     const beamGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 24, 1, true);
     beamGeo.translate(0, 0.5, 0);
     for (const cp of this.level.checkpoints) {
@@ -1025,7 +1026,7 @@ export class World {
       const g = new THREE.Group();
       g.position.set(cp.x, cp.y, cp.z);
       const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.position.y = 2.1;
+      ring.position.y = 2.45;
       const beam = new THREE.Mesh(beamGeo, beamMat);
       beam.scale.set(1.2, 9, 1.2);
       g.add(ring, beam);
@@ -1061,7 +1062,7 @@ export class World {
     for (let i = 0; i < 3; i++) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2 + i * 0.7, 0.08, 8, 48),
         new THREE.MeshBasicMaterial({ color: i === 1 ? 0xff2bd6 : 0xffd34d }));
-      ring.position.y = 3 + i * 0.6;
+      ring.position.y = 3.4 + i * 0.7;   // (over the head: they tip only a little)
       g.add(ring);
       this.goalRings.push(ring);
     }
@@ -1188,10 +1189,10 @@ export class World {
       v.g.visible = k > 0.01 || v.flash > 0;
     }
     this.goalRings.forEach((r, i) => {
-      r.rotation.x = Math.sin(t * 0.7 + i) * 0.6 + Math.PI / 2;
+      r.rotation.x = Math.sin(t * 0.7 + i) * 0.22 + Math.PI / 2;
       r.rotation.y = t * (0.5 + i * 0.3);
     });
     this.goalCore.rotation.y = t * 1.5;
-    this.goalCore.position.y = 3.6 + Math.sin(t * 2) * 0.25;
+    this.goalCore.position.y = 4.4 + Math.sin(t * 2) * 0.25;
   }
 }

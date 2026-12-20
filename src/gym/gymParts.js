@@ -87,7 +87,10 @@ export function partsOf(c) {
       const n = 5, t = (hy * 2) / n;
       for (let i = 0; i < n; i++) add(at(box(hx * 2, t - 0.04, hz * 2, 0.04, [1, 1]), 0, -hy + t * (i + 0.5), 0), 'metal:#2a2c30');
       add(at(box(hx * 1.2, 0.06, hz * 1.2, 0.02, [1, 1]), 0, hy + 0.01, 0), 'metal:#8a9098');
-      add(at(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 8).rotateZ(Math.PI / 2), hx + 0.2, hy - t * 1.5, 0), 'paint:#d42a1e');
+      // the pin in the front (the guides stand at the sides), and a lug on each
+      // side where the cables (beside the guides, never over the top) hold it
+      add(at(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 8).rotateX(Math.PI / 2), 0, hy - t * 1.5, -hz), 'paint:#d42a1e');
+      for (const s of [-1, 1]) add(at(box(0.16, 0.14, 0.24, 0.02, [1, 1]), s * (hx + 0.06), hy - 0.09, 0), 'metal:#30333a');
       break;
     }
     case 'ropeMat': {

@@ -18,12 +18,12 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { DrawCull, RIM } from '../real/platforms.js';
 import { cylinder, box } from '../real/geometry.js';
 import { glowTexture } from '../real/RealWorld.js';
-import { extentAlong } from '../level.js';
+import { poleSpot, poleSolid, poleMount } from '../flagPole.js';
 import { HouseMats } from '../house/houseMats.js';
 import { buildSkyDome } from '../house/houseShell.js';
 import { UberBatcher, gymUber } from './gymBatch.js';
 import { puffTex } from '../house/houseTextures.js';
-import { GYM, gymZoneAt, ROOF_Y } from './gymConfig.js';
+import { GYM, gymZoneAt, ROOF_Y, hangPoints } from './gymConfig.js';
 import { partsOf, model } from './gymParts.js';
 import { makeGymShellMats, buildHalls, buildFurniture, buildPosters, buildCity } from './gymShell.js';
 
@@ -31,7 +31,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const H = GYM.HALF;
 const UP = new THREE.Vector3(0, 1, 0);
-const _ph = new THREE.Vector3(), _pd = new THREE.Vector3();
+const _ph = new THREE.Vector3(), _pd = new THREE.Vector3(), _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _ps = new THREE.Vector3();
 // the floors between the halls (and the roof), and how close to one the
 // camera must be to see past it (through its hole)
 const FLOORS = GYM.ZONES.slice(1).map((z) => z.y0 - GYM.SLAB / 2);
@@ -226,37 +226,25 @@ export class GymWorld {
       const group = new THREE.Group();
       const d = { c, group, tumble: 0 };
       if (c.kind === 'pendulum') {
-        // the pan (a plate, a board, the top of a bag) tilts a little as it swings;
-        // its chains (or straps) hang from a ring above it and are fixed to it,
-        // so they always meet its rim; one cable runs from the pivot down to the
-        // ring (set every frame, from the pivot to wherever the ring is)
-        const pan = new THREE.Group(), cable = new THREE.Group();
-        const len = c.len, wx = c.wnx, wz = c.wnz, arch = c.type === 'bag' ? 0.7 : Math.min(2.6, len * 0.4);
-        const strap = c.type === 'trx', mat = strap ? 'fabric:#f2c414' : 'metal:#8a9098', rr = strap ? 0.08 : 0.06;
-        const top = c.hy, hook = new THREE.Vector3(0, top + arch, 0);
+        // the pan (a plate, a board, the top of a bag) tilts a little as it swings.
+        // Four chains (or straps) hold it just outside its rim, 45° either side of
+        // the swing (none on the way on or off), and go straight up to the pivot:
+        // nothing hangs over the pan, and by its edge the chains are solid (the
+        // chain colliders: gymLevel). Each frame each chain runs from its clamp to
+        // the pivot: one draw for the four.
+        const pan = new THREE.Group();
+        const strap = c.type === 'trx', rr = strap ? 0.07 : 0.05, top = c.hy;
         const pb = this.pb();
         for (const p of parts) pb.add(p.mat, p.geo);
-        // where the chains hold the pan: three round the rim of a plate or a bag,
-        // the two ends of a board (across the swing, so it hangs like a swing seat)
-        const ends = [];
-        if (strap) for (const s of [-1, 1]) ends.push(new THREE.Vector3(s * wz * c.r * 0.85, top, -s * wx * c.r * 0.85));
-        else for (let i = 0; i < 3; i++) { const a = Math.atan2(wz, wx) + (i * 2 * Math.PI) / 3 + Math.PI / 6; ends.push(new THREE.Vector3(Math.cos(a) * c.r * 0.82, top, Math.sin(a) * c.r * 0.82)); }
-        for (const e of ends) {
-          const L = hook.distanceTo(e), mid = hook.clone().add(e).multiplyScalar(0.5);
-          const g = new THREE.CylinderGeometry(rr, rr, L, 6);
-          g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, hook.clone().sub(e).normalize()));
-          pb.add(mat, g.translate(mid.x, mid.y, mid.z));
-          // a clamp where it holds the rim
-          pb.add('metal:#30333a', new THREE.BoxGeometry(0.26, 0.22, 0.26).translate(e.x, e.y + 0.08, e.z));
-        }
-        pb.add('metal:#30333a', new THREE.TorusGeometry(0.2, 0.06, 5, 10).rotateY(Math.atan2(wx, wz)).translate(0, hook.y + 0.12, 0));
+        const ends = hangPoints(c).map(([x, z]) => new THREE.Vector3(x, top, z));
+        for (const e of ends) pb.add('metal:#30333a', new THREE.BoxGeometry(0.2, 0.24, 0.2).translate(e.x, top - 0.04, e.z));   // a clamp on the rim
         pb.build(pan, { cast: true });
-        const cb = this.pb();
-        cb.add(mat, new THREE.CylinderGeometry(rr * 1.2, rr * 1.2, 1, 6).translate(0, 0.5, 0));   // a unit cable, stretched to fit
-        cb.build(cable, { cast: true });
-        group.add(cable, pan);   // (the pivot block stands still: buildGuides)
-        d.cable = cable; d.pan = pan; d.hook = hook.clone().setY(hook.y + 0.3);
-        d.axis = new THREE.Vector3(-wz, 0, wx).normalize();
+        const chains = new THREE.InstancedMesh(new THREE.CylinderGeometry(rr, rr, 1, 6, 1, true).translate(0, 0.5, 0), this.platMat(strap ? 'fabric:#f2c414' : 'metal:#8a9098'), ends.length);
+        chains.frustumCulled = false;
+        chains.castShadow = true;
+        group.add(chains, pan);   // (the pivot block stands still: buildGuides)
+        d.chains = chains; d.pan = pan; d.ends = ends;
+        d.axis = new THREE.Vector3(-c.wnz, 0, c.wnx).normalize();
       } else {
         const holder = new THREE.Group();
         const b = this.pb();
@@ -265,10 +253,10 @@ export class GymWorld {
         group.add(holder);
         if (c.kind === 'blink') d.glow = meshes.filter((m) => m.material === this.mats.glows[0]);
         if (c.type === 'cable') {
-          // the cable from the pulley above (it gets longer and shorter)
-          const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 5).translate(0, 0.5, 0), this.platMat('metal:steel'));
-          group.add(rope);
-          d.rope = rope;
+          // the two cables from the pulleys above (they get longer and shorter),
+          // one each side between the stack and its guide: none over the top
+          const rg = new THREE.CylinderGeometry(0.04, 0.04, 1, 5).translate(0, 0.5, 0), rm = this.platMat('metal:steel');
+          d.ropes = [-1, 1].map((s) => { const m = new THREE.Mesh(rg, rm); m.position.x = s * (c.hx + 0.06); group.add(m); return m; });
         }
         d.holder = holder;
       }
@@ -312,7 +300,7 @@ export class GymWorld {
         b.add('paint:#1c1d22', box(0.6, 0.4, 0.6, 0.05, [1, 1]).translate(x, y0 + 0.2, z));
       }
       b.add('paint:#1c1d22', box(2 * off + 0.6, 0.5, 0.6, 0.06, [1, 1]).rotateY(yaw).translate(c.ax, y1 + 0.25, c.az));
-      if (c.type === 'cable') b.add('metal:#30333a', new THREE.TorusGeometry(0.45, 0.12, 6, 16).rotateY(yaw + Math.PI / 2).translate(c.ax, y1 - 0.3, c.az));
+      if (c.type === 'cable') for (const s of [-1, 1]) b.add('metal:#30333a', new THREE.TorusGeometry(0.16, 0.06, 6, 12).rotateY(yaw).translate(c.ax + sx * (c.hx + 0.06 + 0.16) * s, y1 - 0.14, c.az + sz * (c.hx + 0.06 + 0.16) * s));
     }
     b.build(this.scene, { cast: true });
   }
@@ -331,12 +319,14 @@ export class GymWorld {
       const c = level.colliders[cp.id];
       const ex = cp.nx - c.x, ez = cp.nz - c.z, l = Math.hypot(ex, ez) || 1;
       const dx = -ez / l, dz = ex / l;
-      const off = (c.shape === 'cyl' ? c.r : extentAlong(c, dx, dz)) - 0.35;
+      // (just outside the edge, beside the way on; solid; the cloth streams out)
+      const at = poleSpot(c, dx, dz);
+      poleSolid(level, at.x, cp.y, at.z, 3.45);
       const g = new THREE.Group();
-      g.position.set(c.x + dx * off, cp.y, c.z + dz * off);
+      g.position.set(at.x, cp.y, at.z);
       const pole = new THREE.Mesh(poleGeo, poleMat);
       pole.castShadow = true;
-      g.add(pole);
+      g.add(pole, new THREE.Mesh(poleMount(dx, dz), poleMat));
       const clothMat = new THREE.MeshStandardMaterial({ color: 0xd8d8dc, roughness: 0.85, side: THREE.DoubleSide });
       const shader = { t: { value: 0 } };
       clothMat.onBeforeCompile = (sh) => {
@@ -349,7 +339,7 @@ export class GymWorld {
       const cloth = new THREE.Mesh(clothGeo, clothMat);
       cloth.castShadow = true;
       cloth.position.set(0.05, 1.2, 0);
-      cloth.rotation.y = Math.atan2(-ez, ex) + Math.PI;
+      cloth.rotation.y = Math.atan2(-dz, dx);
       g.add(cloth);
       const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xffd23f, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 }));
       lamp.position.y = 3.6;
@@ -402,6 +392,7 @@ export class GymWorld {
     b.build(this.scene, { cast: true });
     const group = new THREE.Group();
     group.position.set(g.x + g.r * 0.6, top, g.z);
+    poleSolid(this.level, g.x + g.r * 0.6, top, g.z, 7, 0.12);   // (the flag on the top: solid)
     const pole = new THREE.Mesh(cylinder(0.08, 7, 0.02, [1, 1], 12), this.platMat('metal:silver'));
     pole.position.y = 3.5;
     pole.castShadow = true;
@@ -577,13 +568,15 @@ export class GymWorld {
         const th = c.tilt || 0;
         d.pan.position.set(c.x, c.y, c.z);
         d.pan.quaternion.setFromAxisAngle(d.axis, th * 0.25);
-        // the cable: from the ring over the pan up to the pivot
-        const h = _ph.copy(d.hook).applyQuaternion(d.pan.quaternion).add(d.pan.position);
-        _pd.set(c.ox - h.x, c.oy - h.y, c.oz - h.z);
-        const L = _pd.length();
-        d.cable.position.copy(h);
-        d.cable.quaternion.setFromUnitVectors(UP, _pd.multiplyScalar(1 / L));
-        d.cable.scale.set(1, L, 1);
+        // each chain: from its clamp up to the pivot block
+        for (let i = 0; i < d.ends.length; i++) {
+          const h = _ph.copy(d.ends[i]).applyQuaternion(d.pan.quaternion).add(d.pan.position);
+          _pd.set(c.ox - h.x, c.oy - 0.3 - h.y, c.oz - h.z);
+          const L = _pd.length();
+          _pm.compose(h, _pq.setFromUnitVectors(UP, _pd.multiplyScalar(1 / L)), _ps.set(1, L, 1));
+          d.chains.setMatrixAt(i, _pm);
+        }
+        d.chains.instanceMatrix.needsUpdate = true;
         continue;
       }
       g.position.set(c.x, c.y, c.z);
@@ -608,10 +601,9 @@ export class GymWorld {
           d.tumble = 0; g.rotation.x = 0; g.rotation.z = 0; g.visible = true;
         }
       }
-      if (d.rope) {
-        const top = c.y + c.hy, len = Math.max(0.1, c.pulley - 0.3 - top);
-        d.rope.position.set(0, c.hy, 0);
-        d.rope.scale.y = len;
+      if (d.ropes) {
+        const len = Math.max(0.1, c.pulley - 0.14 - (c.y + c.hy - 0.09));
+        for (const m of d.ropes) { m.position.y = c.hy - 0.09; m.scale.y = len; }
       }
     }
   }

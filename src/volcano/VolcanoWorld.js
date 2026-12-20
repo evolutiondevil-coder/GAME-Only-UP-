@@ -17,6 +17,7 @@ import { VOLCANO, coneR, craterR, domeR } from './volcanoConfig.js';
 import { volcanoParts, registerVolcanoMaterials, crackTexture } from './volcanoParts.js';
 import { lavaMaterial } from './lava.js';
 import { inVolcano } from './volcanoPhys.js';
+import { pendulumRopes } from './volcanoLevel.js';
 import { mulberry32 } from '../rng.js';
 
 const TAU = Math.PI * 2;
@@ -942,6 +943,15 @@ export class VolcanoWorld extends RealWorld {
       return g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)));
     };
     const geos = { bough: [], spur: [], liana: [], chain: [] };
+    // the spreader under the pivot: a bar across the swing, the ropes hang from its
+    // ends (volcanoLevel.pendulumRopes), two short ones up to the ring
+    const spreader = (c, tip, k, rr) => {
+      const P = pendulumRopes(c), y = c.oy - 0.15;
+      const a = new THREE.Vector3(c.ox + (P[0][0] + P[1][0]) / 2, y, c.oz + (P[0][1] + P[1][1]) / 2);
+      const b = new THREE.Vector3(c.ox + (P[2][0] + P[3][0]) / 2, y, c.oz + (P[2][1] + P[3][1]) / 2);
+      geos[k === 'liana' ? 'bough' : 'spur'].push(limb(a, b, 0.13, 0.13, 6));
+      geos[k].push(limb(a, tip, rr, rr, 4), limb(b, tip, rr, rr, 4));
+    };
     for (const c of this.level.colliders) {
       if (c.kind !== 'pendulum' || !c.arm) continue;
       const vine = c.type === 'vine';
@@ -956,10 +966,12 @@ export class VolcanoWorld extends RealWorld {
         geos.bough.push(limb(root, mid, 0.62, 0.42, 7), limb(mid, end, 0.42, 0.26, 7));
         geos.bough.push(limb(end, end.clone().add(new THREE.Vector3(dx / L * 0.9, 0.9, dz / L * 0.9)), 0.2, 0.06, 5));
         geos.liana.push(new THREE.TorusGeometry(0.33, 0.08, 4, 9).rotateY(Math.atan2(dx, dz)).translate(tip.x, tip.y, tip.z));
+        spreader(c, tip, 'liana', 0.09);
       } else {
         // a spur of basalt: a six-sided beam, an iron ring for the chains under its end
         geos.spur.push(limb(root, end, 0.75, 0.5, 6));
         geos.chain.push(new THREE.TorusGeometry(0.42, 0.09, 4, 10).rotateY(Math.atan2(dx, dz)).translate(tip.x, tip.y - 0.05, tip.z));
+        spreader(c, tip, 'chain', 0.08);
       }
     }
     const mats = { bough: 'bark::8a7a60', spur: 'rock::3a3634', liana: 'liana', chain: 'chain' };

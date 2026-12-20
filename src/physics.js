@@ -164,25 +164,47 @@ function moveToward(p, tx, tz, maxDelta) {
   p.vx += dx / d * maxDelta; p.vz += dz / d * maxDelta;
 }
 
+// A platform's own solid parts (c.att): the posts of its ropes, a rail. They
+// ride with it (offsets in its turned frame, heights from its top) and, like
+// a pole, you can't stand on them: they only push you aside.
+// { x, z, r } a post or { x, z, hx, hz, yaw } a slab; y0..y1 above the top.
+const attC = { shape: 'cyl', x: 0, z: 0, r: 0, hx: 0, hz: 0, yaw: 0 };
+function pushAway(p, out) {
+  p.x += out.x; p.z += out.z;
+  const len = Math.hypot(out.x, out.z);
+  if (len > 1e-9) {
+    const nx = out.x / len, nz = out.z / len;
+    const vn = p.vx * nx + p.vz * nz;
+    if (vn < 0) { p.vx -= vn * nx; p.vz -= vn * nz; }
+  }
+}
+function resolveAttached(p, c, R, H) {
+  const top = c.y + c.hy, cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), att = c.att;
+  for (let k = 0; k < att.length; k++) {
+    const a = att[k];
+    if (p.y >= top + a.y1 || p.y + H <= top + a.y0) continue;
+    attC.x = c.x + cs * a.x + sn * a.z; attC.z = c.z - sn * a.x + cs * a.z;
+    if (a.r) { attC.shape = 'cyl'; attC.r = a.r; } else { attC.shape = 'box'; attC.hx = a.hx; attC.hz = a.hz; attC.yaw = c.yaw + (a.yaw || 0); }
+    if (circlePush(attC, p.x, p.z, R, tmp)) pushAway(p, tmp);
+  }
+}
+
 function resolveHorizontal(p, cols) {
   const R = PHYS.RADIUS, H = PHYS.HEIGHT;
   for (let iter = 0; iter < 2; iter++) {
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
       if (!c.solid) continue;
+      if (c.att) {
+        const dx = p.x - c.x, dz = p.z - c.z, br = c.br + R;
+        if (dx * dx + dz * dz <= br * br) resolveAttached(p, c, R, H);
+      }
       const top = c.y + c.hy, bot = c.y - c.hy;
-      if (p.y >= top - (c.stepUp || PHYS.STEP)) continue;   // walkable / climbable from here (stepUp: a stair or a bridge)
+      if (p.y >= top - (c.noStand ? 0 : c.stepUp || PHYS.STEP)) continue;   // walkable / climbable from here (stepUp: a stair or a bridge; a pole is no step)
       if (p.y + H <= bot) continue;           // we are completely below it
       const dx = p.x - c.x, dz = p.z - c.z, br = c.br + R;
       if (dx * dx + dz * dz > br * br) continue;
-      if (!circlePush(c, p.x, p.z, R, tmp)) continue;
-      p.x += tmp.x; p.z += tmp.z;
-      const len = Math.hypot(tmp.x, tmp.z);
-      if (len > 1e-9) {
-        const nx = tmp.x / len, nz = tmp.z / len;
-        const vn = p.vx * nx + p.vz * nz;
-        if (vn < 0) { p.vx -= vn * nx; p.vz -= vn * nz; }
-      }
+      if (circlePush(c, p.x, p.z, R, tmp)) pushAway(p, tmp);
     }
   }
 }
@@ -196,7 +218,7 @@ function resolveVertical(p, cols, prevY) {
     if (!c.solid) continue;
     const top = c.y + c.hy, bot = c.y - c.hy;
     if (p.vy <= 0) {
-      if (prevY >= top - (c.stepUp || PHYS.STEP) && p.y <= top && top > landTop) {
+      if (!c.noStand && prevY >= top - (c.stepUp || PHYS.STEP) && p.y <= top && top > landTop) {
         const dx = p.x - c.x, dz = p.z - c.z, br = c.br + SR;
         if (dx * dx + dz * dz <= br * br && footprintHit(c, p.x, p.z, SR)) { land = c; landTop = top; }
       }
@@ -533,7 +555,7 @@ export function groundBelow(cols, x, y, z) {
   let best = -Infinity;
   for (let i = 0; i < cols.length; i++) {
     const c = cols[i];
-    if (!c.solid) continue;
+    if (!c.solid || c.noStand) continue;
     const top = c.y + c.hy;
     if (top > y + 0.05 || top <= best) continue;
     const dx = x - c.x, dz = z - c.z;
@@ -549,7 +571,7 @@ export function raycast(cols, ox, oy, oz, dx, dy, dz, maxT) {
   const yMin = Math.min(oy, oy + dy * maxT), yMax = Math.max(oy, oy + dy * maxT);
   for (let i = 0; i < cols.length; i++) {
     const c = cols[i];
-    if (!c.solid) continue;
+    if (!c.solid || c.noStand) continue;   // (a thin pole or a chain does not pull the camera in)
     const top = c.y + c.hy, bot = c.y - c.hy;
     if (bot > yMax || top < yMin) continue;
     let t;

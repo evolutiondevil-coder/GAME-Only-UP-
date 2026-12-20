@@ -7,6 +7,7 @@ import { buildPlatforms, setShown } from '../real/platforms.js';
 import { box, cylinder, merge, place, projectUV } from '../real/geometry.js';
 import { rod } from '../real/platforms.js';
 import { PLAN, RS, smooth } from './course.js';
+import { BRIDGE_POST } from './riverLevel.js';
 import { Terrain, vnoise } from './terrain.js';
 import { RiverWater, curtainMaterial, flowSpeed } from './water.js';
 import { riverParts, registerRiverMaterials, boulder, rockBlock, tileOf } from './props.js';
@@ -306,7 +307,7 @@ export class RiverWorld extends RealWorld {
       const nx = -b.dir.z, nz = b.dir.x;
       for (const [x, z, t, sg] of [[b.sx, b.sz, b.t0, 1], [b.ex, b.ez, b.t1, -1]]) {
         for (const sd of [-1, 1]) {
-          const px = x + nx * sd * 0.72 - b.dir.x * sg * 0.1, pz = z + nz * sd * 0.72 - b.dir.z * sg * 0.1;
+          const px = x + nx * sd * BRIDGE_POST - b.dir.x * sg * 0.1, pz = z + nz * sd * BRIDGE_POST - b.dir.z * sg * 0.1;
           fixed.push({ g: place(cylinder(0.09, 1.7, 0.02, [1.6, 2.4], 8), px, t + 0.85 - 0.6, pz), m: 'bark::8c7a66' });
           // the hand rope tied to its top, the first metre of it
           fixed.push({ uv: false, g: rod(new THREE.Vector3(px, t + 1.0, pz), new THREE.Vector3(px + b.dir.x * sg * 0.8, t + 0.95, pz + b.dir.z * sg * 0.8), 0.022, 5), m: 'rope' });

@@ -7,7 +7,8 @@ import { bakeTextures, TOWER_SETS } from './textures.js';
 import { MaterialLib, PAINT, RIM, buildPlatforms, updatePlatforms, rod, DrawCull, DRAW_DIST } from './platforms.js';
 import { Forest, foliageMaterial } from './vegetation.js';
 import { annulus, box, cylinder, merge, place } from './geometry.js';
-import { collider, extentAlong, SPIRE_H, TY } from '../level.js';
+import { addSolid, collider, extentAlong, SPIRE_H, TY } from '../level.js';
+import { poleSpot, poleSolid, poleMount, POLE_OUT } from '../flagPole.js';
 import { radialDisc } from '../disc.js';
 import { mulberry32 } from '../rng.js';
 
@@ -523,7 +524,7 @@ export class RealWorld {
       // (not into a bank or a rock wall: the pole on the ground's side turned until the cloth is clear)
       if (typeof this.groundAt === 'function') {
         const fits = (ux, uz) => {
-          const o = (c.shape === 'cyl' ? c.r : extentAlong(c, ux, uz)) - 0.35;
+          const o = (c.shape === 'cyl' ? c.r : extentAlong(c, ux, uz)) + POLE_OUT;
           for (const k of [0, 0.7, 1.45]) if (this.groundAt(c.x + ux * o + ux * k, c.z + uz * o + uz * k) > cp.y + 0.25) return false;
           return true;
         };
@@ -534,13 +535,16 @@ export class RealWorld {
           }
         }
       }
-      const off = (c.shape === 'cyl' ? c.r : extentAlong(c, dx, dz)) - 0.35;
+      // (just outside the edge, held by a bracket; solid; the cloth streams out)
+      const at = poleSpot(c, dx, dz);
+      poleSolid(level, at.x, cp.y, at.z, 3.5);
       const g = new THREE.Group();
-      g.position.set(c.x + dx * off, cp.y, c.z + dz * off);
-      const pole = new THREE.Mesh(merge([cylinder(0.045, 3.4, 0.01, [1, 1], 10), place(new THREE.SphereGeometry(0.08, 12, 8), 0, 1.75, 0)]), lib.get('painted:' + PAINT.white));
+      g.position.set(at.x, cp.y, at.z);
+      const pm = lib.get('painted:' + PAINT.white);
+      const pole = new THREE.Mesh(merge([cylinder(0.045, 3.4, 0.01, [1, 1], 10), place(new THREE.SphereGeometry(0.08, 12, 8), 0, 1.75, 0)]), pm);
       pole.position.y = 1.7;
       pole.castShadow = true;
-      g.add(pole);
+      g.add(pole, new THREE.Mesh(poleMount(dx, dz, 0.045), pm));
       const clothMat = new THREE.MeshStandardMaterial({ color: 0xdedad2, roughness: 0.8, side: THREE.DoubleSide });
       const shader = { t: { value: 0 } };
       clothMat.onBeforeCompile = (sh) => {
@@ -661,7 +665,13 @@ export class RealWorld {
     const top = g.y + g.hy;
     const lib = this.lib;
     const group = new THREE.Group();
-    group.position.set(g.x, top, g.z);
+    // the cairn and its flag by the outer edge of the top (not in its middle,
+    // where you land), both solid
+    const o = this.flagOut(g), off = Math.max(0, (g.shape === 'cyl' ? g.r : extentAlong(g, o.x, o.z)) - 1.1);
+    const gx = g.x + o.x * off, gz = g.z + o.z * off;
+    group.position.set(gx, top, gz);
+    addSolid(this.level, { shape: 'cyl', r: 0.75, hy: 0.45, x: gx, y: top + 0.45, z: gz, type: 'cairn' });
+    poleSolid(this.level, gx, top, gz, 7, 0.12);
     const pole = new THREE.Mesh(cylinder(0.08, 7, 0.02, [1, 1], 12), lib.get('painted:' + PAINT.white));
     pole.position.y = 3.5;
     pole.castShadow = true;

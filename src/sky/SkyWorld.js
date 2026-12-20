@@ -19,6 +19,7 @@ import { rod, PAINT, RIM } from '../real/platforms.js';
 import { mulberry32 } from '../rng.js';
 import { SKY } from './skyConfig.js';
 import { skyParts, bridgeParts, lineParts, burnerParts } from './skyParts.js';
+import { STATION } from './skyPosts.js';
 import { cloudAtlas, envelopeAtlas, gasNetTexture, wickerTexture, netTexture, signTexture, moteTexture, ENVELOPE_PALETTES } from './skyTextures.js';
 import { envelopeOf } from './skyCourse.js';
 import { Airships } from './skyAirships.js';
@@ -397,21 +398,26 @@ export class SkyWorld extends RealWorld {
     const lib = this.lib;
     const S = new Map();
     const add = (mat, geo) => { if (!S.has(mat)) S.set(mat, []); S.get(mat).push(geo); };
-    const mx = -3.4, mz = -2.4;
+    const [mx, mz] = STATION.mast;
     add(STEEL, rod(V(mx, 0, mz), V(mx, 5.6, mz), 0.06, 8));
     add(STEEL, rod(V(mx - 0.8, 5.4, mz), V(mx + 0.8, 5.4, mz), 0.035, 6));
-    for (const [dx, dz] of [[1.6, 0.9], [-1.4, 1.1], [0.2, -1.6]]) add('rope', rod(V(mx, 5.0, mz), V(mx + dx, 0, mz + dz), 0.012, 3));  // обтяжки
+    for (const [dx, dz] of STATION.guys) add('rope', rod(V(mx, 5.0, mz), V(mx + dx, 0, mz + dz), 0.012, 3));  // обтяжки
+    // ниска оградка около мачтата (обтяжките са вътре в нея; тя е твърда — skyPosts)
+    const F = STATION.fence;
+    for (const y of [0.55, 0.98]) add(STEEL, place(new THREE.TorusGeometry(F, 0.025, 4, 24).rotateX(Math.PI / 2), mx, y, mz));
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; add(STEEL, rod(V(mx + Math.cos(a) * F, 0, mz + Math.sin(a) * F), V(mx + Math.cos(a) * F, 1.0, mz + Math.sin(a) * F), 0.03, 5)); }
     // ветропоказател (стрелката гледа срещу вятъра)
     add('painted:' + PAINT.white, place(box(0.9, 0.05, 0.08, 0.01, [1, 1]), mx - 0.8, 5.62, mz, Math.atan2(SKY.WIND_DIR.X, SKY.WIND_DIR.Z) + Math.PI / 2));
     add(STEEL, rod(V(mx - 0.8, 5.4, mz), V(mx - 0.8, 5.65, mz), 0.025, 5));
     // метеорологична будка: бяла, на крачета
-    const bx = -1.2, bz = -4.1;
+    const [bx, bz] = STATION.box;
     add('painted:' + PAINT.white, place(box(0.8, 0.8, 0.65, 0.03, [1, 1]), bx, 1.55, bz));
     add('painted:' + PAINT.white, place(box(0.95, 0.06, 0.8, 0.02, [1, 1]), bx, 2.0, bz));
     for (const [dx, dz] of [[-0.3, -0.25], [0.3, -0.25], [0.3, 0.25], [-0.3, 0.25]]) add('painted:' + PAINT.white, rod(V(bx + dx, 0, bz + dz), V(bx + dx, 1.15, bz + dz), 0.03, 5));
     // слънчев панел
-    add(STEEL, rod(V(-4.6, 0, 0.6), V(-4.6, 1.1, 0.6), 0.04, 6));
-    add('painted:1e2c44', place(box(1.2, 0.05, 0.8, 0.01, [1, 1]), -4.6, 1.2, 0.6, 0, -0.6));
+    const [px, pz] = STATION.panel;
+    add(STEEL, rod(V(px, 0, pz), V(px, 1.1, pz), 0.04, 6));
+    add('painted:1e2c44', place(box(1.2, 0.05, 0.8, 0.01, [1, 1]), px, 1.2, pz, 0, -0.6));
     // ветрилото на анемометъра се върти
     for (const [mat, geos] of S) this.scene.add(new THREE.Mesh(merge(geos), lib.get(mat, true)));
     const cups = [];
@@ -425,7 +431,7 @@ export class SkyWorld extends RealWorld {
     this.scene.add(ane);
     this.anemo = ane;
     // ръкав за вятъра на ръба на площадката
-    const wx = 2.6, wz = -5.1;
+    const [wx, wz] = STATION.sock;
     this.scene.add(new THREE.Mesh(rod(V(wx, 0, wz), V(wx, 3.1, wz), 0.04, 6), lib.get(STEEL, true)));
     const sockMat = this.sockMaterial();
     const sockGeo = new THREE.CylinderGeometry(0.28, 0.13, 1.4, 12, 1, true).rotateZ(-Math.PI / 2).translate(0.7, 0, 0);
@@ -747,7 +753,10 @@ export class SkyWorld extends RealWorld {
       const m = new THREE.Mesh(g, this.lib.get('rope', true));
       m.frustumCulled = false;
       this.scene.add(m);
-      this.cables.push({ m, c: cage, top: hoist.y1 });
+      // и въжето на противотежестта (от втората макара до куката ѝ)
+      let w = null;
+      if (hoist.cw !== undefined) { w = new THREE.Mesh(g, this.lib.get('rope', true)); w.frustumCulled = false; this.scene.add(w); }
+      this.cables.push({ m, c: cage, top: hoist.y1, w, cw: this.level.colliders[hoist.cw] });
     }
   }
 
@@ -893,10 +902,16 @@ export class SkyWorld extends RealWorld {
     for (const k of this.cables) {
       const near = Math.abs(k.c.y - cam.y) < 120;
       k.m.visible = near;
+      if (k.w) k.w.visible = near;
       if (!near) continue;
       const y0 = k.c.y + k.c.hy + 3.1;
       k.m.position.set(k.c.x, y0, k.c.z);
       k.m.scale.set(1, Math.max(0.1, k.top - y0), 1);
+      if (k.w) {
+        const y = k.cw.y + k.cw.hy + 0.1;
+        k.w.position.set(k.cw.x, y, k.cw.z);
+        k.w.scale.set(1, Math.max(0.1, k.top - 0.3 - y), 1);
+      }
     }
     if (this.anemo) this.anemo.rotation.y = t * 4.2;
     if (this.sock) this.sock.rotation.z = -0.35 + Math.sin(t * 1.3) * 0.06;

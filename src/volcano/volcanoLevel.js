@@ -18,7 +18,7 @@
 //   • fire crystals hidden beside the way.
 import { mulberry32 } from '../rng.js';
 import { PAT, TAU } from '../config.js';
-import { collider, extentAlong, boundOf as baseBound, cursorOf, KIND_COLORS, sweepHit } from '../level.js';
+import { collider, extentAlong, boundOf as baseBound, cursorOf, KIND_COLORS, sweepHit, attach } from '../level.js';
 import { VOLCANO, coneR, domeR, volcanoZoneAt } from './volcanoConfig.js';
 import { makeVolcanoBounds } from './volcanoPhys.js';
 
@@ -193,6 +193,15 @@ function build(type, cur, dir, zi, rnd, ctx) {
   }
   for (const c of parts) if (!c.type) c.type = type;
   return { parts, cursor, main };
+}
+
+// the ropes of a swinging stone (local x, z; the stone does not turn): two on
+// each side across the swing, just out from the rim
+export function pendulumRopes(c) {
+  const R = c.r + 0.12, ux = c.wnz, uz = -c.wnx;   // along the way
+  const out = [];
+  for (const s of [-1, 1]) for (const t of [-0.4, 0.4]) out.push([c.wnx * R * s + ux * t, c.wnz * R * s + uz * t]);
+  return out;
 }
 
 export function generateVolcano(opts = {}) {
@@ -761,6 +770,9 @@ export function generateVolcano(opts = {}) {
     }
   }
 
+  // the ropes of the swinging stones are solid where they come down (added
+  // after the layout: they play no part in it)
+  for (const c of cols) if (c.kind === 'pendulum' && (c.type === 'vine' || c.type === 'chain')) attach(c, pendulumRopes(c).map(([x, z]) => ({ x, z, r: 0.36, y0: -0.3, y1: 1.9 })));
   const dynamic = cols.filter((c) => c.dynamic);
   const problems = [];
   if (opts.check) {

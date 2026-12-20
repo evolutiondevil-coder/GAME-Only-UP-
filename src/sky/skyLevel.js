@@ -6,9 +6,11 @@
 // Посоките са в градуси: 0° е по +x, 90° е по +z.
 // gap е празното място между ръбовете на две платформи, rise — с колко е по-висока следващата.
 import { PAT } from '../config.js';
-import { SKY } from './skyConfig.js';
+import { SKY, skyZoneAt } from './skyConfig.js';
 import { Course, D2R, ropeBridge, basketSpiral, boundOf, envelopeOf, walkableBridges } from './skyCourse.js';
 import { buildUpper, buildFinale, airshipObstacles } from './skyPieces.js';
+import { collider } from '../level.js';
+import { attachSkyPosts, bridgeRails, counterweights, propSolids } from './skyPosts.js';
 
 export { envelopeOf };
 
@@ -291,6 +293,15 @@ export function generateSky(opts = {}) {
     c.bnd = boundOf(c);
   }
   const problems = opts.check ? K.problemsSince(null) : [];
+  // въжетата по ъглите и парапетите на мостовете са твърди (след проверката:
+  // те не са платформи, а част от окачването им)
+  attachSkyPosts({ colliders: K.cols });
+  for (const r of [...bridgeRails({ colliders: K.cols, bridges: K.bridges }, (o) => o), ...propSolids({ signs: K.signs }, (o) => o)].map((o) => collider({
+    kind: 'furn', solid: true, noGrab: true, noStand: true, render: false, pattern: PAT.NONE, ...o,
+  }))) { r.id = K.cols.length; K.cols.push(r); }
+  for (const w of counterweights({ colliders: K.cols, lines: K.lines }, (o) => collider({
+    noGrab: true, noStand: true, ...o, zone: skyZoneAt(o.y),
+  }))) { w.px = w.x; w.py = w.y; w.pz = w.z; w.bnd = boundOf(w); K.cols.push(w); }
   return {
     colliders: K.cols, dynamic: K.cols.filter((c) => c.dynamic), checkpoints: K.checkpoints, path: K.path, alts: K.alts,
     goal, summitY: goal.y + goal.hy, fields: K.fields, balloons: K.balloons, ropes: K.ropes, softClouds: K.softClouds,

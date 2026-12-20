@@ -18,7 +18,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { DrawCull, RIM } from '../real/platforms.js';
 import { cylinder, box } from '../real/geometry.js';
 import { glowTexture } from '../real/RealWorld.js';
-import { extentAlong } from '../level.js';
+import { poleSpot, poleSolid, poleMount } from '../flagPole.js';
 import { HOUSE, houseZoneAt, roofIn, roofOut } from './houseConfig.js';
 import { HouseMats } from './houseMats.js';
 import { partsOf } from './houseParts.js';
@@ -378,13 +378,15 @@ export class HouseWorld {
       // to the right of the way on (not behind the hero: the camera is there)
       const ex = cp.nx - c.x, ez = cp.nz - c.z, l = Math.hypot(ex, ez) || 1;
       const dx = -ez / l, dz = ex / l;
-      const off = (c.shape === 'cyl' ? c.r : extentAlong(c, dx, dz)) - 0.35;
+      // (just outside the edge, beside the way on; solid; the cloth streams out)
+      const at = poleSpot(c, dx, dz);
+      poleSolid(level, at.x, cp.y, at.z, 3.5);
       const g = new THREE.Group();
-      g.position.set(c.x + dx * off, cp.y, c.z + dz * off);
+      g.position.set(at.x, cp.y, at.z);
       const pole = new THREE.Mesh(poleGeo, poleMat);
       pole.castShadow = true;
       const tip = new THREE.Mesh(tipGeo, poleMat);
-      g.add(pole, tip);
+      g.add(pole, tip, new THREE.Mesh(poleMount(dx, dz), poleMat));
       const clothMat = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.85, side: THREE.DoubleSide });
       const shader = { t: { value: 0 } };
       clothMat.onBeforeCompile = (sh) => {
@@ -397,7 +399,7 @@ export class HouseWorld {
       const cloth = new THREE.Mesh(clothGeo, clothMat);
       cloth.castShadow = true;
       cloth.position.set(0.05, 1.2, 0);
-      cloth.rotation.y = Math.atan2(-ez, ex) + Math.PI;   // streams back from the way on
+      cloth.rotation.y = Math.atan2(-dz, dx);   // streams out, away from the platform
       g.add(cloth);
       const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0x55ff77, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 }));
       lamp.position.y = 3.6;
@@ -430,6 +432,7 @@ export class HouseWorld {
     b.build(this.scene, { cast: true });
     const group = new THREE.Group();
     group.position.set(g.x + g.r * 0.6, top, g.z);
+    poleSolid(this.level, g.x + g.r * 0.6, top, g.z, 7, 0.12);   // (the flag on the top: solid)
     const pole = new THREE.Mesh(cylinder(0.08, 7, 0.02, [1, 1], 12), this.platMat('metal:silver'));
     pole.position.y = 3.5;
     pole.castShadow = true;

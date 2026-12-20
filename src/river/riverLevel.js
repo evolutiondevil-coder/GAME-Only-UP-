@@ -6,7 +6,9 @@
 // same river and saved runs stay valid.
 import { mulberry32 } from '../rng.js';
 import { PAT, TAU, PHYS } from '../config.js';
-import { collider, extentAlong, boundOf, cursorOf } from '../level.js';
+import { collider, extentAlong, boundOf, cursorOf, attach } from '../level.js';
+
+export const BRIDGE_POST = 0.72;   // the posts at the ends of a rope bridge, out from its middle
 import { Course, PLAN, RS, smooth } from './course.js';
 
 export const RIVER_SEED = 0x7a11e5;
@@ -888,6 +890,24 @@ function buildRiver(seed) {
       shape: 'box', hx: 13.5, hz: 0.8, hy: (WT - 1 - (WP - 3)) / 2, x: bf.x, y: (WT - 1 + WP - 3) / 2, z: bf.z,
       yaw: Math.atan2(bf.tx, bf.tz), kind: 'static', type: 'cliff', render: false, noGrab: true, pattern: PAT.NONE, zone: 4,
     }));
+  }
+
+  // the hand ropes of the rope bridges are solid (they swing with their plank),
+  // and so are the posts at both ends (props.js / RiverWorld.buildBridgeEnds)
+  for (const c of cols) {
+    if (c.type !== 'bridge' || c.bridge === undefined) continue;
+    attach(c, [-1, 1].map((sx) => ({ x: sx * (c.hx + 0.04), z: 0, hx: 0.03, hz: c.hz + 0.03, y0: -0.1, y1: 1.0 })));
+  }
+  for (const b of bridgeList) {
+    const nx = -b.dir.z, nz = b.dir.x;
+    for (const [x, z, t, sg] of [[b.sx, b.sz, b.t0, 1], [b.ex, b.ez, b.t1, -1]]) {
+      for (const sd of [-1, 1]) {
+        add(collider({
+          shape: 'cyl', r: 0.11, x: x + nx * sd * BRIDGE_POST - b.dir.x * sg * 0.1, z: z + nz * sd * BRIDGE_POST - b.dir.z * sg * 0.1, y: t + 0.25, hy: 0.86,
+          kind: 'static', type: 'post', render: false, noGrab: true, noStand: true, pattern: PAT.NONE,
+        }));
+      }
+    }
   }
 
   const dynamic = cols.filter((c) => c.dynamic);

@@ -12,7 +12,7 @@
 import { mulberry32 } from '../rng.js';
 import { PAT, TAU } from '../config.js';
 import { collider, extentAlong, boundOf as baseBound, cursorOf, KIND_COLORS, sweepHit } from '../level.js';
-import { GYM, gymZoneAt, ROOF_Y } from './gymConfig.js';
+import { GYM, gymZoneAt, ROOF_Y, hangPoints } from './gymConfig.js';
 import { furnish } from './gymRooms.js';
 
 export { gymZoneAt };
@@ -91,6 +91,9 @@ function pickWeighted(list, rnd) {
   for (const [name, w] of list) { t -= w; if (t <= 0) return name; }
   return list[list.length - 1][0];
 }
+
+const GUIDE_GAP = 0.2;   // a guide's half-width beside a Smith machine's bar or a cable machine's stack
+const BAG_HANG = 2.6;    // how far a punch bag hangs below its top
 
 // one platform of a type, placed from the cursor in a direction
 function build(type, cur, dir, zi, rnd, ctx) {
@@ -234,13 +237,14 @@ function build(type, cur, dir, zi, rnd, ctx) {
     }
     case 'swing': case 'trx': case 'bag': {
       // a weight plate on chains, a board on straps, the top of a punch bag: it swings sideways
-      const r = type === 'bag' ? rr(1.3, 1.5) : rr(1.4, 1.7), hy = 0.2, p = at(r), len = rr(GYM.PENDULUM.LEN[0], GYM.PENDULUM.LEN[1]);
+      // (a bag is solid all the way down: its collider is the whole bag)
+      const r = type === 'bag' ? rr(1.3, 1.5) : rr(1.4, 1.7), hy = type === 'bag' ? 0.2 + BAG_HANG / 2 : 0.2, p = at(r), len = rr(GYM.PENDULUM.LEN[0], GYM.PENDULUM.LEN[1]);
       const y = top - hy;
       main = collider({
         shape: 'cyl', r, hy, x: p.x, y, z: p.z, zone: zi, kind: 'pendulum', dynamic: true, rest: true,
         ax: p.x, ay: y, az: p.z, ox: p.x, oy: top + len, oz: p.z, len, wnx: -dir.z, wnz: dir.x,
         amp: GYM.PENDULUM.DEG * Math.PI / 180, period: rr(GYM.PENDULUM.PERIOD[0], GYM.PENDULUM.PERIOD[1]), phase: rnd() * TAU,
-        hang: type === 'bag' ? 2.6 : 0,
+        hang: 0,
       });
       parts.push(main); cursor = cursorOf(main);
       break;
@@ -554,6 +558,53 @@ export function generateGym(opts = {}) {
       add(body);
       fans.push({ x: fx, y: fy, z: fz, nx, nz, len: F.LEN, r: F.R, zone: a.zone, id: body.id });
       break;
+    }
+  }
+
+  // ------------------------------------------------------------ the solid parts of the machines
+  // (added once the route is laid: they are inside the room each machine was
+  // given, so nothing else is moved by them)
+  const solid = (o) => add(collider({ kind: 'furn', type: 'solid', noGrab: true, noStand: true, render: false, pattern: PAT.NONE, ...o }));
+  for (const c of cols.slice()) {
+    if (c.pulley) {
+      // the two guides of a Smith machine or a cable machine (and the cable
+      // beside each): from the feet on the floor below to the bar across the top
+      const y0 = c.ay - c.hy - 0.6, y1 = c.pulley + 0.5, sx = Math.cos(c.yaw), sz = -Math.sin(c.yaw);
+      for (const s of [-1, 1]) {
+        const off = c.hx + GUIDE_GAP;
+        solid({ shape: 'box', hx: GUIDE_GAP, hy: (y1 - y0) / 2, hz: 0.3, x: c.ax + sx * off * s, y: (y0 + y1) / 2, z: c.az + sz * off * s, yaw: c.yaw, zone: c.zone, type: 'guide' });
+      }
+    }
+    if (c.kind === 'pendulum') {
+      // its chains, from the rim up past the head of whoever stands on it: they
+      // swing with it (a pendulum of their own, hung the same way)
+      const hy = 0.9, L = c.len;
+      // turned so that no chain is in the way of a jump to or from a neighbour
+      const dirs = [];
+      for (const o of cols) {
+        if (o === c || !o.solid || o.noStand || o.type === 'chain' || o.type === 'guide') continue;
+        const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz);
+        if (d < 1e-3 || d > 7 || Math.abs((o.y + o.hy) - (c.y + c.hy)) > 3) continue;
+        dirs.push([dx / d, dz / d]);
+      }
+      let bestA = Math.PI / 4, bestS = -Infinity;
+      for (let i = 0; i < 18; i++) {
+        const a = Math.PI / 4 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 36);
+        c.hangA = a;
+        let m = Infinity;
+        for (const [px, pz] of hangPoints(c)) for (const [ux, uz] of dirs) if (px * ux + pz * uz > 0) m = Math.min(m, Math.abs(px * uz - pz * ux));
+        const sc = Math.min(m, 2) - i * 0.004;
+        if (sc > bestS) { bestS = sc; bestA = a; }
+      }
+      c.hangA = bestA;
+      for (const [px, pz] of hangPoints(c)) {
+        const k = 1 - hy / L, fx = px * k, fz = pz * k;
+        solid({
+          shape: 'cyl', r: 0.14, hy, x: c.ax + fx, y: c.ay + c.hy + hy, z: c.az + fz, zone: c.zone, type: 'chain',
+          kind: 'pendulum', dynamic: true, rest: true, ax: c.ax + fx, ay: c.ay + c.hy + hy, az: c.az + fz,
+          ox: c.ox + fx, oy: c.oy + 2 * hy, oz: c.oz + fz, len: L, wnx: c.wnx, wnz: c.wnz, amp: c.amp, period: c.period, phase: c.phase,
+        });
+      }
     }
   }
 
