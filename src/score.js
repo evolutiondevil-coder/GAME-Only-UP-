@@ -1,8 +1,10 @@
 // Points and the series: a reward for every step of the climb, on every map,
 // alone and in a multiplayer room.
 //
-// - Every platform stood on for the first time in the run is worth points.
-//   (Back on one already stood on: nothing, so there is nothing to farm.)
+// - Every platform stood on is worth points the first time on each way up:
+//   after a fall (back to a flag, a long drop) the whole way counts again, as
+//   many times as you climb it. (Back and forth between platforms without a
+//   fall: nothing, so there is nothing to farm.)
 // - A clean landing: from a jump, in the middle of a platform that is not a
 //   huge one. A bonus on top.
 // - The series: new platforms one after another, each within WINDOW seconds
@@ -244,6 +246,9 @@ export class Score {
   /** a fall (back to a flag, or a long drop): the series ends; the way lost can be made good */
   fall(prog) {
     this.endSeries('fall');
+    // the way climbed again after a fall is worth its points again
+    this.seen.fill(0);
+    this.holds.clear();
     if (!this.back) this.back = { from: prog, low: prog };
     else this.back.from = Math.max(this.back.from, prog);
   }

@@ -1633,7 +1633,10 @@ const floorWord = () => (G.pcp && G.mode !== 'hardcore' ? 'floorPoint' : G.cp > 
 function seriesFall(c, y) {
   if (!scoreOn() || G.respawnT >= 0 || G.footY == null || !c) return;
   if (G.footY - y < SCORE.FALL_LOSS || score.isNew(c)) return;
-  if (score.series > 0) { score.fall(G.prog); if (G.mp) G.mp.onFallScore(); }
+  const hadSeries = score.series > 0;
+  // (with no series left it still counts: the way back up is worth its points again)
+  score.fall(G.prog);
+  if (G.mp && hadSeries) G.mp.onFallScore();
 }
 
 // The paraglider: a glide down is on purpose, so it never sends you back to the
