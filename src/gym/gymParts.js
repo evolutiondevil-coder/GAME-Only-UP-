@@ -68,7 +68,9 @@ export function partsOf(c) {
     case 'flywheel': M('flywheel'); break;
     case 'rower': M('rowseat'); break;
     case 'rail': {
-      add(at(box(hx * 0.5, hy * 2, hz * 2, 0.05, [1, 1]), 0, 0, 0), 'metal:#b8bcc2');
+      // (the beam ends inside the end caps and lies a little under their tops and
+      // under the seat: no faces of the two in one plane, no flicker)
+      add(at(box(hx * 0.5, hy * 2 - 0.06, (hz - 0.3) * 2, 0.05, [1, 1]), 0, -0.03, 0), 'metal:#b8bcc2');
       for (const s of [-1, 1]) add(at(box(hx * 2, hy * 2 + 0.3, 0.5, 0.06, [1, 1]), 0, -0.15, s * (hz - 0.3)), 'plastic:#1c1d22');
       break;
     }
