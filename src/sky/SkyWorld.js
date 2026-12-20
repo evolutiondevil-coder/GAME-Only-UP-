@@ -460,7 +460,7 @@ export class SkyWorld extends RealWorld {
       g.position.set(s.x, s.top, s.z);
       g.rotation.y = s.yaw;
       const post = this.lib.get('wood::8a6d4a', true);
-      for (const px of [-0.9, 0.9]) { const p = new THREE.Mesh(box(0.12, 2.3, 0.12, 0.02, [1, 1]), post); p.position.set(px, 1.15, -0.04); g.add(p); }
+      for (const px of [-0.9, 0.9]) { const p = new THREE.Mesh(box(0.12, 2.3, 0.12, 0.02, [1, 1]), post); p.position.set(px, 1.15, -0.046); g.add(p); } // (6 mm behind the board: never in its plane)
       const back = new THREE.Mesh(box(2.2, 1.12, 0.06, 0.01, [1, 1]), this.lib.get('wood', true));
       back.position.set(0, 1.75, -0.07);
       g.add(back);

@@ -307,7 +307,8 @@ export class GymWorld {
       const sx = Math.cos(yaw), sz = -Math.sin(yaw), off = c.hx + 0.25;
       for (const s of [-1, 1]) {
         const x = c.ax + sx * off * s, z = c.az + sz * off * s;
-        b.add('metal:#c9ccd2', new THREE.CylinderGeometry(0.12, 0.12, y1 - y0, 8).translate(x, (y0 + y1) / 2, z));
+        // (the guide starts a little inside its black foot: their undersides not in one plane)
+        b.add('metal:#c9ccd2', new THREE.CylinderGeometry(0.12, 0.12, y1 - y0 - 0.05, 8).translate(x, (y0 + 0.05 + y1) / 2, z));
         b.add('paint:#1c1d22', box(0.6, 0.4, 0.6, 0.05, [1, 1]).translate(x, y0 + 0.2, z));
       }
       b.add('paint:#1c1d22', box(2 * off + 0.6, 0.5, 0.6, 0.06, [1, 1]).rotateY(yaw).translate(c.ax, y1 + 0.25, c.az));

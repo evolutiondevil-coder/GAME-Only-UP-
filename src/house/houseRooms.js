@@ -110,8 +110,8 @@ export function furnish() {
     C(1, 'shade', -69, 68, F + 146, F + 168, 10, { part: 'shade' });
     // the window and its curtains
     windows.push({ zone: 1, wall: 'e', a0: 8, a1: 52, y0: F + 60, y1: F + 160 });
-    B(1, 'curtain', 74, 79, F + 14, F + 192, 0, 8);
-    B(1, 'curtain', 74, 79, F + 14, F + 192, 52, 60);
+    B(1, 'curtain', 74, 79, F + 14, F + 191, 0, 8);   // (the top inside the rod: no flat face on its top)
+    B(1, 'curtain', 74, 79, F + 14, F + 191, 52, 60);
     B(1, 'brass', 76, 78, F + 190, F + 192, -2, 62, { solid: false });
     // the coffee table and the rug
     B(1, 'woodLight', -14, 14, F + 36, F + 40, -9, 9);

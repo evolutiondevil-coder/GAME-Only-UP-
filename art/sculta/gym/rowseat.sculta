@@ -1,10 +1,11 @@
 # Gym: the seat of a rowing machine (it slides on its rail). Unit size -1..1,
-# top at z 1: a shaped black seat on a carriage with four wheels.
+# top at z 1: a shaped black seat on a carriage with four wheels (their caps a
+# little outside the carriage's sides: no faces in one plane, no flicker).
 units("m")
 seat = box(2, 2, 0.6, at=(0, 0, 0.7))
   | bevel(all, 0.2, segs=2)
   | mat("plastic::1c1d22")
 carriage = box(1.4, 1.6, 0.9, at=(0, 0, -0.1))
   | mat("metal::8a9098")
-wheels = [cyl(0.3, 0.2, segs=14, axis=x, at=(0.6 * (2 * (i % 2) - 1), 0.6 * (2 * floor(i / 2) - 1), -0.65)) for i in range(4)]
+wheels = [cyl(0.3, 0.2, segs=14, axis=x, at=(0.63 * (2 * (i % 2) - 1), 0.6 * (2 * floor(i / 2) - 1), -0.65)) for i in range(4)]
   | mat("plastic::2a2c30")

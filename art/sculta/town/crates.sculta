@@ -9,5 +9,6 @@ low = [box(0.96, 0.96, 0.9, at=((2 * (i % 2) - 1) * 0.5, (2 * floor(i / 2) - 1) 
 high = box(2.0, 2.0, 0.84, at=(0, 0, 1.58))
   | bevel(all, 0.03)
   | mat("wood::8a7452|rows:0")
-slats = [box(2.04, 0.1, 0.1, at=(0, y, z)) for (y, z) in [(-0.95, 1.3), (0.95, 1.3), (-0.95, 1.86), (0.95, 1.86)]]
+# (the slats stand 2 cm proud of the crate: a face in its plane would flicker)
+slats = [box(2.04, 0.1, 0.1, at=(0, y, z)) for (y, z) in [(-0.97, 1.3), (0.97, 1.3), (-0.97, 1.86), (0.97, 1.86)]]
   | mat("wood::5a4634")

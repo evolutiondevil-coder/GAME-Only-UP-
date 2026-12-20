@@ -648,8 +648,9 @@ export class JungleWorld extends RealWorld {
       for (let v = 0; v < 6; v++) {
         const a = (v / 6) * TAU + k, side = Math.floor(v / 1.5) % 4;
         const along = (Math.sin(a * 3.1) * 0.45) * w;
-        const px = side === 0 ? along : side === 1 ? w / 2 + 0.1 : side === 2 ? -along : -w / 2 - 0.1;
-        const pz = side === 0 ? w / 2 + 0.1 : side === 1 ? along : side === 2 ? -w / 2 - 0.1 : -along;
+        // (just clear of the gold band, w/2 + 0.15: a vine face in its plane would flicker)
+        const px = side === 0 ? along : side === 1 ? w / 2 + 0.21 : side === 2 ? -along : -w / 2 - 0.21;
+        const pz = side === 0 ? w / 2 + 0.21 : side === 1 ? along : side === 2 ? -w / 2 - 0.21 : -along;
         vines.push(box(0.6, h * (0.4 + 0.5 * Math.abs(Math.sin(a))), 0.1, 0.02, [1, 1]).rotateY(side % 2 ? Math.PI / 2 : 0).translate(px, y + h * 0.6, pz));
       }
       y += h;

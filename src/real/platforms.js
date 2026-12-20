@@ -175,6 +175,7 @@ export function platformParts(c, lib) {
   const TRIM = ['hazard', 'painted:' + PAINT.yellow, 'painted:' + PAINT.orange, 'gold', 'painted:b8321c'][z];
   const trimBox = (w2, d2, y0 = top) => {
     const t = 0.1, h = 0.075, y = y0 - h / 2 + 0.028; // clearly above the top: no flicker from afar
+    w2 += 0.01; d2 += 0.01; // 5 mm proud of the sides below it: never in one plane with them
     B(TRIM, w2, h, t, 0.012, 0, y, d2 / 2 - t / 2);
     B(TRIM, w2, h, t, 0.012, 0, y, -d2 / 2 + t / 2);
     B(TRIM, t, h, d2 - 2 * t, 0.012, w2 / 2 - t / 2, y, 0);
