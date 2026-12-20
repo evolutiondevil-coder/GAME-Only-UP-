@@ -1,0 +1,18 @@
+# An animal's pack, the part on top (animal frame: x across, y towards the
+# tail, z up, metres; the origin on the top of the back): an orange body with
+# rounded edges lying along the back, a grey flap over its front with silver
+# buckles, and a carry loop at the back. Two side pouches (packpouch.sculta)
+# hang from it down the flanks and two straps go round the chest and belly
+# (fitted to each animal in cosmetics.js).
+units("m")
+body = box(0.12, 0.16, 0.05, at=(0, 0.01, 0.025))
+  | bevel(all, 0.018, segs=3)
+  | mat("cloth::e8742a")
+flap = box(0.124, 0.075, 0.014, at=(0, -0.035, 0.051))
+  | bevel(all, 0.006, segs=2)
+  | add(box(0.124, 0.012, 0.034, at=(0, -0.068, 0.036)) | bevel(all, 0.005, segs=2))
+  | mat("cloth::2f3540")
+loop = arc_tube(center=(0, 0.06, 0.05), rx=0.022, rz=0.016, start=0, end=180, r=0.004, segs=6)
+  | mat("strap::1d2026")
+buckles = [box(0.022, 0.006, 0.016, at=(s * 0.032, -0.075, 0.034)) for s in [-1, 1]]
+  | mat("metal::c0c6cc")

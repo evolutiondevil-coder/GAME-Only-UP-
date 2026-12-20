@@ -648,8 +648,14 @@ function backFit(rig, heroId) {
     }
   });
   const s = quad ? (BACK_S[heroId] || 0.55) : 1;
+  // on an animal: the middle of its back (between the withers and the croup, as the cape)
+  let qz = z0 < z1 ? z0 + (z1 - z0) * 0.55 : 0, qy = yMax > -1e9 ? yMax : 0.1;
+  if (quad && QCAPE[heroId]) {
+    const cf = QCAPE[heroId], top = trunkR(trunkOf(rig, heroId), cf.yc, (cf.zf + cf.zr) / 2, 0);
+    if (top != null) { qz = (cf.zf + cf.zr) / 2; qy = cf.yc + top; }
+  }
   rig.backFit = quad
-    ? { id: heroId, pos: new THREE.Vector3(0, (yMax > -1e9 ? yMax : 0.1) - 0.005, z0 < z1 ? z0 + (z1 - z0) * 0.55 : 0), s, quad }
+    ? { id: heroId, pos: new THREE.Vector3(0, qy - 0.005, qz), s, quad }
     : { id: heroId, pos: new THREE.Vector3(0, 0.25, (zMin < 1e9 ? zMin : -0.12) + 0.006), s, quad };
   return rig.backFit;
 }
@@ -664,10 +670,11 @@ const QCAPE = {
   squirrel: { zf: 0.13, zr: -0.13, yc: 0.0 }, dragon: { zf: 0.19, zr: -0.22, yc: 0.0 }, frog: { zf: 0.1, zr: -0.12, yc: 0.0 },
 };
 const _qcape = new Map();
-function quadCapeGeo(rig, heroId) {
-  if (_qcape.has(heroId)) return _qcape.get(heroId);
-  const cf = QCAPE[heroId] || QCAPE.pincho;
-  // the trunk: triangles whose corners all ride the body bone
+// the trunk of an animal: its triangles that all ride the body bone, as one
+// mesh in the body's own space to cast rays at (built once per animal)
+const _trunk = new Map();
+function trunkOf(rig, heroId) {
+  if (_trunk.has(heroId)) return _trunk.get(heroId);
   const tri = [];
   rig.root.traverse((o) => {
     if (!o.isSkinnedMesh) return;
@@ -685,7 +692,23 @@ function quadCapeGeo(rig, heroId) {
   tg.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3));
   const trunk = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   trunk.updateMatrixWorld(true);
-  const ray = new THREE.Raycaster();
+  _trunk.set(heroId, trunk);
+  return trunk;
+}
+// how far the coat is from the trunk's axis (y = yc) at z, at the angle a from
+// straight up towards +x; null where the ray finds nothing
+const _tray = new THREE.Raycaster(), _to = new THREE.Vector3(), _td = new THREE.Vector3();
+function trunkR(trunk, yc, z, a) {
+  _to.set(Math.sin(a) * 0.6, yc + Math.cos(a) * 0.6, z);
+  _td.set(-Math.sin(a), -Math.cos(a), 0);
+  _tray.set(_to, _td); _tray.far = 0.6;
+  const h = _tray.intersectObject(trunk, false)[0];
+  return h ? 0.6 - h.distance : null;
+}
+function quadCapeGeo(rig, heroId) {
+  if (_qcape.has(heroId)) return _qcape.get(heroId);
+  const cf = QCAPE[heroId] || QCAPE.pincho;
+  const trunk = trunkOf(rig, heroId);
   // rows from the withers back, columns over the back; a cape, not a coat: tied
   // narrow at the neck (+-52 deg), spreading wider towards the hem (+-86 deg)
   const NZ = 11, NA = 13, angA = (t) => 0.9 + 0.6 * t;
@@ -694,20 +717,12 @@ function quadCapeGeo(rig, heroId) {
   // air under it towards the back and down the sides, and soft folds in it
   const off = (t, a) => 0.009 + 0.042 * t ** 1.2 + 0.03 * t * Math.abs(Math.sin(a)) + 0.007 * t * Math.sin(a * 7 + 1);
   // radius from the trunk's axis for each row and column (a miss: none yet)
-  const R = [], o = new THREE.Vector3(), d = new THREE.Vector3();
+  const R = [];
   for (let i = 0; i < NZ; i++) {
     const z = cf.zf + (cf.zr - cf.zf) * (i / (NZ - 1)), row = [];
-    for (let j = 0; j < NA; j++) {
-      const a = ang(i, j);
-      o.set(Math.sin(a) * 0.6, cf.yc + Math.cos(a) * 0.6, z);
-      d.set(-Math.sin(a), -Math.cos(a), 0);
-      ray.set(o, d); ray.far = 0.6;
-      const h = ray.intersectObject(trunk, false)[0];
-      row.push(h ? 0.6 - h.distance : null);
-    }
+    for (let j = 0; j < NA; j++) row.push(trunkR(trunk, cf.yc, z, ang(i, j)));
     R.push(row);
   }
-  tg.dispose(); trunk.material.dispose();
   // fill the misses from the neighbours (or a plain oval), then drape: cloth
   // bridges the dips of the coat instead of sinking into them
   for (let i = 0; i < NZ; i++) for (let j = 0; j < NA; j++) {
@@ -807,6 +822,56 @@ function quadCape(rig, heroId) {
   return g;
 }
 
+// An animal's pack, fitted to its own trunk: the pack lies along the middle of
+// the back, a pouch hangs from it down each flank (leaning on the coat), and
+// two straps go round the chest and the belly just in front of and behind the
+// pouches. (A person's backpack, laid flat, had its shoulder straps sticking
+// out under it like legs.)
+const PACK = { TH: 0.96, STRAP: 0.068, R0: 0.07, SINK: 0.012 };
+const _qstrap = new Map();
+function quadPack(rig, heroId) {
+  const cf = QCAPE[heroId] || QCAPE.pincho, trunk = trunkOf(rig, heroId);
+  const zc = (cf.zf + cf.zr) / 2;
+  const top = trunkR(trunk, cf.yc, zc, 0) ?? 0.08, flank = trunkR(trunk, cf.yc, zc, Math.PI / 2) ?? 0.08;
+  const s = Math.min(1.15, Math.max(0.75, (top + flank) / 2 / PACK.R0));
+  const g = new THREE.Group();
+  g.userData.fitted = true; g.userData.anim = null;
+  const pack = backMesh('packq');
+  pack.scale.setScalar(s);
+  pack.position.set(0, cf.yc + top - PACK.SINK * s, zc);
+  g.add(pack);
+  const r = trunkR(trunk, cf.yc, zc, PACK.TH) ?? flank;
+  for (const sx of [1, -1]) {
+    const side = new THREE.Group(), p = backMesh('packpouch');
+    side.scale.x = sx;
+    p.scale.setScalar(s);
+    p.position.set(Math.sin(PACK.TH) * (r + 0.002), cf.yc + Math.cos(PACK.TH) * (r + 0.002), zc);
+    p.rotation.z = Math.PI / 2 - PACK.TH;   // the pouch's back against the coat
+    side.add(p); g.add(side);
+  }
+  // the straps: rings round the trunk, a little off the coat (one mesh)
+  let geo = _qstrap.get(heroId);
+  if (!geo) {
+    const N = 28, rings = [];
+    for (const dz of [-PACK.STRAP, PACK.STRAP]) {
+      const z = zc + dz * s, rr = [];
+      for (let i = 0; i < N; i++) rr.push(trunkR(trunk, cf.yc, z, (i / N) * Math.PI * 2));
+      for (let i = 0; i < N; i++) if (rr[i] == null) rr[i] = rr.find((v) => v != null) ?? 0.08;
+      const pts = rr.map((v, i) => { const a = (i / N) * Math.PI * 2, q = v + 0.004; return new THREE.Vector3(Math.sin(a) * q, cf.yc + Math.cos(a) * q, z); });
+      const t = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), N * 2, 0.005 * s, 5, true);
+      t.deleteAttribute('uv');
+      rings.push(t.toNonIndexed()); t.dispose();
+    }
+    geo = mergeVertices(mergeGeometries(rings));
+    rings.forEach((t) => t.dispose());
+    const m = lookMat('strap::1d2026');
+    uberAttrs(geo, m, 'std', geo.getAttribute('position').count); m.dispose();
+    _qstrap.set(heroId, geo);
+  }
+  g.add(new THREE.Mesh(geo.clone(), uberMaterial('std')));
+  return g;
+}
+
 /** put something on a hero's back (PlayerView); 'none' takes it off */
 export function wearBack(view, id) {
   dropObj(view.backObj);
@@ -818,7 +883,7 @@ export function wearBack(view, id) {
   if (rig && rig.wings) for (const w of rig.wings) w.g.scale.setScalar(id && id !== 'none' ? 1e-4 : 1);
   if (!id || id === 'none' || !rig) return;
   const f = backFit(rig, view.heroId);
-  const b = f.quad && id === 'cape' ? quadCape(rig, view.heroId) : makeBack(id);
+  const b = f.quad && id === 'cape' ? quadCape(rig, view.heroId) : f.quad && id === 'backpack' ? quadPack(rig, view.heroId) : makeBack(id);
   if (!b) return;
   if (!b.userData.fitted) {
     b.position.copy(f.pos);
