@@ -112,7 +112,7 @@ function hangRopes(parts, c, top, r = 0.024, mat = ROPE, At = null) {
   if (h && h.single && !At) {
     const hy = y1 + 0.9, hub = V(0, hy, 0);
     const fr = tp.map((p) => onRing(hub, p, 0.3));
-    for (let i = 0; i < 4; i++) parts.push({ geo: rod(tp[i], fr[i], r * 0.8, 4), mat });
+    for (let i = 0; i < tp.length; i++) parts.push({ geo: rod(tp[i], fr[i], r * 0.8, 4), mat });
     for (let i = 0; i < fr.length; i++) parts.push({ geo: rod(fr[i], fr[(i + 1) % fr.length], 0.025, 4), mat: STEEL });
     for (const f of fr) parts.push({ geo: rod(f, V(0, hy + 0.5, 0), 0.012, 3), mat });
     parts.push({ geo: rod(V(0, hy + 0.5, 0), A, r, 5), mat });

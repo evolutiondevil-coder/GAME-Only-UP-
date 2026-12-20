@@ -55,7 +55,7 @@ function choosePosts(c, others) {
     const dx = o.x - c.x, dz = o.z - c.z, d = Math.hypot(dx, dz);
     if (d < 1e-3 || d > 11 || Math.abs((o.y + o.hy) - (c.y + c.hy)) > 3.2) continue;
     const lx = cs * dx - sn * dz, lz = sn * dx + cs * dz;
-    dirs.push([lx / d, lz / d]);
+    dirs.push([lx / d, lz / d, d]);
   }
   const base = c.shape === 'cyl' ? Math.PI / 4 : Math.atan2(c.hz, c.hx);
   if (!dirs.length) return ring(c, base);
@@ -73,7 +73,19 @@ function choosePosts(c, others) {
     if (sc > bestS) { bestS = sc; best = P; }
     if (m >= CLEAR + 0.6 && i === 0) break;
   }
-  return best;
+  if (bestS >= CLEAR) return best;
+  // малка площадка със съседи от всички страни: никое завъртане не стига —
+  // остават само стълбчетата встрани от скоковете (поне две, най-свободните)
+  const free = ([x, z]) => {
+    let m = Infinity;
+    for (const [ux, uz, d] of dirs) if (d <= 8 && x * ux + z * uz > 0) m = Math.min(m, Math.abs(x * uz - z * ux));
+    return m;
+  };
+  const kept = best.filter((q) => free(q) >= CLEAR);
+  if (kept.length >= 2) return kept;
+  // по-малко от две: двете срещуположни с по-голям общ просвет
+  const a = Math.min(free(best[0]), free(best[2])), b = Math.min(free(best[1]), free(best[3]));
+  return a >= b ? [best[0], best[2]] : [best[1], best[3]];
 }
 
 // докъде са отвесни (aboveTop: височината на окачването над горната повърхност;
