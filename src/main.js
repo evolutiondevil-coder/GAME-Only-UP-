@@ -2473,10 +2473,19 @@ function fitUI() {
   const ah = scr.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   scr.querySelectorAll('.fit').forEach((el) => {
     el.style.transform = ''; el.style.maxHeight = ''; el.classList.remove('scroll');
+    // the title's top row wider than the menu (long names, big system fonts):
+    // as wide as it needs, out over both sides alike (not only to the right,
+    // where the last buttons went off the screen)
+    let over = 0;
+    for (const row of el.querySelectorAll('.tm-top')) {
+      row.style.marginLeft = row.style.marginRight = '';
+      const o = row.scrollWidth - row.clientWidth;
+      if (o > 0) { row.style.marginLeft = row.style.marginRight = `${-o / 2}px`; over = Math.max(over, o); }
+    }
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
     // a row that runs past the box (a long label, big system fonts) counts too
-    const w = Math.max(r.width, el.scrollWidth);
+    const w = Math.max(r.width + over, el.scrollWidth);
     // the title screen may also grow a little on big screens (tablets, desktop)
     let k = Math.min(el.classList.contains('grow') ? 1.3 : 1, aw / w, ah / r.height);
     if (k < 0.62) { k = 0.62; el.style.maxHeight = (ah / k) + 'px'; el.classList.add('scroll'); }
