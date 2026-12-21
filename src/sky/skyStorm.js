@@ -8,17 +8,11 @@ import { box, cylinder, place } from '../real/geometry.js';
 import { rod, PAINT } from '../real/platforms.js';
 import { mulberry32 } from '../rng.js';
 import { SKY } from './skyConfig.js';
+import { fxTexture } from '../real/fxTextures.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const STEEL = 'painted:' + PAINT.grey;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-// шум за облаците (същият като в SkyWorld; имената не се засичат с тези на three)
-const NOISE = `
-float skH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float skV(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(skH(i), skH(i + vec2(1.0, 0.0)), f.x), mix(skH(i + vec2(0.0, 1.0)), skH(i + vec2(1.0, 1.0)), f.x), f.y); }
-`;
 
 // кръгъл слой облаци около камерата: гъсто отблизо, рядко отдалеч; далечното
 // не се отрязва от далечната равнина на камерата, а остава „фон“
@@ -43,10 +37,10 @@ function ringGeometry(NR = 30, NS = 72) {
   return g;
 }
 
-export function cloudLayerMaterial(octaves) {
+export function cloudLayerMaterial(renderer) {
   return new THREE.ShaderMaterial({
     uniforms: {
-      uTime: { value: 0 }, uLit: { value: new THREE.Color() }, uShade: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() },
+      tCl: { value: fxTexture(renderer, 'clouds') }, uTime: { value: 0 }, uLit: { value: new THREE.Color() }, uShade: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() },
       uFog: { value: new THREE.Color() }, uFogD: { value: 0.002 }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uWind: { value: new THREE.Vector2(SKY.WIND_DIR.X, SKY.WIND_DIR.Z) },
       uScale: { value: 0.0105 }, uCover: { value: new THREE.Vector2(0.28, 0.62) }, uFlash: { value: 0 },
     },
@@ -60,19 +54,22 @@ export function cloudLayerMaterial(octaves) {
     fragmentShader: `
       uniform vec3 uLit, uShade, uDeep, uFog; uniform float uTime, uFogD, uScale, uFlash; uniform vec2 uSun, uWind, uCover;
       varying vec3 vW;
-      ${NOISE}
-      float fb(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < ${octaves}; i++){ s += a * skV(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
-      float fb2(vec2 p){ return 0.62 * skV(p) + 0.38 * skV(p * 2.03 + 17.1); }
+      uniform sampler2D tCl;
+      // купчини, раздробени на къдри; голямата форма се чете още веднъж в едър мащаб, за да не се повтаря
+      float heap(vec2 p, float near){ return texture2D(tCl, p).r * 0.5 + texture2D(tCl, p * 0.27 + 0.4).r * 0.32 + texture2D(tCl, p * 3.7 + 0.2).g * 0.2 * near + 0.1 * (1.0 - near) - 0.07; }
       void main(){
-        vec2 p = vW.xz * uScale + uWind * uTime * 0.004;
-        float n = fb(p);
-        // светлото е откъм слънцето: сравняваме с точка, отместена към него
-        float n2 = fb2(p + uSun * 0.09);
-        float light = clamp(0.6 + (n - n2) * 3.2, 0.0, 1.0);
+        vec3 toE = vW - cameraPosition; float dist = length(toE), near = 1.0 / (1.0 + dist * 0.0022);
+        vec2 p = (vW.xz * uScale + uWind * uTime * 0.004) * 0.115;
+        float n = heap(p, near);
+        // (издутите купчини закриват това зад тях: малко изместване по погледа)
+        p -= toE.xz / max(20.0, abs(toE.y)) * (n - 0.5) * 0.014 * near;
+        n = heap(p, near);
+        // светлото е откъм слънцето: сравняваме с точки, отместени към него
+        float n2 = heap(p + uSun * 0.009, near), n3 = heap(p + uSun * 0.03, near);
+        float light = clamp(0.56 + (n - n2) * 3.4 + (n - n3) * 1.7, 0.0, 1.0);
         float cover = smoothstep(uCover.x, uCover.y, n);
         vec3 col = mix(uDeep, mix(uShade, uLit, light), cover);
         col += vec3(0.75, 0.8, 0.95) * uFlash * (0.4 + 0.6 * n);
-        float dist = length(vW - cameraPosition);
         float fd = uFogD * dist; float f = 1.0 - exp(-fd * fd);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
@@ -83,8 +80,8 @@ export function cloudLayerMaterial(octaves) {
 }
 
 export class CloudLayer {
-  constructor(scene, octaves) {
-    this.mesh = new THREE.Mesh(ringGeometry(), cloudLayerMaterial(octaves));
+  constructor(scene, renderer) {
+    this.mesh = new THREE.Mesh(ringGeometry(), cloudLayerMaterial(renderer));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -5;
     scene.add(this.mesh);
@@ -146,8 +143,8 @@ export class SkyStorm {
     const { scene, level, lib } = world;
     const Q = world.Q;
     // --- облачните слоеве
-    this.sea = new CloudLayer(scene, Q.seaSeg + 2);
-    this.storm = new CloudLayer(scene, Q.seaSeg + 2);
+    this.sea = new CloudLayer(scene, world.renderer);
+    this.storm = new CloudLayer(scene, world.renderer);
     // --- дъждът (само в бурята)
     const nr = SKY.RAIN[world.quality] || SKY.RAIN.medium;
     this.rain = new THREE.LineSegments(streaks(nr, 5), streakMaterial(0xc9d3de));

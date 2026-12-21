@@ -14,8 +14,9 @@ import { radialDisc } from '../disc.js';
 import { curtainMaterial } from '../river/water.js';
 import { boulder, rockBlock } from '../river/props.js';
 import { VOLCANO, coneR, craterR, domeR } from './volcanoConfig.js';
-import { volcanoParts, registerVolcanoMaterials, crackTexture } from './volcanoParts.js';
-import { lavaMaterial } from './lava.js';
+import { volcanoParts, registerVolcanoMaterials } from './volcanoParts.js';
+import { lavaMaterial, hotRock } from './lava.js';
+import { Terrain, vnoise } from '../river/terrain.js';
 import { inVolcano } from './volcanoPhys.js';
 import { pendulumRopes, POOL_RIM } from './volcanoLevel.js';
 import { mulberry32 } from '../rng.js';
@@ -83,19 +84,8 @@ export class VolcanoWorld extends RealWorld {
   sample(h) { const o = sampleKeys(this.keys, h); o.ash = ashAt(h); return o; }
   setSkyUniforms(u, s, forEnv = false) {
     super.setSkyUniforms(u, s, forEnv);
-    if (u.uAsh) u.uAsh.value = (s.ash || 0) * 0.82;
+    u.uAsh.value = (s.ash || 0) * 0.82;   // (in the ash cloud the whole sky goes dark)
   }
-  // the sky: in the ash cloud the whole of it goes dark (not only near the horizon)
-  buildSky() {
-    super.buildSky();
-    const m = this.sky.material;
-    m.uniforms.uAsh = { value: 0 };
-    m.fragmentShader = m.fragmentShader
-      .replace('uniform float uFogMix;', 'uniform float uFogMix;\nuniform float uAsh;')
-      .replace('gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogColor, smoothstep(0.09, -0.03, direction.y) * uFogMix);',
-        'gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogColor, smoothstep(0.09, -0.03, direction.y) * uFogMix);\n\t\t\tgl_FragColor.rgb = mix(gl_FragColor.rgb, uFogColor, uAsh);');
-  }
-
   build() {
     const { scene, level, lib } = this;
     this.uTime = { value: 0 };
@@ -106,8 +96,8 @@ export class VolcanoWorld extends RealWorld {
     this.lastBolt = null;
     this.erupt = -1;
     this.glow = glowTexture();
-    registerVolcanoMaterials(lib, this.uTime);
-    this.lava = lavaMaterial(this.uTime, { scale: 0.2, speed: 0.04 });
+    registerVolcanoMaterials(lib, this.uTime, this.renderer);
+    this.lava = lavaMaterial(this.uTime, this.renderer, { scale: 0.2, speed: 0.04 });
     this.planChannels();
     this.buildGround();
     this.buildMountain();
@@ -207,7 +197,16 @@ export class VolcanoWorld extends RealWorld {
   // ------------------------------------------------------------------ the island: jungle floor, beach, ocean, other islands
   buildGround() {
     const { scene, lib } = this;
-    const floor = new THREE.Mesh(projectUV(new THREE.RingGeometry(1, 560, 96, 14).rotateX(-Math.PI / 2), [4, 4]), lib.get('grass::6a8a48'));
+    // the floor of the jungle: grass, bare earth on the trodden places and round the foot of the cliff, stones
+    const fg = new THREE.RingGeometry(1, 560, this.low ? 128 : 200, this.low ? 30 : 48).rotateX(-Math.PI / 2), fp = fg.attributes.position, mix = new Float32Array(fp.count * 4);
+    for (let i = 0; i < fp.count; i++) {
+      const x = fp.getX(i), z = fp.getZ(i), r = Math.hypot(x, z), n = vnoise(x * 0.05 + 7, z * 0.05), n2 = vnoise(x * 0.17, z * 0.17 + 9);
+      const foot = 1 - smooth(coneR(0) - 2, coneR(0) + 9, r), way = 1 - smooth(0, 6, Math.abs(r - coneR(0) - 7 - n * 5));
+      const rock = Math.min(1, smooth(0.72, 0.86, n * 0.6 + n2 * 0.5) + foot * 0.6), dirt = Math.min(1 - rock, Math.max(smooth(0.5, 0.75, n2 * 0.7 + (1 - n) * 0.4) * 0.9, way * 0.8, smooth(500, 555, r)));
+      mix.set([Math.max(0, 1 - rock - dirt), rock, dirt, 0], i * 4);
+    }
+    fg.setAttribute('aMix', new THREE.BufferAttribute(mix, 4));
+    const floor = new THREE.Mesh(fg, Terrain.prototype.material(this.sets));
     floor.receiveShadow = true;
     scene.add(floor);
     const sand = new THREE.Mesh(projectUV(new THREE.RingGeometry(540, 650, 128, 3).rotateX(-Math.PI / 2).translate(0, -0.08, 0), [5, 5]), lib.get('dirt::e2d2a8'));
@@ -232,7 +231,7 @@ export class VolcanoWorld extends RealWorld {
       g.computeVertexNormals();
       geos.push(g.translate(Math.cos(a) * r, h / 2 - 1, Math.sin(a) * r));
     }
-    const isl = new THREE.Mesh(merge(geos), new THREE.MeshStandardMaterial({ color: 0x3a5434, roughness: 1 }));
+    const isl = new THREE.Mesh(merge(geos), new THREE.MeshLambertMaterial({ color: 0x4a6a40 }));
     scene.add(isl);
   }
 
@@ -240,14 +239,11 @@ export class VolcanoWorld extends RealWorld {
   buildMountain() {
     const SEG = this.low ? 168 : 240, DY = this.low ? 6 : 4.5;
     const bands = [[-1, 200, 'jungle'], [200, 400, 'lava'], [400, 600, 'obsidian'], [600, RIM, 'ash']];
-    const rock = this.sets.rock;
-    const cracks = crackTexture(11);
-    cracks.repeat.set(0.3, 0.3);
     const colAt = (a, y, n, g) => {
       // moss and soil low down, basalt, black glass, grey ash high up
-      const moss = new THREE.Color('#4a6a30').lerp(new THREE.Color('#6e6a58'), smooth(120, 190, y) * 0.8 + 0.2 * (0.5 + 0.5 * n));
-      const bas = new THREE.Color('#3c3230').lerp(new THREE.Color('#5a3428'), 0.5 + 0.5 * Math.sin(a * 11 + y * 0.05));
-      const obs = new THREE.Color('#1c1a22').lerp(new THREE.Color('#2e2a34'), 0.5 + 0.5 * n);
+      const moss = new THREE.Color('#8d8a72').lerp(new THREE.Color('#8a7f6c'), smooth(120, 190, y) * 0.8 + 0.2 * (0.5 + 0.5 * n));
+      const bas = new THREE.Color('#5c504c').lerp(new THREE.Color('#7a4c3c'), 0.5 + 0.5 * Math.sin(a * 11 + y * 0.05));
+      const obs = new THREE.Color('#201e2a').lerp(new THREE.Color('#3a3446'), 0.5 + 0.5 * n);
       const ash = new THREE.Color('#6e6864').lerp(new THREE.Color('#a49c94'), smooth(620, 790, y) * (0.6 + 0.4 * n));
       let c = moss;
       c = c.lerp(bas, smooth(185, 215, y));
@@ -292,28 +288,49 @@ export class VolcanoWorld extends RealWorld {
       if (kind === 'lava') g.setAttribute('aGlow', new THREE.Float32BufferAttribute(glow, 1));
       g.setIndex(idx);
       g.computeVertexNormals();
-      const m = new THREE.MeshStandardMaterial({
-        map: rock.map, normalMap: rock.normalMap, vertexColors: true,
-        roughness: kind === 'obsidian' ? 0.34 : 0.95, metalness: kind === 'obsidian' ? 0.2 : 0,
-      });
-      if (kind === 'lava') {
-        m.emissive.set(0xff4a10);
-        m.emissiveMap = cracks;
-        m.emissiveIntensity = 2.0;
-        const uT = this.uTime;
-        m.onBeforeCompile = (sh) => {
-          sh.uniforms.uTime = uT;
-          sh.vertexShader = 'attribute float aGlow;\nvarying float vGlow;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;');
-          sh.fragmentShader = 'uniform float uTime;\nvarying float vGlow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
-            '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGlow * (0.7 + 0.3 * sin(uTime * 1.3 + vEmissiveMapUv.x * 5.0));');
-        };
-        m.customProgramCacheKey = () => 'volcano-cone-lava';
-      }
+      const m = this.coneMaterial(kind);
       const mesh = new THREE.Mesh(g, m);
       mesh.receiveShadow = true;
       this.scene.add(mesh);
       this.cone.push(mesh);
     }
+  }
+
+  // The rock of the slope: read at two sizes, so it is rough near by and still
+  // shaped far away. In the jungle moss and hanging green lie on it, the lava
+  // fields glow in their cracks, the obsidian is polished black glass.
+  coneMaterial(kind) {
+    const { rock, grass } = this.sets, glass = kind === 'obsidian';
+    const m = glass
+      ? new THREE.MeshStandardMaterial({ map: rock.map, normalMap: rock.normalMap, vertexColors: true, roughness: 0.2, metalness: 0.05 })
+      : new THREE.MeshLambertMaterial({ map: rock.map, normalMap: rock.normalMap, vertexColors: true });
+    const low = this.low;
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'varying vec3 vWN;\nvarying float vWY;\n' + (kind === 'lava' ? 'attribute float aGlow;\nvarying float vGlow;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vWN = normal; vWY = position.y;${kind === 'lava' ? ' vGlow = aGlow;' : ''}`);
+      let fs = 'varying vec3 vWN;\nvarying float vWY;\n' + (kind === 'lava' ? 'varying float vGlow;\n' : '') + (kind === 'jungle' ? 'uniform sampler2D tGrass;\n' : '') + sh.fragmentShader;
+      fs = fs.replace('#include <map_fragment>', `
+        vec4 r1 = texture2D(map, vMapUv * 2.1), r2 = texture2D(map, vMapUv.yx * 0.43 + 0.3);
+        float hh = r1.a * 0.55 + r2.a * 0.45, mk = 0.0;
+        diffuseColor.rgb *= ${glass ? '0.55 + 1.6 * r2.g * r1.g' : 'r1.rgb * (0.9 + 5.2 * r2.g)'};`);
+      if (kind === 'jungle') {
+        sh.uniforms.tGrass = { value: grass.map };
+        // (moss on what faces up and in long patches down the wall; it thins out higher up)
+        fs = fs.replace('#include <color_fragment>', `#include <color_fragment>
+        { vec4 gr = texture2D(tGrass, vMapUv * 2.6);
+          float pt = texture2D(map, vMapUv * vec2(0.21, 0.07) + 0.6).a;
+          mk = smoothstep(0.42, 0.62, pt * 1.1 + vWN.y * 0.55 - 0.18 + (gr.a - 0.5) * 0.35 - smoothstep(110.0, 200.0, vWY) * 0.7);
+          diffuseColor.rgb = mix(diffuseColor.rgb, gr.rgb * vec3(0.78, 0.95, 0.7), mk); }`);
+      }
+      fs = fs.replace('#include <normal_fragment_maps>', `
+        { vec3 mn = texture2D(normalMap, vNormalMapUv * 2.1).xyz * 2.0 - 1.0; ${low ? '' : 'vec3 m2 = texture2D(normalMap, vNormalMapUv.yx * 0.43 + 0.3).yxz * 2.0 - 1.0; mn.xy += m2.xy * 1.3;'}
+          mn.xy *= ${glass ? '0.55' : '1.15'} * (1.0 - 0.6 * mk);
+          normal = normalize(tbn * mn); }`);
+      sh.fragmentShader = fs;
+      if (kind === 'lava') hotRock(sh, this.uTime, this.renderer, { uvOf: 'vMapUv * 0.62', k: 'vGlow * 1.25', open: 0.5 });
+    };
+    m.customProgramCacheKey = () => 'volcano-cone-' + kind;
+    return m;
   }
 
   // ------------------------------------------------------------------ the crater: its wall, the rim, the lake, the spine
@@ -344,7 +361,7 @@ export class VolcanoWorld extends RealWorld {
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(idx);
       g.computeVertexNormals();
-      const m = new THREE.MeshStandardMaterial({ map: this.sets.rock.map, normalMap: this.sets.rock.normalMap, color: 0x5a3a32, roughness: 0.95 });
+      const m = new THREE.MeshStandardMaterial({ map: this.sets.rock.map, normalMap: this.sets.rock.normalMap, color: 0x9a6a58, roughness: 0.95 });
       m.onBeforeCompile = (sh) => {
         sh.vertexShader = 'varying float vY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvY = (modelMatrix * vec4(position, 1.0)).y;');
         sh.fragmentShader = 'varying float vY;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
@@ -358,7 +375,7 @@ export class VolcanoWorld extends RealWorld {
     rim.receiveShadow = true;
     scene.add(rim);
     // the lake of lava
-    const lake = new THREE.Mesh(new THREE.CircleGeometry(craterR(K.LAKE_Y + 1) + 2, 72).rotateX(-Math.PI / 2), lavaMaterial(this.uTime, { scale: 0.13, speed: 0.025, hot: 0.95 }));
+    const lake = new THREE.Mesh(new THREE.CircleGeometry(craterR(K.LAKE_Y + 1) + 2, 72).rotateX(-Math.PI / 2), lavaMaterial(this.uTime, this.renderer, { scale: 0.13, speed: 0.025, hot: 0.95 }));
     lake.position.y = K.LAKE_Y;
     scene.add(lake);
     // the lava spine, from the lake to the top: dark rock glowing in its cracks
@@ -434,7 +451,7 @@ export class VolcanoWorld extends RealWorld {
     for (const ch of this.channels) {
       if (ch.kind !== 'lava') continue;
       const g = this.strip(ch, 0.5, 2.5);
-      const m = lavaMaterial(this.uTime, { mode: 'fall', scale: (ch.y1 - ch.y0) * 0.09, speed: 0.6, fade: 0.12, side: THREE.DoubleSide });
+      const m = lavaMaterial(this.uTime, this.renderer, { mode: 'fall', scale: (ch.y1 - ch.y0) * 0.09, speed: 0.6, fade: 0.12, side: THREE.DoubleSide });
       m.transparent = true;
       this.scene.add(new THREE.Mesh(g, m));
     }
@@ -475,7 +492,7 @@ export class VolcanoWorld extends RealWorld {
     for (const ch of this.channels) {
       if (ch.kind !== 'water') continue;
       const g = this.strip(ch, 0.55, 3, true);
-      const m = new THREE.Mesh(g, curtainMaterial(this.uTime, ch.y1 - ch.y0, ch.half));
+      const m = new THREE.Mesh(g, curtainMaterial(this.uTime, ch.y1 - ch.y0, ch.half, this.renderer));
       m.renderOrder = 1;
       this.scene.add(m);
       // a pool at its foot, mist over it
@@ -521,7 +538,7 @@ export class VolcanoWorld extends RealWorld {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(idx);
-      const mat = lavaMaterial(this.uTime, { mode: 'fall', scale: (f.y1 - f.y0) * 0.16, speed: 1.4, fade: 0.25, side: THREE.DoubleSide });
+      const mat = lavaMaterial(this.uTime, this.renderer, { mode: 'fall', scale: (f.y1 - f.y0) * 0.16, speed: 1.4, fade: 0.25, side: THREE.DoubleSide });
       const sheet = new THREE.Mesh(g, mat);
       sheet.renderOrder = 2;
       scene.add(sheet);
@@ -549,7 +566,7 @@ export class VolcanoWorld extends RealWorld {
   buildFountains() {
     this.fts = [];
     for (const f of this.level.fountains) {
-      const mat = lavaMaterial(this.uTime, { mode: 'fall', scale: 18, speed: -2.2, fade: 0.02, side: THREE.DoubleSide });
+      const mat = lavaMaterial(this.uTime, this.renderer, { mode: 'fall', scale: 18, speed: -2.2, fade: 0.02, side: THREE.DoubleSide });
       mat.depthWrite = true;
       const col = new THREE.Mesh(new THREE.CylinderGeometry(f.r * 0.8, f.r * 1.15, 1, 14, 1, true).translate(0, 0.5, 0), mat);
       col.position.set(f.x, f.y0, f.z);
@@ -895,7 +912,7 @@ export class VolcanoWorld extends RealWorld {
     const rnd = mulberry32(1234);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU + rnd() * 0.5, r = domeR(K.LAKE_Y + 5) + 6 + rnd() * 12;
-      const mat = lavaMaterial(this.uTime, { mode: 'fall', scale: 40, speed: -3, fade: 0.04, side: THREE.DoubleSide });
+      const mat = lavaMaterial(this.uTime, this.renderer, { mode: 'fall', scale: 40, speed: -3, fade: 0.04, side: THREE.DoubleSide });
       const col = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.4, 1, 14, 1, true).translate(0, 0.5, 0), mat);
       col.position.set(Math.cos(a) * r, K.LAKE_Y, Math.sin(a) * r);
       col.visible = false;

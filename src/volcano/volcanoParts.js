@@ -13,63 +13,25 @@ import { box, cylinder, merge, place, projectUV } from '../real/geometry.js';
 import { rod } from '../real/platforms.js';
 import { boulder, rockBlock } from '../river/props.js';
 import { pendulumRopes } from './volcanoLevel.js';
+import { hotRock } from './lava.js';
 
 const TAU = Math.PI * 2;
 const hash = (id, k) => { const x = Math.sin(id * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 
-// a canvas texture of glowing cracks (the crusts, the spine's rocks, the hot undersides)
-export function crackTexture(seed = 3) {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 256;
-  const g = cv.getContext('2d');
-  g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256);
-  let s = seed;
-  const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  g.lineCap = 'round';
-  for (let k = 0; k < 18; k++) {
-    let x = rnd() * 256, y = rnd() * 256, a = rnd() * TAU;
-    const w = 1 + rnd() * 3.5;
-    for (let i = 0; i < 14; i++) {
-      const nx = x + Math.cos(a) * (8 + rnd() * 14), ny = y + Math.sin(a) * (8 + rnd() * 14);
-      for (const [ox, oy] of [[0, 0], [256, 0], [-256, 0], [0, 256], [0, -256]]) {
-        g.strokeStyle = 'rgba(255,120,30,0.35)'; g.lineWidth = w * 3.2;
-        g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(nx + ox, ny + oy); g.stroke();
-        g.strokeStyle = '#ffd27a'; g.lineWidth = w;
-        g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(nx + ox, ny + oy); g.stroke();
-      }
-      x = nx; y = ny; a += (rnd() - 0.5) * 1.4;
-      if (rnd() < 0.15) a += (rnd() < 0.5 ? 1 : -1) * 1.2;
-    }
-  }
-  const t = new THREE.CanvasTexture(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 // materials of their own (the rest come from the shared library: 'rock::tint', 'stone', 'bark'...)
-export function registerVolcanoMaterials(lib, uTime) {
+export function registerVolcanoMaterials(lib, uTime, renderer) {
   const reg = (key, m) => { lib.cache.set(key, m); lib.cache.set(key + '#rim', m); };
   const sets = lib.sets;
-  const cracks = crackTexture(7);
   // a crust of cooled lava: dark, glowing in its cracks (the glow breathes)
-  const hot = (key, tint, glow, rough = 0.9) => {
-    const m = new THREE.MeshStandardMaterial({
-      map: sets.rock.map, normalMap: sets.rock.normalMap, color: new THREE.Color(tint), roughness: rough, metalness: 0,
-      emissive: new THREE.Color(glow), emissiveMap: cracks, emissiveIntensity: 2.2,
-    });
-    m.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = uTime;
-      sh.fragmentShader = 'uniform float uTime;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-         totalEmissiveRadiance *= 0.75 + 0.25 * sin(uTime * 1.7 + vEmissiveMapUv.x * 6.0 + vEmissiveMapUv.y * 4.0);`);
-    };
-    m.customProgramCacheKey = () => 'volcano-hot';
+  const hot = (key, tint, open, k, rough = 0.9) => {
+    const m = new THREE.MeshStandardMaterial({ map: sets.rock.map, normalMap: sets.rock.normalMap, color: new THREE.Color(tint), roughness: rough, metalness: 0 });
+    m.onBeforeCompile = (sh) => hotRock(sh, uTime, renderer, { open, k: k.toFixed(2) });
+    m.customProgramCacheKey = () => 'volcano-hot' + key;
     reg(key, m);
   };
-  hot('crust', '#2a2220', '#ff5a10');
-  hot('spine', '#2c2220', '#ff4a0a', 0.8);
-  hot('hotbelly', '#3a2c26', '#ff6a18');
+  hot('crust', '#5a4a44', 0.75, 1.0);
+  hot('spine', '#5c4a44', 0.55, 0.9, 0.8);
+  hot('hotbelly', '#6a5048', 0.95, 1.15);
   // glassy obsidian: black, glossy, a little blue in its sheen
   reg('obsidian', new THREE.MeshStandardMaterial({ color: 0x0c0c12, roughness: 0.12, metalness: 0.35, normalMap: sets.rock.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) }));
   reg('obsidianEdge', new THREE.MeshStandardMaterial({ color: 0x2a2a3a, roughness: 0.2, metalness: 0.5 }));
@@ -123,8 +85,22 @@ export function volcanoParts() {
         // carved stones of an old temple, moss in the joints
         const w = c.shape === 'cyl' ? c.r * 1.8 : c.hx * 2, d = c.shape === 'cyl' ? c.r * 1.8 : c.hz * 2;
         if (c.shape === 'cyl') {
-          P(cylinder(c.r, H, 0.08, [2.2, 2.2], 10, hash(c.id, 1), hash(c.id, 2)), c.type === 'checkpoint' ? 'stone::d8ccb0' : 'stone::b8ab90');
-          P(new THREE.TorusGeometry(c.r * 0.72, 0.05, 4, 10).rotateX(Math.PI / 2).translate(0, top + 0.005, 0), 'runes');
+          P(cylinder(c.r, H, 0.08, [2.2, 2.2], 36, hash(c.id, 1), hash(c.id, 2)), c.type === 'checkpoint' ? 'stone::d8ccb0' : 'stone::b8ab90');
+          // a carved collar round its side
+          P(cylinder(c.r + 0.05, 0.14, 0.03, [2.2, 2.2], 36).translate(0, top - 0.3, 0), 'stone::8a7e66');
+          // a double ring let into the stone, glowing signs of the old temple between the two
+          const flat = (r, w, seg = 56) => new THREE.RingGeometry(r - w, r, seg, 1).rotateX(-Math.PI / 2).translate(0, top + 0.012, 0);
+          P(flat(c.r * 0.78, 0.045), 'runes'); P(flat(c.r * 0.6, 0.03), 'runes');
+          const n = 12, rm = c.r * 0.68, u = c.r * 0.055;
+          for (let k = 0; k < n; k++) {
+            const a = (k / n) * TAU, v = Math.floor(hash(c.id, k + 3) * 4), s = [];
+            const bar = (w, d, x, z, t = 0) => s.push(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).rotateY(t).translate(x, 0, z));
+            if (v === 0) { bar(u * 0.35, u * 2, 0, 0); bar(u * 0.35, u * 1.2, u * 0.45, -u * 0.5, 0.9); }
+            else if (v === 1) { bar(u * 0.35, u * 1.9, -u * 0.5, 0, 0.4); bar(u * 0.35, u * 1.9, u * 0.5, 0, -0.4); }
+            else if (v === 2) { bar(u * 1.5, u * 0.35, 0, -u * 0.7); bar(u * 0.35, u * 1.8, 0, 0); bar(u * 0.9, u * 0.35, 0, u * 0.75); }
+            else { bar(u * 0.35, u * 1.3, 0, u * 0.2); bar(u * 1.2, u * 0.35, 0, -u * 0.8, 0.5); bar(u * 1.2, u * 0.35, 0, -u * 0.8, -0.5); }
+            for (const g of s) P(g.rotateY(-a + Math.PI / 2).translate(Math.cos(a) * rm, top + 0.012, Math.sin(a) * rm), 'runes');
+          }
         } else {
           P(rockBlock(w, H, d, seed, 0.03), c.type === 'slab' ? 'stone::a09478' : 'stone::b8ab90');
           // a carved band round the side

@@ -170,7 +170,7 @@ export class JungleWorld extends RealWorld {
   // ------------------------------------------------------------------ the water
   buildWater() {
     const C = this.C;
-    const mat = waterMaterial(this.uTime);
+    const mat = waterMaterial(this.uTime, this.renderer);
     const ob = mat.onBeforeCompile;
     mat.onBeforeCompile = (sh, r) => { ob(sh, r); sh.uniforms.uDeep.value.set(0x0c2a1e); sh.uniforms.uShallow.value.set(0x3e6a40); };
     const speed = (s) => 0.15 + 0.75 * smooth(PLAN.RIVER - 40, PLAN.RIVER, s) * (1 - smooth(PLAN.GORGE - 20, PLAN.GORGE + 40, s)) + 0.35 * smooth(PLAN.GORGE, PLAN.GORGE + 40, s) * (1 - smooth(PLAN.TEMPLE, PLAN.LAKE, s));

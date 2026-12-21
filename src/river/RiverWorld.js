@@ -61,7 +61,7 @@ export class RiverWorld extends RealWorld {
     const tc = this.terrain.center;
     const tb = this.terrain.box;
     this.buildMountainRing(tc.x, tc.z, Math.max(0, (tb.x1 - tb.x0) / 2 - 40), Math.max(0, (tb.z1 - tb.z0) / 2 - 585));
-    this.water = new RiverWater(scene, C, (x, z, W) => this.terrain.depth(x, z, W), quality);
+    this.water = new RiverWater(scene, C, (x, z, W) => this.terrain.depth(x, z, W), quality, this.renderer);
 
     registerRiverMaterials(lib);
     const treeCores = new Set(level.trees.filter((t) => t.id !== undefined).map((t) => t.id));
@@ -279,7 +279,7 @@ export class RiverWorld extends RealWorld {
       const pg = new THREE.PlaneGeometry(0.75, drop, 2, 8);
       const uv = pg.attributes.uv, pp = pg.attributes.position;
       for (let i = 0; i < pp.count; i++) uv.setXY(i, pp.getX(i), drop / 2 - pp.getY(i));
-      const pour = new THREE.Mesh(pg, curtainMaterial(this.water.uTime, drop, 0.38));
+      const pour = new THREE.Mesh(pg, curtainMaterial(this.water.uTime, drop, 0.38, this.renderer));
       pour.position.set(pEnd.x + dir.x * 0.35, pEnd.y - 0.15 - drop / 2, pEnd.z + dir.z * 0.35);
       pour.rotation.y = Math.atan2(nrm.x, nrm.z) + Math.PI / 2;
       pour.renderOrder = 2;

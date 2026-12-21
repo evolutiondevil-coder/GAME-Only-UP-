@@ -12,7 +12,10 @@
 // Далечното не се рисува: платформите — по разстояние (SKY.DRAW), всичко
 // останало — там, където мъглата и без това го скрива.
 import * as THREE from 'three';
+import { makeCloth, poleGeometry, poleMaterial } from '../real/flag.js';
 import { RealWorld } from '../real/RealWorld.js';
+import { LOOK } from '../real/look.js';
+import { fxTexture } from '../real/fxTextures.js';
 import { buildPlatforms, DrawCull, setShown } from '../real/platforms.js';
 import { box, cylinder, merge, place } from '../real/geometry.js';
 import { rod, PAINT, RIM } from '../real/platforms.js';
@@ -20,7 +23,7 @@ import { mulberry32 } from '../rng.js';
 import { SKY } from './skyConfig.js';
 import { skyParts, bridgeParts, lineParts, burnerParts } from './skyParts.js';
 import { STATION } from './skyPosts.js';
-import { cloudAtlas, envelopeAtlas, gasNetTexture, wickerTexture, netTexture, signTexture, moteTexture, ENVELOPE_PALETTES } from './skyTextures.js';
+import { envelopeAtlas, gasNetTexture, wickerTexture, netTexture, signTexture, moteTexture, ENVELOPE_PALETTES } from './skyTextures.js';
 import { envelopeOf } from './skyCourse.js';
 import { Airships } from './skyAirships.js';
 import { SkyStorm } from './skyStorm.js';
@@ -34,13 +37,6 @@ const STEEL = 'painted:' + PAINT.grey;
 const KEYS = SKY.ATMO.map((k) => ({
   ...k, zenC: new THREE.Color(k.zen), horC: new THREE.Color(k.hor), fogC: new THREE.Color(k.fog), sunC: new THREE.Color(k.sun),
 }));
-
-// шум за сенките от облаците и за морето от облаци (имената не се засичат с тези на three)
-const CLOUD_NOISE = `
-float skH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float skV(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(skH(i), skH(i + vec2(1.0, 0.0)), f.x), mix(skH(i + vec2(0.0, 1.0)), skH(i + vec2(1.0, 1.0)), f.x), f.y); }
-`;
 
 // въже точно пред камерата не бива да закрива героя: съвсем отблизо то
 // се разрежда на точици (без прозрачност — евтино и без сортиране)
@@ -103,7 +99,7 @@ export class SkyWorld extends RealWorld {
       uniforms: {
         time: { value: 0 }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uSunC: { value: new THREE.Color() },
         uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uHalo: { value: 0.5 }, uStars: { value: 0 }, uFogColor: { value: new THREE.Color() }, uFogMix: { value: 1 },
-        uDip: { value: 0 }, uLimb: { value: 0 },
+        uDip: { value: 0 }, uLimb: { value: 0 }, tCl: { value: fxTexture(this.renderer, 'clouds') }, uCirrus: { value: 0.5 },
       },
       vertexShader: `
         varying vec3 vDir;
@@ -114,7 +110,7 @@ export class SkyWorld extends RealWorld {
           gl_Position.z = gl_Position.w;
         }`,
       fragmentShader: `
-        uniform vec3 uZen, uHor, uSunC, uSunDir, uFogColor; uniform float uHalo, uStars, uFogMix, time, uDip, uLimb;
+        uniform vec3 uZen, uHor, uSunC, uSunDir, uFogColor; uniform float uHalo, uStars, uFogMix, time, uDip, uLimb, uCirrus; uniform sampler2D tCl;
         varying vec3 vDir;
         float sh(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         void main(){
@@ -128,6 +124,13 @@ export class SkyWorld extends RealWorld {
           float cs = clamp(dot(d, uSunDir), 0.0, 1.0);
           col += uSunC * (pow(cs, 900.0) * 1.2 + pow(cs, 64.0) * 0.28 * uHalo + pow(cs, 7.0) * 0.09 * uHalo);
           col = mix(col, uSunC * 4.0, smoothstep(0.99962, 0.99978, cs));
+          // перести облаци много високо: тънки нишки, разчесани от вятъра
+          if (uCirrus > 0.01 && h > 0.02) {
+            vec2 q = d.xz / (h + 0.16) * 0.13 + vec2(time * 0.00035, time * 0.0001);
+            float st = texture2D(tCl, q).b * 0.65 + texture2D(tCl, q * 2.6 + 0.3).b * 0.35, pt = texture2D(tCl, q.yx * 0.37 + 0.1).a;
+            float ci = smoothstep(0.42, 0.85, st * 0.8 + (pt - 0.5) * 1.3) * smoothstep(0.02, 0.22, h) * uCirrus;
+            col = mix(col, uSunC * (0.82 + 0.5 * pow(cs, 6.0)), ci * 0.62);
+          }
           // звезди (само най-горе, където небето е почти черно)
           if (uStars > 0.001) {
             vec3 q = d * 240.0; vec3 id = floor(q); float r = sh(id);
@@ -147,7 +150,7 @@ export class SkyWorld extends RealWorld {
     const sky = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat);
     sky.scale.setScalar(1000);
     sky.frustumCulled = false;
-    sky.renderOrder = -10;
+    sky.renderOrder = 50;   // след всичко плътно: само където нищо не го закрива
     this.scene.add(sky);
     this.sky = sky;
     this.sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - SKY.SUN.ELEV), THREE.MathUtils.degToRad(SKY.SUN.AZIM));
@@ -160,6 +163,7 @@ export class SkyWorld extends RealWorld {
     u.uSunC.value.copy(s.sunC);
     u.uHalo.value = s.halo;
     u.uStars.value = forEnv ? 0 : s.stars;
+    u.uCirrus.value = forEnv ? 0 : 0.85 * (1 - s.stars);
     u.uFogColor.value.copy(s.fogC);
   }
 
@@ -496,19 +500,9 @@ export class SkyWorld extends RealWorld {
     const top = g.y + g.hy;
     const group = new THREE.Group();
     group.position.set(g.x, top, g.z);
-    const pole = new THREE.Mesh(cylinder(0.07, 6, 0.02, [1, 1], 12), this.lib.get('painted:' + PAINT.white, true));
-    pole.position.y = 3;
+    const pole = new THREE.Mesh(poleGeometry(undefined, 0, { h: 6, r: 0.07 }), poleMaterial());
     group.add(pole);
-    const clothMat = new THREE.MeshStandardMaterial({ color: 0xd9a21c, roughness: 0.6, side: THREE.DoubleSide });
-    const sh = { t: { value: 0 } };
-    clothMat.onBeforeCompile = (s) => {
-      s.uniforms.uT = sh.t;
-      s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>',
-        `#include <begin_vertex>
-         float k = position.x / 2.4;
-         transformed.z += sin(position.x * 2.2 - uT * 5.0) * 0.2 * k + sin(position.x * 5.0 - uT * 8.0 + position.y * 2.0) * 0.05 * k;`);
-    };
-    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5, 20, 10).translate(1.2, -0.75, 0), clothMat);
+    const { mesh: cloth, t } = makeCloth({ w: 2.4, h: 1.5, color: 0xf0b01c, gold: true, wind: 1 }), sh = { t };
     cloth.position.set(0.07, 5.85, 0);
     cloth.rotation.y = -Math.atan2(SKY.WIND_DIR.Z, SKY.WIND_DIR.X);
     group.add(cloth);
@@ -550,7 +544,7 @@ export class SkyWorld extends RealWorld {
     return new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, toneMapped: false,
       uniforms: {
-        uMap: { value: this.atlas || (this.atlas = cloudAtlas()) }, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.6, 0.65, 0.75) },
+        uMap: { value: fxTexture(this.renderer, 'cumulus') }, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.6, 0.65, 0.75) },
         uFog: { value: new THREE.Color() }, uFogD: { value: 0.002 }, uNear: { value: near }, uSunDir: { value: this.sunDir },
         uCamY: { value: 0 }, uTopsY: { value: 0 }, uMidA: { value: 1 },
       },
@@ -770,16 +764,16 @@ export class SkyWorld extends RealWorld {
     const T = this.csT, CS = SKY.CLOUD_SHADOW, W = SKY.WIND_DIR;
     mat.onBeforeCompile = (sh, r) => {
       if (prev) prev(sh, r);
-      sh.uniforms.uCloudT = T;
+      sh.uniforms.uCloudT = T; sh.uniforms.tCl = { value: fxTexture(this.renderer, 'clouds') };
       sh.vertexShader = 'varying vec2 vCloudW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         { vec4 cw = vec4(transformed, 1.0);
         #ifdef USE_INSTANCING
           cw = instanceMatrix * cw;
         #endif
           vCloudW = (modelMatrix * cw).xz; }`);
-      sh.fragmentShader = 'uniform float uCloudT;\nvarying vec2 vCloudW;\n' + CLOUD_NOISE + sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      sh.fragmentShader = 'uniform float uCloudT;\nuniform sampler2D tCl;\nvarying vec2 vCloudW;\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         { vec2 cp = vCloudW * ${CS.SCALE.toFixed(4)} + vec2(${W.X.toFixed(3)}, ${W.Z.toFixed(3)}) * uCloudT * ${(CS.SPEED * CS.SCALE).toFixed(5)};
-          float cn = 0.6 * skV(cp) + 0.4 * skV(cp * 2.3 + 5.1);
+          float cn = texture2D(tCl, cp * 0.17).r;
           float cs = mix(${(1 - CS.DARK).toFixed(3)}, 1.0, smoothstep(0.36, 0.6, cn));
           reflectedLight.directDiffuse *= cs; reflectedLight.directSpecular *= cs; }`);
     };
@@ -838,9 +832,9 @@ export class SkyWorld extends RealWorld {
     this.sun.color.copy(s.sunC);
     // мека светлина по ръба (за четимост), без да свети: по-слаба от другите карти
     RIM.color.value.copy(s.sunC).lerp(this.rimSky || (this.rimSky = new THREE.Color(0xbcd4ff)), 0.4).multiplyScalar(0.4);
-    this.sun.intensity = s.sunI;
+    this.sun.intensity = s.sunI * LOOK.key;
     this.hemi.intensity = 0.45 + fl * 1.4;
-    this.scene.environmentIntensity = s.env;
+    this.scene.environmentIntensity = s.env * LOOK.fill;
     let best = 0;
     const keys = this.keys;
     for (let i = 1; i < keys.length; i++) if (Math.abs(keys[i].y - this.hs) < Math.abs(keys[best].y - this.hs)) best = i;

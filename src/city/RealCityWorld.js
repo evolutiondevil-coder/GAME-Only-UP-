@@ -7,7 +7,8 @@
 // grav beams and a dance floor of LED tiles that plays to the beat.
 import * as THREE from 'three';
 import { RealWorld, prepareKeys, glowTexture } from '../real/RealWorld.js';
-import { buildPlatforms, DrawCull, PAINT, rod, setShown } from '../real/platforms.js';
+import { buildPlatforms, DrawCull, PAINT, facadeRooms, rod, ROOMS, setShown } from '../real/platforms.js';
+import { makeCloth, poleGeometry, poleMaterial } from '../real/flag.js';
 import { annulus, box, cylinder, merge, place } from '../real/geometry.js';
 import { Forest, foliageMaterial } from '../real/vegetation.js';
 import { radialDisc } from '../disc.js';
@@ -478,20 +479,11 @@ export class RealCityWorld extends RealWorld {
     // its glass: at sunset the offices light up, more of them the closer you are
     const set = this.sets.glassFacade;
     const zm = new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.ormMap, metalnessMap: set.ormMap, roughness: 1, metalness: 1, color: 0xc8d8e8 });
-    this.zLit = { value: 0.2 };
+    const rooms = this.zRooms = { value: new THREE.Vector2(0.2, 0.3) };
     zm.onBeforeCompile = (sh) => {
-      sh.uniforms.uLit = this.zLit;
-      sh.fragmentShader = 'uniform float uLit;\n' + sh.fragmentShader
-        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a = 1.0;')
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        {
-          // three panes a texture repeat, one floor high; the spandrel stays dark
-          float fx = fract(vMapUv.x * 3.0), fy = fract(vMapUv.y);
-          vec2 cell = vec2(floor(vMapUv.x * 3.0), floor(vMapUv.y));
-          float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-          float pane = step(0.3, fy) * step(0.04, fx) * step(fx, 0.96);
-          totalEmissiveRadiance += vec3(1.0, 0.72, 0.42) * pane * step(h, uLit) * (0.35 + 0.65 * fract(h * 13.7));
-        }`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a = 1.0;');
+      facadeRooms(sh, 'glassFacade');
+      sh.uniforms.uRooms = rooms;
     };
     zm.customProgramCacheKey = () => 'zenith-glass';
     for (const [mat, geos] of parts) {
@@ -942,20 +934,11 @@ export class RealCityWorld extends RealWorld {
       box(0.5, 0.04, 4.2, 0.01, [1, 1]).translate(-1.4, 0.01, 0), box(0.5, 0.04, 4.2, 0.01, [1, 1]).translate(1.4, 0.01, 0), box(2.3, 0.04, 0.5, 0.01, [1, 1]).translate(0, 0.01, 0),
     ]);
     group.add(new THREE.Mesh(pad, lib.get('painted:' + PAINT.yellow)));
-    const pole = new THREE.Mesh(cylinder(0.08, 7, 0.02, [1, 1], 12), lib.get('painted:' + PAINT.white));
-    pole.position.set(-T.a + 2, 3.5, -T.a + 2);
+    const pole = new THREE.Mesh(poleGeometry(undefined, 0, { h: 7, r: 0.08 }), poleMaterial());
+    pole.position.set(-T.a + 2, 0, -T.a + 2);
     pole.castShadow = true;
     group.add(pole);
-    const clothMat = new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.55, metalness: 0.1, side: THREE.DoubleSide });
-    const sh = { t: { value: 0 } };
-    clothMat.onBeforeCompile = (s) => {
-      s.uniforms.uT = sh.t;
-      s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>',
-        `#include <begin_vertex>
-         float k = position.x / 2.6;
-         transformed.z += sin(position.x * 2.2 - uT * 5.0) * 0.22 * k + sin(position.x * 5.0 - uT * 8.0 + position.y * 2.0) * 0.05 * k;`);
-    };
-    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.7, 20, 10).translate(1.3, -0.85, 0), clothMat);
+    const { mesh: cloth, t } = makeCloth({ w: 2.6, h: 1.7, color: 0xf0b01c, gold: true, wind: 1 }), sh = { t };
     cloth.position.set(-T.a + 2.08, 6.8, -T.a + 2);
     cloth.castShadow = true;
     group.add(cloth);
@@ -990,7 +973,8 @@ export class RealCityWorld extends RealWorld {
   // ------------------------------------------------------------------ per frame
   updateExtras(dt, camera) {
     this.fogCull(camera.position);
-    this.zLit.value = 0.12 + 0.3 * Math.min(1, Math.max(0, (this.hs - CS(560)) / CS(300)));
+    this.zRooms.value.y = ROOMS.value.y;
+    this.zRooms.value.x = 0.16 + 0.42 * Math.min(1, Math.max(0, (this.hs - CS(560)) / CS(300)));
     this.avMat.opacity = this.avPtsMat.opacity = (this.time % 1.5) < 0.5 ? 1 : 0.08;
     const cam = camera.position;
     this.snow.pts.visible = false;

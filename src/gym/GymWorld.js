@@ -18,7 +18,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { DrawCull, RIM } from '../real/platforms.js';
 import { cylinder, box } from '../real/geometry.js';
 import { glowTexture } from '../real/RealWorld.js';
-import { poleSpot, poleSolid, poleMount } from '../flagPole.js';
+import { poleSpot, poleSolid } from '../flagPole.js';
+import { makeCloth, poleGeometry, poleMaterial } from '../real/flag.js';
 import { HouseMats } from '../house/houseMats.js';
 import { buildSkyDome } from '../house/houseShell.js';
 import { UberBatcher, gymUber } from './gymBatch.js';
@@ -310,10 +311,6 @@ export class GymWorld {
     const level = this.level;
     this.flags = [];
     const glow = this.glowTex || (this.glowTex = glowTexture());
-    const clothGeo = new THREE.PlaneGeometry(1.3, 0.85, 16, 8).translate(0.65, -0.425, 0);
-    // the pole and the ball on its top: one draw
-    const poleGeo = mergeGeometries([new THREE.CylinderGeometry(0.05, 0.05, 3.3, 8).translate(0, 1.65, 0).toNonIndexed(), new THREE.SphereGeometry(0.1, 10, 8).translate(0, 3.35, 0).toNonIndexed()]);
-    const poleMat = this.platMat('metal:steel');
     level.checkpoints.forEach((cp, i) => {
       if (cp.goal) return;
       const c = level.colliders[cp.id];
@@ -324,20 +321,10 @@ export class GymWorld {
       poleSolid(level, at.x, cp.y, at.z, 3.45);
       const g = new THREE.Group();
       g.position.set(at.x, cp.y, at.z);
-      const pole = new THREE.Mesh(poleGeo, poleMat);
+      const pole = new THREE.Mesh(poleGeometry(dx, dz, { h: 3.35, paint: '#b9bec8', trim: '#e0b030' }), poleMaterial());
       pole.castShadow = true;
-      g.add(pole, new THREE.Mesh(poleMount(dx, dz), poleMat));
-      const clothMat = new THREE.MeshStandardMaterial({ color: 0xd8d8dc, roughness: 0.85, side: THREE.DoubleSide });
-      const shader = { t: { value: 0 } };
-      clothMat.onBeforeCompile = (sh) => {
-        sh.uniforms.uT = shader.t;
-        sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-          `#include <begin_vertex>
-           float k = position.x / 1.3;
-           transformed.z += sin(position.x * 3.2 - uT * 5.0) * 0.08 * k + sin(position.x * 7.0 - uT * 8.0 + position.y * 3.0) * 0.02 * k;`);
-      };
-      const cloth = new THREE.Mesh(clothGeo, clothMat);
-      cloth.castShadow = true;
+      g.add(pole);
+      const { mesh: cloth, mat: clothMat, t } = makeCloth({ wind: 0.6 }), shader = { t };
       cloth.position.set(0.05, 1.2, 0);
       cloth.rotation.y = Math.atan2(-dz, dx);
       g.add(cloth);
@@ -393,20 +380,10 @@ export class GymWorld {
     const group = new THREE.Group();
     group.position.set(g.x + g.r * 0.6, top, g.z);
     poleSolid(this.level, g.x + g.r * 0.6, top, g.z, 7, 0.12);   // (the flag on the top: solid)
-    const pole = new THREE.Mesh(cylinder(0.08, 7, 0.02, [1, 1], 12), this.platMat('metal:silver'));
-    pole.position.y = 3.5;
+    const pole = new THREE.Mesh(poleGeometry(undefined, 0, { h: 7, r: 0.08 }), poleMaterial());
     pole.castShadow = true;
     group.add(pole);
-    const clothMat = new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.55, metalness: 0.1, side: THREE.DoubleSide });
-    const sh = { t: { value: 0 } };
-    clothMat.onBeforeCompile = (s) => {
-      s.uniforms.uT = sh.t;
-      s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>',
-        `#include <begin_vertex>
-         float k = position.x / 2.6;
-         transformed.z += sin(position.x * 2.2 - uT * 5.0) * 0.22 * k + sin(position.x * 5.0 - uT * 8.0 + position.y * 2.0) * 0.05 * k;`);
-    };
-    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.7, 20, 10).translate(1.3, -0.85, 0), clothMat);
+    const { mesh: cloth, t } = makeCloth({ w: 2.6, h: 1.7, color: 0xf0b01c, gold: true, wind: 0.75 }), sh = { t };
     cloth.position.set(0.08, 6.8, 0);
     cloth.castShadow = true;
     group.add(cloth);

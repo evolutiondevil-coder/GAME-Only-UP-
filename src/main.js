@@ -9,6 +9,7 @@ import { generateLevel, updateDynamics, resetDynamics, ZONES, zoneIndexAt } from
 import { createPlayer, placePlayer, stepPlayer, groundBelow, setBounds, setFields, setWind, setHolds } from './physics.js';
 import { measureClimb } from './measure.js';
 import { RealWorld } from './real/RealWorld.js';
+import { installLook } from './real/look.js';
 import { generateRiver, RIVER_ZONES } from './river/riverLevel.js';
 import { RiverWorld } from './river/RiverWorld.js';
 import { flowSpeed } from './river/water.js';
@@ -265,6 +266,8 @@ window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 
 // ---------------------------------------------------------------- world
+// (the colours, the haze: before the first material is built)
+if (WORLD === 'real') installLook(MAP);
 const level = RIVER ? generateRiver() : CITY ? generateCity() : SKY ? generateSky() : HOUSE ? generateHouse() : GYM ? generateGym() : VOLCANO ? generateVolcano() : JUNGLE ? generateJungle() : TOWN ? generateTown() : generateLevel();
 const cols = level.colliders;
 const course = level.course || null;           // the centre line of the route (river, city)

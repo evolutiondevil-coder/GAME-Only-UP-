@@ -6,7 +6,8 @@
 //   banana  big arching leaves on a short stem (the undergrowth)
 //   bamboo  a clump of tall thin canes with leaves at the top
 import * as THREE from 'three';
-import { paint, blob, trunk, join, crownShade } from '../real/vegetation.js';
+import { paint, trunk, join, leafy, fronds } from '../real/vegetation.js';
+import { TILE } from '../real/leafAtlas.js';
 
 // a part in one fixed colour (not tinted per plant: aLeaf = 0)
 function solid(g, hex, shade = null) {
@@ -54,14 +55,14 @@ export function jungleSpecies() {
   const tc = [[0, 5.2, 0, 1.55, 0.7, 1.55], [1.35, 4.85, 0.45, 1.05, 0.62, 1.05], [-1.25, 5.0, -0.55, 1.1, 0.64, 1.1], [0.25, 5.65, -1.05, 0.95, 0.55, 0.95]];
   S.jtree = join([
     solid(trunk(0.2, 0.12, 4.9, 7), BARK, (h) => 0.75 + 0.35 * h),
-    ...tc.map(([x, y, z, sx, sy, sz], i) => paint(blob(1, sx, sy, sz, 1.7 + i * 1.9, x, y, z), 1, crownShade)),
+    ...tc.map(([x, y, z, sx, sy, sz], i) => leafy(i ? 13 : 20, sx, sy, sz, 1.7 + i * 1.9, x, y, z, { size: 1.15 })),
     paint(vine(0.9, 0.6, 4.6, 2.4), 1, () => 0.5),
     paint(vine(-0.8, -0.3, 4.7, 3.1), 1, () => 0.5),
     paint(vine(0.2, -1.0, 5.0, 1.9), 1, () => 0.5),
   ]);
   S.jtreeLo = join([
     solid(trunk(0.2, 0.12, 4.9, 4), BARK),
-    ...tc.slice(0, 3).map(([x, y, z, sx, sy, sz], i) => paint(blob(0, sx * 1.05, sy, sz * 1.05, 2.3 + i, x, y, z), 1, crownShade)),
+    ...tc.slice(0, 3).map(([x, y, z, sx, sy, sz], i) => leafy(7, sx, sy, sz, 2.3 + i, x, y, z, { lo: true, size: 1.45 })),
   ]);
   // the giant: a pale trunk, buttress roots, an umbrella of a crown
   const buttress = [];
@@ -77,18 +78,16 @@ export function jungleSpecies() {
   S.kapok = join([
     solid(trunk(0.24, 0.13, 6.9, 7), PALE, (h) => 0.8 + 0.3 * h),
     ...buttress,
-    ...kc.map(([x, y, z, sx, sy, sz], i) => paint(blob(1, sx, sy, sz, 3.1 + i * 1.3, x, y, z), 1, crownShade)),
+    ...kc.map(([x, y, z, sx, sy, sz], i) => leafy(i ? 13 : 22, sx, sy, sz, 3.1 + i * 1.3, x, y, z, { size: 1.2 })),
     paint(vine(1.2, -0.4, 6.6, 3.4), 1, () => 0.5),
     paint(vine(-1.0, 0.9, 6.7, 2.6), 1, () => 0.5),
   ]);
   S.kapokLo = join([
     solid(trunk(0.24, 0.13, 6.9, 4), PALE),
-    ...kc.slice(0, 3).map(([x, y, z, sx, sy, sz], i) => paint(blob(0, sx * 1.05, sy, sz * 1.05, 4.1 + i, x, y, z), 1, crownShade)),
+    ...kc.slice(0, 3).map(([x, y, z, sx, sy, sz], i) => leafy(8, sx, sy, sz, 4.1 + i, x, y, z, { lo: true, size: 1.5 })),
   ]);
   // big arching leaves
-  const bl = [paint(trunk(0.09, 0.07, 0.85, 6), 1, () => 0.55)];
-  for (let k = 0; k < 6; k++) bl.push(paint(leaf(1.5 - (k % 2) * 0.25, 0.3, k * 1.047 + 0.3, 0.5, 0.45, 0.8), 1, (h) => 0.6 + 0.5 * h));
-  S.banana = join(bl);
+  S.banana = join([paint(trunk(0.09, 0.07, 0.85, 6), 1, () => 0.55), fronds(7, 1.55, 0.6, 0.55, 0.2, TILE.banana, { y0: 0.75, seg: 4 })]);
   // a clump of bamboo
   const bb = [];
   for (let k = 0; k < 9; k++) {

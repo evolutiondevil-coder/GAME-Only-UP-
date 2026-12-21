@@ -2,17 +2,22 @@
 // sinks towards sunset as you climb, soft shadows, a city at the foot of the
 // tower, a layer of clouds to climb through, distant mountains, snow at the top.
 import * as THREE from 'three';
-import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { SkyDome } from './skyDome.js';
+import { fxTexture } from './fxTextures.js';
+import { LOOK } from './look.js';
 import { bakeTextures, TOWER_SETS } from './textures.js';
-import { MaterialLib, PAINT, RIM, buildPlatforms, updatePlatforms, rod, DrawCull, DRAW_DIST } from './platforms.js';
+import { MaterialLib, PAINT, RIM, ROOMS, buildPlatforms, updatePlatforms, rod, DrawCull, DRAW_DIST } from './platforms.js';
 import { Forest, foliageMaterial } from './vegetation.js';
 import { annulus, box, cylinder, merge, place } from './geometry.js';
 import { addSolid, collider, extentAlong, SPIRE_H, TY } from '../level.js';
-import { poleSpot, poleSolid, poleMount, POLE_OUT } from '../flagPole.js';
+import { poleSpot, poleSolid, POLE_OUT } from '../flagPole.js';
+import { makeCloth, poleGeometry, poleMaterial } from './flag.js';
 import { radialDisc } from '../disc.js';
 import { mulberry32 } from '../rng.js';
 
 const C = (hex) => new THREE.Color(hex);
+const WHITE = C('#ffffff'), SHADE = C('#8fa3bd'), CLOUDFOG = C('#e9ecef'), RIMSKY = C('#bcd4ff');
+const tmpA = C(0), tmpB = C(0);
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -94,6 +99,7 @@ export class RealWorld {
     this.time = 0;
     this.hs = 0;
     this.shadows = this.useShadows(quality);
+    Forest.density = quality === 'low' ? 0.6 : quality === 'high' ? 1.25 : 1;
 
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.52;
@@ -146,21 +152,10 @@ export class RealWorld {
 
   // ------------------------------------------------------------------ sky
   buildSky() {
-    const sky = new Sky();
-    sky.scale.setScalar(1000);
-    const u = sky.material.uniforms;
-    u.uFogColor = { value: new THREE.Color() };
-    u.uFogMix = { value: 1 };
-    sky.material.fragmentShader = sky.material.fragmentShader
-      .replace('uniform float time;', 'uniform float time;\nuniform vec3 uFogColor;\nuniform float uFogMix;')
-      .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n\t\t\tgl_FragColor.rgb = mix(gl_FragColor.rgb, uFogColor, smoothstep(0.09, -0.03, direction.y) * uFogMix);');
-    u.cloudScale.value = 0.00018;
-    u.cloudSpeed.value = 0.00003;
-    u.cloudDensity.value = 0.5;
-    u.cloudElevation.value = 0.55;
-    sky.frustumCulled = false;
-    this.scene.add(sky);
-    this.sky = sky;
+    this.renderer.fxSmall = this.quality === 'low';
+    this.dome = new SkyDome(this.renderer);
+    this.sky = this.dome.mesh;
+    this.scene.add(this.sky);
     this.sunDir = new THREE.Vector3();
   }
 
@@ -183,36 +178,48 @@ export class RealWorld {
   }
 
   bakeEnvironments() {
-    // one environment map per altitude key, rendered from the sky
+    // one environment map per altitude key, rendered from the sky itself
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const envScene = new THREE.Scene();
-    const sky = new Sky();
-    sky.material = this.sky.material.clone();
+    const sky = new THREE.Mesh(this.sky.geometry, this.sky.material);
     sky.scale.setScalar(50);
     envScene.add(sky);
-    const u = sky.material.uniforms;
+    const u = this.sky.material.uniforms;
     this.envs = [];
     for (const k of this.keys) {
-      this.setSkyUniforms(u, this.sample(k.y), true);
-      u.uFogColor.value.copy(k.fogC).multiplyScalar(0.55);
+      const s = this.sample(k.y);
+      this.setSkyUniforms(u, s, true);
+      if (u.uCloudLit) {                      // (a sky of the shared kind, skyDome.js)
+        this.cloudLight(u, s);
+        // (from below: the light the land throws back)
+        const up = Math.max(0, Math.sin(THREE.MathUtils.degToRad(s.elev)));
+        u.uFogColor.value.copy(LOOK.groundC).multiplyScalar(0.08 + 0.16 * s.sunI * up).lerp(tmpA.copy(s.fogC).multiplyScalar(0.55), 0.4);
+        u.uFogSun.value.copy(u.uFogColor.value);
+        u.uGrey.value = LOOK.grey;
+        u.uDisc.value = 0;                    // (the sun itself is the light, not a reflection of it)
+      }
       const rt = pmrem.fromScene(envScene, 0.02, 0.1, 200);
       this.envs.push(rt.texture);
     }
+    if (u.uDisc) { u.uDisc.value = 1; u.uGrey.value = 0; }
     pmrem.dispose();
-    sky.material.dispose();
     this.envIndex = -1;
   }
 
   setSkyUniforms(u, s, forEnv = false) {
     const phi = THREE.MathUtils.degToRad(90 - s.elev), theta = THREE.MathUtils.degToRad(s.azim);
     this.sunDir.setFromSphericalCoords(1, phi, theta);
-    u.sunPosition.value.copy(this.sunDir);
-    u.turbidity.value = s.turb;
-    u.rayleigh.value = s.ray;
-    u.mieCoefficient.value = s.mie;
-    u.mieDirectionalG.value = s.mieG;
-    u.cloudCoverage.value = forEnv ? s.cov * 0.6 : s.cov;
+    u.uSunDir.value.copy(this.sunDir);
+    u.uSunC.value.copy(s.sunC);
+    u.uCover.value = forEnv ? s.cov * 0.6 : s.cov;
     u.uFogColor.value.copy(s.fogC);
+    this.dome.setLight(THREE.MathUtils.degToRad(s.elev), s, forEnv);
+  }
+  // the clouds: lit by the sun's colour, their shaded side the colour of the haze and the sky
+  cloudLight(u, s) {
+    const day = smooth(-6, 8, s.elev);
+    u.uCloudLit.value.copy(s.sunC).lerp(WHITE, 0.45).multiplyScalar(0.06 + 1.55 * day);
+    u.uCloudShade.value.copy(s.fogC).lerp(SHADE, 0.45).multiplyScalar(0.05 + 0.62 * day);
   }
 
   // ------------------------------------------------------------------ city
@@ -509,10 +516,8 @@ export class RealWorld {
 
   // ------------------------------------------------------------------ checkpoints
   buildCheckpoints() {
-    const lib = this.lib;
     this.flags = [];
     const glow = glowTexture();
-    const clothGeo = new THREE.PlaneGeometry(1.3, 0.85, 16, 8).translate(0.65, -0.425, 0);
     const level = this.level;
     level.checkpoints.forEach((cp, i) => {
       if (cp.goal) return;
@@ -540,28 +545,15 @@ export class RealWorld {
       poleSolid(level, at.x, cp.y, at.z, 3.5);
       const g = new THREE.Group();
       g.position.set(at.x, cp.y, at.z);
-      const pm = lib.get('painted:' + PAINT.white);
-      const pole = new THREE.Mesh(merge([cylinder(0.045, 3.4, 0.01, [1, 1], 10), place(new THREE.SphereGeometry(0.08, 12, 8), 0, 1.75, 0)]), pm);
-      pole.position.y = 1.7;
+      const pole = new THREE.Mesh(poleGeometry(dx, dz), poleMaterial());
       pole.castShadow = true;
-      g.add(pole, new THREE.Mesh(poleMount(dx, dz, 0.045), pm));
-      const clothMat = new THREE.MeshStandardMaterial({ color: 0xdedad2, roughness: 0.8, side: THREE.DoubleSide });
-      const shader = { t: { value: 0 } };
-      clothMat.onBeforeCompile = (sh) => {
-        sh.uniforms.uT = shader.t;
-        sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-          `#include <begin_vertex>
-           float k = position.x / 1.3;
-           transformed.z += sin(position.x * 3.2 - uT * 6.0) * 0.12 * k + sin(position.x * 7.0 - uT * 9.0 + position.y * 3.0) * 0.03 * k;
-           transformed.y += sin(position.x * 2.0 - uT * 4.0) * 0.04 * k;`);
-      };
-      const cloth = new THREE.Mesh(clothGeo, clothMat);
-      cloth.castShadow = true;
+      g.add(pole);
+      const { mesh: cloth, mat: clothMat, t } = makeCloth(), shader = { t };
       cloth.position.set(0.05, 1.2, 0);
       cloth.rotation.y = Math.atan2(-dz, dx); // streams away from the tower
       g.add(cloth);
       const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0x55ff77, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 }));
-      lamp.position.y = 3.55;
+      lamp.position.y = 3.62;
       lamp.scale.setScalar(1.6);
       g.add(lamp);
       this.scene.add(g);
@@ -672,20 +664,10 @@ export class RealWorld {
     group.position.set(gx, top, gz);
     addSolid(this.level, { shape: 'cyl', r: 0.75, hy: 0.45, x: gx, y: top + 0.45, z: gz, type: 'cairn' });
     poleSolid(this.level, gx, top, gz, 7, 0.12);
-    const pole = new THREE.Mesh(cylinder(0.08, 7, 0.02, [1, 1], 12), lib.get('painted:' + PAINT.white));
-    pole.position.y = 3.5;
+    const pole = new THREE.Mesh(poleGeometry(undefined, 0, { h: 7, r: 0.08 }), poleMaterial());
     pole.castShadow = true;
     group.add(pole);
-    const clothMat = new THREE.MeshStandardMaterial({ color: 0xffc21a, roughness: 0.55, metalness: 0.1, side: THREE.DoubleSide });
-    const sh = { t: { value: 0 } };
-    clothMat.onBeforeCompile = (s) => {
-      s.uniforms.uT = sh.t;
-      s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>',
-        `#include <begin_vertex>
-         float k = position.x / 2.6;
-         transformed.z += sin(position.x * 2.2 - uT * 5.0) * 0.22 * k + sin(position.x * 5.0 - uT * 8.0 + position.y * 2.0) * 0.05 * k;`);
-    };
-    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.7, 20, 10).translate(1.3, -0.85, 0), clothMat);
+    const { mesh: cloth, t } = makeCloth({ w: 2.6, h: 1.7, color: 0xf0b01c, gold: true, wind: 1 }), sh = { t };
     cloth.position.set(0.08, 6.8, 0);
     cloth.castShadow = true;
     group.add(cloth);
@@ -716,18 +698,23 @@ export class RealWorld {
       uniforms: {
         uTime: { value: 0 }, uLayer: { value: layer }, uLit: { value: new THREE.Color(1, 1, 1) },
         uShade: { value: new THREE.Color(0.6, 0.64, 0.7) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.002 }, uAlpha: { value: 0.78 },
+        uClouds: { value: fxTexture(this.renderer, 'clouds') }, uSun: { value: this.sunDir },
       },
       vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `
-        uniform float uTime, uLayer, uFogD, uAlpha; uniform vec3 uLit, uShade, uFog; varying vec3 vW;
-        ${NOISE_GLSL}
+        uniform float uTime, uLayer, uFogD, uAlpha; uniform vec3 uLit, uShade, uFog, uSun; varying vec3 vW;
+        uniform sampler2D uClouds;
         void main(){
-          vec2 p = vW.xz * 0.0045 + vec2(uTime * 0.006, uTime * 0.002) + uLayer * 5.3;
-          float n = fbm(p) + 0.25 * fbm(p * 3.1 - uTime * 0.01);
-          float d = smoothstep(0.36, 0.8, n);
+          vec2 p = vW.xz * 0.0017 + vec2(uTime * 0.0016, uTime * 0.0006) + uLayer * 0.37;
+          vec4 t = texture2D(uClouds, p);
+          float fine = texture2D(uClouds, p * 4.3 - uTime * 0.002).g;
+          float n = t.r + (fine - 0.5) * 0.24;
+          float d = smoothstep(0.38, 0.72, n);
           float r = length(vW.xz);
           d *= mix(0.35, 1.0, smoothstep(18.0, 70.0, r));
-          vec3 col = mix(uShade, uLit, smoothstep(0.45, 1.0, n));
+          // lit from the sun's side
+          float to = texture2D(uClouds, p + normalize(uSun.xz + 1e-4) * 0.016).r;
+          vec3 col = mix(uShade, uLit, clamp(0.42 + (t.r - to) * 5.0 + (fine - 0.5) * 0.5 + (n - 0.55) * 0.6, 0.0, 1.0));
           if (!gl_FrontFacing) col *= 0.82;
           float dist = length(vW - cameraPosition);
           float fd = uFogD * dist; float f = 1.0 - exp(-fd * fd);
@@ -890,22 +877,30 @@ export class RealWorld {
     this.setSkyUniforms(u, s);
     // inside the cloud deck the fog closes in
     const inCloud = this.cloudAt(this.hs);
-    const cloudFog = C('#e9ecef').lerp(s.fogC, 0.4);
-    const fogC = s.fogC.clone().lerp(cloudFog, inCloud);
+    const cloudFog = tmpA.copy(CLOUDFOG).lerp(s.fogC, 0.4);
+    const fogC = tmpB.copy(s.fogC).lerp(cloudFog, inCloud);
     this.fog.color.copy(fogC);
     this.fog.density = s.fogD + inCloud * 0.016;
     // fog is mixed after tone mapping, in the output colour space (as three does)
     const fogOut = this.fogOut || (this.fogOut = new THREE.Color());
     fogC.getRGB(fogOut, this.postFX ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace);
     u.uFogColor.value.copy(fogOut);
+    // (the haze towards the sun: the same as on the land, look.js)
+    if (u.uFogSun) {
+      const k = Math.max(s.sunC.r, s.sunC.g, s.sunC.b, 1e-3), on = Math.min(1, s.sunI * 0.5 * k);
+      u.uFogSun.value.setRGB(Math.sqrt(s.sunC.r / k), Math.sqrt(s.sunC.g / k), Math.sqrt(s.sunC.b / k), THREE.LinearSRGBColorSpace).lerp(fogOut, 1 - on);
+      this.cloudLight(u, s);
+    }
     u.uFogMix.value = 1;
     this.renderer.toneMappingExposure = s.exp;
 
     this.sun.color.copy(s.sunC);
-    RIM.color.value.copy(s.sunC).lerp(C('#bcd4ff'), 0.35).multiplyScalar(0.55);
-    this.sun.intensity = s.sunI * (1 - inCloud * 0.5);
+    RIM.color.value.copy(s.sunC).lerp(RIMSKY, 0.35).multiplyScalar(0.55);
+    this.sun.intensity = s.sunI * LOOK.key * (1 - inCloud * 0.5);
     this.hemi.intensity = 0.25 + inCloud * 0.4;
-    this.scene.environmentIntensity = s.env;
+    // (behind the windows: more lamps on the lower the sun, less daylight in the rooms)
+    if (s.elev !== undefined) ROOMS.value.set(0.62 - 0.46 * smooth(3, 34, s.elev), 0.12 + 0.3 * smooth(0, 30, s.elev));
+    this.scene.environmentIntensity = s.env * LOOK.fill;
     // nearest pre-baked environment
     let best = 0;
     const keys = this.keys;
@@ -913,8 +908,8 @@ export class RealWorld {
     if (best !== this.envIndex) { this.envIndex = best; this.scene.environment = this.envs ? this.envs[best] : null; }
 
     // clouds take the sun's colour
-    const lit = s.sunC.clone().lerp(C('#ffffff'), 0.55);
-    const shade = s.fogC.clone().multiplyScalar(0.82);
+    const lit = tmpA.copy(s.sunC).lerp(WHITE, 0.55);
+    const shade = tmpB.copy(s.fogC).multiplyScalar(0.82);
     for (const l of this.cloudLayers || []) {
       const cu = l.material.uniforms;
       cu.uLit.value.copy(lit).multiplyScalar(1.6);

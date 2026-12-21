@@ -613,7 +613,7 @@ export function buildSkyDome(scene) {
   const sky = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat);
   sky.scale.setScalar(1000);
   sky.frustumCulled = false;
-  sky.renderOrder = -10;
+  sky.renderOrder = 50;   // after everything solid: only the pixels nothing covers
   scene.add(sky);
   return sky;
 }

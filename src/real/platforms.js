@@ -12,6 +12,59 @@ const CONTAINERS = ['9c2a1c', '1d4c82', '2c6838', 'c06a18', '6b6f73', '83204a', 
 // Platforms get a soft rim light so their outline reads against any background.
 export const RIM = { color: { value: new THREE.Color(1, 0.95, 0.85) }, strength: { value: 0.45 } };
 
+// Rooms behind the windows of the facades: x the share of them with a light on
+// (by the hour of the day), y the daylight that falls in
+export const ROOMS = { value: new THREE.Vector2(0.2, 0.3) };
+// each facade's windows: rooms in one repeat of the texture, and their size in metres
+const BAYS = { glassFacade: [3, 1, 2.0, 3.6], brickFacade: [2, 1, 2.5, 3.2], panelFacade: [2, 1, 3.0, 2.9] };
+/**
+ * Glass with a room behind it: where the ray from the eye goes in at a window
+ * it is followed to the back, a side, the ceiling or the floor of a box as big
+ * as the bay. No geometry and no texture, only for the pixels of the glass.
+ * tint: 0..1, how much the glass itself mirrors
+ */
+export function facadeRooms(sh, base, { mask = 'sampledDiffuseColor.a', uv = 'vMapUv' } = {}) {
+  const [nu, nv, w, h] = BAYS[base], curtain = base !== 'glassFacade';
+  sh.uniforms.uRooms = ROOMS;
+  sh.fragmentShader = `uniform vec2 uRooms;
+float rh(vec2 p) { p = fract(p * vec2(0.3183, 0.3678) + 0.1); p += dot(p, p.yx + 19.19) * 1.7; return fract((p.x + p.y) * p.x * 43.7); }
+` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  float glassK = ${mask};
+  if (glassK > 0.03) {
+    vec2 cell = ${uv} * vec2(${nu.toFixed(1)}, ${nv.toFixed(1)}), id = floor(cell), f = fract(cell);
+    vec3 ray = -normalize(vViewPosition);
+    vec3 d = vec3(dot(ray, normalize(tbn[0])), dot(ray, normalize(tbn[1])), max(0.05, -dot(ray, nonPerturbedNormal)));
+    vec3 size = vec3(${w.toFixed(2)}, ${h.toFixed(2)}, 3.4), p = vec3(f * size.xy, 0.0);
+    float r0 = rh(id + 0.5), r1 = rh(id.yx + 7.3), r2 = rh(id + 21.7), lit = step(1.0 - uRooms.x, r0);
+    vec3 ta = (mix(vec3(0.0), size, step(0.0, d)) - p) / (d + sign(d) * 1e-4);
+    float t = min(ta.x, min(ta.y, ta.z));
+    vec3 q = p + d * t;
+    // walls, a floor, a ceiling with a lamp in it; things standing against the back
+    vec3 wall = mix(vec3(0.62, 0.55, 0.45), mix(vec3(0.42, 0.52, 0.55), vec3(0.62, 0.40, 0.32), step(0.6, r1)), step(0.45, r1)), col = wall;
+    if (t == ta.y) col = d.y > 0.0 ? vec3(0.7) + vec3(2.2) * lit * smoothstep(0.5, 0.35, length(q.xz - vec2(size.x * 0.5, 1.5))) : vec3(0.26, 0.17, 0.11);
+    else if (t == ta.z) {
+      float px = q.x / size.x, top = 0.9 + 1.1 * step(0.5, r2);
+      col = mix(col, vec3(0.16, 0.11, 0.08), step(abs(px - 0.25 - 0.5 * r1), 0.17) * step(q.y, top));                               // a cupboard
+      col = mix(col, mix(vec3(0.7, 0.6, 0.35), vec3(0.2, 0.35, 0.5), r2), step(abs(px - 0.75 + 0.5 * r1), 0.1) * step(abs(q.y - 1.75), 0.24));   // a picture
+    }
+    float deep = 1.0 - 0.75 * clamp(q.z / size.z, 0.0, 1.0);
+    vec3 lamp = mix(vec3(1.0, 0.74, 0.42), vec3(0.85, 0.92, 1.0), step(0.72, r2));
+    vec3 room = col * (lit * lamp * (0.85 + 0.5 * r1) * (0.55 + 0.45 * q.y / size.y) + uRooms.y * deep * 0.55);
+    // curtains at the sides, or a blind let down part of the way
+    ${curtain ? `float cw = 0.1 + 0.16 * r2 * step(0.35, r1), cx = min(f.x, 1.0 - f.x) - ${(base === 'brickFacade' ? 0.29 : 0.23).toFixed(2)};
+    float cur = step(cx, cw) * step(0.25, r2), fold = 0.72 + 0.28 * sin(f.x * 150.0 + r0 * 9.0);` : `float down = 0.98 - 0.6 * r2 * step(0.55, r1);
+    float cur = step(down, f.y), fold = 0.72 + 0.28 * sin(f.y * 260.0);`}
+    vec3 cloth = mix(vec3(0.72, 0.68, 0.6), mix(vec3(0.55, 0.28, 0.22), vec3(0.3, 0.42, 0.5), step(0.5, r0)), step(${curtain ? '0.6' : '2.0'}, r2));
+    room = mix(room, cloth * fold * (uRooms.y * 0.85 + lit * lamp * 0.5), cur);
+    totalEmissiveRadiance += room * glassK;
+    // the pane over it mirrors the sky, more of it at a flat angle
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${base === 'glassFacade' ? '0.30, 0.34, 0.37' : '0.13, 0.145, 0.155'}), glassK);
+    metalnessFactor = mix(metalnessFactor, 1.0, glassK);
+    roughnessFactor = mix(roughnessFactor, 0.045, glassK);
+    normal = normalize(mix(normal, nonPerturbedNormal + (vec3(rh(id + 3.1), rh(id + 4.7), rh(id + 6.2)) - 0.5) * 0.02, glassK));
+  }`);
+}
+
 // Material keys: "base", "base:paint" (tint through the paint mask) and
 // "base:paint:mul" / "base::mul" (whole albedo multiplied by a colour).
 // "gold" is a polished brass trim.
@@ -51,8 +104,9 @@ export class MaterialLib {
           '#include <opaque_fragment>');
       }
       sh.fragmentShader = fs;
+      if (BAYS[base]) facadeRooms(sh, base);
     };
-    m.customProgramCacheKey = () => (base === 'gold' ? 'gold' : paint ? 'real-paint' : 'real-plain') + (rim ? '-rim' : '');
+    m.customProgramCacheKey = () => (base === 'gold' ? 'gold' : paint ? 'real-paint' : 'real-plain') + (rim ? '-rim' : '') + (BAYS[base] ? '-' + base : '');
     this.cache.set(ck, m);
     return m;
   }

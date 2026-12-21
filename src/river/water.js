@@ -5,107 +5,109 @@
 import * as THREE from 'three';
 import { PLAN, RS } from './course.js';
 import { glowTexture } from '../real/RealWorld.js';
+import { fxTexture } from '../real/fxTextures.js';
 
 const TAU = Math.PI * 2;
-
-const NOISE = /* glsl */`
-float wh21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float wnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-  return mix(mix(wh21(i), wh21(i+vec2(1,0)), f.x), mix(wh21(i+vec2(0,1)), wh21(i+vec2(1,1)), f.x), f.y); }
-`;
 
 // inverse of smoothstep on [0, 1]
 const invSmooth = (y) => 0.5 - Math.sin(Math.asin(1 - 2 * Math.max(0, Math.min(1, y))) / 3);
 
-export function waterMaterial(uTime) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.11, metalness: 0, transparent: true, depthWrite: false });
+/** water that flows: aFlow (the way it runs x, z; how fast; how steep), aRiver (across, along, depth) */
+export function waterMaterial(uTime, renderer) {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.07, metalness: 0, transparent: true, depthWrite: false });
+  const tWater = { value: fxTexture(renderer, 'water') };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uTime;
-    sh.uniforms.uDeep = { value: new THREE.Color(0x0b2a2c) };
-    sh.uniforms.uShallow = { value: new THREE.Color(0x3d6e62) };
+    sh.uniforms.tWater = tWater;
+    sh.uniforms.uDeep = { value: new THREE.Color(0x0a3036) };
+    sh.uniforms.uShallow = { value: new THREE.Color(0x4a8a78) };
     sh.vertexShader = `attribute vec4 aFlow;
 attribute vec3 aRiver;
 varying vec4 vFlow;
 varying vec3 vRiver;
+varying vec2 vWxz;
 ` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-  vFlow = aFlow; vRiver = aRiver;`);
+  vFlow = aFlow; vRiver = aRiver; vWxz = (modelMatrix * vec4(position, 1.0)).xz;`);
     sh.fragmentShader = `uniform float uTime;
 uniform vec3 uDeep, uShallow;
+uniform sampler2D tWater;
 varying vec4 vFlow;
 varying vec3 vRiver;
-${NOISE}
+varying vec2 vWxz;
 ` + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
-  // river frame: T upstream, N to the left bank
-  vec2 Tw = -normalize(vFlow.xy + 1e-5);
-  vec2 Nw = vec2(-Tw.y, Tw.x);
-  float sp = vFlow.z, steep = vFlow.w, depth = vRiver.z;
-  float d = vRiver.x, s = vRiver.y + uTime * sp;
-  // ripples: two soft waves running with the current and two layers of
-  // drifting noise (no regular pattern); calmer on the lake than in the rapids
-  float amp = 0.5 + 0.5 * clamp(sp / 2.6, 0.0, 1.0);
-  float gd = 0.0, gs = 0.0;
-  { float a = 0.022, kd = 0.7, ks = 1.3; float c = cos(kd * d + ks * s + 1.3); gd += a * kd * c; gs += a * ks * c; }
-  { float a = 0.015, kd = -1.3, ks = 1.9; float c = cos(kd * d + ks * s + 4.1 + uTime * 0.5); gd += a * kd * c; gs += a * ks * c; }
-  float e = 0.2;
-  vec2 q = vec2(d * 0.8 + 0.3 * sin(s * 0.21), s * 0.55);
-  float n0 = wnoise(q), nx = wnoise(q + vec2(e, 0.0)), ny = wnoise(q + vec2(0.0, e));
-  gd += (nx - n0) / e * 0.08 * 0.8; gs += (ny - n0) / e * 0.08 * 0.55;
-  vec2 q2 = vec2(d * 2.1 + 5.0, (vRiver.y + uTime * sp * 1.3) * 1.6 - uTime * 0.15);
-  n0 = wnoise(q2); nx = wnoise(q2 + vec2(e, 0.0)); ny = wnoise(q2 + vec2(0.0, e));
-  gd += (nx - n0) / e * 0.035 * 2.1; gs += (ny - n0) / e * 0.035 * 1.6;
-  gd *= amp; gs *= amp;
-  vec3 nW = normalize(vec3(0.0, 1.0, 0.0) - vec3(Nw.x, 0.0, Nw.y) * gd - vec3(Tw.x, 0.0, Tw.y) * gs);
-  // foam: on steps, in fast water, along the shore
-  vec2 fq = vec2(d * 2.2, s * 1.1);
-  float fn = wnoise(fq) * 0.6 + wnoise(fq * 2.7 + 3.1) * 0.4;
-  float streak = wnoise(vec2(d * 3.5, s * 0.35 + uTime * sp * 0.3));
-  // over a weir or a cascade: a sheet of water in streaks running down
+  vec2 fl = normalize(vFlow.xy + 1e-5);
+  float sp = vFlow.z, steep = vFlow.w, depth = vRiver.z, dist = length(vViewPosition);
+  // the surface is carried along with the current for a while and then starts
+  // again from its place, two such pictures taking turns (so it never drags out)
+  float per = 3.2 / (0.6 + sp), t0 = uTime / per, a0 = fract(t0), a1 = fract(t0 + 0.5);
+  float mixA = abs(a0 * 2.0 - 1.0);
+  vec2 run = fl * sp * per * 0.6, p = vWxz;
+  vec2 o0 = vec2(floor(t0) * 0.137, floor(t0) * 0.071), o1 = vec2(floor(t0 + 0.5) * 0.113, floor(t0 + 0.5) * 0.193) + 0.5;
+  vec4 w0 = texture2D(tWater, (p - run * (a0 - 0.5)) * 0.16 + o0), w1 = texture2D(tWater, (p - run * (a1 - 0.5)) * 0.16 + o1);
+  vec4 ww = mix(w0, w1, mixA);
+  // fine ripples of the breeze over it, and a long slow swell
+  vec4 rip = texture2D(tWater, p * 0.47 + vec2(uTime * 0.021, -uTime * 0.017)), swell = texture2D(tWater, p.yx * 0.031 - uTime * 0.006);
+  float fast = clamp(sp / 2.6, 0.0, 1.0), nearK = 1.0 / (1.0 + dist * 0.03);
+  vec2 sl = (ww.xy - 0.5) * (0.24 + 0.7 * fast) + (rip.xy - 0.5) * 0.2 + (swell.xy - 0.5) * 0.16;
+  sl *= nearK;
+  vec3 nW = normalize(vec3(-sl.x, 1.0, -sl.y));
+  // foam: in fast water, on the steps, along the shore
+  float web = ww.z, soft = swell.w;
   float pour = smoothstep(0.25, 0.7, steep);
-  float fall = wnoise(vec2(d * 3.2, vRiver.y * 0.8 - uTime * 2.2)) * 0.65 + wnoise(vec2(d * 9.0 + 2.0, vRiver.y * 2.0 - uTime * 3.4)) * 0.35;
-  float foam = pour * smoothstep(0.3, 0.75, fall + 0.12);
-  foam = max(foam, smoothstep(0.55, 0.9, streak * fn + clamp(sp - 1.6, 0.0, 2.0) * 0.18) * 0.8);
-  foam = max(foam, smoothstep(0.22, 0.0, depth) * smoothstep(0.35, 0.7, fn) * 0.7);
-  float k = 1.0 - exp(-depth * 0.65);
+  vec2 fallUv = vec2(vRiver.x * 0.22, vRiver.y * 0.09 - uTime * 0.42);
+  float fall = pour > 0.0 ? texture2D(tWater, fallUv).w * 0.6 + texture2D(tWater, fallUv * vec2(2.7, 1.9) + 0.3).w * 0.55 : 0.0;
+  float foam = pour * smoothstep(0.4, 0.72, fall);
+  foam = max(foam, smoothstep(0.35, 0.95, web + fast * 0.55 + (soft - 0.5) * 0.9 - 0.35) * smoothstep(0.9, 2.2, sp) * 0.85);
+  float lap = 0.1 + 0.05 * sin(uTime * 0.9 + soft * 14.0);
+  foam = max(foam, smoothstep(lap + 0.12, lap - 0.04, depth) * smoothstep(0.15, 0.6, web + rip.z * 0.4) * 0.75);
+  // colour by the depth; the light plays on the bed where it is shallow
+  float k = 1.0 - exp(-depth * 0.75);
   vec3 col = mix(uShallow, uDeep, k);
-  col = mix(col, vec3(0.92, 0.95, 0.96), foam);
+  float caus = pow(clamp(ww.z * 0.7 + rip.z * 0.6, 0.0, 1.0), 2.0) * exp(-depth * 1.6) * nearK;
+  col += vec3(0.32, 0.4, 0.3) * caus;
+  col = mix(col, vec3(0.5, 0.7, 0.7), pour * (1.0 - foam) * 0.6);
+  col = mix(col, vec3(0.9, 0.95, 0.96), foam);
   diffuseColor.rgb = col;
-  col = mix(col, vec3(0.55, 0.72, 0.72), pour * (1.0 - foam) * 0.6);
-  diffuseColor.a = clamp(mix(0.12, 0.93, 1.0 - exp(-depth * 1.4)) + foam * 0.7, 0.0, 1.0) * smoothstep(-0.02, 0.06, depth);
+  diffuseColor.a = clamp(mix(0.16, 0.94, 1.0 - exp(-depth * 1.25)) + foam * 0.7 + caus * 0.3, 0.0, 1.0) * smoothstep(-0.02, 0.07, depth);
   diffuseColor.a = mix(diffuseColor.a, 0.62 + 0.33 * foam, pour);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-  normal = normalize((viewMatrix * vec4(normalize(mix(nW, vec3(0.0, 1.0, 0.0), foam * 0.6)), 0.0)).xyz);`)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(roughness, 0.75, foam);`);
+  normal = normalize((viewMatrix * vec4(normalize(mix(nW, vec3(0.0, 1.0, 0.0), foam * 0.5)), 0.0)).xyz);`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(roughness + 0.12 * smoothstep(30.0, 200.0, dist), 0.75, foam);`)
+      // what it mirrors at a flat angle hides the bed
+      .replace('#include <opaque_fragment>', `{ float fr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0); diffuseColor.a = mix(diffuseColor.a, 1.0, fr * 0.8 * smoothstep(-0.02, 0.07, depth)); }
+#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'river-water';
+  m.customProgramCacheKey = () => 'river-water2';
   return m;
 }
 
 // falling water: streaks running down, foam at the foot; uv = (across, depth below the lip)
-export function curtainMaterial(uTime, drop, half) {
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  const uDrop = { value: drop }, uHalf = { value: half };
+export function curtainMaterial(uTime, drop, half, renderer) {
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const uDrop = { value: drop }, uHalf = { value: half }, tWater = { value: fxTexture(renderer, 'water') };
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = uTime; sh.uniforms.uDrop = uDrop; sh.uniforms.uHalf = uHalf;
+    sh.uniforms.uTime = uTime; sh.uniforms.uDrop = uDrop; sh.uniforms.uHalf = uHalf; sh.uniforms.tWater = tWater;
     sh.vertexShader = 'varying vec2 vFall;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFall = uv;');
     sh.fragmentShader = `uniform float uTime, uDrop, uHalf;
+uniform sampler2D tWater;
 varying vec2 vFall;
-${NOISE}
 ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
   float d = vFall.x, y = vFall.y;
-  float speed = 4.0 + y * 0.35;
-  float st = wnoise(vec2(d * 2.6, y * 0.25 - uTime * speed * 0.25));
-  float st2 = wnoise(vec2(d * 7.0 + 3.0, y * 0.6 - uTime * speed * 0.6));
-  float body = 0.5 + 0.35 * st + 0.25 * st2;
-  float edge = smoothstep(uHalf, uHalf - min(1.4, uHalf * 0.5), abs(d));
+  // it falls faster the further it falls: the time since the lip runs along it
+  float T = sqrt(max(0.0, y) + 0.3) * 0.45;
+  vec4 s0 = texture2D(tWater, vec2(d * 0.11, T * 0.9 - uTime * 0.42)), s1 = texture2D(tWater, vec2(d * 0.31 + 0.4, T * 1.7 - uTime * 0.77)), s2 = texture2D(tWater, vec2(d * 0.93 + 0.1, T * 2.4 - uTime * 1.1));
+  float body = 0.12 + 0.42 * s0.w + 0.4 * s1.w + 0.3 * s2.w + 0.3 * s1.z;
+  float edge = smoothstep(uHalf, uHalf - min(1.4, uHalf * 0.5), abs(d) + (s1.w - 0.5) * min(1.2, uHalf * 0.4));
   float foot = smoothstep(uDrop - min(5.0, uDrop * 0.3), uDrop, y);
   float lip = smoothstep(0.8, 0.0, y);
-  vec3 col = mix(vec3(0.55, 0.68, 0.7), vec3(0.95, 0.97, 0.98), clamp(body * 0.8 + foot * 0.6 + lip * 0.3, 0.0, 1.0));
-  diffuseColor.rgb = col;
-  diffuseColor.a = clamp(body * 0.85 + foot * 0.4 - (1.0 - edge) * 0.8, 0.0, 0.95) * edge;
-  if (!gl_FrontFacing) { diffuseColor.rgb *= 0.62; diffuseColor.a *= 0.72; }`);
+  float w = clamp((body - 0.42) * 2.1 + foot * 0.6 + lip * 0.25, 0.0, 1.0);
+  diffuseColor.rgb = mix(vec3(0.42, 0.6, 0.64), vec3(0.96, 0.98, 1.0), w);
+  diffuseColor.a = clamp(0.38 + w * 0.65 + foot * 0.3 - (1.0 - edge) * 0.8, 0.0, 0.96) * edge;
+  if (!gl_FrontFacing) { diffuseColor.rgb *= 0.62; diffuseColor.a *= 0.72; }`)
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4((s1.x - 0.5) * 0.9, 0.25, (s2.y - 0.5) * 0.9, 0.0)).xyz);');
   };
-  mat.customProgramCacheKey = () => 'river-falls';
+  mat.customProgramCacheKey = () => 'river-falls2';
   return mat;
 }
 
@@ -174,9 +176,10 @@ export function flowSpeed(s) {
 }
 
 export class RiverWater {
-  constructor(scene, course, depthAt, quality) {
+  constructor(scene, course, depthAt, quality, renderer) {
+    this.renderer = renderer;
     this.uTime = { value: 0 };
-    const mat = waterMaterial(this.uTime);
+    const mat = waterMaterial(this.uTime, renderer);
     this.material = mat;
     const P = PLAN;
     const WP = course.Wd(P.FALL - 2), Hollow = 13.5, hollowEnd = P.FALL + P.RECESS + 1.9;
@@ -235,7 +238,7 @@ export class RiverWater {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const mat = curtainMaterial(this.uTime, drop, half);
+    const mat = curtainMaterial(this.uTime, drop, half, this.renderer);
     const curtain = new THREE.Mesh(g, mat);
     curtain.renderOrder = 2;
     scene.add(curtain);
@@ -245,19 +248,19 @@ export class RiverWater {
     const fg = new THREE.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2);
     const fmat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: true,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: { value: 0 }, tWater: { value: fxTexture(this.renderer, 'water') } },
       vertexShader: `varying vec2 vUv;
 #include <fog_pars_vertex>
 void main(){ vUv = uv; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
 #include <fog_vertex>
 }`,
-      fragmentShader: `uniform float uTime; varying vec2 vUv;
-${NOISE}
+      fragmentShader: `uniform float uTime; uniform sampler2D tWater; varying vec2 vUv;
 #include <fog_pars_fragment>
 void main(){
   vec2 p = (vUv - 0.5) * vec2(2.0, 2.0);
   float r = length(p * vec2(1.0, 1.6));
-  float n = wnoise(vUv * vec2(14.0, 6.0) + vec2(0.0, uTime * 0.9)) * 0.6 + wnoise(vUv * vec2(31.0, 13.0) - vec2(uTime * 0.4, uTime * 1.3)) * 0.4;
+  vec4 q0 = texture2D(tWater, vUv * vec2(2.3, 1.0) + vec2(0.0, uTime * 0.15)), q1 = texture2D(tWater, vUv * vec2(5.1, 2.2) - vec2(uTime * 0.07, uTime * 0.21));
+  float n = q0.w * 0.45 + q1.w * 0.35 + q0.z * 0.3 + q1.z * 0.2;
   float a = smoothstep(1.0, 0.25, r) * smoothstep(0.25, 0.7, n + 0.35 * (1.0 - r));
   gl_FragColor = vec4(vec3(0.93, 0.96, 0.97), a * 0.9);
   #include <tonemapping_fragment>
@@ -345,17 +348,17 @@ void main(){
   ringMaterial() {
     return new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: true,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 } }]),
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: { value: 0 }, tWater: { value: fxTexture(this.renderer, 'water') } },
       vertexShader: `attribute vec2 aUp; varying vec2 vUv; varying vec2 vUp;
 #include <fog_pars_vertex>
 void main(){ vUv = uv; vUp = aUp; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
 #include <fog_vertex>
 }`,
-      fragmentShader: `uniform float uTime; varying vec2 vUv; varying vec2 vUp;
-${NOISE}
+      fragmentShader: `uniform float uTime; uniform sampler2D tWater; varying vec2 vUv; varying vec2 vUp;
 #include <fog_pars_fragment>
 void main(){
-  float n = wnoise(vec2(vUv.y * 40.0, vUv.x * 3.0 - uTime * (0.6 + vUp.y))) * 0.65 + wnoise(vec2(vUv.y * 90.0 + 7.0, vUv.x * 5.0 + uTime * 0.5)) * 0.35;
+  vec4 q0 = texture2D(tWater, vec2(vUv.y * 6.0, vUv.x * 0.5 - uTime * (0.1 + vUp.y * 0.16))), q1 = texture2D(tWater, vec2(vUv.y * 15.0, vUv.x * 0.8 + uTime * 0.08));
+  float n = q0.w * 0.45 + q1.w * 0.3 + q0.z * 0.4;
   float a = (1.0 - vUv.x) * (1.0 - vUv.x) * smoothstep(0.3, 0.75, n + 0.25 * vUp.x * (0.4 + vUp.y));
   a *= 0.55 + 0.45 * clamp(vUp.y, 0.0, 1.0);
   gl_FragColor = vec4(vec3(0.94, 0.96, 0.97), a * 0.85);

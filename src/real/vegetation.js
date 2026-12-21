@@ -1,16 +1,26 @@
-// Trees, bushes, hedges, flower beds and grass for the city. Everything is
-// instanced (a handful of draw calls for thousands of plants) and shares one
-// foliage material: per-vertex shading (darker under the crown), a colour per
-// plant, and a gentle sway in the wind.
+// Trees, bushes, hedges, flower beds and grass. Everything is instanced (a
+// handful of draw calls for thousands of plants) and shares one foliage
+// material and one picture (leafAtlas.js). A crown is a dark heart with leaf
+// clusters all over it: cards cut out by the picture's alpha, lit as the round
+// crown they lie on, so the light runs softly over the whole tree. Colour per
+// plant, a gentle sway in the wind.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { leafAtlas, tileUV, TILE } from './leafAtlas.js';
+import { mulberry32 } from '../rng.js';
 
-const TRUNK = new THREE.Color(0.3, 0.21, 0.14);
+const TRUNK = new THREE.Color(0.34, 0.25, 0.17);
+const PLAIN = tileUV(TILE.plain, 0.5, 0.5);
 
-// paint a part: colour per vertex and the "is leaf" flag
+// paint a part: colour per vertex and the "is leaf" flag (its place in the
+// picture: its own if it has one (userData.tiled), else the plain tile)
 export function paint(g, leaf, shade) {
-  g.deleteAttribute('uv');
   const p = g.attributes.position, n = p.count;
+  if (!g.userData.tiled) {
+    const uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { uv[i * 2] = PLAIN[0]; uv[i * 2 + 1] = PLAIN[1]; }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
   const col = new Float32Array(n * 3), lf = new Float32Array(n).fill(leaf);
   g.computeBoundingBox();
   const y0 = g.boundingBox.min.y, y1 = g.boundingBox.max.y;
@@ -30,7 +40,7 @@ export function paint(g, leaf, shade) {
 }
 export const crownShade = (h) => 0.45 + 0.6 * Math.pow(h, 0.8);
 
-// a lumpy, smooth-shaded ball of leaves
+// a lumpy, smooth-shaded ball
 export function blob(detail, sx, sy, sz, seed, x = 0, y = 0, z = 0) {
   let g = new THREE.IcosahedronGeometry(1, detail);
   g.deleteAttribute('uv'); g.deleteAttribute('normal');
@@ -44,173 +54,225 @@ export function blob(detail, sx, sy, sz, seed, x = 0, y = 0, z = 0) {
   g.computeVertexNormals();
   return g;
 }
+
+// Flat cards with a tile of the picture on each, as one geometry. Each card:
+// { c: centre, u, v: half axes (vectors), n: the normals of its four corners or one, k: brightness, t: tile, warm }
+export function cards(list, tile) {
+  const n = list.length, pos = new Float32Array(n * 12), nor = new Float32Array(n * 12), uv = new Float32Array(n * 8), col = new Float32Array(n * 12), lf = new Float32Array(n * 4).fill(1), idx = [];
+  list.forEach((q, i) => {
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], j) => {
+      const o = (i * 4 + j) * 3;
+      pos[o] = q.c[0] + q.u[0] * a + q.v[0] * b; pos[o + 1] = q.c[1] + q.u[1] * a + q.v[1] * b; pos[o + 2] = q.c[2] + q.u[2] * a + q.v[2] * b;
+      const N = Array.isArray(q.n[0]) ? q.n[j] : q.n;
+      nor.set(N, o);
+      const w = q.warm || 0, k = Array.isArray(q.k) ? q.k[j] : q.k;
+      col[o] = k * (1 + w); col[o + 1] = k; col[o + 2] = k * (1 - w);
+      uv.set(tileUV(q.t === undefined ? tile : q.t, (a * (q.flip ? -1 : 1) + 1) / 2, (b + 1) / 2), (i * 4 + j) * 2);
+    });
+    const o = i * 4;
+    idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aLeaf', new THREE.BufferAttribute(lf, 1));
+  g.setIndex(idx);
+  return g;
+}
+const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+// How many clusters lie on a crown (the graphics quality; set by Forest)
+let DENS = 1;
+/** a crown of leaves: a dark heart and n clusters of leaves over it */
+export function leafy(n, sx, sy, sz, seed, x = 0, y = 0, z = 0, { shade = crownShade, tile = TILE.leaves, size = 0.98, lo = false, low = -0.72 } = {}) {
+  const rnd = mulberry32(Math.round(seed * 1013) + 7);
+  const heart = paint(blob(lo ? 0 : n > 14 ? 1 : 0, sx * 0.8, sy * 0.8, sz * 0.8, seed, x, y, z), 1, (h) => (lo ? 0.62 : 0.4) * shade(h));
+  const N = Math.max(6, Math.round(n * DENS)), out = [], m = Math.min(sx, sz), hh = Math.min(sy, m);
+  for (let i = 0; i < N; i++) {
+    // spread evenly over the ball (few underneath)
+    const Y = 1 - (1 - low) * (i + 0.5) / N, r = Math.sqrt(1 - Y * Y), a = i * 2.39996 + seed + rnd() * 0.5;
+    const d = [Math.cos(a) * r, Y, Math.sin(a) * r];
+    const along = i % 4 === 3;                      // most lie on the crown, some stand out of it
+    const q = along ? norm(cross(d, [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5])) : norm([d[0] + (rnd() - 0.5) * 0.95, d[1] + (rnd() - 0.5) * 0.95, d[2] + (rnd() - 0.5) * 0.95]);
+    let t = along ? cross(d, q) : cross(q, [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]);
+    t = norm(t);
+    const b = cross(q, t), s = (0.5 * (m + hh)) * size * (0.52 + rnd() * 0.2), rr = 0.86 + rnd() * 0.12;
+    const c = [x + d[0] * sx * rr, y + d[1] * sy * rr, z + d[2] * sz * rr];
+    const u = t.map((v) => v * s), v = b.map((w) => w * s);
+    const N4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([e, f]) => {
+      const p = [c[0] + u[0] * e + v[0] * f - x, c[1] + u[1] * e + v[1] * f - y, c[2] + u[2] * e + v[2] * f - z];
+      return norm([p[0] / sx, p[1] / sy + 0.22, p[2] / sz]);
+    });
+    const k = shade(Math.min(1, Math.max(0, (d[1] + 1) / 2))) * (0.86 + rnd() * 0.3) * 1.12;
+    out.push({ c, u, v, n: N4, k, flip: rnd() < 0.5, warm: (rnd() - 0.4) * 0.22 });
+  }
+  return join([heart, cards(out, tile)]);
+}
 export function trunk(r0, r1, h, seg = 7) {
   const g = new THREE.CylinderGeometry(r1, r0, h, seg, 1, true).translate(0, h / 2, 0);
   g.computeVertexNormals();
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, ...tileUV(TILE.bark, uv.getX(i), uv.getY(i)));
+  g.userData.tiled = true;
   return g;
 }
 export function join(parts) {
   const g = mergeGeometries(parts.map((p) => (p.index ? p : mergeVertices(p))));
   return g;
 }
+/** tufts of a tile standing in a circle: n cards through the middle */
+function tufts(n, w, h, tile, lean = 0, y0 = 0) {
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const a = k * Math.PI / n + 0.3, c = Math.cos(a), s = Math.sin(a), lx = -s * lean * (k % 2 ? 1 : -1), lz = c * lean * (k % 2 ? 1 : -1);
+    out.push({ c: [lx * 0.5, y0 + h / 2, lz * 0.5], u: [c * w / 2, 0, s * w / 2], v: [lx * 0.5, h / 2, lz * 0.5], n: [0, 1, 0], k: [0.62, 0.62, 1.05, 1.05], flip: k % 2 === 1 });
+  }
+  return cards(out, tile);
+}
 
 // species: built once at unit scale, base at y = 0
 function species() {
   const S = {};
+  const L = leafy, opt = (o) => o;
   // broad-leaved tree, three overlapping crowns
   S.oak = join([
-    paint(trunk(0.17, 0.11, 3.3), 0),
-    paint(blob(1, 1.55, 1.25, 1.55, 1.3, 0, 3.6, 0), 1, crownShade),
-    paint(blob(1, 1.15, 1.0, 1.15, 2.9, 0.75, 4.5, 0.3), 1, crownShade),
-    paint(blob(1, 1.1, 0.95, 1.1, 4.7, -0.6, 4.3, -0.5), 1, crownShade),
+    paint(trunk(0.19, 0.1, 3.3), 0),
+    L(22, 1.5, 1.2, 1.5, 1.3, 0, 3.6, 0),
+    L(16, 1.12, 0.98, 1.12, 2.9, 0.75, 4.5, 0.3),
+    L(16, 1.08, 0.94, 1.08, 4.7, -0.6, 4.3, -0.5),
   ]);
   // simpler broad-leaved tree for streets and far parks
   S.street = join([
-    paint(trunk(0.14, 0.1, 2.8, 6), 0),
-    paint(blob(1, 1.35, 1.25, 1.35, 3.3, 0, 3.6, 0), 1, crownShade),
+    paint(trunk(0.14, 0.09, 2.8, 6), 0),
+    L(26, 1.35, 1.25, 1.35, 3.3, 0, 3.6, 0),
   ]);
-  // conifer: stacked cones
-  const cones = [];
-  for (let k = 0; k < 3; k++) {
-    const r = 1.55 - k * 0.42, h = 2.2 - k * 0.3, y = 1.3 + k * 1.15;
-    const c = new THREE.ConeGeometry(r, h, 9, 1, true).translate(0, y + h / 2, 0);
-    c.computeVertexNormals();
-    cones.push(paint(c, 1, (hh) => 0.5 + 0.5 * hh));
-  }
-  S.pine = join([paint(trunk(0.15, 0.08, 1.6, 6), 0), ...cones]);
-  // far versions: a few dozen triangles each
-  S.treeLo = join([paint(trunk(0.15, 0.1, 2.8, 4), 0), paint(blob(0, 1.45, 1.3, 1.45, 6.2, 0, 3.6, 0), 1, crownShade)]);
-  const lc = [];
-  for (let k = 0; k < 2; k++) {
-    const c = new THREE.ConeGeometry(1.5 - k * 0.55, 2.6 - k * 0.4, 6, 1, true).translate(0, 1.2 + k * 1.5 + (2.6 - k * 0.4) / 2, 0);
-    c.computeVertexNormals();
-    lc.push(paint(c, 1, (hh) => 0.5 + 0.5 * hh));
-  }
-  S.pineLo = join([paint(trunk(0.14, 0.08, 1.4, 4), 0), ...lc]);
+  S.pine = join(pineParts(7, 7, 6));
+  S.pineLo = join(pineParts(4, 5, 4));
+  // far version: a few dozen triangles
+  S.treeLo = join([paint(trunk(0.15, 0.1, 2.8, 4), 0), L(10, 1.4, 1.28, 1.4, 6.2, 0, 3.6, 0, opt({ lo: true, size: 1.3 }))]);
   // tall slim poplar
   S.poplar = join([
     paint(trunk(0.13, 0.08, 2.0, 6), 0),
-    paint(blob(1, 0.95, 2.6, 0.95, 5.1, 0, 3.9, 0), 1, crownShade),
+    L(26, 0.92, 2.55, 0.92, 5.1, 0, 3.9, 0, opt({ size: 1.15, low: -0.9 })),
   ]);
   // bushes: a round one and a cheap far one
-  S.bush = join([paint(blob(1, 1, 0.72, 1, 7.7, 0, 0.5, 0), 1, (h) => 0.5 + 0.55 * h)]);
-  S.bushLo = join([paint(blob(0, 1, 0.72, 1, 8.3, 0, 0.5, 0), 1, (h) => 0.5 + 0.55 * h)]);
+  S.bush = join([L(18, 1, 0.74, 1, 7.7, 0, 0.45, 0, opt({ shade: (h) => 0.5 + 0.55 * h, low: -0.25 }))]);
+  S.bushLo = join([L(8, 1, 0.74, 1, 8.3, 0, 0.45, 0, opt({ shade: (h) => 0.5 + 0.55 * h, low: -0.1, lo: true, size: 1.25 }))]);
   // flower bed mound: low and wide, coloured per instance
-  S.flowers = join([paint(blob(0, 1, 0.32, 1, 9.1, 0, 0.16, 0), 1, (h) => 0.55 + 0.6 * h)]);
-  // grass tuft: three crossed blades
-  const blades = [];
-  for (let k = 0; k < 3; k++) {
-    const a = k * Math.PI / 3;
-    const g = new THREE.BufferGeometry();
-    const c = Math.cos(a) * 0.09, s = Math.sin(a) * 0.09;
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-c, 0, -s, c, 0, s, c * 0.2, 0.32, s * 0.2], 3));
-    g.setIndex([0, 1, 2, 2, 1, 0]);
-    g.computeVertexNormals();
-    const n = g.attributes.normal;
-    for (let i = 0; i < 3; i++) n.setXYZ(i, 0, 1, 0); // lit like the lawn below
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2));
-    blades.push(paint(g, 1, (h) => 0.55 + 0.5 * h));
-  }
-  S.tuft = join(blades);
+  S.flowers = join([L(11, 1, 0.36, 1, 9.1, 0, 0.14, 0, opt({ shade: (h) => 0.72 + 0.5 * h, low: 0.05, tile: TILE.blossom, size: 1.15 }))]);
+  // grass tuft: crossed cards of blades
+  S.tuft = tufts(3, 0.62, 0.42, TILE.grass, 0.1);
 
   // ---- for the river
   // a crown without a trunk (trees standing in the water get their own trunks)
   S.crown = join([
-    paint(blob(1, 1.5, 1.15, 1.5, 2.1, 0, 0.9, 0), 1, crownShade),
-    paint(blob(1, 1.1, 0.95, 1.1, 3.7, 0.8, 1.6, 0.4), 1, crownShade),
-    paint(blob(1, 1.05, 0.9, 1.05, 5.3, -0.7, 1.5, -0.5), 1, crownShade),
+    L(22, 1.45, 1.12, 1.45, 2.1, 0, 0.9, 0),
+    L(16, 1.08, 0.94, 1.08, 3.7, 0.8, 1.6, 0.4),
+    L(16, 1.02, 0.88, 1.02, 5.3, -0.7, 1.5, -0.5),
   ]);
-  // weeping willow: a broad crown hanging down to the ground
+  // weeping willow: a broad crown, long tresses hanging down to the ground
+  const tress = [];
+  for (let k = 0; k < 22; k++) {
+    const a = k * 2.39996, R = 1.45 + 0.4 * ((k * 7) % 5) / 5, len = 1.0 + 0.45 * ((k * 3) % 4) / 4, c = Math.cos(a), s = Math.sin(a), w = 0.46, tw = a + Math.PI / 2 + (((k * 5) % 7) / 7 - 0.5) * 1.1;
+    tress.push({ c: [c * R, 2.7 - len, s * R], u: [Math.cos(tw) * w, 0, Math.sin(tw) * w], v: [-c * 0.12, -len, -s * 0.12], n: norm([c, 0.35, s]), k: [0.95, 0.95, 0.55, 0.55], warm: 0.03, t: TILE.frond });
+  }
   S.willow = join([
-    paint(trunk(0.2, 0.13, 2.4, 7), 0),
-    paint(blob(1, 1.9, 1.05, 1.9, 6.6, 0, 3.2, 0), 1, crownShade),
-    paint(blob(1, 1.75, 1.6, 1.75, 7.4, 0, 2.0, 0), 1, (h) => 0.45 + 0.55 * h),
+    paint(trunk(0.22, 0.13, 2.4, 7), 0),
+    L(24, 1.8, 1.0, 1.8, 6.6, 0, 3.1, 0),
+    cards(tress),
   ]);
   // the same trees far away (Forest.updateLod): the same crowns, coarser
-  // (a coarse ball is a little smaller than a fine one: made up for in its size)
-  const lob = (sx, sy, sz, seed, x, y, z) => blob(0, sx * 1.07, sy * 1.12, sz * 1.07, seed, x, y, z);
+  const lob = (n, sx, sy, sz, seed, x, y, z) => L(n, sx, sy, sz, seed, x, y, z, { lo: true, size: 1.3 });
   S.oakLo = join([
     paint(trunk(0.17, 0.11, 3.3, 4), 0),
-    paint(lob(1.55, 1.25, 1.55, 1.3, 0, 3.6, 0), 1, crownShade),
-    paint(lob(1.15, 1.0, 1.15, 2.9, 0.75, 4.5, 0.3), 1, crownShade),
-    paint(lob(1.1, 0.95, 1.1, 4.7, -0.6, 4.3, -0.5), 1, crownShade),
+    lob(8, 1.5, 1.2, 1.5, 1.3, 0, 3.6, 0), lob(6, 1.12, 0.98, 1.12, 2.9, 0.75, 4.5, 0.3), lob(6, 1.08, 0.94, 1.08, 4.7, -0.6, 4.3, -0.5),
   ]);
-  S.crownLo = join([
-    paint(lob(1.5, 1.15, 1.5, 2.1, 0, 0.9, 0), 1, crownShade),
-    paint(lob(1.1, 0.95, 1.1, 3.7, 0.8, 1.6, 0.4), 1, crownShade),
-    paint(lob(1.05, 0.9, 1.05, 5.3, -0.7, 1.5, -0.5), 1, crownShade),
-  ]);
+  S.crownLo = join([lob(8, 1.45, 1.12, 1.45, 2.1, 0, 0.9, 0), lob(6, 1.08, 0.94, 1.08, 3.7, 0.8, 1.6, 0.4), lob(6, 1.02, 0.88, 1.02, 5.3, -0.7, 1.5, -0.5)]);
   S.willowLo = join([
     paint(trunk(0.2, 0.13, 2.4, 4), 0),
-    paint(lob(1.9, 1.05, 1.9, 6.6, 0, 3.2, 0), 1, crownShade),
-    paint(lob(1.75, 1.6, 1.75, 7.4, 0, 2.0, 0), 1, (h) => 0.45 + 0.55 * h),
+    lob(8, 1.8, 1.0, 1.8, 6.6, 0, 3.1, 0),
+    cards(tress.filter((_, i) => i % 2 === 0).map((t) => ({ ...t, u: t.u.map((v) => v * 1.6) }))),
   ]);
-  S.poplarLo = join([
-    paint(trunk(0.13, 0.08, 2.0, 4), 0),
-    paint(lob(0.95, 2.6, 0.95, 5.1, 0, 3.9, 0), 1, crownShade),
-  ]);
-  S.streetLo = join([
-    paint(trunk(0.14, 0.1, 2.8, 4), 0),
-    paint(lob(1.35, 1.25, 1.35, 3.3, 0, 3.6, 0), 1, crownShade),
-  ]);
+  S.poplarLo = join([paint(trunk(0.13, 0.08, 2.0, 4), 0), lob(10, 0.92, 2.55, 0.92, 5.1, 0, 3.9, 0)]);
+  S.streetLo = join([paint(trunk(0.14, 0.1, 2.8, 4), 0), lob(10, 1.35, 1.25, 1.35, 3.3, 0, 3.6, 0)]);
   // reeds: a clump of tall thin leaves, some with a brown head
-  const reeds = [];
-  for (let k = 0; k < 9; k++) {
-    const a = k * 2.39996, r = 0.08 + 0.12 * ((k * 7) % 5) / 5;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r, h = 1.1 + ((k * 3) % 4) * 0.18, lean = 0.12 + 0.05 * (k % 3);
-    const g = new THREE.BufferGeometry();
-    const w = 0.025;
-    g.setAttribute('position', new THREE.Float32BufferAttribute([x - w, 0, z, x + w, 0, z, x + Math.cos(a) * lean, h, z + Math.sin(a) * lean], 3));
-    g.setIndex([0, 1, 2, 2, 1, 0]);
-    g.computeVertexNormals();
-    const nn = g.attributes.normal;
-    for (let i = 0; i < 3; i++) nn.setXYZ(i, 0, 1, 0);
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2));
-    reeds.push(paint(g, 1, (hh) => 0.5 + 0.55 * hh));
-    if (k % 3 === 0) {
-      const head = new THREE.CylinderGeometry(0.035, 0.035, 0.22, 5).translate(x + Math.cos(a) * lean * 0.9, h * 0.92, z + Math.sin(a) * lean * 0.9);
-      head.computeVertexNormals();
-      reeds.push(paint(head, 0));
-    }
+  const reeds = [tufts(3, 0.85, 1.5, TILE.grass, 0.24)];
+  for (let k = 0; k < 4; k++) {
+    const a = k * 2.39996, x = Math.cos(a) * 0.16, z = Math.sin(a) * 0.16, h = 1.35 + ((k * 3) % 4) * 0.12;
+    const head = new THREE.CylinderGeometry(0.035, 0.035, 0.24, 5).translate(x * 1.5, h, z * 1.5);
+    head.computeVertexNormals();
+    reeds.push(paint(head, 0));
   }
   S.reed = join(reeds);
   // fern: fronds arching out of the ground
-  const fronds = [];
-  for (let k = 0; k < 7; k++) {
-    const a = (k / 7) * Math.PI * 2;
-    const g = new THREE.BufferGeometry();
-    const c = Math.cos(a), sn = Math.sin(a);
-    const P = (u, side) => {
-      const along = u * 0.75, up = Math.sin(u * 2.4) * 0.38, half = side * 0.11 * Math.sin(u * Math.PI);
-      return [c * along - sn * half, up, sn * along + c * half];
-    };
-    const v = [];
-    for (let i = 0; i <= 4; i++) { v.push(...P(i / 4, -1), ...P(i / 4, 1)); }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-    const id = [];
-    for (let i = 0; i < 4; i++) { const q = i * 2; id.push(q, q + 1, q + 2, q + 2, q + 1, q + 3, q + 2, q + 1, q, q + 3, q + 1, q + 2); }
-    g.setIndex(id);
-    g.computeVertexNormals();
-    const nn = g.attributes.normal;
-    for (let i = 0; i < nn.count; i++) nn.setXYZ(i, 0, 1, 0);
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2));
-    fronds.push(paint(g, 1, (hh) => 0.55 + 0.5 * hh));
-  }
-  S.fern = join(fronds);
+  S.fern = join([fronds(8, 0.95, 0.42, 0.42, 0.3, TILE.frond)]);
   return S;
+}
+// boughs of needles in tiers round the trunk, drooping; a dark heart
+function pineParts(tiers, per, seg) {
+  const parts = [paint(trunk(0.15, 0.03, 4.9, seg), 0)], list = [];
+  const heart = new THREE.ConeGeometry(0.85, 3.9, 6, 1, true).translate(0, 3.05, 0);
+  heart.computeVertexNormals();
+  parts.push(paint(heart, 1, (h) => 0.3 + 0.2 * h));
+  const n = Math.max(3, Math.round(per * (0.6 + 0.4 * DENS)));
+  for (let t = 0; t < tiers; t++) {
+    const u = t / (tiers - 1), y = 1.35 + u * 3.35, R = 1.72 * (1 - u * 0.86) + 0.12, m = Math.max(3, Math.round(n * (1 - u * 0.45)));
+    for (let k = 0; k < m; k++) {
+      const a = (k + (t % 2) * 0.5) / m * Math.PI * 2 + t * 0.4, c = Math.cos(a), s = Math.sin(a), droop = 0.42 + 0.12 * ((k * 3 + t) % 3);
+      const w = R * 0.66 * (tiers < 6 ? 1.35 : 1.06), kb = 0.62 + 0.42 * u + 0.1 * ((k * 5 + t) % 4) / 4;
+      list.push({ c: [c * R * 0.5, y + 0.12 - R * droop * 0.5, s * R * 0.5], u: [-s * w, ((k % 2) - 0.5) * 0.24 * w, c * w], v: [c * R * 0.56, -R * droop * 0.56, s * R * 0.56],
+        n: norm([c * 0.75, 0.85, s * 0.75]), k: [kb * 0.62, kb * 0.62, kb, kb], warm: (k % 3 - 1) * 0.04 });
+    }
+  }
+  // the tip
+  for (const a of [0.4, 2.0]) list.push({ c: [0, 4.95, 0], u: [Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3], v: [0, 0.48, 0], n: [0, 1, 0], k: 1.05 });
+  parts.push(cards(list, TILE.needles));
+  return parts;
+}
+/** arching fronds in a ring (fern, banana): each bent in three pieces */
+export function fronds(n, len, rise, droop, wid, tile, { y0 = 0, seg = 3, k0 = 0.6, k1 = 1.05 } = {}) {
+  const pos = [], nor = [], uv = [], col = [], lf = [], idx = [];
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2 + (k % 2) * 0.35, ca = Math.cos(a), sa = Math.sin(a), L = len * (0.82 + 0.26 * ((k * 5) % 7) / 7), roll = ((k * 3) % 5 - 2) * 0.12;
+    const b0 = pos.length / 3;
+    for (let i = 0; i <= seg; i++) {
+      const u = i / seg, al = u * L, up = y0 + Math.sin(u * 2.1) * rise - u * u * droop;
+      for (const sd of [-1, 1]) {
+        const h = sd * wid * L;
+        pos.push(ca * al - sa * h, up + sd * roll * wid - Math.abs(h) * 0.12, sa * al + ca * h);
+        nor.push(ca * 0.25, 1, sa * 0.25);
+        uv.push(...tileUV(tile, (sd + 1) / 2, u));
+        const kk = k0 + (k1 - k0) * Math.min(1, u * 1.4); col.push(kk, kk, kk * 0.96); lf.push(1);
+      }
+      if (i) { const q = b0 + i * 2; idx.push(q - 2, q - 1, q, q, q - 1, q + 1); }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aLeaf', new THREE.Float32BufferAttribute(lf, 1));
+  g.setIndex(idx);
+  return g;
 }
 
 export function foliageMaterial() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0, side: THREE.FrontSide });
+  // (lit without a shine: cheaper than the full material, and leaves have little of it)
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide });
   const uTime = { value: 0 };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uTime;
-    sh.vertexShader = 'attribute float aLeaf;\nuniform float uTime;\n' + sh.vertexShader
+    sh.vertexShader = 'attribute float aLeaf;\nuniform float uTime;\nvarying float vLeaf;\n' + sh.vertexShader
       .replace('#include <color_vertex>', `
+        vLeaf = aLeaf;
         vColor = vec4(1.0);
         vColor.rgb *= color.rgb;
         #ifdef USE_INSTANCING_COLOR
-          vColor.rgb *= mix(vec3(1.0), instanceColor.rgb, aLeaf);
+          vColor.rgb *= mix(vec3(1.0), instanceColor.rgb * 1.35, aLeaf);
         #endif`)
       .replace('#include <begin_vertex>', `
         vec3 transformed = vec3(position);
@@ -219,11 +281,27 @@ export function foliageMaterial() {
         #else
           vec2 ip = vec2(0.0);
         #endif
-        float sw = aLeaf * max(0.0, position.y - 0.8) * 0.022;
-        transformed.x += sin(uTime * 1.3 + ip.x * 0.21 + position.y * 0.6) * sw;
+        float sw = aLeaf * max(0.0, position.y - 0.3) * 0.022;
+        transformed.x += sin(uTime * 1.3 + ip.x * 0.21 + position.y * 0.6) * sw + aLeaf * 0.012 * sin(uTime * 3.1 + position.x * 9.0 + position.z * 7.0);
         transformed.z += cos(uTime * 1.05 + ip.y * 0.17 + position.x * 0.6) * sw;`);
+    sh.fragmentShader = 'varying float vLeaf;\n' + sh.fragmentShader
+      // (smaller in the distance: the cut-out kept as full as near by)
+      .replace('#include <map_fragment>', `
+        vec4 sampledDiffuseColor = texture2D(map, vMapUv);
+        { vec2 dx = dFdx(vMapUv) * vec2(1024.0, 512.0), dy = dFdy(vMapUv) * vec2(1024.0, 512.0);
+          sampledDiffuseColor.a *= 1.0 + 0.22 * max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); }
+        diffuseColor *= sampledDiffuseColor;`)
+      // (a card is lit as the crown it lies on, whichever side is seen)
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;')
+      // the sun through the leaves, and round the shaded side a little
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0
+        { vec3 L = directionalLights[0].direction;
+          float nl = dot(normal, L), through = pow(clamp(-dot(normalize(vViewPosition), L), 0.0, 1.0), 3.0);
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.15, 1.1, 0.5) * directionalLights[0].color * vLeaf * (0.05 * clamp(1.0 - nl, 0.0, 1.0) + 0.2 * through); }
+        #endif`);
   };
-  m.customProgramCacheKey = () => 'foliage';
+  m.customProgramCacheKey = () => 'foliage2';
   return { material: m, uTime };
 }
 
@@ -235,8 +313,10 @@ const BLOOM = ['#d94f7a', '#f2c230', '#e8e4dc', '#9a5cc9', '#e0603a', '#f08fb0',
 
 // Collects plants, then builds one InstancedMesh per (species, area).
 export class Forest {
+  static density = 1;          // clusters of leaves on a crown (by the graphics quality)
   constructor(rnd) {
     this.rnd = rnd;
+    DENS = Forest.density;
     this.S = species();
     this.groups = new Map();
     this.built = [];

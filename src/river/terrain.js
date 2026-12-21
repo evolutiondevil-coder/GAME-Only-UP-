@@ -273,53 +273,83 @@ export class Terrain {
     return [grass, rock, mud, wet];
   }
 
-  material(sets) {
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
+  // The land: grass, rock and earth laid over one another by the height of each
+  // (a stone stands out of the grass, earth shows between the blades), lit
+  // without a shine but for the wet edge of the water. A texture is only read
+  // where its part of the ground is seen, so most of it costs a few reads.
+  material(sets, tint = {}) {
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const u = {
       tGrass: { value: sets.grass.map }, tGrassN: { value: sets.grass.normalMap },
       tRock: { value: sets.rock.map }, tRockN: { value: sets.rock.normalMap },
       tDirt: { value: sets.dirt.map }, tDirtN: { value: sets.dirt.normalMap },
+      uGrassC: { value: new THREE.Color(tint.grass || '#ffffff') }, uRockC: { value: new THREE.Color(tint.rock || '#ffffff') }, uDirtC: { value: new THREE.Color(tint.dirt || '#ffffff') },
     };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
       sh.vertexShader = 'attribute vec4 aMix;\nvarying vec4 vMix;\nvarying vec3 vWPos;\nvarying vec3 vWN;\n' + sh.vertexShader
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vMix = aMix; vWPos = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * normal);');
       sh.fragmentShader = `uniform sampler2D tGrass, tGrassN, tRock, tRockN, tDirt, tDirtN;
+uniform vec3 uGrassC, uRockC, uDirtC;
 varying vec4 vMix;
 varying vec3 vWPos;
 varying vec3 vWN;
 ` + sh.fragmentShader
         .replace('#include <map_fragment>', `
-  vec3 wn = normalize(vWN);
-  vec3 an = abs(wn);
+  vec3 wn = normalize(vWN), an = abs(wn);
   vec2 uvTop = vWPos.xz;
-  vec2 uvSide = an.x > an.z ? vec2(vWPos.z, vWPos.y) : vec2(vWPos.x, vWPos.y);
-  float sideK = smoothstep(0.45, 0.7, 1.0 - an.y);
-  vec2 uvR = mix(uvTop, uvSide, sideK) / 3.2;
-  vec3 gA = mix(texture2D(tGrass, uvTop / 3.0).rgb, texture2D(tGrass, uvTop / 11.0 + 0.37).rgb, 0.45);
-  vec3 rA = texture2D(tRock, uvR).rgb;
-  vec3 dA = texture2D(tDirt, uvTop / 2.6).rgb;
+  vec2 dTx = dFdx(uvTop), dTy = dFdy(uvTop);
+  float far = smoothstep(22.0, 90.0, length(vViewPosition));
+  // large patches of light and shade, of lush and dry: they break up the tiling
+  vec3 mac = texture2D(tDirt, uvTop * 0.0061).rgb, mac2 = texture2D(tDirt, uvTop.yx * 0.031 + 0.4).rgb;
+  float big = clamp(mac.r * 2.6 - 0.1, 0.0, 1.3), mid = clamp(mac2.r * 2.6 - 0.1, 0.0, 1.3);
   vec4 w = vMix;
   w.xyz /= max(0.001, w.x + w.y + w.z);
-  vec3 alb = gA * w.x + rA * w.y + dA * w.z;
-  // large patches of light and shade break up the tiling far away
-  float macro = 0.82 + 0.36 * texture2D(tDirt, vWPos.xz / 173.0).r * 2.5;
-  alb *= mix(1.0, macro, 0.6);
-  alb *= 1.0 - 0.42 * w.w;
+  vec4 gT = vec4(0.0), rT = vec4(0.0), dT = vec4(0.0);
+  vec3 pert = vec3(0.0);
+  if (w.x > 0.01) {
+    vec4 g1 = textureGrad(tGrass, uvTop * 0.42, dTx * 0.42, dTy * 0.42), g2 = textureGrad(tGrass, uvTop.yx * 0.113 + 0.37, dTx.yx * 0.113, dTy.yx * 0.113);
+    gT = mix(g1, g2, 0.3 + 0.4 * far);
+    gT.rgb *= uGrassC * mix(vec3(0.72, 0.86, 0.72), vec3(1.42, 1.2, 0.95), clamp(0.55 * big + 0.55 * mid - 0.1, 0.0, 1.0));
+    vec2 q = textureGrad(tGrassN, uvTop * 0.42, dTx * 0.42, dTy * 0.42).xy * 2.0 - 1.0;
+    pert += vec3(q.x, 0.0, q.y) * w.x * 0.55 * (1.0 - far);
+  }
+  if (w.y > 0.01) {
+    vec2 uvSide = an.x > an.z ? vWPos.zy : vWPos.xy;
+    float sideK = smoothstep(0.4, 0.62, 1.0 - an.y);
+    vec2 uvR = (sideK > 0.5 ? uvSide : uvTop) * 0.27, dRx = (sideK > 0.5 ? dFdx(uvSide) : dTx) * 0.27, dRy = (sideK > 0.5 ? dFdy(uvSide) : dTy) * 0.27;
+    rT = textureGrad(tRock, uvR, dRx, dRy);
+    vec4 r2 = textureGrad(tRock, uvR * 0.23 + 0.3, dRx * 0.23, dRy * 0.23);
+    rT = vec4(rT.rgb * (0.45 + 1.9 * r2.g), mix(rT.a, r2.a, 0.4)) * vec4(uRockC * (0.85 + 0.3 * mid), 1.0);
+    vec2 q = (textureGrad(tRockN, uvR, dRx, dRy).xy * 2.0 - 1.0) + (textureGrad(tRockN, uvR * 0.23 + 0.3, dRx * 0.23, dRy * 0.23).xy * 2.0 - 1.0) * 1.2;
+    pert += (sideK > 0.5 ? (an.x > an.z ? vec3(0.0, q.y, q.x) : vec3(q.x, q.y, 0.0)) : vec3(q.x, 0.0, q.y)) * w.y;
+  }
+  if (w.z > 0.01) {
+    dT = textureGrad(tDirt, uvTop * 0.38, dTx * 0.38, dTy * 0.38);
+    dT.rgb *= uDirtC * (0.72 + 0.5 * mid);
+    vec2 q = textureGrad(tDirtN, uvTop * 0.38, dTx * 0.38, dTy * 0.38).xy * 2.0 - 1.0;
+    pert += vec3(q.x, 0.0, q.y) * w.z * 0.9;
+  }
+  // whichever stands highest is seen
+  vec3 hb = w.xyz + vec3(gT.a * 0.55, rT.a * 0.6 + 0.05, dT.a * 0.5) * step(0.01, w.xyz);
+  float hm = max(hb.x, max(hb.y, hb.z)) - 0.16;
+  hb = max(hb - hm, 0.0) * step(0.01, w.xyz);
+  hb /= max(1e-4, hb.x + hb.y + hb.z);
+  vec3 alb = gT.rgb * hb.x + rT.rgb * hb.y + dT.rgb * hb.z;
+  alb *= (0.8 + 0.3 * big) * (1.0 - 0.5 * w.w);
   diffuseColor.rgb *= alb;`)
         .replace('#include <normal_fragment_maps>', `
-  vec3 nG = texture2D(tGrassN, uvTop / 3.0).xyz * 2.0 - 1.0;
-  vec3 nR = texture2D(tRockN, uvR).xyz * 2.0 - 1.0;
-  vec3 nD = texture2D(tDirtN, uvTop / 2.6).xyz * 2.0 - 1.0;
-  vec2 tTop = nG.xy * w.x + nD.xy * w.z;
-  vec3 pert = vec3(tTop.x, 0.0, tTop.y) * (1.0 - sideK);
-  vec3 sideT = an.x > an.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-  pert += (sideT * nR.x + vec3(0.0, 1.0, 0.0) * nR.y) * w.y * sideK + vec3(nR.x, 0.0, nR.y) * w.y * (1.0 - sideK);
-  vec3 nW2 = normalize(wn + pert * 0.9);
+  vec3 nW2 = normalize(wn + pert);
   normal = normalize((viewMatrix * vec4(nW2, 0.0)).xyz);`)
-        .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.92 * w.x + 0.8 * w.y + 0.95 * w.z, 0.38, w.w);`);
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  #if NUM_DIR_LIGHTS > 0
+  if (w.w > 0.02) {   // the wet edge shines in the sun
+    vec3 hv = normalize(directionalLights[0].direction + normalize(vViewPosition));
+    reflectedLight.directDiffuse += directionalLights[0].color * w.w * 0.25 * pow(max(0.0, dot(normal, hv)), 60.0);
+  }
+  #endif`);
     };
-    m.customProgramCacheKey = () => 'river-terrain';
+    m.customProgramCacheKey = () => 'land2';
     return m;
   }
 }
