@@ -197,6 +197,9 @@ function build(type, cur, dir, zi, rnd, ctx) {
 
 // the ropes of a swinging stone (local x, z; the stone does not turn): two on
 // each side across the swing, just out from the rim
+// the flat rock round a pool of lava (from the lava's edge, m) and its rocks
+export const POOL_RIM = Object.freeze({ IN: 0.15, OUT: 2.0, LIP: 0.4, ROCKS: 14 });
+
 export function pendulumRopes(c) {
   const R = c.r + 0.12, ux = c.wnz, uz = -c.wnx;   // along the way
   const out = [];
@@ -773,6 +776,32 @@ export function generateVolcano(opts = {}) {
   // the ropes of the swinging stones are solid where they come down (added
   // after the layout: they play no part in it)
   for (const c of cols) if (c.kind === 'pendulum' && (c.type === 'vine' || c.type === 'chain')) attach(c, pendulumRopes(c).map(([x, z]) => ({ x, z, r: 0.36, y0: -0.3, y1: 1.9 })));
+  // the rim of each pool of lava: a flat ledge of rock right round it, with
+  // rocks on it, all solid, so you can go round the lava instead of only across
+  // it (added after the layout: it plays no part in it). Not in the mountain;
+  // the rocks not where the way comes in or goes out.
+  for (const p of pools) {
+    const yMax = p.y0 + p.amp, lip = yMax + POOL_RIM.LIP;
+    const near = cols.filter((c) => c.render && Math.hypot(c.x - p.x, c.z - p.z) < p.r + 4 && c.y + c.hy > yMax - 1 && c.y < yMax + 6);
+    p.rocks = [];
+    for (let k = 0; k < POOL_RIM.ROCKS; k++) {
+      const a = (k / POOL_RIM.ROCKS) * TAU + p.id;
+      // (in the middle of the flat rock, all on it: round them or over them)
+      const rm = p.r + (POOL_RIM.IN + POOL_RIM.OUT) / 2;
+      const x = p.x + Math.cos(a) * rm, z = p.z + Math.sin(a) * rm;
+      if (near.some((c) => Math.hypot(c.x - x, c.z - z) < c.br + 2.6)) continue;
+      if (Math.hypot(x, z) < coneR(yMax) + 0.5) continue;
+      const r = 0.55 + ((k * 7 + p.id * 3) % 5) * 0.1, top = lip + 0.25 + r * 0.35, bot = yMax - 1.5;
+      p.rocks.push({ x, z, r, top, bot, k });
+      add(collider({ shape: 'cyl', r: r * 0.94, hy: (top - bot) / 2, x, y: (top + bot) / 2, z, zone: p.zone, type: 'poolrock', render: false, pattern: PAT.NONE }));
+    }
+    const rc = p.r + (POOL_RIM.IN + POOL_RIM.OUT) / 2, n = Math.ceil((TAU * rc) / 1.5);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU, x = p.x + Math.cos(a) * rc, z = p.z + Math.sin(a) * rc;
+      if (Math.hypot(x, z) < coneR(lip) - 0.5) continue;
+      struct({ shape: 'box', hx: (POOL_RIM.OUT - POOL_RIM.IN) / 2, hy: 0.8, hz: (Math.PI * rc) / n + 0.06, x, y: lip - 0.8, z, yaw: -a, type: 'poolrim', zone: p.zone });
+    }
+  }
   const dynamic = cols.filter((c) => c.dynamic);
   const problems = [];
   if (opts.check) {

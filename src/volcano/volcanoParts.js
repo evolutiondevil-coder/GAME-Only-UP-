@@ -201,9 +201,18 @@ export function volcanoParts() {
         const mat = isVine ? 'liana' : 'chain', rr = isVine ? 0.07 : 0.06;
         // two on each side, out from the rim across the swing, straight up to the
         // spreader under the bough: they lean with the swing (along it), so they
-        // never come over the stone; where they come down they are solid
-        for (const [px, pz] of pendulumRopes(c)) {
-          P(rod(new THREE.Vector3(px, top - 0.3, pz), new THREE.Vector3(px, top + c.len - 0.15, pz), rr, 5), mat, { rope: true });
+        // never come over the stone; where they come down they are solid.
+        // Tied to the stone: a collar round it under the top, from its side out
+        // to the ropes (lianas wound twice, or two iron hoops with an eye for
+        // each chain), so the stone is seen to hang on them
+        const RP = pendulumRopes(c), dr = Math.hypot(RP[0][0], RP[0][1]);
+        const yb = top - 0.34, Rb = (c.r - 0.04 + dr + 0.05) / 2, tb = (dr + 0.05 - c.r + 0.04) / 2;
+        const band = (y, k, m) => P(new THREE.TorusGeometry(Rb, tb * k, 5, 32).rotateX(Math.PI / 2).scale(1, 0.5, 1).translate(0, y, 0), m);
+        if (isVine) { band(yb, 1, 'liana'); band(yb - 0.16, 0.85, 'liana'); }
+        else { band(yb, 1, 'chain'); band(yb - 0.2, 0.7, 'chain'); }
+        for (const [px, pz] of RP) {
+          if (!isVine) P(new THREE.TorusGeometry(0.09, 0.025, 4, 10).translate(px, yb + 0.07, pz), 'chain');
+          P(rod(new THREE.Vector3(px, yb - 0.08, pz), new THREE.Vector3(px, top + c.len - 0.15, pz), rr, 5), mat, { rope: true });
         }
         break;
       }

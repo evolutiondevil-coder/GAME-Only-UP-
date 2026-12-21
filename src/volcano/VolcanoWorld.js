@@ -17,7 +17,7 @@ import { VOLCANO, coneR, craterR, domeR } from './volcanoConfig.js';
 import { volcanoParts, registerVolcanoMaterials, crackTexture } from './volcanoParts.js';
 import { lavaMaterial } from './lava.js';
 import { inVolcano } from './volcanoPhys.js';
-import { pendulumRopes } from './volcanoLevel.js';
+import { pendulumRopes, POOL_RIM } from './volcanoLevel.js';
 import { mulberry32 } from '../rng.js';
 
 const TAU = Math.PI * 2;
@@ -403,31 +403,24 @@ export class VolcanoWorld extends RealWorld {
   buildPools() {
     const { scene, lib, level } = this;
     this.pools = [];
-    const cols = level.colliders;
     for (const p of level.pools) {
       const yMax = p.y0 + p.amp;
       // a bowl of rock under the pool, narrowing down to a point (it grows out of the cliff)
+      // (its top a flat ledge right round the lava: solid, you can walk round it)
+      const R = POOL_RIM, lip = yMax + R.LIP;
       const pts = [
         new THREE.Vector2(0.01, p.y0 - 1.2), new THREE.Vector2(p.r - 0.4, p.y0 - 0.9), new THREE.Vector2(p.r + 0.05, yMax - 0.2),
-        new THREE.Vector2(p.r + 0.6, yMax + 0.4), new THREE.Vector2(p.r + 1.3, yMax + 0.25), new THREE.Vector2(p.r + 1.4, yMax - 1.2),
-        new THREE.Vector2(p.r + 0.9, p.y0 - 2.5), new THREE.Vector2(p.r * 0.55, p.y0 - 6), new THREE.Vector2(0.01, p.y0 - 9),
+        new THREE.Vector2(p.r + R.IN - 0.02, lip - 0.08), new THREE.Vector2(p.r + R.IN + 0.12, lip), new THREE.Vector2(p.r + R.OUT - 0.12, lip),
+        new THREE.Vector2(p.r + R.OUT, lip - 0.1), new THREE.Vector2(p.r + R.OUT + 0.1, yMax - 1.2),
+        new THREE.Vector2(p.r + 1.2, p.y0 - 2.5), new THREE.Vector2(p.r * 0.55, p.y0 - 6), new THREE.Vector2(0.01, p.y0 - 9),
       ];
-      const bowl = new THREE.LatheGeometry(pts.reverse(), 40);
+      const bowl = new THREE.LatheGeometry(pts.reverse(), 48);
       bowl.translate(p.x, 0, p.z);
       const bowlMesh = new THREE.Mesh(projectUV(bowl.toNonIndexed(), [3.2, 3.2]), lib.get('rock::4a3c36'));
       bowlMesh.receiveShadow = true;
       scene.add(bowlMesh);
-      // rocks round the edge, not where the way comes in or goes out
-      const near = cols.filter((c) => c.render && Math.hypot(c.x - p.x, c.z - p.z) < p.r + 4 && c.y + c.hy > yMax - 1 && c.y < yMax + 6);
-      const geos = [];
-      for (let k = 0; k < 14; k++) {
-        const a = (k / 14) * TAU + p.id;
-        const x = p.x + Math.cos(a) * (p.r + 0.9), z = p.z + Math.sin(a) * (p.r + 0.9);
-        if (near.some((c) => Math.hypot(c.x - x, c.z - z) < c.br + 2.6)) continue;
-        if (Math.hypot(x, z) < coneR(yMax) + 0.5) continue;
-        const rr = 0.8 + ((k * 7 + p.id * 3) % 5) * 0.18;
-        geos.push(boulder(rr, yMax + 0.35 + rr * 0.4, yMax - 1.5, p.id * 9 + k, { rough: 0.14 }).translate(x, 0, z));
-      }
+      // the rocks round the edge (solid: volcanoLevel.js places them)
+      const geos = p.rocks.map((q) => boulder(q.r, q.top, q.bot, p.id * 9 + q.k, { rough: 0.14 }).translate(q.x, 0, q.z));
       if (geos.length) scene.add(new THREE.Mesh(merge(geos), lib.get('rock::3a302c')));
       const lava = new THREE.Mesh(new THREE.CircleGeometry(p.r + 0.08, 48).rotateX(-Math.PI / 2), this.lava);
       lava.position.set(p.x, p.y0, p.z);
