@@ -40,7 +40,6 @@ export async function simplifyPiece(q, { ratio = 0.5, error = 0.004 } = {}) {
 // hats and the things on the back are small on the screen. The river's props
 // are already plain.
 export const SIMPLIFY = {
-  body: [0.4, 0.0025], cat: [0.45, 0.0025], dog: [0.45, 0.0025], fox: [0.45, 0.0025], squirrel: [0.45, 0.0025], dragon: [0.45, 0.0025], frog: [0.45, 0.0025],
   looks: [0.45, 0.003], back: [0.45, 0.003],
   gym: [0.45, 0.008],
 };

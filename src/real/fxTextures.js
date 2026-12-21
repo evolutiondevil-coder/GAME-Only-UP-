@@ -123,6 +123,23 @@ void main(){
   gl_FragColor = vec4(a * (0.55 + 0.45 * gate), b, vfbm(vUv, vec2(5.0), 6), vfbm(vUv + 0.6, vec2(9.0, 4.0), 6));
 }`;
 
+// the heroes' surfaces: R threads woven over and under  G twill  B the grain of
+// leather over soft noise  A strands (along v)
+const HERO = NOISE + /* glsl */`
+void main(){
+  vec2 uv = vUv, w = uv + vec2(fbm(uv, 6.0, 3), fbm(uv + 0.4, 6.0, 3)) * 0.004;
+  vec2 t = w * 16.0, c = floor(t), f = fract(t) - 0.5; float over = mod(c.x + c.y, 2.0);
+  float warp = sqrt(max(0.0, 1.0 - 4.4 * f.x * f.x)) * (0.62 + 0.38 * cos(f.y * 6.283 * 0.5) * (over > 0.5 ? 1.0 : 0.3)), weft = sqrt(max(0.0, 1.0 - 4.4 * f.y * f.y)) * (0.62 + 0.38 * cos(f.x * 6.283 * 0.5) * (over > 0.5 ? 0.3 : 1.0));
+  float weave = (over > 0.5 ? max(warp, weft * 0.7) : max(weft, warp * 0.7)) * (0.86 + 0.28 * vfbm(uv, vec2(48.0, 6.0), 2));
+  float d = fract((w.x + w.y * 0.6 * 0.0 + w.y) * 14.0), tw = smoothstep(0.0, 0.3, d) * smoothstep(1.0, 0.62, d);
+  tw *= 0.72 + 0.5 * vfbm(uv + 0.3, vec2(64.0, 8.0), 3) * vfbm(uv + 0.1, vec2(6.0), 3) * 2.0;
+  vec2 g = cell(uv + vec2(fbm(uv, 9.0, 3)) * 0.02, 18.0);
+  float grain = smoothstep(0.0, 0.22, g.y) * 0.62 + vfbm(uv, vec2(7.0), 5) * 0.52;
+  vec2 q = uv + vec2(fbm(uv + 0.2, 3.0, 3) * 0.03, 0.0);
+  float str = vfbm(q, vec2(26.0, 2.0), 3) * 0.55 + vfbm(q + 0.37, vec2(70.0, 4.0), 3) * 0.55;
+  gl_FragColor = clamp(vec4(weave, tw, grain, smoothstep(0.18, 0.86, str)), 0.0, 1.0);
+}`;
+
 const made = new WeakMap();
 /** the shared textures (each baked the first time it is asked for) */
 export function fxTexture(renderer, name) {
@@ -136,7 +153,7 @@ export function fxTexture(renderer, name) {
   });
   rt.texture.colorSpace = THREE.NoColorSpace;
   rt.texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  drawTo(renderer, rt, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: { clouds: CLOUDS, cumulus: CUMULUS, lava: LAVA, water: WATER }[name], depthTest: false, depthWrite: false, blending: THREE.NoBlending }), true);
+  drawTo(renderer, rt, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: { clouds: CLOUDS, cumulus: CUMULUS, lava: LAVA, water: WATER, hero: HERO }[name], depthTest: false, depthWrite: false, blending: THREE.NoBlending }), true);
   return (set[name] = rt.texture);
 }
 

@@ -4,20 +4,26 @@
 // elbows, jump, fall, landing crouch) drives every hero; extras such as a
 // ponytail or a scarf get their own secondary motion.
 //
-// The look is sculpted, not textured: the body is modelled (art/sculta/
-// body-gen.mjs: a man's and a woman's torso, pelvis, neck, arms, legs, palms,
-// and heads with the nose and lips on the skull, src/body/bodyModels.js) with
-// eyes, lids, brows and fingers added here; the hair and hoods are grown from
-// the same skull (skullPoint); and clothes
-// whose panels, stripes, seams and lights are painted in the material from the
-// position on the body ("zones"), so a two-tone hoodie costs no extra mesh.
+// The look is sculpted, not textured: every body, face, garment, shoe and tool
+// is a sculpture (art/sculpt/<name>.mjs, made into meshes by tools/sculpt.mjs,
+// src/heroes/skins/) put on the joints (src/heroes/skin.js: wear) and painted
+// by the position on the body ("zones", src/heroes/paint.js): panels, stripes,
+// seams, stitches, the threads of the cloth. A whole hero is one mesh with one
+// material, whatever it wears.
 import * as THREE from 'three';
 import { OUTFITS } from './cosmetics.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { fabric, skinMat, std, glowMat, leather, gloss, hairMat, darker, zoned, sewn } from './heroes/paint.js';
+import { wear, weld } from './heroes/skin.js';
+import ALEX, { INFO as ALEX_I } from './heroes/skins/alex.js';
+import MIRA, { INFO as MIRA_I } from './heroes/skins/mira.js';
+import IVO, { INFO as IVO_I } from './heroes/skins/ivo.js';
+import SHADE, { INFO as SHADE_I } from './heroes/skins/shade.js';
+import SPARK from './heroes/skins/spark.js';
+import ORBIT from './heroes/skins/orbit.js';
+import SHERIFF, { INFO as SHERIFF_I } from './heroes/skins/sheriff.js';
 import { buildPincho, buildPanther, buildFox, buildSquirrel, buildDragon, buildFrog } from './animals.js';
 import { modelParts } from './real/models.js';
-import { BODY_MODELS } from './body/bodyModels.js';
 import { SHERIFF_MODELS } from './sheriff/sheriffModels.js';
 
 export const HEROES = [
@@ -46,104 +52,8 @@ const M = {
   upper: 0.28, fore: 0.25,
 };
 const TAU = Math.PI * 2;
-const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const HC = 0.105;  // the centre of the skull above the head joint
-
-// ---------------------------------------------------------------- materials
-const WHITE = new THREE.Color(1, 1, 1);
-export const fabric = (color, rough = 0.85, sheen = 0.7) => new THREE.MeshPhysicalMaterial({
-  color, roughness: rough, metalness: 0, sheen, sheenRoughness: 0.55, sheenColor: new THREE.Color(color).lerp(WHITE, 0.35),
-});
-const skinMat = (color) => new THREE.MeshPhysicalMaterial({
-  color, roughness: 0.5, metalness: 0, sheen: 0.35, sheenRoughness: 0.45, sheenColor: new THREE.Color(0xff8f70),
-  clearcoat: 0.08, clearcoatRoughness: 0.6,
-});
-export const std = (color, rough = 0.5, metal = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra });
-export const glowMat = (color, intensity = 2.2) => new THREE.MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: intensity, roughness: 0.3 });
-// leather and glossy plastic or ceramic: a clear coat over the colour
-const leather = (color, rough = 0.55, coat = 0.3) => new THREE.MeshPhysicalMaterial({ color, roughness: rough, metalness: 0, clearcoat: coat, clearcoatRoughness: 0.5 });
-export const gloss = (color, rough = 0.25, metal = 0, coat = 0.8) => new THREE.MeshPhysicalMaterial({ color, roughness: rough, metalness: metal, clearcoat: coat, clearcoatRoughness: 0.15 });
-const darker = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
-
-// Zones: paint a material by the position on the part (metres, in the frame of
-// the joint the part hangs from). Each zone is { c: colour, m: a GLSL mask of
-// p (the position) and ax (|p.x|), k: strength, e: glow }. zIn/zGt/zLt are
-// soft-edged steps.
-const ZONE_FN = `
-float zIn(float v, float a, float b) { return smoothstep(a - 0.0012, a + 0.0012, v) * (1.0 - smoothstep(b - 0.0012, b + 0.0012, v)); }
-float zGt(float v, float a) { return smoothstep(a - 0.0012, a + 0.0012, v); }
-float zLt(float v, float a) { return 1.0 - smoothstep(a - 0.0012, a + 0.0012, v); }
-vec3 hu(vec3 p) { return normalize((p - vec3(0.0, 0.105, 0.0)) / vec3(0.083, 0.112, 0.1)); }
-float hairOut(vec3 p, float lo, float fringe) {
-  vec3 u = hu(p);
-  float front = smoothstep(0.2, 0.75, u.z);
-  float side = smoothstep(0.5, 0.85, abs(u.x)) * (1.0 - front) * smoothstep(-0.75, -0.3, u.z);
-  float lim = -0.55 + lo + front * 0.95 + side * 0.62 + fringe * front * (0.6 + 0.22 * sin(u.x * 17.0) + 0.1 * sin(u.x * 29.0 + 1.3)) * 0.06;
-  return step(u.y, lim);
-}
-`;
-let zoneId = 0;
-export function zoned(mat, zones, cut = null) {
-  const cols = zones.map((z) => new THREE.Color(z.c));
-  const id = ++zoneId;
-  mat.userData.zoned = true;
-  mat.userData.zoneCols = cols;
-  mat.onBeforeCompile = (sh) => {
-    let code = 'vec3 zEm = vec3(0.0);\n{ vec3 p = vZP; float ax = abs(p.x);\n' + (cut ? `if (${cut} > 0.5) discard;\n` : '');
-    zones.forEach((z, i) => {
-      sh.uniforms['uZ' + i] = { value: cols[i] };
-      code += `{ float zm = clamp(${z.m}, 0.0, 1.0)${z.k !== undefined ? ' * ' + z.k.toFixed(3) : ''}; diffuseColor.rgb = mix(diffuseColor.rgb, uZ${i}, zm);${z.e ? ` zEm += uZ${i} * zm * ${z.e.toFixed(2)};` : ''} }\n`;
-    });
-    code += '}\n';
-    sh.vertexShader = 'varying vec3 vZP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZP = position;');
-    sh.fragmentShader = 'varying vec3 vZP;\n' + ZONE_FN + zones.map((_, i) => `uniform vec3 uZ${i};`).join('\n') + '\n'
-      + sh.fragmentShader
-        .replace('#include <color_fragment>', '#include <color_fragment>\n' + code)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += zEm;');
-  };
-  mat.customProgramCacheKey = () => 'zone' + id;
-  if (cut) {
-    // the shadow has the same holes
-    const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    dm.onBeforeCompile = (sh) => {
-      sh.vertexShader = 'varying vec3 vZP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZP = position;');
-      sh.fragmentShader = 'varying vec3 vZP;\n' + ZONE_FN + sh.fragmentShader.replace('void main() {', `void main() {\n{ vec3 p = vZP; float ax = abs(p.x); if (${cut} > 0.5) discard; }`);
-    };
-    dm.customProgramCacheKey = () => 'zoneD' + id;
-    mat.userData.depth = dm;
-  }
-  return mat;
-}
-// a garment cut out of a shell by a GLSL test (smooth edges, any mesh)
-const cutMat = (mat, cut, zones = []) => zoned(mat, zones, cut);
 
 // ---------------------------------------------------------------- geometry
-export function lathe(pts, seg = 22, sx = 1, sz = 1) {
-  const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(Math.max(r, 0.0001), y)), seg);
-  if (sx !== 1 || sz !== 1) g.scale(sx, 1, sz);
-  return g;
-}
-// A limb hanging down from its joint: rounded ends, tapering from r0 to r1,
-// with a muscle bulge centred at bAt (0 = top, 1 = bottom).
-export function limbGeo(len, r0, r1, bulge = 0, bAt = 0.3, seg = 16, sz = 1) {
-  const pts = [];
-  for (let i = 0; i <= 3; i++) { const a = (i / 3) * Math.PI / 2; pts.push([r1 * Math.sin(a), -len - r1 * 0.7 * Math.cos(a)]); }
-  // (without a bulge the side is a straight taper: one band draws it the same)
-  const n = bulge ? 10 : 1;
-  for (let i = 1; i < n; i++) {
-    const t = 1 - i / n;
-    pts.push([r0 + (r1 - r0) * t + bulge * Math.exp(-Math.pow((t - bAt) / 0.28, 2)), -len * t]);
-  }
-  for (let i = 0; i <= 3; i++) { const a = Math.PI / 2 - (i / 3) * Math.PI / 2; pts.push([r0 * Math.sin(a), r0 * 0.7 * Math.cos(a)]); }
-  return lathe(pts, seg, 1, sz);
-}
-// (a small sphere, under 2.5 cm, needs fewer segments to look as round; a
-// bevel of a few millimetres one step: every triangle of a hero is drawn
-// twice a frame, for the picture and for the shadow)
-export const sphere = (r, sx = 1, sy = 1, sz = 1, w = 0, h = 0) => {
-  const small = r * Math.max(sx, sy, sz) < 0.025;
-  return new THREE.SphereGeometry(r, w || (small ? 14 : 20), h || (small ? 10 : 14)).scale(sx, sy, sz);
-};
 export const rbox = (w, h, d, r, s = r <= 0.003 ? 1 : 2) => new RoundedBoxGeometry(w, h, d, s, r);
 export const torus = (R, r, rs = 8, ts = 32, arc = TAU) => new THREE.TorusGeometry(R, r, rs, ts, arc);
 // a ring lying flat round a body part (sz: its depth against its width)
@@ -157,81 +67,6 @@ export function add(parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 
   parent.add(m);
   return m;
 }
-
-// Bake a chain of [x, y, z, rx, ry, rz] transforms into a geometry (fingers,
-// a sword): nested parts without nested groups, so they merge with the rest.
-const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
-function bake(geo, ...chain) {
-  const m = new THREE.Matrix4(), t = new THREE.Matrix4();
-  for (const [x, y, z, rx = 0, ry = 0, rz = 0] of chain) {
-    t.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), ONE);
-    m.multiply(t);
-  }
-  return geo.applyMatrix4(m);
-}
-
-// A closed body from horizontal cross-sections: superellipses of half width w,
-// front depth f and back depth b round (x, z), at height y. n: squareness.
-export function loft(rings, seg = 28) {
-  const pos = [], idx = [];
-  const n = rings.length;
-  for (const R of rings) {
-    const e = 2 / (R.n || 2.3);
-    for (let i = 0; i < seg; i++) {
-      const a = (i / seg) * TAU, c = Math.cos(a), s = Math.sin(a);
-      pos.push((R.x || 0) + R.w * Math.sign(c) * Math.pow(Math.abs(c), e), R.y,
-        (R.z || 0) + (s >= 0 ? R.f : R.b) * Math.sign(s) * Math.pow(Math.abs(s), e));
-    }
-  }
-  for (let j = 0; j < n - 1; j++) for (let i = 0; i < seg; i++) {
-    const a = j * seg + i, b = j * seg + (i + 1) % seg, c = a + seg, d = b + seg;
-    idx.push(a, c, b, b, c, d);
-  }
-  const B = pos.length / 3, F = rings[0], L = rings[n - 1];
-  pos.push(F.x || 0, F.y - (F.cap || 0), F.z || 0, L.x || 0, L.y + (L.cap || 0), L.z || 0);
-  const t = (n - 1) * seg;
-  for (let i = 0; i < seg; i++) { const a = i, b = (i + 1) % seg; idx.push(B, a, b, B + 1, t + b, t + a); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-// the same along z (shoes): { z, w, y (centre), up, dn }
-export function loftZ(rings, seg = 24) {
-  return loft(rings.map((r) => ({ y: r.z, w: r.w, f: r.dn, b: r.up, z: -r.y, n: r.n })), seg).rotateX(Math.PI / 2);
-}
-// The modelled body parts (art/sculta/body-gen.mjs): a fresh copy of a part's
-// piece (by its material's name), its normals smooth
-const _body = new Map();
-function bodyGeo(name, key = 'skin') {
-  if (!_body.has(name)) _body.set(name, modelParts(BODY_MODELS[name], () => [1, 1]));
-  const g = _body.get(name).find((q) => q.mat.startsWith(key)).geo.clone();
-  g.deleteAttribute('uv');
-  return g;
-}
-// the mirror image across x (the right-hand limbs): faces turned back the right way
-function mirrorX(g) {
-  const p = g.attributes.position.array, n = g.attributes.normal.array;
-  for (let i = 0; i < p.length; i += 3) { p[i] = -p[i]; n[i] = -n[i]; }
-  for (let t = 0; t < p.length; t += 9) for (const a of [p, n]) for (let k = 0; k < 3; k++) { const v = a[t + 3 + k]; a[t + 3 + k] = a[t + 6 + k]; a[t + 6 + k] = v; }
-  return g;
-}
-const bySide = (g, sx) => (sx < 0 ? mirrorX(g) : g);
-// clothes over a body part: pushed out along the normals by k, by kf at the
-// front and kb at the back; the ends (where the part meets the next) less
-function grow(g, k, kf = k, kb = k, ends = 0.85) {
-  if (!k && !kf && !kb) return g;
-  const p = g.attributes.position, n = g.attributes.normal;
-  for (let i = 0; i < p.count; i++) {
-    const nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
-    const d = (k + (kf - k) * Math.max(0, nz) + (kb - k) * Math.max(0, -nz)) * (1 - ends * ny * ny);
-    p.setXYZ(i, p.getX(i) + nx * d, p.getY(i) + ny * d, p.getZ(i) + nz * d);
-  }
-  return g;
-}
-const torsoGeo = (f, k = 0, kf = k, kb = k) => grow(bodyGeo(f ? 'torsoF' : 'torsoM'), k, kf, kb);
-const pelvisGeo = (f, k = 0) => grow(bodyGeo(f ? 'pelvisF' : 'pelvisM'), k);
 
 // a round cord along points (drawstrings, hoses, brows)
 export function tube(pts, r, rs = 6, ts = 0) {
@@ -266,130 +101,6 @@ function strap(pts, w, t, out) {
 // faces out from the torso's vertical axis
 const outOfBody = (zc = 0) => (v) => new THREE.Vector3(v.x, 0, v.z - zc);
 
-// Merge the direct mesh children of every group by material: far fewer draw calls.
-function compact(group) {
-  const byMat = new Map();
-  for (const c of [...group.children]) {
-    if (c.isMesh && !c.userData.keep) {
-      c.updateMatrix();
-      const g = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone();
-      for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k);
-      g.applyMatrix4(c.matrix);
-      if (!byMat.has(c.material)) byMat.set(c.material, []);
-      byMat.get(c.material).push(g);
-      group.remove(c);
-    } else if (c.isGroup || c.isObject3D) compact(c);
-  }
-  for (const [mat, geos] of byMat) {
-    const m = new THREE.Mesh(mergeGeometries(geos), mat);
-    if (mat.userData.depth) m.customDepthMaterial = mat.userData.depth;
-    group.add(m);
-  }
-}
-
-// ---------------------------------------------------------------- the head
-// The skull: a sphere direction (ux, uy, uz) to a point on the sculpted head
-// (relative to its centre). o.f: a woman's face, o.hw: width, o.jaw: a broader jaw.
-function skullPoint(ux, uy, uz, o) {
-  let X = ux * 0.083 * (o.hw || 1), Y = uy * 0.112 * (o.f && uy < 0 ? 0.93 : 1), Z = uz * 0.1;
-  const low = sm(0.05, -0.95, uy);                  // the jaw
-  const fr = sm(-0.3, 0.8, uz);                     // the face side
-  X *= 1 - ((o.f ? 0.29 : 0.27) - (o.jaw || 0)) * low * (0.55 + 0.45 * fr);
-  Z += (o.f ? 0.008 : 0.012) * low * sm(0.4, 1, uz);  // the chin forward
-  Z += 0.018 * low * sm(0.1, -0.8, uz);               // no skull behind the jaw
-  Y -= 0.008 * low * sm(0.3, 1, uz);
-  Z -= 0.01 * sm(0.0, -0.8, uz) * sm(-0.5, 0.3, uy);  // a fuller back of the head
-  for (const sx of [-1, 1]) {                          // eye sockets
-    const d2 = (ux - sx * 0.37) ** 2 + ((uy - 0.08) * 1.2) ** 2 + (uz - 0.925) ** 2;
-    Z -= 0.0065 * Math.exp(-d2 / 0.03);
-  }
-  Z += 0.0045 * Math.exp(-((uy - 0.27) ** 2) / 0.006) * sm(0.6, 0.95, uz);   // brow ridge
-  const cb = Math.exp(-((uy + 0.06) ** 2) / 0.02) * sm(0.2, 0.75, uz) * sm(0.2, 0.6, Math.abs(ux));
-  X += Math.sign(ux) * 0.005 * cb; Z += 0.003 * cb;    // cheekbones
-  return [X, Y, Z];
-}
-// The head, or a shell of it (hair, a hood, a mask): keep(ux, uy, uz) picks
-// the part by sphere direction, grow(ux, uy, uz) lifts it off the skin.
-function headGeo(o, keep = null, grow = null, seg = 40) {
-  let g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.7));
-  g.deleteAttribute('uv'); g.deleteAttribute('normal');
-  g = mergeVertices(g);
-  const p = g.attributes.position;
-  const U = p.array.slice();
-  for (let i = 0; i < p.count; i++) {
-    const ux = U[i * 3], uy = U[i * 3 + 1], uz = U[i * 3 + 2];
-    const [X, Y, Z] = skullPoint(ux, uy, uz, o);
-    const k = grow ? grow(ux, uy, uz) : 0, l = Math.hypot(X, Y, Z) || 1;
-    p.setXYZ(i, X + X / l * k, Y + Y / l * k + HC, Z + Z / l * k);
-  }
-  g.computeVertexNormals();
-  if (!keep) return g;
-  const idx = g.index.array, P = [], N = [], nr = g.attributes.normal.array, pa = p.array;
-  for (let t = 0; t < idx.length; t += 3) {
-    const a = idx[t], b = idx[t + 1], c = idx[t + 2];
-    const cx = U[a * 3] + U[b * 3] + U[c * 3], cy = U[a * 3 + 1] + U[b * 3 + 1] + U[c * 3 + 1], cz = U[a * 3 + 2] + U[b * 3 + 2] + U[c * 3 + 2];
-    const l = Math.hypot(cx, cy, cz);
-    if (!keep(cx / l, cy / l, cz / l)) continue;
-    for (const v of [a, b, c]) { P.push(pa[v * 3], pa[v * 3 + 1], pa[v * 3 + 2]); N.push(nr[v * 3], nr[v * 3 + 1], nr[v * 3 + 2]); }
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  return out;
-}
-// a point on the skin (head frame) in a sphere direction
-function onHead(o, ux, uy, uz) {
-  const l = Math.hypot(ux, uy, uz);
-  const [X, Y, Z] = skullPoint(ux / l, uy / l, uz / l, o);
-  return [X, Y + HC, Z];
-}
-// a band round the head following its shape: a plane through the head at
-// height lift (sphere units), tipped forward-up by tilt
-const XAXIS = new THREE.Vector3(1, 0, 0);
-function headBand(o, tilt, lift, r, push = 0.006) {
-  const pts = [];
-  for (let i = 0; i < 48; i++) {
-    const t = (i / 48) * TAU;
-    const v = new THREE.Vector3(Math.sin(t), lift, Math.cos(t)).applyAxisAngle(XAXIS, -tilt);
-    const [X, Y, Z] = onHead(o, v.x, v.y, v.z);
-    const c = new THREE.Vector3(X, Y - HC, Z), l = c.length();
-    c.multiplyScalar((l + push) / l);
-    pts.push(new THREE.Vector3(c.x, c.y + HC, c.z));
-  }
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 96, r, 6, true);
-}
-
-// eyes, lids, brows, nose, mouth, ears
-function face(head, o, m) {
-  const P = (ux, uy, uz) => onHead(o, ux, uy, uz);
-  const er = o.f ? 0.0138 : 0.013;
-  for (const sx of [-1, 1]) {
-    const [ex, ey, ez] = P(sx * 0.37, 0.08, 0.925);
-    const cz = ez - er * 0.5;
-    add(head, sphere(er, 1, 1, 1, 16, 12), m.eyeWhite, ex, ey, cz);
-    add(head, sphere(er * 0.6, 1, 1, 0.4, 16, 8), m.iris, ex, ey - er * 0.05, cz + er * 0.86);
-    add(head, sphere(er * 0.28, 1, 1, 0.4, 10, 6), m.pupil, ex, ey - er * 0.05, cz + er * 0.97);
-    add(head, sphere(er * 0.1, 1, 1, 1, 6, 4), m.glint, ex + sx * er * 0.2, ey + er * 0.25, cz + er * 1.0);
-    // the upper lid comes down over the eye; its edge is the lash line
-    const tilt = 0.1 + (o.lid || 0), cap = Math.PI * 0.36;
-    add(head, new THREE.SphereGeometry(er * 1.1, 16, 6, 0, TAU, 0, cap).rotateX(tilt).rotateZ(sx * (o.f ? -0.08 : 0.06)), m.lid, ex, ey, cz);
-    add(head, torus(er * 1.1 * Math.sin(cap), er * (o.f ? 0.16 : 0.11), 4, 14, Math.PI).rotateX(Math.PI / 2).translate(0, er * 1.1 * Math.cos(cap), 0).rotateX(tilt).rotateZ(sx * (o.f ? -0.08 : 0.06)), m.lash, ex, ey, cz);
-    add(head, torus(er * 1.0, er * 0.07, 4, 12, Math.PI * 0.7).rotateX(Math.PI / 2).rotateY(-Math.PI * 0.15).translate(0, -er * 0.25, 0).rotateX(0.5), m.lid, ex, ey, cz);
-    // brows: the inner end low for a determined look
-    const bw = o.f ? 0.0032 : 0.0045;
-    const b0 = P(sx * 0.16, 0.25, 0.97), b1 = P(sx * 0.36, 0.31 + (o.f ? 0.03 : 0), 0.92), b2 = P(sx * 0.58, 0.27, 0.8);
-    add(head, tube([[b0[0], b0[1], b0[2] + 0.003], [b1[0], b1[1], b1[2] + 0.003], [b2[0], b2[1], b2[2] + 0.002]], bw, 5), m.brow);
-    // ears (modelled): the root on the side of the head, the top tipped back
-    const [ax, ay, az] = P(sx, 0.0, 0.05);
-    for (const [k, mat] of [['skin', m.ear || m.skin], ['lid', m.lid]]) add(head, bySide(bodyGeo('ear', k), sx), mat, ax - sx * 0.0015, ay + 0.002, az - 0.01, -0.12, sx * 0.3, 0);
-  }
-  // the nose is modelled on the head and the lips with it (headM / headF);
-  // the line of the mouth between them
-  if (!o.noLips) add(head, bodyGeo(o.f ? 'headF' : 'headM', 'lips').scale(o.hw || 1, 1, 1), m.lips);
-  const [, my, mz] = P(0, -0.43, 1);
-  const lw = o.f ? 0.0215 : 0.0185;
-  add(head, tube([-0.8, -0.4, 0, 0.4, 0.8].map((q) => [q * lw * (o.hw || 1), my - 0.0004 + 0.0012 * q * q, mz + 0.0003 + 0.0082 * Math.sqrt(1 - q * q)]), 0.0008, 5), m.mouth);
-}
 // ---------------------------------------------------------------- the body
 // the jointed skeleton every human hero is built on
 function skeleton(f) {
@@ -422,478 +133,331 @@ function skeleton(f) {
     extras: [], update: null,
   };
 }
-const SIDES = [['L', 1], ['R', -1]];
-
-// face materials from a skin colour
-function faceMats(skin, o = {}) {
-  const s = skinMat(skin);
-  return {
-    skin: s, lid: skinMat(darker(skin, 0.86)), skinC: skin,
-    eyeWhite: std(0xf1ede6, 0.22), iris: std(o.iris || 0x5a3a22, 0.18), pupil: std(0x070505, 0.1),
-    glint: std(0xffffff, 0.2, 0, { emissive: 0xffffff, emissiveIntensity: 0.9 }),
-    lash: std(o.lash || 0x1a120e, 0.6), brow: fabric(o.brow || 0x2a1c14, 0.8, 0.4),
-    lips: skinMat(o.lips || darker(skin, 0.8)), mouth: std(0x4a2220, 0.7),
-  };
-}
-
-// a human head: the modelled head (scaled to the hero's width), the face, the neck
-function headSkin(o, piece = 'skin') { return bodyGeo(o.f ? 'headF' : 'headM', piece).scale(o.hw || 1, 1, 1); }
-function humanHead(r, o, m) {
-  const hm = o.headMat || (o.headZones ? zoned(skinMat(m.skinC), o.headZones) : m.skin);
-  add(r.head, headSkin(o), hm);
-  add(r.head, headSkin(o, 'nose'), hm);
-  if (!o.noFace) face(r.head, o, m);
-  r.head.scale.setScalar(o.headScale || (r.f ? 1.1 : 1.12));
-  add(r.neck, grow(bodyGeo(r.f ? 'neckF' : 'neckM'), o.neckK || 0), o.neckMat || m.skin);
-}
-
-// A hand hanging from the wrist, palm in, fingers curled a little. glove:
-// the palm and the first joints; fullGlove: the fingertips too.
-function hand(r, side, o) {
-  const { hand: h, sx } = r.arms[side];
-  const s = (o.s || 1) * (r.f ? 0.9 : 1);
-  const palm = o.glove || o.skin, tips = o.fullGlove ? o.glove : o.skin, base = o.glove || o.skin;
-  add(h, bySide(bodyGeo('palm'), sx).scale(s, s, s), palm, 0, 0, 0, 0, 0, sx * 0.08);   // (modelled)
-  const fz = [0.027, 0.009, -0.009, -0.026], fl = [0.046, 0.051, 0.048, 0.038];
-  for (let i = 0; i < 4; i++) {
-    const L1 = fl[i] * 0.52 * s, L2 = fl[i] * 0.48 * s, r1 = (i === 3 ? 0.0082 : 0.0094) * s;
-    const root = [sx * -0.002, -0.088 * s, fz[i] * s, 0.06 * (1.5 - i), 0, -sx * (0.22 + 0.05 * i)];
-    add(h, bake(limbGeo(L1, r1, r1 * 0.92, 0, 0.5, 8), root), base);
-    add(h, bake(limbGeo(L2, r1 * 0.9, r1 * 0.78, 0, 0.5, 8), root, [0, -L1, 0, 0, 0, -sx * (0.35 + 0.06 * i)]), tips);
-  }
-  // the thumb, on the front of the hand
-  const tr = [sx * -0.01, -0.03 * s, 0.035 * s, 0.55, 0, -sx * 0.45];
-  add(h, bake(limbGeo(0.03 * s, 0.012 * s, 0.011 * s, 0, 0.5, 8), tr), base);
-  add(h, bake(limbGeo(0.026 * s, 0.0105 * s, 0.009 * s, 0, 0.5, 8), tr, [0, -0.03 * s, 0, 0.15, 0, -sx * 0.25]), o.fullGlove ? o.glove : o.skin);
-  if (o.knuckles) add(h, rbox(0.012 * s, 0.03 * s, 0.07 * s, 0.005), o.knuckles, -sx * 0.014 * s, -0.08 * s, 0.002);
-}
-
-// arms: upper arm and forearm with their own materials (sleeves or skin)
-function arms(r, o) {
-  const f = r.f, b = o.bulk || 0;
-  for (const [side, sx] of SIDES) {
-    const { sh, el } = r.arms[side];
-    const up = typeof o.upper === 'function' ? o.upper(sx) : o.upper, fo = typeof o.fore === 'function' ? o.fore(sx) : o.fore;
-    // (modelled: the deltoid capping the shoulder, biceps, triceps; the forearm)
-    add(sh, grow(bySide(bodyGeo(f ? 'upperF' : 'upperM'), sx), b + (o.upperK || 0)), up);
-    add(el, grow(bySide(bodyGeo(f ? 'foreF' : 'foreM'), sx), b * 0.6 + (o.foreK || 0)), fo);
-  }
-}
-
-// legs: thigh and shin
-function legs(r, o) {
-  const f = r.f;
-  for (const [side, sx] of SIDES) {
-    const { th, kn } = r.legs[side];
-    const tm = typeof o.thigh === 'function' ? o.thigh(sx) : o.thigh, sm2 = typeof o.shin === 'function' ? o.shin(sx) : o.shin;
-    const tk = o.thighK || 0, sk = o.shinK || 0;
-    // (modelled: quadriceps, hamstrings, the knee; kneecap, calf, ankle)
-    add(th, grow(bySide(bodyGeo(f ? 'thighF' : 'thighM'), sx), tk + (o.thighB || 0) * 0.6), tm);
-    add(kn, grow(bySide(bodyGeo(f ? 'shinF' : 'shinM'), sx), sk), sm2);
-  }
-}
-
-// A shoe or boot on the ankle joint (toe to +z, sole at -ankle height).
-// hi: how far the upper climbs the ankle; s: the size; sole: its thickness.
-function shoe(r, o) {
-  const s = o.s || 1, hi = o.hi || 0, sole = o.sole || 0.024, lift = sole - 0.024;
-  const R = [
-    { z: -0.088, w: 0.03, y: -0.044 + lift, dn: 0.03, up: 0.03 },
-    { z: -0.078, w: 0.044, y: -0.04 + lift, dn: 0.036, up: 0.044 + hi * 0.55 },
-    { z: -0.045, w: 0.05, y: -0.03 + lift, dn: 0.042, up: 0.056 + hi },
-    { z: 0.0, w: 0.052, y: -0.034 + lift, dn: 0.04, up: 0.05 + hi * 0.7 },
-    { z: 0.05, w: 0.054, y: -0.045 + lift, dn: 0.032, up: 0.031 },
-    { z: 0.1, w: 0.054, y: -0.051 + lift, dn: 0.026, up: 0.023 },
-    { z: 0.14, w: 0.049, y: -0.054 + lift, dn: 0.023, up: 0.018 + (o.toe || 0) },
-    { z: 0.168, w: 0.036, y: -0.056 + lift, dn: 0.02, up: 0.013 + (o.toe || 0) * 0.7 },
-    { z: 0.182, w: 0.016, y: -0.058 + lift, dn: 0.013, up: 0.007 },
-  ].map((q) => ({ ...q, z: q.z * s, w: q.w * s * (o.wide || 1) }));
-  const at = (z) => { for (let i = 1; i < R.length; i++) if (z <= R[i].z) { const a = R[i - 1], b = R[i], t = (z - a.z) / (b.z - a.z); return { y: a.y + (b.y - a.y) * t, up: a.up + (b.up - a.up) * t, w: a.w + (b.w - a.w) * t }; } return R[R.length - 1]; };
-  const soleR = R.map((q) => ({ z: q.z + (q.z < 0 ? -0.004 : 0.004), w: q.w + 0.005, y: -0.08 + sole / 2, dn: sole / 2, up: sole / 2, n: 5 }));
-  for (const [side] of SIDES) {
-    const an = r.legs[side].an;
-    add(an, loftZ(R, 24), o.upper);
-    add(an, loftZ(soleR, 24), o.soleMat);
-    if (o.laces) {
-      for (let k = 0; k < (o.lacesN || 4); k++) {
-        const z = (0.005 + k * 0.026) * s, q = at(z);
-        for (const d of [-1, 1]) add(an, rbox(0.052 * s, 0.005, 0.008, 0.002), o.laces, 0, q.y + q.up - 0.002, z, -0.1, d * 0.45, 0);
-      }
-      const q = at(0.0);
-      add(an, rbox(0.04 * s, 0.012, 0.09 * s, 0.006), o.tongue || o.upper, 0, q.y + q.up + 0.002, 0.035 * s, -0.42);
-    }
-  }
-  return at;
-}
 
 // ---------------------------------------------------------------- heroes
-function chain(parent, n, len, r0, r1, mat, x, y, z, geoFn) {
-  // a swinging chain of tapered segments (ponytail, scarf)
-  const segs = [];
-  let p = parent;
-  for (let i = 0; i < n; i++) {
-    const g = new THREE.Group();
-    g.position.set(i === 0 ? x : 0, i === 0 ? y : -len, i === 0 ? z : 0);
-    const k0 = r0 + (r1 - r0) * (i / n), k1 = r0 + (r1 - r0) * ((i + 1) / n);
-    const m = add(g, geoFn ? geoFn(i, k0, k1) : limbGeo(len, k0, k1, 0, 0.5, 10), mat);
-    m.userData.keep = true;
-    p.add(g);
-    segs.push(g);
-    p = g;
-  }
-  return segs;
+// What several outfits are sewn with, as zones (heroes/paint.js): a knitted
+// band between two heights (n ribs round it), a seam with its stitches
+const ribs = (y0, y1, n = 60, c = 0.62, m = '1.0') => ({ g: `float rb = zIn(p.y, ${y0.toFixed(4)}, ${y1.toFixed(4)}) * (${m}); if (rb > 0.0) { float w = 0.5 + 0.5 * sin(atan(p.x, p.z) * ${n.toFixed(1)}); col *= mix(1.0, ${c.toFixed(2)} + ${(1.1 - c).toFixed(2)} * w, rb); hH += rb * w * 0.0016; hK = 0.0; }`, cs: [] });
+const seam = (u, v, m = '1.0', w = 0.0011, d = 0.55) => ({ g: `float sm = zLt(abs(${v}), ${w.toFixed(4)}) * (${m}); col *= 1.0 - ${d.toFixed(2)} * sm; hH -= sm * 0.0012;`, cs: [] });
+const stitch = (u, v, c, m = '1.0', l = 0.0075, w = 0.0009) => ({ c, m: `zSt(${u}, ${v}, ${l}, ${w}) * (${m})`, d: -0.0006 });
+
+// the eyes: balls painted as eyes (the white, the iris with its rays and dark rim, the pupil, the light in it)
+function eyes(r, I, iris, o = {}) {
+  const c = I.eye.c, R = I.eye.r, ir = (o.iris || 0.6).toFixed(3), dark = darker(iris, 0.28), light = new THREE.Color(iris).lerp(new THREE.Color(0xffe0b0), 0.35).getHex();
+  const m = zoned(std(0xe4dcd4, 0.14), [{ g: `
+    vec3 q = (p - vec3(sign(p.x) * ${c[0].toFixed(5)}, ${c[1].toFixed(5)}, ${c[2].toFixed(5)})) / ${R.toFixed(5)};
+    vec2 e = q.xy - vec2(-sign(p.x) * 0.035, 0.0); float r = length(e), a = atan(e.y, e.x);
+    col = mix(col, vec3(0.62, 0.30, 0.27), smoothstep(0.66, 1.0, abs(q.x)) * 0.3);
+    float ray = 0.5 + 0.5 * sin(a * 23.0 + sin(a * 9.0) * 2.0), in1 = smoothstep(${ir}, ${ir} * 0.93, r);
+    vec3 irc = mix(uZ0, uZ2, clamp(0.3 * ray + smoothstep(-0.1, -0.45, e.y) * 0.75, 0.0, 1.0));
+    irc = mix(irc, uZ1, smoothstep(${ir} * 0.68, ${ir}, r) * 0.9 + smoothstep(0.02, 0.4, e.y) * 0.55);
+    col = mix(col, irc, in1); col = mix(col, vec3(0.004), smoothstep(${ir} * 0.5, ${ir} * 0.45, r));
+    col *= mix(0.42, 1.0, smoothstep(${(0.62 * (o.open || 1)).toFixed(2)}, 0.1, q.y));
+    float gl = smoothstep(0.17, 0.11, length(e - vec2(0.2, 0.25))) + 0.5 * smoothstep(0.1, 0.05, length(e + vec2(0.2, 0.22)));
+    zEm += vec3(gl * 0.95); hR = mix(hR, 0.05, in1);`, cs: [iris, dark, light] }]);
+  for (const sx of [-1, 1]) add(r.head, new THREE.SphereGeometry(R, 20, 14), m, sx * c[0], c[1], c[2]);
 }
+// the painting of a face (the head's frame, y up from the neck): lips, lashes and
+// brows are drawn on the skin; o.zones: more of them (stubble, freckles)
+function faceSkin(I, o) {
+  const [ex, ey] = I.eye.c, R = I.eye.r, my = I.mouth.y, mw = I.mouth.w, f = (v) => v.toFixed(5);
+  const s = skinMat(o.skin);
+  return zoned(s, [
+    // blood under the skin: the cheeks, the nose, the ears; a little shade in the sockets
+    { c: o.blush || 0xc8553c, k: 0.3, m: `exp(-dot((vec3(ax, p.y, p.z) - vec3(0.047, 0.066, 0.07)) / vec3(0.022, 0.017, 0.03), (vec3(ax, p.y, p.z) - vec3(0.047, 0.066, 0.07)) / vec3(0.022, 0.017, 0.03))) + 0.7 * exp(-dot((p - vec3(0.0, 0.071, 0.1)) / 0.012, (p - vec3(0.0, 0.071, 0.1)) / 0.012)) + smoothstep(0.076, 0.088, ax) * 0.8` },
+    { c: darker(o.skin, 0.62), k: 0.42, m: `zGt(p.z, 0.05) * exp(-pow((ax - ${f(ex)}) / 0.02, 2.0) - pow((p.y - ${f(ey + R * 0.75)}) / 0.0075, 2.0))` },
+    ...(o.zones || []),
+    // the lips
+    ...(o.noLips ? [] : [{ c: o.lips || darker(o.skin, 0.72), k: o.lipsK || 0.75, r: 0.38, m: `zGt(p.z, 0.06) * smoothstep(1.0, 0.72, length(vec2(p.x / ${f(mw * 1.06)}, (p.y - ${f(my - 0.0008)} - 0.0014 * pow(ax / ${f(mw)}, 2.0)) / mix(0.0105, 0.0076, step(${f(my)}, p.y)) / ${(o.lipsH || 1).toFixed(2)})))` },
+    { c: 0x3a1410, k: 0.8, m: `zGt(p.z, 0.06) * zLt(ax, ${f(mw)}) * zLt(abs(p.y - ${f(my + 0.0002)} - 0.002 * pow(ax / ${f(mw)}, 2.0) + 0.0008 * sin(ax / ${f(mw)} * 3.14)), 0.0009)` }]),
+    // the lashes: the edge of the upper lid
+    { c: o.lash || 0x1a100b, k: 0.92, m: `zGt(p.z, 0.05) * zIn(length(vec3(ax, p.y, p.z) - vec3(${f(ex)}, ${f(ey)}, ${f(I.eye.c[2])})), ${f(R * 0.9)}, ${f(R + 0.0019 + (o.lashes || 0))}) * zGt(p.y, ${f(ey + R * 0.02)})` },
+    // the brows: short strokes along an arch
+    { g: `if (p.z > 0.03) { float u = (ax - 0.013) / 0.044, yb = ${f(ey + (o.browY || 0.0245))} + ${f(o.browArch || 0.005)} * sin(clamp(u, 0.0, 1.0) * 2.5) - ${f(o.browIn || 0.0015)} * (1.0 - u);
+      float th = ${f(o.browH || 0.0058)} * (1.0 - 0.55 * smoothstep(0.35, 1.0, u)) * smoothstep(-0.03, 0.12, u) * smoothstep(1.04, 0.85, u), v = (p.y - yb) / max(th, 1e-4);
+      float hs = 0.55 + 0.45 * sin(ax * 1500.0 + v * 1.6 + 2.0 * sin(ax * 500.0)); float bz = step(-0.03, u) * step(u, 1.04) * smoothstep(1.0, 0.45, abs(v) + 0.16 * (1.0 - hs));
+      col = mix(col, uZ0, bz * ${(o.browK || 0.92).toFixed(2)}); hR = mix(hR, 0.8, bz); }`, cs: [o.brow || 0x2a1c14] },
+  ], o.cut || null);
+}
+
+// the head: the face painted on it, the neck under it plain
+const headOn = (r, piece, I, m) => wear(r, piece, { head: m, all: skinMat(m.color.getHex(THREE.SRGBColorSpace)) });
 
 // 01 Alex: navy hoodie with orange panels, fingerless gloves, a watch, jeans, high-tops
 function buildAlex() {
   const r = skeleton(false);
-  const fm = faceMats(0xdca283, { iris: 0x6b4428, brow: 0x3a2214, lips: 0xb87a66 });
-  const ho = { jaw: 0.02, lid: 0.06 };
-  humanHead(r, ho, fm);
-  // hair: short at the sides, a swept-up quiff on top
-  const hair = cutMat(fabric(0x5b341d, 0.55, 0.55), 'hairOut(p, 0.02, 0.5)', [{ c: 0x3a2112, m: 'smoothstep(0.75, 0.15, hu(p).y)', k: 0.6 }]);
-  add(r.head, headGeo(ho, null, (ux, uy, uz) => 0.003 + 0.008 * sm(0.3, 0.95, uy) + 0.042 * Math.exp(-((uz - 0.55) ** 2) / 0.1 - ((uy - 0.72) ** 2) / 0.06) * (1 + 0.3 * ux)
-    + 0.0018 * Math.sin(ux * 34 + uz * 6) * sm(0.35, 0.9, uy), 48), hair);
-  for (const sx of [-1, 1]) add(r.head, sphere(0.018, 0.3, 1, 0.55), hair, sx * 0.079, HC - 0.005, 0.03);   // sideburns
+  r.head.scale.setScalar(1.12);
+  const NAVY = 0x222a3f, ORANGE = 0xdb6219, GREY = 0x969ca6;
+  headOn(r, ALEX.head, ALEX_I, faceSkin(ALEX_I, { skin: 0xe0a884, brow: 0x3a2214, lips: 0xb5705c, browIn: -0.003 }));
+  eyes(r, ALEX_I, 0x58351a, { iris: 0.57 });
+  wear(r, ALEX.hair, zoned(hairMat(0x6b3d1f), [{ c: 0x2e180b, m: 'smoothstep(0.17, 0.06, p.y) * smoothstep(0.05, 0.075, ax + max(0.0, -p.z) * 0.6)', k: 0.6 }, { c: 0xa9692f, m: 'smoothstep(0.2, 0.245, p.y)', k: 0.45 }]));
 
-  // hoodie: navy with orange yoke and side panels, grey piping
-  const NAVY = 0x1f2433, ORANGE = 0xd8641f, GREY = 0x8c9198;
-  const yoke = 'zGt(p.y, 0.357 - 0.3 * max(0.0, ax - 0.075)) * zGt(ax, 0.07)';
-  const hood = zoned(fabric(NAVY, 0.88, 0.5), [
-    { c: ORANGE, m: yoke },
-    { c: ORANGE, m: 'zGt(ax, 0.124) * zIn(p.y, -0.035, 0.27)' },
-    { c: GREY, m: 'zIn(p.y - (0.357 - 0.3 * max(0.0, ax - 0.075)), -0.009, -0.0015) * zGt(ax, 0.07) + zIn(ax, 0.116, 0.123) * zIn(p.y, -0.035, 0.278)' },
-  ]);
-  add(r.spine, torsoGeo(false, 0.016, 0.016, 0.014), hood);
-  add(r.spine, hring(0.164, 0.02, 0.64, 8, 36), fabric(NAVY, 0.9, 0.5), 0, -0.068, 0.004);                         // ribbed hem
-  add(r.spine, hring(0.157, 0.012, 0.62, 6, 36), fabric(0xe8e6e0, 0.85, 0.4), 0, -0.094, 0.002);                  // the tee under it
-  // the hood: a soft collar round the neck, open in a V at the front and orange
-  // inside; the rest of it lies on the back
-  const hoodM = cutMat(fabric(NAVY, 0.88, 0.5), 'zGt(p.z, 0.0) * zLt(ax, (p.y - 0.385) * 0.75)', [{ c: ORANGE, m: 'zLt(length(p.xz - vec2(0.0, -0.01)), 0.084)' }]);
-  add(r.spine, lathe([[0.125, 0.385], [0.118, 0.43], [0.104, 0.475], [0.092, 0.5], [0.08, 0.502], [0.074, 0.49], [0.072, 0.455], [0.075, 0.415]], 36, 1, 0.92).translate(0, 0, -0.01), hoodM);
-  add(r.spine, sphere(0.12, 1.05, 0.6, 0.75), fabric(NAVY, 0.88, 0.5), 0, 0.43, -0.088, 0.6);
-  const cord = fabric(ORANGE, 0.7, 0.4), tip = std(0x2a2c30, 0.35, 0.6);
+  // hoodie: navy, orange raglan shoulders, side panels and forearms, grey piping, knitted hem and cuffs
+  const A = 'zArm(p, vec2(0.19, 1.405))', NECK = '(0.083 + (p.y - 1.46) * 0.05)';
+  wear(r, ALEX.hoodie, sewn(fabric(NAVY, 0.88, 0.5), [
+    { g: `vec3 A = ${A}; float e = max(-(A.x + 0.004 + 0.55 * max(0.0, A.y + 0.03)), -(A.y + 0.25 * A.z + 0.125));     // (the raglan)
+      e = min(e, max(max(0.128 - ax, p.y - 1.29 + 0.3 * (ax - 0.13)), 0.985 - p.y) + 9.0 * step(0.0, 0.17 - length(p.xy - vec2(sign(p.x) * 0.36, 1.30))));
+      e = min(e, max(A.y + 0.33 + 0.12 * A.z, -A.y - 0.479) + 9.0 * step(0.13, abs(A.x)));
+      float o = zLt(e, 0.0); col = mix(col, uZ0, o); float pp = zIn(e, 0.0, 0.0065); col = mix(col, uZ1, pp); hH += pp * 0.0008;`, cs: [ORANGE, GREY] },
+    { c: ORANGE, m: `zGt(p.y, 1.405) * zLt(length(p.xz - vec2(0.0, (p.y - 1.43) * 0.12)), ${NECK})`, k: 0.9 },
+    // the pocket: its seams, the dark of its mouths
+    stitch('p.y', 'max(ax - 0.112 + (p.y - 1.075) * 0.62, ax - 0.112) + 0.0045', 0x5b6788, 'zGt(p.z, 0.0) * zIn(p.y, 1.0, 1.155)'),
+    stitch('p.x', 'p.y - 1.1495', 0x5b6788, 'zGt(p.z, 0.0) * zLt(ax, 0.064)'),
+    { c: 0x0b0e18, m: 'zGt(p.z, 0.0) * zIn(p.y, 1.08, 1.152) * zLt(abs(ax - 0.114 + (p.y - 1.075) * 0.62), 0.0024)', k: 0.85 },
+    ribs(0.94, 0.9855, 150, 0.78, 'zLt(ax, 0.23)'), { c: 0x0d111d, m: 'zIn(p.y, 0.984, 0.9865) * zLt(ax, 0.23)', k: 0.6, d: 0.001 },
+    { g: `vec3 A = ${A}; float cu = zLt(A.y, -0.4805) * zGt(ax, 0.3), w = 0.5 + 0.5 * sin(atan(A.x, A.z) * 34.0); col *= mix(1.0, 0.76 + 0.3 * w, cu); hH += cu * w * 0.0014; float ln = zIn(A.y, -0.4825, -0.4795) * zGt(ax, 0.3); col *= 1.0 - 0.6 * ln; float sm = zLt(abs(p.z), 0.0011) * zLt(A.x, 0.0) * zLt(A.y, -0.07) * zGt(A.y, -0.48); col *= 1.0 - 0.45 * sm; hH -= sm * 0.001;`, cs: [] },
+  ]));
+  const cord = fabric(0xe08a4a, 0.7, 0.4), tip = std(0xb9bec6, 0.3, 0.9);
   for (const sx of [-1, 1]) {
-    add(r.spine, tube([[sx * 0.035, 0.43, 0.075], [sx * 0.038, 0.37, 0.118], [sx * 0.042, 0.3, 0.127]], 0.0045, 6), cord);
-    add(r.spine, cyl(0.0055, 0.0055, 0.022, 8), tip, sx * 0.042, 0.29, 0.127);
+    add(r.spine, tube([[sx * 0.024, 0.392, 0.128], [sx * 0.033, 0.36, 0.139], [sx * 0.037, 0.31, 0.139], [sx * 0.04, 0.265 - sx * 0.006, 0.141]], 0.0034, 6), cord);
+    add(r.spine, cyl(0.0043, 0.0043, 0.018, 8), tip, sx * 0.04, 0.256 - sx * 0.006, 0.141);
+    add(r.spine, torus(0.0052, 0.0016, 5, 14), tip, sx * 0.024, 0.392, 0.1275, -0.35);
   }
-  // kangaroo pocket
-  add(r.spine, rbox(0.22, 0.105, 0.02, 0.01), fabric(NAVY, 0.9, 0.5), 0, 0.085, 0.104, -0.08);
-  for (const sx of [-1, 1]) add(r.spine, rbox(0.006, 0.09, 0.006, 0.002), std(0x0f1118, 0.9), sx * 0.1, 0.085, 0.116, -0.08, 0, sx * 0.25);
-  // sleeves: orange on the outside of the upper arm with a grey stripe; an orange forearm with a navy cuff
-  const sleeve = (sx) => zoned(fabric(NAVY, 0.88, 0.5), [
-    { c: ORANGE, m: `zGt(p.x * ${sx.toFixed(1)}, -0.006) * zGt(p.y + 0.25 * p.z * ${sx.toFixed(1)}, -0.12) + zIn(p.z, -0.018, 0.018) * zGt(p.x * ${sx.toFixed(1)}, 0.0)` },
-    { c: GREY, m: `zIn(p.y + 0.25 * p.z * ${sx.toFixed(1)}, -0.132, -0.122) * zGt(p.x * ${sx.toFixed(1)}, -0.006) * (1.0 - zIn(p.z, -0.018, 0.018))` },
+  // fingerless gloves (black, orange on the back of the hand) and the watch on the left wrist
+  const glove = (sx) => zoned(skinMat(0xe0a884), [
+    { g: 'float gl = zGt(p.y, -0.1003); col = mix(col, uZ0, gl); hR = mix(hR, 0.62, gl); if (gl > 0.5) hK = 4.0;', cs: [0x1d1f25] },
+    { c: ORANGE, m: `zIn(p.y, -0.078, -0.036) * zGt(p.x * ${sx.toFixed(1)}, 0.004) * zLt(abs(p.z), 0.024)` },
+    { c: 0x3a3e48, m: 'zIn(p.y, -0.022, 0.006)', d: -0.001 }, { c: 0x000000, m: 'zIn(p.y, -0.1003, -0.0965)', k: 0.5 },
+    { c: 0xf2d6c4, m: `zLt(p.y, -0.143) * zGt(p.x * ${sx.toFixed(1)}, -0.045)`, k: 0.25 },
   ]);
-  const fore = zoned(fabric(NAVY, 0.88, 0.5), [{ c: ORANGE, m: 'zIn(p.y, -0.2, -0.05) * zGt(p.z, -0.03)' }, { c: GREY, m: 'zIn(p.y, -0.065, -0.055)' }]);
-  arms(r, { upper: sleeve, fore, upperK: 0.008, foreK: 0.01, bulk: 0.004 });
-  for (const [side] of SIDES) {
-    const el = r.arms[side].el;
-    for (let k = 0; k < 3; k++) add(el, hring(0.041 - k * 0.001, 0.0065, 1, 6, 24), fabric(NAVY, 0.9, 0.5), 0, -M.fore + 0.03 + k * 0.011, 0);
-  }
-  // fingerless gloves (black, orange on the back of the hand), a strap and the watch on the left wrist
-  const glove = zoned(fabric(0x1b1c20, 0.6, 0.3), [{ c: ORANGE, m: 'zIn(p.y, -0.075, -0.035) * zGt(ax, 0.012)' }]);
-  for (const [side, sx] of SIDES) {
-    hand(r, side, { skin: fm.skin, glove });
-    add(r.arms[side].hand, hring(0.034, 0.009, 1, 6, 24), std(0x16171a, 0.6), 0, -0.012, 0);
-    add(r.arms[side].hand, rbox(0.01, 0.024, 0.02, 0.004), fabric(ORANGE, 0.7, 0.3), -sx * 0.036, -0.012, 0.0);
-  }
+  wear(r, ALEX.hand, glove, { on: 'handL', local: true });
+  wear(r, ALEX.hand, glove, { on: 'handR', local: true, mirror: true });
   const elL = r.arms.L.el;
-  add(elL, hring(0.035, 0.0075, 1, 6, 24), std(0x24262b, 0.55), 0, -M.fore + 0.012, 0);
-  add(elL, rbox(0.012, 0.03, 0.026, 0.004), std(ORANGE, 0.45), 0.036, -M.fore + 0.012, 0);
-  add(elL, rbox(0.004, 0.024, 0.02, 0.002), std(0x0a0b0d, 0.15, 0.4), 0.0425, -M.fore + 0.012, 0);
-  // jeans: faded fronts, lighter seams, rolled hems; the high-top laces show
-  const denim = 0x34507a;
-  const jeans = (sx) => zoned(fabric(denim, 0.85, 0.45), [
-    { c: 0x7590b8, m: 'smoothstep(0.0, 0.06, p.z) * (1.0 - smoothstep(-0.05, -0.32, p.y) * 0.0) * smoothstep(-0.36, -0.12, p.y) * (1.0 - smoothstep(-0.12, -0.02, p.y))', k: 0.45 },
-    { c: 0x6f86a8, m: `zIn(p.z, -0.003, 0.003) * zGt(p.x * ${sx.toFixed(1)}, 0.0)` },
-    { c: 0x8aa0bf, m: 'zIn(p.x, 0.02, 0.03) * zIn(p.y, -0.26, -0.24) * zGt(p.z, 0.0)', k: 0.7 },
+  add(elL, hring(0.041, 0.0075, 1, 8, 28), std(0x24262b, 0.55), 0, -M.fore + 0.002, 0);
+  add(elL, rbox(0.012, 0.032, 0.029, 0.004), std(ORANGE, 0.35, 0.2), 0.0425, -M.fore + 0.002, 0);
+  add(elL, rbox(0.004, 0.025, 0.022, 0.002), std(0x05070b, 0.08, 0.3), 0.0488, -M.fore + 0.002, 0);
+  add(elL, rbox(0.002, 0.004, 0.013, 0.0008), glowMat(0x59e0ff, 1.2), 0.0503, -M.fore + 0.006, 0);
+  // jeans: faded fronts, seams with orange thread, back pockets, worn knees
+  const denim = 0x35588c, pale = 0x86a5cf, dk = 0x1d3052, thr = 0xc98a4a;
+  const bp = 'zLt(p.z, -0.03) * zIn(p.y, 0.9, 0.984)', TX = 'ax - 0.092';
+  wear(r, ALEX.jeans, sewn(fabric(denim, 0.86, 0.35, 'twill'), [
+    { c: pale, m: 'smoothstep(0.01, 0.085, p.z) * smoothstep(1.0, 0.86, p.y) * (0.35 + 0.65 * smoothstep(0.3, 0.62, p.y) * (0.6 + 0.4 * smoothstep(0.75, 0.55, p.y))) * (0.8 + 0.4 * zN(p.xy * vec2(60.0, 9.0)))', k: 0.62 },
+    { c: pale, m: 'smoothstep(-0.05, -0.12, p.z) * smoothstep(0.98, 0.9, p.y) * smoothstep(0.8, 0.88, p.y)', k: 0.35 },
+    { c: dk, m: `max(smoothstep(0.03, 0.075, ${TX}), smoothstep(-0.03, -0.075, ${TX})) * (1.0 - smoothstep(0.0, 0.05, abs(p.z))) * zLt(p.y, 0.9) + 0.8 * smoothstep(0.24, 0.1, p.y)`, k: 0.42 },
+    seam('p.y', 'p.z + 0.003', `zGt(${TX}, 0.0) * zLt(p.y, 0.98)`), stitch('p.y', 'p.z - 0.004', thr, `zGt(${TX}, 0.0) * zLt(p.y, 0.98)`), seam('p.y', 'p.z + 0.006', `zLt(${TX}, 0.0) * zLt(p.y, 0.86)`),
+    seam('p.y', 'p.x', 'zGt(p.y, 0.86)'), stitch('p.y', 'p.x - 0.006', thr, 'zGt(p.z, 0.0) * zGt(p.y, 0.88)'),
+    { c: dk, m: `${bp} * zGt(max(abs(ax - 0.072) - 0.0355, 0.9045 + abs(ax - 0.072) * 0.42 - p.y), 0.0) * zLt(max(abs(ax - 0.072) - 0.038, 0.902 + abs(ax - 0.072) * 0.42 - p.y), 0.0)`, k: 0.6 },
+    stitch('p.y', 'abs(ax - 0.072) - 0.0325', thr, `${bp} * zGt(p.y, 0.918)`), stitch('p.x', 'p.y - 0.9095 - abs(ax - 0.072) * 0.42', thr, 'zLt(p.z, -0.03) * zLt(abs(ax - 0.072), 0.0325)'),
+    stitch('p.x', 'p.y - 0.945 + abs(ax - 0.072) * 0.35', thr, 'zLt(p.z, -0.03) * zLt(abs(ax - 0.072), 0.0325)'),
+    stitch('atan(' + TX + ', p.z) * 0.06', 'p.y - 0.1305', thr), { c: pale, m: 'zLt(p.y, 0.1175)', k: 0.45 },
+  ]));
+  // high-top sneakers: black with orange heel and collar, white stripes, a white sole and toe
+  const upper = zoned(leather(0x23252c, 0.55, 0.2), [
+    { c: ORANGE, m: 'zLt(p.z + 0.35 * p.y, -0.038) * zLt(p.y, 0.03)' },
+    { c: ORANGE, m: 'zGt(p.y - 0.2 * p.z, 0.062) * zGt(length(p.xz - vec2(0.0, -0.006)), 0.0405)' },
+    { c: 0xf0efea, m: 'zGt(p.z, 0.112 - 0.4 * abs(p.x))', r: 0.45 },
+    { c: 0xf0efea, m: '(zIn(p.z + 0.55 * p.y, 0.012, 0.0215) + zIn(p.z + 0.55 * p.y, 0.031, 0.0395)) * zGt(ax, 0.027) * zLt(p.y, 0.012)', d: -0.0008 },
+    { c: 0xf7a25c, m: 'zGt(p.y, -0.03) * zLt(length(p.xz - vec2(0.0, -0.006)), 0.0405)', k: 0.8 },
+    stitch('p.y', 'p.z + 0.35 * p.y + 0.0345', 0x8b8f99, 'zLt(p.y, 0.03)'), stitch('p.x', 'p.z - 0.108 + 0.4 * abs(p.x)', 0x8b8f99),
   ]);
-  const shinJ = zoned(fabric(denim, 0.85, 0.45), [{ c: 0x6d88b0, m: 'smoothstep(0.0, 0.05, p.z) * smoothstep(-0.35, -0.05, p.y)', k: 0.3 }]);
-  add(r.hips, pelvisGeo(false, 0.008), fabric(denim, 0.85, 0.45));
-  for (const sx of [-1, 1]) add(r.hips, rbox(0.07, 0.07, 0.01, 0.006), fabric(0x2c4466, 0.85, 0.4), sx * 0.075, -0.03, -0.106, 0.2);  // back pockets
-  legs(r, { thigh: jeans, shin: shinJ, thighK: 0.006, shinK: 0.006, shinStraight: true });
-  for (const [side] of SIDES) add(r.legs[side].kn, hring(0.051, 0.011, 0.95, 6, 24), fabric(0x4a6a96, 0.85, 0.4), 0, -M.shin + 0.085, 0);
-  // high-top sneakers: black with orange heel, toe and collar, white stripes, white soles with an orange line
-  const upper = zoned(leather(0x1c1d21, 0.5, 0.25), [
-    { c: ORANGE, m: 'zLt(p.z, -0.035) * zLt(p.y, 0.025)' },
-    { c: ORANGE, m: 'zGt(p.z, 0.128)' },
-    { c: ORANGE, m: 'zGt(p.y, 0.04)' },
-    { c: 0xeeeeea, m: 'zIn(p.z + 0.55 * p.y, 0.022, 0.034) * zGt(ax, 0.03) + zIn(p.z + 0.55 * p.y, 0.046, 0.056) * zGt(ax, 0.03)' },
-  ]);
-  const sole = zoned(std(0xeeece6, 0.6), [{ c: ORANGE, m: 'zIn(p.y, -0.066, -0.061)' }]);
-  shoe(r, { upper, soleMat: sole, hi: 0.05, laces: std(0xefefea, 0.6), lacesN: 5, tongue: fabric(ORANGE, 0.8, 0.4) });
+  const sole = zoned(std(0xf1efe9, 0.62), [{ c: ORANGE, m: 'zIn(p.y, -0.0665, -0.0615)', r: 0.5 }, { c: 0x9a968c, m: 'zLt(p.y, -0.0755)', k: 0.8 }]), laces = fabric(0xf2f1ec, 0.8, 0.3, 'rib');
+  for (const [side, mirror] of [['L', false], ['R', true]]) { const o = { on: 'an' + side, local: true, mirror }; wear(r, ALEX.shoe, upper, o); wear(r, ALEX.sole, sole, o); wear(r, ALEX.lace, laces, o); }
   return r;
+}
+
+// a hand, a shoe and such, on both sides: made for the left, mirrored for the right
+const pair = (r, piece, mats, on) => { for (const [side, mirror] of [['L', false], ['R', true]]) wear(r, piece, mats, { on: on + side, local: true, mirror }); };
+// a chain of n joints hanging from a part, len apart (a ponytail, a scarf): named p0, p1... for wear()
+function links(r, parent, p, n, len, x, y, z) {
+  const out = [];
+  r.more = r.more || {};
+  for (let i = 0; i < n; i++) { const g = new THREE.Group(); g.position.set(i ? 0 : x, i ? -len : y, i ? 0 : z); (i ? out[i - 1] : parent).add(g); out.push(g); r.more[p + i] = g; }
+  return out;
 }
 
 // 02 Mira: high ponytail, teal-and-orange tank, wrapped wrists, chalk bag, cargo capris with knee pads, trail shoes
 function buildMira() {
   const r = skeleton(true);
-  const fm = faceMats(0xd59b78, { iris: 0x3b2516, brow: 0x16110e, lips: 0xb86a5e, lash: 0x0c0a0a });
-  const ho = { f: 1, lid: 0.1, hw: 0.97 };
-  humanHead(r, ho, fm);
-  const TEAL = 0x17a39c, ORANGE = 0xf07a22, DARK = 0x3a3d44;
-  // sleek black hair, a teal headband with an orange line, the ponytail
-  const hair = new THREE.MeshPhysicalMaterial({ color: 0x15141a, roughness: 0.42, sheen: 0.8, sheenRoughness: 0.35, sheenColor: new THREE.Color(0x5a6a9a) });
-  const hairC = cutMat(hair, 'hairOut(p, -0.02, 0.0)');
-  add(r.head, headGeo(ho, null, (ux, uy, uz) => 0.004 + 0.007 * sm(0.0, 0.9, uy) + 0.0025 * Math.sin(ux * 50 + uy * 10) * sm(0.2, 0.9, uy), 48), hairC);
-  add(r.head, headBand(ho, 0.75, 0.42, 0.0058, 0.0115), fabric(TEAL, 0.7, 0.4));
-  add(r.head, headBand(ho, 0.75, 0.475, 0.0022, 0.0125), fabric(ORANGE, 0.7, 0.4));
-  for (const sx of [-1, 1]) {   // loose strands by the temples
-    const a = onHead(ho, sx * 0.72, 0.42, 0.55), b = onHead(ho, sx * 0.85, 0.05, 0.5), c = onHead(ho, sx * 0.8, -0.25, 0.55);
-    add(r.head, tube([[a[0] + sx * 0.004, a[1], a[2] + 0.004], [b[0] + sx * 0.008, b[1], b[2] + 0.006], [c[0] + sx * 0.004, c[1], c[2] + 0.01]], 0.0035, 5), hair);
-  }
-  add(r.head, sphere(0.032, 1, 0.9, 1), hair, 0, 0.2, -0.065);
-  add(r.head, torus(0.02, 0.008, 6, 16), fabric(ORANGE, 0.6, 0.3), 0, 0.212, -0.08, 0.5);
-  r.tail = chain(r.head, 6, 0.068, 0.04, 0.012, hair, 0, 0.215, -0.085, (i, k0, k1) => limbGeo(0.068, k0, k1, 0.006, 0.5, 12, 0.72));
+  r.head.scale.setScalar(1.1);
+  const TEAL = 0x17a39c, ORANGE = 0xf07a22, SKIN = 0xd59b78, BLACK = 0x1c1a20;
+  r.tail = links(r, r.head, 't', 6, 0.068, 0, 0.206, -0.112);
+  headOn(r, MIRA.head, MIRA_I, faceSkin(MIRA_I, { skin: SKIN, brow: 0x1c1310, lips: 0xb5574c, lipsK: 0.85, browH: 0.0044, browArch: 0.0065, browY: 0.0248, browIn: -0.0045, lashes: 0.0005, lash: 0x0c0808 }));
+  eyes(r, MIRA_I, 0x4a2c16, { iris: 0.62 });
+  // sleek black hair, a teal headband with an orange line, the tie, the ponytail
+  const bandY = 'abs(p.y - (0.141 + 0.27 * p.z))';
+  wear(r, MIRA.hair, zoned(hairMat(BLACK, 1.0), [
+    { g: `float b = zLt(${bandY}, 0.0125); col = mix(col, uZ0, b); hR = mix(hR, 0.75, b); if (b > 0.5) hK = 1.0; float l = zLt(${bandY}, 0.0024); col = mix(col, uZ1, l);`, cs: [TEAL, ORANGE] },
+    { g: 'vec3 T = normalize(vec3(0.0, 0.096, -0.088)); float h = dot(p - vec3(0.0, 0.11, 0.0), T); float t = zIn(h, 0.134, 0.153) * zLt(length(p - vec3(0.0, 0.11, 0.0) - T * h), 0.03); col = mix(col, uZ0, t); if (t > 0.5) hK = 1.0;', cs: [ORANGE] },
+  ]));
+  wear(r, MIRA.tail, hairMat(BLACK, 1.0));
   r.update = (dt, t, s) => {
     const sw = Math.max(-1, Math.min(1, s.vy * 0.06)), sp = Math.min(1, s.speed / 6);
     r.tail.forEach((seg, i) => {
-      if (i === 0) seg.rotation.x = 2.25 - sw * 0.35 - sp * 0.25 + Math.sin(t * 6) * 0.05 * (1 + s.speed * 0.15);
-      else seg.rotation.x = -0.42 + sp * 0.18 + sw * 0.1 + Math.sin(t * 6 - i * 0.8) * 0.08 * (1 + s.speed * 0.15);
+      if (i === 0) seg.rotation.x = 1.45 - sw * 0.35 - sp * 0.15 + Math.sin(t * 6) * 0.05 * (1 + s.speed * 0.15);
+      else seg.rotation.x = -0.27 + sp * 0.15 + sw * 0.1 + Math.sin(t * 6 - i * 0.8) * 0.08 * (1 + s.speed * 0.15);
       seg.rotation.z = Math.sin(t * 4.2 - i * 0.7) * 0.1;
     });
   };
-
-  // body: skin shoulders and arms, the tank top over it
-  add(r.spine, torsoGeo(true), fm.skin);
-  const tankM = zoned(fabric(TEAL, 0.7, 0.55), [
-    { c: DARK, m: 'zGt(p.y, 0.282)' },
-    { c: ORANGE, m: 'zIn(ax, 0.115, 0.13) * zLt(p.y, 0.27)' },
-    { c: ORANGE, m: 'zIn(p.y, 0.282, 0.29) * zGt(p.z, 0.0)' },
-  ], 'max(zLt(p.y, -0.06), max(zGt(ax, 0.118) * zGt(p.y, 0.235), zGt(p.y, mix(0.33, 0.29, zGt(p.z, 0.0))) * (1.0 - zIn(ax, 0.062, 0.108) * zLt(p.y, 0.42))))');
-  // (arm holes, a scoop neck in front, higher at the back, straps over the shoulders)
-  add(r.spine, torsoGeo(true, 0.007), tankM);
-  arms(r, { upper: fm.skin, fore: fm.skin });
+  const skin = sewn(skinMat(SKIN), [{ c: 0xc8755a, m: 'exp(-pow((length(vec2(abs(p.x), p.y) - vec2(0.345, 1.176))) / 0.03, 2.0)) * zLt(p.z, 0.0)', k: 0.3 }]);
+  wear(r, MIRA.skin, skin); wear(r, MIRA.shin, skin);
+  // the tank: teal, dark bindings, orange sides
+  wear(r, MIRA.tank, sewn(fabric(TEAL, 0.72, 0.5, 'rib'), [
+    { c: ORANGE, m: 'zGt(ax, 0.113 + 0.25 * max(0.0, 1.12 - p.y)) * zLt(p.y, 1.27)' },
+    { c: 0x2b3038, m: 'zIn(ax - 0.113 - 0.25 * max(0.0, 1.12 - p.y), -0.004, 0.0) * zLt(p.y, 1.27)', d: 0.0006 },
+    { c: 0x23272e, m: 'zGt(p.y, mix(1.36 + 3.0 * ax * ax, 1.285 + 9.0 * ax * ax + 0.05 * smoothstep(0.05, 0.075, ax), step(-0.01, p.z))) + zLt(length(vec2((ax - 0.171) / 0.075, (p.y - 1.345) / mix(0.216, 0.131, step(p.y, 1.345)))), 1.0) + zLt(p.y, 0.9775)' },
+    { c: ORANGE, m: 'zIn(p.y - 0.6 * ax, 1.198, 1.206) * zGt(p.z, 0.0) * zLt(ax, 0.109) + zIn(p.y - 0.6 * ax, 1.183, 1.187) * zGt(p.z, 0.0) * zLt(ax, 0.109)', d: -0.0005 },
+    seam('p.y', 'p.x', 'zLt(p.z, 0.0)'),
+  ]));
+  // cargo capris, the knee pads, the belt with the chalk bag and the thigh straps
+  const TX = 'ax - 0.09';
+  wear(r, MIRA.capris, sewn(fabric(0x2c2e36, 0.86, 0.45, 'twill'), [
+    { c: 0x474a55, m: 'smoothstep(0.02, 0.09, p.z) * smoothstep(1.0, 0.85, p.y)', k: 0.35 },
+    seam('p.y', `p.z + 0.003`, `zGt(${TX}, 0.0) * zLt(p.y, 0.98)`), seam('p.y', 'p.x', 'zGt(p.y, 0.86)'), seam('p.x', 'p.y - 0.278', '1.0'),
+    stitch('p.y', `max(abs(p.z - 0.004) - 0.0425, 0.0)`, 0x6a6e7a, `zGt(${TX}, 0.055) * zIn(p.y, 0.66, 0.745) * step(0.041, abs(p.z - 0.004))`), stitch('p.z', 'p.y - 0.753', 0x6a6e7a, `zGt(${TX}, 0.055) * zLt(abs(p.z - 0.004), 0.045)`),
+  ]));
+  wear(r, MIRA.kit, sewn(leather(0x1a1b20, 0.6, 0.15), [
+    { g: 'float b = zGt(p.y, 0.9) * zLt(p.z, -0.05) * zLt(length(p.xz - vec2(-0.108, -0.098)), 0.052) * zLt(p.x, -0.06); col = mix(col, uZ0, b); hR = mix(hR, 0.9, b); if (b > 0.5) hK = 1.0; float o = b * zIn(p.y, 0.94, 0.95); col = mix(col, uZ1, o); float w = b * zLt(length(p.xz - vec2(-0.108, -0.098)), 0.034) * zGt(p.y, 0.99); col = mix(col, uZ2, w);', cs: [0x7f8a96, ORANGE, 0xf4f4f0] },
+    { c: 0x9aa0a8, m: 'zGt(p.z, 0.0985) * zLt(ax, 0.0235) * zGt(p.y, 0.98)', r: 0.3, mt: 0.9 }, { c: 0x16171b, m: 'zGt(p.z, 0.1) * zLt(ax, 0.014) * zLt(abs(p.y - 1.008), 0.0095)' },
+    { c: TEAL, m: 'zLt(abs(p.y - 0.806), 0.0022)', k: 0 },
+  ]));
+  pair(r, MIRA.pad, zoned(gloss(0x3a3d45, 0.5, 0, 0.35), [{ c: TEAL, m: 'zLt(abs(abs(p.y + 0.012) - 0.018), 0.0022) * zLt(ax, 0.04)' }]), 'kn');
   // wrist wraps and fingerless gloves
-  const wrap = fabric(0xcabca2, 0.9, 0.3);
-  const glove = zoned(fabric(0x2a2622, 0.65, 0.3), [{ c: TEAL, m: 'zLt(p.y, -0.083)' }]);
-  for (const [side] of SIDES) {
-    for (let k = 0; k < 3; k++) add(r.arms[side].el, hring(0.03 - k * 0.0012, 0.0065, 1, 6, 20), wrap, 0, -M.fore + 0.01 + k * 0.012, 0, 0.12 * (k - 1));
-    hand(r, side, { skin: fm.skin, glove, knuckles: fabric(TEAL, 0.6, 0.3) });
-    add(r.arms[side].hand, hring(0.03, 0.008, 1, 6, 20), std(0x17181b, 0.6), 0, -0.01, 0);
-  }
-  // cargo capris: black, belt, chalk bag, pockets with straps, big knee pads, cuffs below the knee
-  const cargo = fabric(0x24252b, 0.8, 0.5);
-  add(r.hips, pelvisGeo(true, 0.01), cargo);
-  add(r.hips, hring(0.158, 0.012, 0.64, 6, 36), std(0x16171a, 0.55), 0, 0.09, 0.0);
-  add(r.hips, rbox(0.045, 0.03, 0.012, 0.004), std(0x7d8288, 0.35, 0.8), 0, 0.09, 0.098);
-  add(r.hips, cyl(0.04, 0.045, 0.075, 18), fabric(0x7a7f86, 0.85, 0.4), -0.135, 0.03, -0.075, 0.2, 0, 0.15);
-  add(r.hips, hring(0.041, 0.006, 1, 6, 18), std(0x2a2c30, 0.6), -0.13, 0.068, -0.08, 0.2, 0, 0.15);
-  legs(r, { thigh: cargo, shin: fm.skin, thighK: 0.012, thighB: 0.008, shinK: -0.004 });
-  const pad = gloss(0x34363b, 0.55, 0, 0.3);
-  for (const [side, sx] of SIDES) {
-    const { th, kn } = r.legs[side];
-    add(th, rbox(0.03, 0.1, 0.085, 0.01), cargo, sx * 0.088, -0.22, 0.005);                       // cargo pocket
-    add(th, rbox(0.034, 0.03, 0.09, 0.008), cargo, sx * 0.09, -0.165, 0.005);                     // its flap
-    add(th, hring(0.093, 0.006, 0.95, 6, 28), std(0x15161a, 0.6), 0, -0.12, 0);                   // thigh strap
-    add(th, tube([[sx * 0.09, -0.12, -0.03], [sx * 0.098, -0.2, -0.045], [sx * 0.094, -0.27, -0.035]], 0.005, 5), std(0x15161a, 0.6));
-    add(kn, limbGeo(0.22, 0.067, 0.062, 0.006, 0.4, 18, 0.95), cargo);                           // the trouser leg to the cuff
-    add(kn, hring(0.06, 0.016, 0.95, 8, 28), cargo, 0, -0.215, 0);
-    add(kn, sphere(0.062, 1.05, 1.15, 0.62, 18, 12), pad, 0, -0.025, 0.04);                      // knee pad
-    add(kn, hring(0.07, 0.007, 0.95, 6, 28), std(0x15161a, 0.6), 0, -0.06, 0);
-  }
+  pair(r, MIRA.hand, zoned(skinMat(SKIN), [
+    { g: 'float g = zGt(p.y, -0.0903); col = mix(col, uZ0, g); hR = mix(hR, 0.7, g); if (g > 0.5) hK = 4.0; float w = zGt(p.y, -0.0135); col = mix(col, uZ1, w); hR = mix(hR, 0.95, w); if (w > 0.5) hK = 1.0;', cs: [0x2a2622, 0xd4c7ae] },
+    { c: TEAL, m: 'zIn(p.y, -0.0903, -0.083)' }, { c: TEAL, m: 'zIn(p.y, -0.074, -0.03) * zLt(abs(p.z), 0.0185) * zGt(p.x * 1.0, 0.003)', k: 0 },
+    { c: 0xf2cdb8, m: 'zLt(p.y, -0.128) * zGt(abs(p.x), 0.0)', k: 0.12 },
+  ]), 'hand');
   // trail shoes: teal and black, orange accents, a chunky sole
-  const upper = zoned(fabric(0x1f8fa8, 0.6, 0.4), [
-    { c: 0x16171b, m: 'zLt(p.y, -0.045) + zGt(p.y, 0.03)' },
-    { c: ORANGE, m: 'zIn(p.z - 0.6 * p.y, 0.05, 0.065) * zGt(ax, 0.03)' },
-    { c: 0x16171b, m: 'zLt(p.z, -0.06)' },
-  ]);
-  const sole = zoned(std(0x1a1b1e, 0.75), [{ c: ORANGE, m: 'zIn(p.y, -0.06, -0.054)' }]);
-  shoe(r, { upper, soleMat: sole, hi: 0.012, sole: 0.03, s: 0.95, laces: std(0x16171b, 0.6), lacesN: 4 });
+  pair(r, MIRA.shoe, zoned(fabric(0x1f8fa8, 0.62, 0.35), [
+    { c: 0x17191d, m: 'zLt(p.y, -0.041 + 0.02 * smoothstep(0.06, 0.13, p.z)) + zLt(p.z + 0.3 * p.y, -0.056) + zGt(p.y, 0.024) + zLt(ax, 0.013) * zGt(p.z, 0.0)', kd: 'leather' },
+    { c: ORANGE, m: '(zIn(p.z - 0.6 * p.y, 0.045, 0.053) + zIn(p.z - 0.6 * p.y, 0.062, 0.067)) * zGt(ax, 0.022)', d: -0.0008 },
+    { c: ORANGE, m: 'zIn(p.y, -0.01, 0.03) * zLt(p.z + 0.3 * p.y, -0.0585) * zLt(ax, 0.008)' },
+  ]), 'an');
+  pair(r, MIRA.sole, zoned(std(0x1d1f24, 0.8), [{ c: ORANGE, m: 'zIn(p.y, -0.0595, -0.0545)' }, { c: 0xe9e7e1, m: 'zGt(p.y, -0.0545)' }]), 'an');
+  pair(r, MIRA.lace, fabric(ORANGE, 0.8, 0.3), 'an');
   return r;
 }
 
 // 03 Ivo: big build, hard hat with a headlamp, hi-vis vest, tool belt, work trousers and boots
 function buildIvo() {
   const r = skeleton(false);
-  const fm = faceMats(0xc98b69, { iris: 0x4a3020, brow: 0x241a14, lips: 0xa86a56 });
-  const ho = { hw: 1.07, jaw: 0.07, lid: 0.12 };
-  // stubble on the jaw
-  const headZones = [{ c: 0x6e5244, m: `smoothstep(${(HC - 0.02).toFixed(3)}, ${(HC - 0.07).toFixed(3)}, p.y) * smoothstep(-0.04, 0.03, p.z)`, k: 0.32 }];
-  humanHead(r, { ...ho, headZones, neckK: 0.012, headScale: 1.1 }, fm);
-  const hair = fabric(0x2a2420, 0.8, 0.4);
-  add(r.head, headGeo(ho, null, () => 0.003), cutMat(hair, 'hairOut(p, 0.06, 0.0)'));
-  // hard hat: a glossy yellow dome, a brim, a ridge, a strap and a headlamp
-  const YEL = 0xf2b705;
-  const hat = gloss(YEL, 0.25, 0, 0.9);
-  // (r.ownHat: taken off while the player wears a hat of their own, cosmetics.js)
-  const own = new THREE.Group();   // (its own group: compact() merges it apart from the head)
-  r.head.add(own);
-  add(own, new THREE.SphereGeometry(0.124, 30, 14, 0, TAU, 0, Math.PI * 0.53).scale(1.02, 0.95, 1.1), hat, 0, HC + 0.03, -0.004);
-  add(own, lathe([[0.135, -0.004], [0.152, -0.002], [0.156, 0.004], [0.13, 0.008]], 32).scale(1.0, 1, 1.14), hat, 0, HC + 0.024, 0.014);
-  add(own, rbox(0.03, 0.03, 0.25, 0.012), hat, 0, HC + 0.142, -0.01);
-  add(own, hring(0.126, 0.007, 1.1, 6, 36), std(0x1a1a1c, 0.6), 0, HC + 0.04, -0.004);
-  add(own, cyl(0.022, 0.024, 0.024, 18).rotateX(Math.PI / 2), std(0x2a2c30, 0.4, 0.4), 0, HC + 0.072, 0.128);
-  add(own, cyl(0.016, 0.016, 0.004, 18).rotateX(Math.PI / 2), std(0x000000, 0.2, 0, { emissive: 0xfff4d0, emissiveIntensity: 1.6 }), 0, HC + 0.072, 0.141);
+  r.head.scale.setScalar(1.1);
+  const own = new THREE.Group();
+  r.head.add(own); r.more = { hat: own };
+  const SKIN = 0xc98b69, YEL = 0xf2b705, ORANGE = 0xff6d12, SIL = 0xd3d7dc, LIME = 0xd9f23a;
+  headOn(r, IVO.head, IVO_I, faceSkin(IVO_I, { skin: SKIN, brow: 0x2a1c14, lips: 0xa4604e, browH: 0.0078, browArch: 0.003, browY: 0.0245, browIn: -0.0025, zones: [
+    { c: 0x5f473b, m: 'smoothstep(0.052, 0.032, p.y + 0.1 * max(0.0, 0.05 - p.z)) * smoothstep(-0.03, 0.02, p.z) * smoothstep(-0.012, 0.006, p.y) + smoothstep(0.047, 0.053, p.y) * smoothstep(0.068, 0.058, p.y) * smoothstep(0.032, 0.018, ax) * smoothstep(0.06, 0.08, p.z) * (0.7 + 0.3 * zN(p.xy * 900.0))', k: 0.36 }] }));
+  eyes(r, IVO_I, 0x4a3422, { iris: 0.58, open: 0.9 });
+  wear(r, IVO.hair, hairMat(0x2f241c, 0.5));
+  // hard hat: glossy yellow, a black band, the headlamp (r.ownHat: taken off while the player wears a hat of their own, cosmetics.js)
+  wear(r, IVO.hat, zoned(gloss(YEL, 0.28, 0, 0.9), [
+    { c: 0x1d1e21, m: 'zLt(abs(p.y - 0.163 - 0.1 * p.z), 0.0082) * zGt(length((p - vec3(0.0, 0.137, -0.004)) / vec3(0.1215, 0.113, 0.1345)), 1.022) * zGt(p.y, 0.1455)', r: 0.7 },
+    { c: 0x26282d, m: 'zGt(p.z, 0.1225) * zGt(p.y, 0.158) * zLt(ax, 0.034)', r: 0.45 },
+    { c: 0xfff4d0, m: 'zGt(p.z, 0.13) * zLt(length(p.xy - vec2(0.0, 0.177)), 0.0186)', e: 1.5 },
+    { c: 0x9a9fa6, m: 'zGt(p.z, 0.143) * zIn(length(p.xy - vec2(0.0, 0.177)), 0.0186, 0.021)', r: 0.3, mt: 0.9 },
+    { c: ORANGE, m: 'zLt(length(vec2(ax - 0.128, 0.0) * step(p.z, 0.0) + (p.yz - vec2(0.2, -0.01)) * step(0.09, ax)), 0.0)', k: 0 },
+  ]), { on: 'hat', local: true });
   r.ownHat = [own];
-
-  // torso: grey tee, the vest over it with silver stripes edged in yellow
-  const bulk = 0.028;
-  add(r.spine, torsoGeo(false, bulk, bulk + 0.012, bulk), fabric(0x7c8086, 0.9, 0.5));
-  const ORANGE = 0xff6d12, SIL = 0xc9cdd2, LIME = 0xd9f23a;
-  const vestM = zoned(fabric(ORANGE, 0.7, 0.45), [
-    { c: LIME, m: 'zIn(p.y, 0.075, 0.18) + zIn(ax, 0.062, 0.112) * zGt(p.y, 0.075)' },
-    { c: SIL, m: 'zIn(p.y, 0.087, 0.108) + zIn(p.y, 0.147, 0.168) + zIn(ax, 0.074, 0.1) * zGt(p.y, 0.087)' },
-    { c: LIME, m: 'zIn(ax - (0.02 + (p.y - 0.25) * 0.5), -0.012, 0.0) * zGt(p.y, 0.25) * zGt(p.z, 0.0)' },
-    { c: 0x2a2a2a, m: 'zIn(p.x, -0.002, 0.002) * zGt(p.z, 0.0) * zLt(p.y, 0.25)' },
-  ], 'max(max(zLt(p.y, -0.04), zGt(p.y, 0.415)), max(zGt(ax, 0.165) * zGt(p.y, 0.17), zGt(p.z, 0.0) * zGt(p.y, 0.25) * zLt(ax, 0.02 + (p.y - 0.25) * 0.5)))');
-  add(r.spine, torsoGeo(false, bulk + 0.012, bulk + 0.024, bulk + 0.012), vestM);
-  // big arms: short tee sleeves, bare forearms, big hands
-  arms(r, { upper: fm.skin, fore: fm.skin, bulk: 0.014, upperK: 0.004, foreK: 0.006 });
-  const teeSleeve = cutMat(fabric(0x7c8086, 0.9, 0.5), 'zLt(p.y, -0.115)');
-  for (const [side, sx] of SIDES) {
-    add(r.arms[side].sh, grow(bySide(bodyGeo('upperM'), sx), 0.032, 0.032, 0.032, 0.3), teeSleeve);   // the tee's sleeve over the shoulder
-    add(r.arms[side].sh, hring(0.083, 0.006, 1, 6, 24), fabric(0x6e7278, 0.9, 0.5), sx * 0.004, -0.115, 0);
-    hand(r, side, { skin: fm.skin, s: 1.1 });
-  }
-  // tool belt: leather belt and buckle, a hammer on the right, a tape measure in front, a pouch with screwdrivers on the left
-  const belt = leather(0x4a2f1c, 0.55, 0.25);
-  add(r.hips, pelvisGeo(false, 0.014), fabric(0x3c3b30, 0.85, 0.4));
-  add(r.hips, hring(0.171, 0.017, 0.66, 8, 40), belt, 0, 0.085, 0);
-  add(r.hips, rbox(0.05, 0.04, 0.012, 0.006), std(0xa8adb3, 0.3, 0.9), 0, 0.085, 0.116);
-  add(r.hips, rbox(0.052, 0.052, 0.032, 0.008), gloss(YEL, 0.35, 0, 0.6), -0.085, 0.06, 0.112, 0, 0.35);
-  add(r.hips, cyl(0.016, 0.016, 0.006, 16).rotateX(Math.PI / 2), std(0x222222, 0.5), -0.079, 0.06, 0.13, 0, 0.35);
-  add(r.hips, bake(limbGeo(0.24, 0.0135, 0.016, 0, 0.5, 10), [-0.178, 0.065, 0.045, 0.05, 0, -0.08]), zoned(gloss(0xe8b820, 0.4, 0, 0.5), [{ c: 0x18181a, m: 'zLt(p.y, -0.14)' }]));
-  add(r.hips, bake(rbox(0.026, 0.028, 0.11, 0.006), [-0.178, 0.08, 0.045, 0, 0, -0.08]), std(0x8e959c, 0.3, 0.9));
-  add(r.hips, rbox(0.075, 0.1, 0.07, 0.01), leather(0x5a3a22, 0.6, 0.2), 0.175, 0.0, 0.02, 0, 0, 0.05);
-  for (const [dz, c] of [[-0.012, 0x2a5ab8], [0.008, 0xc02a2a], [0.026, 0xe0b010]]) add(r.hips, cyl(0.006, 0.007, 0.05, 8), std(c, 0.4), 0.17 + dz * 0.2, 0.07, 0.02 + dz);
-  // work trousers with dark knee patches, a cargo pocket; heavy boots
-  const pants = 0x3c3b30, patch = 0x29281f;
-  legs(r, {
-    thigh: zoned(fabric(pants, 0.85, 0.4), [{ c: patch, m: 'zLt(p.y, -0.34) * zGt(p.z, -0.01)' }]),
-    shin: zoned(fabric(pants, 0.85, 0.4), [{ c: patch, m: 'zGt(p.y, -0.13) * zGt(p.z, -0.01)' }]),
-    thighK: 0.016, thighB: 0.008, shinK: 0.012, shinStraight: true,
-  });
-  for (const [side, sx] of SIDES) {
-    add(r.legs[side].th, rbox(0.032, 0.11, 0.09, 0.01), fabric(pants, 0.85, 0.4), sx * 0.098, -0.22, 0.0);
-    add(r.legs[side].th, rbox(0.036, 0.032, 0.094, 0.008), fabric(pants, 0.85, 0.4), sx * 0.1, -0.16, 0.0);
-  }
-  const boot = leather(0x553a26, 0.55, 0.3);
-  shoe(r, { upper: boot, soleMat: std(0x231c17, 0.85), hi: 0.08, sole: 0.032, s: 1.05, wide: 1.1, toe: 0.008, laces: std(0x2a1e15, 0.7), lacesN: 5 });
-  for (const [side] of SIDES) add(r.legs[side].an, hring(0.06, 0.014, 0.95, 8, 26), leather(0x3e2a1c, 0.6, 0.2), 0, 0.068, -0.005);
+  // the grey tee, the vest: silver stripes edged in lime, a zip, pockets
+  wear(r, IVO.tee, sewn(fabric(0x7c8288, 0.9, 0.45), [{ c: 0x5f646b, m: 'zGt(p.y, 1.38) * zLt(length(p.xz - vec2(0.0, 0.012)), 0.1075) + zLt(zArm(p, vec2(0.19, 1.405)).y, -0.129) * zGt(ax, 0.22)', k: 0.7 }, stitch('atan(p.x, p.z) * 0.1', 'zArm(p, vec2(0.19, 1.405)).y + 0.1265', 0x4c5057, 'zGt(ax, 0.22)')]));
+  wear(r, IVO.vest, sewn(fabric(ORANGE, 0.72, 0.4), [
+    { c: LIME, m: 'zIn(p.y, 1.128, 1.232) + zIn(ax, 0.066, 0.116) * zGt(p.y, 1.13)' },
+    { c: SIL, m: 'zIn(p.y, 1.139, 1.163) + zIn(p.y, 1.197, 1.221) + zIn(ax, 0.076, 0.106) * zGt(p.y, 1.221)', r: 0.35, mt: 0.35 },
+    { g: 'float hx = zGt(p.y, 1.128) * (zIn(p.y, 1.139, 1.163) + zIn(p.y, 1.197, 1.221) + zIn(ax, 0.076, 0.106) * zGt(p.y, 1.221)); vec2 h = fract(p.xy * 210.0) - 0.5; col *= 1.0 - 0.22 * hx * step(0.4, max(abs(h.x + h.y), abs(h.x - h.y)));', cs: [] },
+    { c: 0x26282c, m: 'zGt(p.z, 0.0) * zLt(ax, 0.0052) * zLt(p.y, 1.27)', r: 0.4 }, { c: 0xb9bdc3, m: 'zGt(p.z, 0.0) * zLt(ax, 0.0022) * zLt(p.y, 1.27) * step(0.4, fract(p.y * 260.0))', r: 0.3, mt: 0.9 },
+    { c: LIME, m: 'zGt(p.z, 0.0) * zGt((p.y - (1.262 + 1.95 * ax)) * 0.46, -0.0115) * zGt(p.y, 1.25) + zLt(length(vec2((ax - 0.192) / 0.081, (p.y - 1.36) / mix(0.236, 0.148, step(p.y, 1.36)))), 1.0)' },
+    stitch('p.x', 'p.y - 1.0875', 0x9c3c06, 'zGt(p.z, 0.0) * zLt(abs(ax - 0.088), 0.039)'), seam('p.y', 'p.z', 'zGt(ax, 0.13)'), { c: 0xb34608, m: 'zLt(p.y, 0.978)', k: 0.6 },
+  ]));
+  wear(r, IVO.arms, sewn(skinMat(SKIN), [{ c: 0x4a3224, m: 'zN(vec2(atan(zArm(p, vec2(0.19, 1.405)).x, p.z) * 14.0, zArm(p, vec2(0.19, 1.405)).y * 60.0)) * smoothstep(-0.3, -0.42, zArm(p, vec2(0.19, 1.405)).y) * smoothstep(-0.03, 0.02, zArm(p, vec2(0.19, 1.405)).x)', k: 0.2 }]));
+  pair(r, IVO.hand, zoned(skinMat(SKIN), [{ c: 0xe8bfa4, m: 'zLt(p.y, -0.16) * zGt(ax, 0.0)', k: 0.15 }]), 'hand');
+  // work trousers with dark knee patches, the belt and its tools, heavy boots
+  const TX = 'ax - 0.092', thr = 0x8f8a6a;
+  wear(r, IVO.pants, sewn(fabric(0x4a4837, 0.88, 0.35, 'twill'), [
+    { c: 0x2f2d24, m: `zGt(p.z, 0.0) * zLt(max(abs(${TX}) - 0.052, abs(p.y - 0.4875) - 0.1125), 0.0)` },
+    { c: 0x6d6950, m: 'smoothstep(0.02, 0.09, p.z) * smoothstep(1.0, 0.8, p.y)', k: 0.3 }, { c: 0x7a6d50, m: 'smoothstep(0.3, 0.12, p.y) * zN(p.xy * 50.0)', k: 0.35 },
+    stitch('p.y', `abs(${TX}) - 0.0485`, thr, 'zGt(p.z, 0.0) * zIn(p.y, 0.38, 0.595)'), stitch('p.x', 'abs(p.y - 0.4875) - 0.1085', thr, `zGt(p.z, 0.0) * zLt(abs(${TX}), 0.048)`),
+    seam('p.y', 'p.z + 0.003', `zGt(${TX}, 0.0) * zLt(p.y, 0.98)`), seam('p.y', 'p.x', 'zGt(p.y, 0.86)'), stitch('p.z', 'p.y - 0.75', thr, `zGt(${TX}, 0.05) * zLt(abs(p.z - 0.002), 0.048)`),
+  ]));
+  wear(r, IVO.kit, sewn(leather(0x5a3a22, 0.55, 0.25), [
+    { c: 0x3b2516, m: 'zLt(abs(abs(p.y - 1.0) - 0.0155), 0.0012)', k: 0.6 }, stitch('atan(p.x, p.z) * 0.15', 'abs(p.y - 1.0) - 0.0165', 0xc79a62, 'zLt(abs(p.y - 1.0), 0.0205) * zGt(p.y, 0.98)'),
+    { c: 0xb9bec5, m: 'zGt(p.z, 0.139) * zLt(ax, 0.031) * zGt(p.y, 0.97)', r: 0.28, mt: 0.92 },
+    { g: 'float t = zGt(p.z, 0.1) * zLt(length(p.xy - vec2(-0.098, 0.988)), 0.046) * zLt(p.x, -0.066); col = mix(col, uZ0, t); hR = mix(hR, 0.35, t); if (t > 0.5) hK = 0.0; float c = t * zGt(p.z, 0.1425) * zLt(length(p.xy - vec2(-0.098, 0.988)), 0.0172); col = mix(col, uZ1, c);', cs: [0xe8b820, 0x222326] },
+    { g: 'float a = zGt(p.y, 0.99) * zIn(p.x, 0.183, 0.213) * zGt(p.y + step(p.y, 1.0205) * -1.0, 0.5); vec3 k = p.z < 0.014 ? uZ0 : p.z < 0.038 ? uZ1 : uZ2; col = mix(col, k, a); hR = mix(hR, 0.3, a); if (a > 0.5) hK = 0.0;', cs: [0x2a5ab8, 0xc02a2a, 0xe0b010] },
+    { g: 'vec3 q = p - vec3(-0.192, 1.0, 0.046); float m = zGt(q.y, 0.021) * zLt(abs(q.x), 0.02) * zGt(p.y, 1.0215); col = mix(col, uZ0, m); hM = mix(hM, 0.92, m); hR = mix(hR, 0.3, m); if (m > 0.5) hK = 0.0; float h = zLt(q.y, -0.03) * zLt(abs(q.z), 0.014) * zLt(length(vec2(q.x - 0.05 * q.y, q.z)), 0.0175); col = mix(col, q.y < -0.115 ? uZ2 : uZ1, h); hR = mix(hR, 0.5, h); if (h > 0.5) hK = 0.0;', cs: [0x9aa1a9, 0xe8b820, 0x1c1d20] },
+  ]));
+  pair(r, IVO.shoe, zoned(leather(0x6a4629, 0.55, 0.3), [
+    { c: 0x43290f, m: 'zGt(p.z, 0.1) + zLt(p.z, -0.047) * zLt(p.y, 0.025)', k: 0.7 }, { c: 0x3a2415, m: 'zGt(p.y, 0.054)', k: 0.8 }, { c: 0x8d6338, m: 'zN(p.zy * vec2(70.0, 70.0)) * zLt(p.y, -0.01)', k: 0.35 },
+    stitch('p.x', 'p.z - 0.0975', 0xc79a62), stitch('p.y', 'p.z + 0.0445', 0xc79a62, 'zLt(p.y, 0.022)'), { c: 0x2a1c12, m: 'zLt(ax, 0.013) * zGt(p.z, 0.02) * zGt(p.y, -0.03)', k: 0.5 },
+  ]), 'an');
+  pair(r, IVO.sole, zoned(std(0x2a211a, 0.88), [{ c: 0x8c6a3e, m: 'zGt(p.y, -0.051)', k: 0.8 }]), 'an');
+  pair(r, IVO.lace, fabric(0xc7a25a, 0.8, 0.3), 'an');
   return r;
 }
 
 // 04 Orbit: white space suit with grey flex joints, gold mirror visor, life-support pack, LEDs
 function buildOrbit() {
   const r = skeleton(false);
-  const WHITE_S = 0xdfe1e4, GREYP = 0xa9adb3, FLEX = 0x3d4148, BLUE = 0x3fd0ff, ORANGE = 0xff8a2a;
-  const suit = fabric(WHITE_S, 0.62, 0.35);
-  const flex = fabric(FLEX, 0.7, 0.4);
-  const plate = gloss(0xe9ebee, 0.35, 0, 0.5);
-  const panel = gloss(GREYP, 0.4, 0.2, 0.4);
-  const led = (c) => glowMat(c, 2.4);
-  // helmet: white shell, gold visor, ear discs, a neck ring
-  add(r.head, sphere(0.162, 1, 1.02, 1, 32, 24), gloss(0xeceef0, 0.3, 0, 0.8), 0, HC + 0.01, -0.006);
-  add(r.head, new THREE.SphereGeometry(0.165, 32, 18, Math.PI / 2 - 1.1, 2.2, Math.PI * 0.24, Math.PI * 0.42),
-    new THREE.MeshPhysicalMaterial({ color: 0xd4a23a, metalness: 0.92, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.6 }), 0, HC + 0.01, -0.004);
-  add(r.head, torus(0.152, 0.008, 6, 40, 2.25).rotateZ(Math.PI / 2 - 1.125).rotateY(Math.PI / 2).rotateX(0.0), panel, 0, HC + 0.03, 0.02);
-  for (const sx of [-1, 1]) {
-    add(r.head, cyl(0.04, 0.042, 0.03, 20).rotateZ(Math.PI / 2), panel, sx * 0.158, HC + 0.01, -0.01);
-    add(r.head, cyl(0.022, 0.022, 0.006, 16).rotateZ(Math.PI / 2), led(sx > 0 ? BLUE : ORANGE), sx * 0.174, HC + 0.01, -0.01);
-  }
-  add(r.neck, hring(0.098, 0.026, 1, 10, 32), panel, 0, 0.05, 0);
-  add(r.neck, limbGeo(0.09, 0.07, 0.075, 0, 0.5, 16), flex, 0, 0.09, 0);
-  // torso: bulky suit, dark side panels, chest plate with LEDs, harness, hoses
-  const torsoM = zoned(fabric(WHITE_S, 0.62, 0.35), [
-    { c: GREYP, m: 'zGt(ax, 0.17) * zLt(p.y, 0.3)' },
-    { c: FLEX, m: 'zIn(ax, 0.0, 0.05) * zIn(p.y, -0.07, 0.17) * zGt(p.z, 0.0)' },
-  ]);
-  add(r.spine, torsoGeo(false, 0.034, 0.03, 0.03), torsoM);
-  add(r.spine, rbox(0.23, 0.13, 0.05, 0.02), plate, 0, 0.3, 0.12, -0.12);
-  for (const sx of [-1, 1]) {
-    add(r.spine, rbox(0.05, 0.008, 0.01, 0.003), led(BLUE), sx * 0.055, 0.34, 0.139, -0.12);
-    add(r.spine, rbox(0.012, 0.012, 0.01, 0.004), led(ORANGE), sx * 0.085, 0.31, 0.143, -0.12);
-    add(r.spine, rbox(0.03, 0.006, 0.008, 0.002), panel, sx * 0.065, 0.29, 0.142, -0.12);
-  }
-  add(r.spine, rbox(0.07, 0.06, 0.04, 0.012), panel, 0, 0.2, 0.135);
-  add(r.spine, cyl(0.016, 0.016, 0.012, 16).rotateX(Math.PI / 2), led(BLUE), 0, 0.2, 0.158);
-  for (const sx of [-1, 1]) {
-    add(r.spine, tube([[sx * 0.035, 0.2, 0.15], [sx * 0.09, 0.17, 0.16], [sx * 0.15, 0.2, 0.12], [sx * 0.19, 0.25, 0.0], [sx * 0.15, 0.28, -0.12]], 0.012, 8), flex);
-    add(r.spine, strap([[sx * 0.05, 0.05, 0.125], [sx * 0.08, 0.25, 0.135], [sx * 0.11, 0.4, 0.08], [sx * 0.1, 0.43, -0.02], [sx * 0.08, 0.35, -0.13]], 0.026, 0.008, outOfBody(0)), flex);
-  }
-  add(r.spine, hring(0.19, 0.012, 0.66, 6, 40), flex, 0, 0.05, 0.0);
-  // backpack: ribs, lights, antennas, thrusters
-  add(r.spine, rbox(0.3, 0.4, 0.15, 0.045), plate, 0, 0.23, -0.19);
-  add(r.spine, rbox(0.24, 0.3, 0.03, 0.012), panel, 0, 0.23, -0.27);
-  for (const sx of [-1, 1]) {
-    add(r.spine, cyl(0.03, 0.03, 0.02, 18).rotateZ(Math.PI / 2), panel, sx * 0.152, 0.3, -0.19);
-    add(r.spine, cyl(0.018, 0.018, 0.006, 14).rotateZ(Math.PI / 2), led(sx > 0 ? ORANGE : BLUE), sx * 0.164, 0.3, -0.19);
-    add(r.spine, cyl(0.028, 0.04, 0.045, 16), panel, sx * 0.08, 0.005, -0.19);
-    add(r.spine, cyl(0.026, 0.026, 0.004, 16), led(ORANGE), sx * 0.08, -0.019, -0.19);
-  }
-  add(r.spine, cyl(0.004, 0.004, 0.2, 6), panel, 0.1, 0.52, -0.2);
-  add(r.spine, cyl(0.004, 0.004, 0.14, 6), panel, 0.07, 0.49, -0.2);
-  add(r.spine, sphere(0.008), led(ORANGE), 0.1, 0.62, -0.2);
-  // arms: shoulder plates, flex at the elbows, forearm panels with LEDs, bulky gloves
-  arms(r, { upper: suit, fore: suit, bulk: 0.012, upperK: 0.006, foreK: 0.012 });
-  for (const [side, sx] of SIDES) {
-    const { sh, el } = r.arms[side];
-    add(sh, sphere(0.088, 1, 0.72, 1, 22, 12), plate, sx * 0.012, 0.012, 0);
-    add(sh, hring(0.083, 0.008, 1, 6, 28), panel, sx * 0.01, -0.035, 0);
-    for (let k = 0; k < 3; k++) add(el, hring(0.062 - k * 0.002, 0.011, 1, 8, 26), flex, 0, 0.01 - k * 0.022, 0);
-    add(el, cyl(0.064, 0.06, 0.08, 22), plate, 0, -0.17, 0);
-    add(el, rbox(0.012, 0.028, 0.03, 0.004), led(side === 'L' ? BLUE : ORANGE), sx * 0.064, -0.16, 0.01);
-    add(el, hring(0.06, 0.012, 1, 8, 26), panel, 0, -0.215, 0);
-    hand(r, side, { skin: suit, glove: fabric(0xeceef0, 0.6, 0.3), fullGlove: true, s: 1.2, knuckles: flex });
-  }
-  // legs: thigh pockets with lights, big knee pads, ankle flex rings, boots with deep treads
-  add(r.hips, pelvisGeo(false, 0.03), zoned(fabric(WHITE_S, 0.62, 0.35), [{ c: FLEX, m: 'zLt(p.y, -0.09) * zIn(ax, 0.0, 0.05) * zGt(p.z, 0.0)' }]));
-  legs(r, { thigh: suit, shin: suit, thighK: 0.02, shinK: 0.022, shinStraight: true });
-  for (const [side, sx] of SIDES) {
-    const { th, kn } = r.legs[side];
-    add(th, rbox(0.035, 0.1, 0.08, 0.012), panel, sx * 0.104, -0.2, 0.01);
-    add(th, rbox(0.006, 0.01, 0.02, 0.002), led(BLUE), sx * 0.122, -0.17, 0.03);
-    add(th, rbox(0.006, 0.01, 0.01, 0.002), led(ORANGE), sx * 0.122, -0.2, 0.03);
-    add(kn, sphere(0.074, 1.05, 1.0, 0.7, 20, 12), gloss(FLEX, 0.5, 0.2, 0.3), 0, -0.01, 0.04);
-    add(kn, hring(0.08, 0.01, 0.95, 6, 28), flex, 0, -0.06, 0);
-    for (let k = 0; k < 2; k++) add(kn, hring(0.078, 0.012, 0.95, 8, 28), flex, 0, -0.3 - k * 0.026, 0);
-  }
-  shoe(r, { upper: plate, soleMat: std(0x2d3036, 0.8), hi: 0.07, sole: 0.034, s: 1.12, wide: 1.2, toe: 0.012 });
-  for (const [side] of SIDES) {
-    const an = r.legs[side].an;
-    add(an, hring(0.07, 0.014, 0.95, 8, 28), panel, 0, 0.045, 0.0);
-    for (let k = 0; k < 5; k++) add(an, rbox(0.12, 0.012, 0.022, 0.004), std(0x1e2024, 0.8), 0, -0.087, -0.06 + k * 0.05);
-    add(an, rbox(0.016, 0.016, 0.03, 0.006), panel, 0.064, 0.0, 0.01);
-  }
+  r.head.scale.setScalar(1.12);
+  const W = 0xdfe1e4, P = 0xe9ebee, GREY = 0xa9adb3, FLEX = 0x3d4148, BLUE = 0x3fd0ff, ORANGE = 0xff8a2a;
+  const A = 'zArm(p, vec2(0.19, 1.405))', TX = 'ax - 0.092';
+  // the suit: padded cloth, dark ribbed joints, grey quilted sides, orange bands on one arm and leg
+  wear(r, ORBIT.top, sewn(fabric(W, 0.78, 0.3), [
+    { c: GREY, m: 'zGt(ax, 0.118) * zLt(p.y, 1.262) * zLt(ax, 0.21)', k: 0.9 },
+    { g: `vec3 A = ${A}; float arm = zGt(ax, 0.225); float f = arm * (zLt(abs(A.y + 0.28), 0.0465) + zLt(abs(A.y + 0.045), 0.0) + zLt(A.y, -0.485)); col = mix(col, uZ0, clamp(f, 0.0, 1.0)); float o = arm * zIn(A.y, -0.185, -0.165) + arm * zIn(A.y, -0.155, -0.149); col = mix(col, p.x > 0.0 ? uZ1 : uZ2, clamp(o, 0.0, 1.0) * 0.95);
+      float s = arm * zLt(abs(A.z), 0.0011) * zLt(A.x, 0.0) * zGt(A.y, -0.23); col *= 1.0 - 0.35 * s; hH -= s * 0.001;`, cs: [FLEX, ORANGE, BLUE] },
+    seam('p.y', 'p.x', 'zLt(p.z, 0.0)'), { c: 0x9a9184, m: 'zN(p.xy * 40.0) * zN(p.zy * 23.0)', k: 0.2 },
+  ]));
+  wear(r, ORBIT.legs, sewn(fabric(W, 0.78, 0.3), [
+    { c: FLEX, m: 'zLt(abs(p.y - 0.5), 0.0465) + zLt(abs(p.y - 0.185), 0.032)' }, { c: GREY, m: `zGt(${TX}, 0.0775) * zIn(p.y, 0.655, 0.81) * zLt(abs(p.z - 0.004), 0.051)`, k: 0.85 },
+    { c: ORANGE, m: 'zIn(p.y, 0.6, 0.62) * zGt(p.x, 0.0) + zIn(p.y, 0.585, 0.591) * zGt(p.x, 0.0)' }, { c: BLUE, m: 'zIn(p.y, 0.6, 0.62) * zLt(p.x, 0.0) + zIn(p.y, 0.585, 0.591) * zLt(p.x, 0.0)' },
+    { c: 0x3a3d44, m: `zGt(${TX}, 0.0775) * zLt(abs(p.y - 0.7665), 0.0013)`, k: 0.8 }, { c: BLUE, m: `zGt(${TX}, 0.09) * zLt(max(abs(p.y - 0.73) - 0.0035, abs(p.z - 0.004) - 0.018), 0.0)`, e: 1.6 },
+    seam('p.y', 'p.x', 'zGt(p.y, 0.86)'), seam('p.y', 'p.z', `zLt(${TX}, 0.0) * zLt(p.y, 0.86)`), { c: 0x9a8e7a, m: 'smoothstep(0.5, 0.12, p.y) * zN(p.xy * 40.0)', k: 0.35 },
+  ]));
+  // the helmet and its gold visor, the lamps, the discs over the ears
+  wear(r, ORBIT.helm, zoned(gloss(0xeceef0, 0.24, 0, 0.9), [
+    { c: 0x2c2f35, m: 'zGt(p.z, -0.02) * zLt((pow(pow(ax / 0.107, 3.0) + pow(abs(p.y - 0.118) / 0.0735, 3.0), 0.3333) - 1.0) * 0.0735, 0.0055)', r: 0.4 },
+    { c: GREY, m: 'zLt(length(p.yz - vec2(0.112, -0.01)), 0.0395) * zGt(ax, 0.125)', r: 0.35, mt: 0.4 }, { c: 0x24272c, m: 'zLt(length(p.yz - vec2(0.112, -0.01)), 0.0215) * zGt(ax, 0.125)' },
+    { g: 'float q = length(p.yz - vec2(0.112, -0.01)); float g = zGt(ax, 0.14) * zIn(q, 0.0085, 0.0145); col = mix(col, vec3(0.0), g); zEm += (p.x > 0.0 ? uZ0 : uZ1) * g * 2.2; float l = zGt(p.z, 0.0725) * zGt(p.y, 0.2) * zLt(max(abs(ax - 0.1) - 0.0125, abs(p.y - 0.216) - 0.0085), 0.0); col = mix(col, vec3(0.0), l); zEm += uZ2 * l * 1.7;', cs: [BLUE, ORANGE, 0xfff4dc] },
+    { c: ORANGE, m: 'zLt(ax, 0.0145) * zLt(p.z - 0.4 * (p.y - 0.2), 0.0) * zGt(ax, 0.009)' }, { c: 0x8f949b, m: 'zLt(abs(p.y - 0.02), 0.001) + zLt(abs(p.z + 0.055), 0.0009) * zGt(ax, 0.02)', k: 0.7 },
+  ]));
+  wear(r, ORBIT.visor, new THREE.MeshPhysicalMaterial({ color: 0xc98a22, metalness: 0.95, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.04 }));
+  // the chest unit, collar, harness, hoses, belt
+  const cU = 'vec3 c = p - vec3(0.0, 1.325, 0.118); c = vec3(c.x, dot(c, vec3(0.0, 0.99166, -0.12892)), dot(c, vec3(0.0, 0.12892, 0.99166))); float inU = zGt(c.z, -0.02) * zLt(max(ax - 0.112, abs(c.y + 0.03) - 0.098), 0.0) * zGt(p.y, 1.19) * zGt(p.z, 0.095)';
+  wear(r, ORBIT.gear, sewn(fabric(FLEX, 0.72, 0.3), [
+    { g: `${cU}; float pl = inU * zGt(c.z, -0.022) * zLt(max(ax * 0.8 + abs(c.y) * 0.6 - 0.1085, abs(c.y) - 0.0625), 0.0) + inU * zLt(max(ax - 0.0415, abs(c.y + 0.092) - 0.0315), 0.0); pl = clamp(pl, 0.0, 1.0); col = mix(col, uZ0, pl); hR = mix(hR, 0.32, pl); if (pl > 0.5) hK = 0.0;
+      float sc = inU * zLt(max(ax - 0.0425, abs(c.y - 0.02) - 0.0215), 0.0) * zGt(c.z, 0.026); vec2 g = (c.xy - vec2(-0.042, 0.0)) / vec2(0.084, 0.041); float wv = zLt(abs(g.y - 0.42 - 0.22 * sin(g.x * 26.0) * exp(-pow((g.x - 0.45) * 5.0, 2.0))), 0.04), bars = step(0.72, g.y) * step(0.3, fract(g.x * 9.0)) * step(g.y, 0.72 + 0.2 * zH(vec2(floor(g.x * 9.0), 3.0))); col = mix(col, vec3(0.006, 0.014, 0.02), sc); hR = mix(hR, 0.08, sc); zEm += uZ1 * sc * (wv * 1.6 + bars * 0.8 + 0.03);
+      float k0 = inU * zGt(c.z, 0.034); for (int i = -1; i <= 1; i++) { float b = k0 * zLt(length(vec2(ax - 0.071, c.y - float(i) * 0.021 - 0.002)), 0.0062); vec3 bc = i == 0 ? uZ2 : uZ1; if (p.x * float(i) > 0.0) bc = uZ3; col = mix(col, vec3(0.0), b); zEm += bc * b * 1.3; }
+      float m = inU * zGt(c.z, 0.034) * zLt(length(vec2(c.x, c.y + 0.092)), 0.0205); col = mix(col, uZ4, m); float d = m * zIn(length(vec2(c.x, c.y + 0.092)), 0.0085, 0.0145); col = mix(col, vec3(0.0), d); zEm += uZ1 * d * 2.2;`, cs: [P, BLUE, ORANGE, 0xdfe6ea, GREY] },
+    { c: GREY, m: 'zGt(p.y + 0.12 * p.z, 1.455) * zLt(length(p.xz + vec2(0.0, 0.004)), 0.125) * zGt(length(p.xz + vec2(0.0, 0.004)), 0.08)', r: 0.3, mt: 0.6 }, { c: ORANGE, m: 'zLt(abs(p.y + 0.12 * p.z - 1.4915), 0.0028) * zLt(length(p.xz + vec2(0.0, 0.004)), 0.13)', r: 0.4 },
+    { c: 0xc4c8cd, m: 'zGt(p.z, 0.128) * zLt(max(ax - 0.031, abs(p.y - 1.035) - 0.0215), 0.0)', r: 0.28, mt: 0.85 }, { c: 0xc9ccd1, m: 'zGt(p.z, 0.075) * zLt(max(abs(ax - 0.128) - 0.0305, abs(p.y - 1.0) - 0.0345), 0.0) * zGt(ax, 0.09)', k: 0.95 },
+    { c: ORANGE, m: 'zGt(ax, 0.1) * zGt(p.z, 0.075) * zLt(max(abs(ax - 0.128) - 0.012, abs(p.y - 1.012) - 0.003), 0.0)' },
+  ]));
+  // the life-support pack: grey ribs, tanks, thrusters, lights, aerials
+  wear(r, ORBIT.pack, sewn(gloss(P, 0.34, 0, 0.5), [
+    { c: GREY, m: 'zLt(p.z, -0.262) * zLt(max(ax - 0.0975, abs(p.y - 1.25) - 0.1145), 0.0)', r: 0.45, mt: 0.3 }, { c: 0x3a3e45, m: 'zLt(p.z, -0.262) * zLt(max(ax - 0.082, abs(p.y - 1.25) - 0.098), 0.0) * step(0.55, fract(p.y * 48.0))', k: 0.9 },
+    { c: ORANGE, m: 'zGt(ax, 0.098) * zLt(abs(abs(p.y - 1.245) - 0.085), 0.0052) * zLt(p.z, -0.205)' }, { c: GREY, m: 'zGt(ax, 0.0985) * zLt(p.z, -0.205) * zLt(abs(p.y - 1.245), 0.17)', k: 0.0 },
+    { c: 0x4a4e56, m: 'zLt(p.y, 1.062)', r: 0.35, mt: 0.8 }, { c: ORANGE, m: 'zLt(p.y, 1.043) * zLt(length(vec2(ax - 0.078, p.z + 0.2)), 0.026)', e: 1.8 },
+    { c: ORANGE, m: 'zGt(p.y, 1.622)', e: 2.2 }, { c: 0x4a4e56, m: 'zIn(p.y, 1.49, 1.62)', r: 0.35, mt: 0.8, k: 0.8 }, { c: BLUE, m: 'zLt(p.z, -0.255) * zIn(p.y, 1.402, 1.41) * zLt(ax, 0.06)', e: 2.0 },
+  ]));
+  pair(r, ORBIT.should, zoned(gloss(P, 0.3, 0, 0.7), [{ c: GREY, m: 'zLt(abs(p.y + 0.058), 0.0065)', r: 0.4, mt: 0.4 }, { c: 0x9aa0a8, m: 'zLt(abs(p.z), 0.0009) * zGt(p.y, -0.05)', k: 0.7 }]), 'sh');
+  pair(r, ORBIT.fore, zoned(gloss(P, 0.3, 0, 0.7), [{ c: GREY, m: 'zLt(p.y, -0.21)', r: 0.35, mt: 0.6 }, { g: 'float s = zGt(ax, 0.0655) * zLt(max(abs(p.y + 0.142) - 0.027, abs(p.z - 0.012) - 0.0175), 0.0); col = mix(col, vec3(0.008, 0.018, 0.026), s); hR = mix(hR, 0.08, s); vec2 g = vec2((p.z + 0.0055) / 0.035, (p.y + 0.169) / 0.054); zEm += uZ0 * s * (0.03 + 1.3 * step(0.45, fract(g.y * 6.0)) * step(g.x, 0.25 + 0.65 * zH(vec2(floor(g.y * 6.0), 1.0))) * step(0.12, g.x)); float e = zLt(abs(p.y + 0.142) - 0.034, 0.0) * zGt(ax, 0.055) * (1.0 - s); col = mix(col, uZ1, e * 0.9);', cs: [BLUE, FLEX] }]), 'el');
+  pair(r, ORBIT.knee, zoned(gloss(GREY, 0.4, 0.1, 0.4), [{ c: FLEX, m: 'zLt(abs(abs(p.y + 0.004) - 0.024), 0.0022)' }]), 'kn');
+  pair(r, ORBIT.hand, zoned(fabric(0xeceef0, 0.72, 0.25), [{ c: FLEX, m: 'zLt(p.y, -0.103) * step(0.45, fract(p.y * 23.9 + 0.2))', k: 0.75 }, { c: GREY, m: 'zGt(ax, 0.006) * zLt(max(abs(p.z) - 0.028, abs(p.y + 0.054) - 0.025), 0.0)', r: 0.4 }, { c: ORANGE, m: 'zIn(p.y, 0.004, 0.011)' }, { c: 0x6a6f77, m: 'zLt(p.y, -0.165)', k: 0.8 }]), 'hand');
+  pair(r, ORBIT.shoe, zoned(gloss(P, 0.38, 0, 0.45), [{ c: GREY, m: 'zGt(p.z, 0.084) + zLt(p.z, -0.044) * zLt(p.y, 0.027)', r: 0.45 }, { c: FLEX, m: 'zLt(abs(p.z - 0.034 - 0.3 * p.y), 0.0125) * zGt(p.y, -0.05) * zLt(p.y, 0.04) + zGt(p.y, 0.0725)', r: 0.7 }, { c: ORANGE, m: 'zIn(p.y, 0.052, 0.063)' }]), 'an');
+  pair(r, ORBIT.sole, zoned(std(0x2d3036, 0.85), [{ c: ORANGE, m: 'zIn(p.y, -0.056, -0.0525)' }]), 'an');
   return r;
 }
 
 // 05 Shade: black hood and mask, crimson scarf flying, armoured forearms and shins, katana, tabi
 function buildShade() {
   const r = skeleton(false);
-  const fm = faceMats(0xd2a07e, { iris: 0x4a3626, brow: 0x16110e, lash: 0x0a0808 });
-  const ho = { lid: 0.18, hw: 0.97 };
-  humanHead(r, { ...ho, noLips: true }, fm);   // (the mask is over the mouth)
-  const SUIT = 0x24262d, CRIM = 0x8c1a2e;
-  const cloth = fabric(SUIT, 0.82, 0.35);
-  // hood with a face opening, a mask over nose and mouth
-  add(r.head, headGeo(ho, null, (ux, uy, uz) => 0.012 + 0.012 * sm(0.0, -0.8, uz) + 0.006 * sm(0.3, 1, uy)),
-    cutMat(fabric(SUIT, 0.82, 0.35), 'step(0.3, hu(p).z) * step(pow(hu(p).x / 0.7, 2.0) + pow((hu(p).y - 0.16) / 0.36, 2.0), 1.0)'));
-  const maskM = cutMat(fabric(0x1b1c21, 0.8, 0.35), 'max(step(-0.1 - 0.12 * hu(p).x * hu(p).x, hu(p).y), step(hu(p).z, -0.35))');
-  add(r.head, grow(headSkin(ho), 0.009, 0.009, 0.009, 0), maskM);
-  add(r.head, grow(headSkin(ho, 'nose'), 0.009, 0.009, 0.009, 0), maskM);
-  add(r.head, torus(0.084, 0.006, 6, 30, Math.PI * 1.1).rotateX(-0.25).rotateZ(Math.PI * -0.05), cloth, 0, HC + 0.02, 0.055);
-  // the hood falls onto the shoulders
-  add(r.neck, limbGeo(0.12, 0.075, 0.095, 0, 0.5, 18), cloth, 0, 0.11, -0.006);
-  // jacket: wrap front with a crossing collar, a sash with a knot, pouches; a skirt below
-  const jacket = zoned(fabric(SUIT, 0.82, 0.35), [
-    { c: 0x14151a, m: 'zIn(p.x - (p.y - 0.38) * 0.55, -0.006, 0.0) * zGt(p.z, 0.0) * zGt(p.y, 0.08)' },
-    { c: 0x30333b, m: 'zIn(p.y, 0.405, 0.46)' },
-  ]);
-  add(r.spine, torsoGeo(false, 0.01, 0.012, 0.008), jacket);
-  add(r.spine, hring(0.162, 0.026, 0.66, 8, 40), fabric(0x1a1b20, 0.85, 0.3), 0, 0.09, 0.0);
-  add(r.spine, rbox(0.06, 0.045, 0.035, 0.012), fabric(0x1a1b20, 0.85, 0.3), 0.03, 0.09, 0.115, 0, 0, 0.2);
-  for (const sx of [-1, 1]) add(r.spine, bake(limbGeo(0.06, 0.012, 0.01, 0, 0.5, 8), [0.03 + sx * 0.02, 0.075, 0.12, 0.1, 0, sx * 0.3]), fabric(0x1a1b20, 0.85, 0.3));
-  add(r.spine, rbox(0.05, 0.05, 0.03, 0.01), fabric(0x1a1b20, 0.85, 0.3), 0.12, 0.08, 0.09, 0, 0.6);
-  add(r.hips, lathe([[0.165, 0.09], [0.17, 0.02], [0.182, -0.06], [0.19, -0.12], [0.17, -0.125]], 32, 1, 0.68), cloth);
-  add(r.hips, pelvisGeo(false, 0.012), cloth);
-  // scarf: a thick wrap round the neck, a long tail flying behind
-  const scarf = fabric(CRIM, 0.75, 0.7);
-  add(r.neck, torus(0.072, 0.032, 10, 30).rotateX(Math.PI / 2 - 0.12).scale(1.08, 1, 1), scarf, 0, 0.02, 0.005);
-  add(r.neck, torus(0.078, 0.026, 10, 30).rotateX(Math.PI / 2 + 0.18).scale(1.1, 1, 1), scarf, 0, -0.012, 0.005);
-  r.scarf = chain(r.neck, 6, 0.11, 0.05, 0.04, scarf, 0.04, 0.0, -0.075, (i, k0, k1) => rbox(k0 * 2, 0.118, 0.014, 0.006).translate(0, -0.055, 0));
+  r.head.scale.setScalar(1.12);
+  const SUIT = 0x24262d, CRIM = 0x8c1a2e, DARK = 0x17181d;
+  const kat = new THREE.Group(); kat.position.set(-0.02, 0.24, -0.15); kat.rotation.z = 0.62; r.spine.add(kat);
+  r.scarf = links(r, r.neck, 's', 6, 0.11, 0.045, 0, -0.098);
+  r.more.kat = kat;
+  wear(r, SHADE.head, faceSkin(SHADE_I, { skin: 0xd2a07e, brow: 0x18110d, browH: 0.006, browArch: 0.004, browY: 0.021, browIn: 0.0025, noLips: true }));
+  eyes(r, SHADE_I, 0x5a4630, { iris: 0.58, open: 0.75 });
+  const cloth = (z) => sewn(fabric(SUIT, 0.9, 0.14), z || []);
+  // the hood and the mask (a touch lighter), a seam over the crown
+  wear(r, SHADE.hood, zoned(fabric(SUIT, 0.9, 0.14), [
+    { c: 0x34373f, m: 'zGt(p.z, 0.012) * zLt(p.y, 0.0885 + 0.05 * ax) * zLt(length(vec2(p.x, p.z - 0.02)), 0.112) * zGt(p.y, 0.012) * zGt(0.105 - length((p - vec3(0.0, 0.05, 0.0)) * vec3(1.15, 1.0, 1.0)), 0.0)', k: 0 },
+    { c: 0x3b3e47, m: 'zLt(abs(length(vec2(p.x / 0.0605, (p.y - 0.1055) / 0.0275)) - 1.24), 0.05) * zGt(p.z, 0.02) * zGt(p.y, 0.09)', k: 0.8 }, seam('p.z', 'p.x', 'zGt(p.y, 0.14)')]));
+  wear(r, SHADE.cowl, cloth());
+  // the scarf, its end flying behind
+  wear(r, SHADE.scarf, zoned(fabric(CRIM, 0.8, 0.6), [{ c: 0x5c0f1d, m: 'zN(vec2(atan(p.x, p.z) * 5.0, p.y * 90.0))', k: 0.4 }]));
+  wear(r, SHADE.tail, zoned(fabric(CRIM, 0.8, 0.6), []));
+  const sm3 = std(0x2a2620, 0.35, 0.8);
   r.update = (dt, t, s) => {
     // standing it hangs down the back and sways; running it streams out behind
     const sp = Math.min(1, s.speed / 6), air = Math.max(-0.5, Math.min(0.5, s.vy * 0.04));
@@ -904,36 +468,29 @@ function buildShade() {
       seg.rotation.y = Math.sin(t * 1.9 - i * 0.6) * (0.08 + sp * 0.15);
     });
   };
-  // katana across the back, the grip over the right shoulder
-  const kat = [[-0.02, 0.24, -0.13, 0, 0, 0.62]];
-  add(r.spine, bake(limbGeo(0.62, 0.018, 0.016, 0, 0.5, 10), ...kat, [0, 0.22, 0]), std(0x101114, 0.3, 0.2));
-  add(r.spine, bake(cyl(0.032, 0.032, 0.01, 18), ...kat, [0, 0.235, 0]), std(0x2a2620, 0.35, 0.8));
-  add(r.spine, bake(limbGeo(0.18, 0.0145, 0.0145, 0, 0.5, 10), ...kat, [0, 0.42, 0]), zoned(fabric(CRIM, 0.7, 0.4), [{ c: 0x15151a, m: 'zIn(fract((p.y + p.x * 1.3) * 34.0), 0.0, 0.42)' }]));
-  add(r.spine, bake(sphere(0.016, 1, 0.6, 1), ...kat, [0, 0.43, 0]), std(0x2a2620, 0.35, 0.8));
-  add(r.spine, strap([[-0.08, 0.4, -0.1], [-0.12, 0.415, 0.02], [-0.05, 0.33, 0.118], [0.06, 0.2, 0.125], [0.13, 0.11, 0.1]], 0.018, 0.005, outOfBody()), fabric(0x15161b, 0.8, 0.3));
-  // arms: dark sleeves, armoured forearm guards with steel edges, dark gloves
-  const armor = gloss(0x3b3f47, 0.35, 0.6, 0.3), edge = std(0xb9bec7, 0.25, 1);
-  arms(r, { upper: cloth, fore: cloth, upperK: 0.008, foreK: 0.01 });
-  for (const [side, sx] of SIDES) {
-    const el = r.arms[side].el;
-    add(el, cyl(0.05, 0.043, 0.17, 18, true, 0).scale(1, 1, 1), armor, 0, -0.13, 0);
-    add(el, hring(0.05, 0.0045, 1, 5, 22), edge, 0, -0.045, 0);
-    add(el, hring(0.043, 0.0045, 1, 5, 22), edge, 0, -0.215, 0);
-    add(el, rbox(0.008, 0.12, 0.03, 0.003), edge, sx * 0.048, -0.13, 0);
-    hand(r, side, { skin: fm.skin, glove: fabric(0x18191d, 0.7, 0.3) });
-  }
-  // baggy trousers into armoured shin guards; tabi with wraps
-  legs(r, { thigh: cloth, shin: cloth, thighK: 0.022, thighB: 0.014, shinK: 0.016 });
-  for (const [side] of SIDES) {
-    const { kn, an } = r.legs[side];
-    add(kn, sphere(0.06, 1, 1.05, 0.7, 18, 12), armor, 0, -0.005, 0.045);
-    add(kn, cyl(0.078, 0.064, 0.3, 20, true), armor, 0, -0.23, 0.0);
-    add(kn, hring(0.078, 0.005, 1, 5, 24), edge, 0, -0.082, 0);
-    add(kn, hring(0.065, 0.005, 1, 5, 24), edge, 0, -0.38, 0);
-    for (let k = 0; k < 2; k++) add(kn, hring(0.073 - k * 0.005, 0.007, 1, 5, 24), fabric(0x15161b, 0.85, 0.3), 0, -0.17 - k * 0.11, 0);
-    for (let k = 0; k < 3; k++) add(an, hring(0.05, 0.008, 1, 5, 22), fabric(0x15161b, 0.85, 0.3), 0, 0.02 - k * 0.018, 0.01, 0.2 * (k - 1));
-  }
-  shoe(r, { upper: zoned(fabric(0x1c1d22, 0.8, 0.3), [{ c: 0x0d0e11, m: 'zIn(p.x, -0.004, 0.004) * zGt(p.z, 0.12)' }]), soleMat: std(0x0e0f12, 0.85), hi: 0.03, sole: 0.018 });
+  // the wrap jacket and its skirt, the sash with a knot and a pouch
+  const e = '((p.x - (p.y - 1.375) * 0.52 + 0.012) * 0.88)', e2 = '((-p.x - (p.y - 1.375) * 0.52 + 0.012) * 0.88)';
+  wear(r, SHADE.jacket, cloth([
+    { c: 0x3a3d47, m: `zGt(p.z, 0.0) * zLt(ax, 0.16) * (zIn(${e}, 0.0, 0.0195) + zLt(${e}, 0.0) * zIn(${e2}, 0.0, 0.0195))`, k: 0.9 }, { c: 0x08090c, m: `zGt(p.z, 0.0) * zLt(ax, 0.16) * zIn(${e}, -0.004, 0.0)`, k: 0.8 },
+    stitch('p.y', `${e} - 0.017`, 0x5c606c, 'zGt(p.z, 0.0) * zLt(ax, 0.16)'), seam('p.y', 'p.x', 'zLt(p.z, 0.0) * zGt(p.y, 1.13)'),
+  ]));
+  wear(r, SHADE.skirt, cloth([{ c: 0x3a3d47, m: 'zLt(p.y, 0.868 + 0.012 * sin(atan(p.z / 0.72, p.x) * 5.0))', k: 0.8 }]));
+  wear(r, SHADE.sash, sewn(fabric(0x1c1d23, 0.85, 0.4), [{ c: CRIM, m: 'zLt(abs(p.y - 1.105), 0.0035) * zLt(length(p.xz / vec2(1.0, 0.72)), 0.186)', k: 0 }, { c: 0x2b2019, m: 'zGt(p.z, 0.05) * zIn(p.x, -0.145, -0.082) * zGt(length(p.xz / vec2(1.0, 0.72)), 0.166)', k: 1, kd: 'leather' }]));
+  wear(r, SHADE.pants, cloth());
+  // the sword: a lacquered scabbard, the guard, the wrapped grip
+  wear(r, SHADE.saya, zoned(gloss(0x141519, 0.22, 0.1, 0.9), [{ c: CRIM, m: 'zLt(min(abs(p.y - 0.155), abs(p.y - 0.1)), 0.004)', r: 0.7 }, { c: 0x8d8570, m: 'zLt(p.y, -0.405)', mt: 0.9, r: 0.35 }]), { on: 'kat', local: true });
+  wear(r, SHADE.tsuba, zoned(sm3, [{ c: 0xa58b4c, m: 'zGt(length(p.xz), 0.0295)' }]), { on: 'kat', local: true });
+  wear(r, SHADE.grip, zoned(fabric(CRIM, 0.7, 0.4), [{ c: 0x15151a, m: 'zGt(max(sin(atan(p.z, p.x * 1.3) * 2.0 + p.y * 175.0), sin(-atan(p.z, p.x * 1.3) * 2.0 + p.y * 175.0)), 0.25) * zIn(p.y, 0.226, 0.432)' }, { c: 0x8d8570, m: 'zGt(p.y, 0.434) + zLt(p.y, 0.224)', r: 0.35, mt: 0.9 }]), { on: 'kat', local: true });
+  add(r.spine, strap([[-0.08, 0.4, -0.115], [-0.12, 0.415, 0.02], [-0.05, 0.33, 0.128], [0.06, 0.2, 0.135], [0.13, 0.11, 0.115]], 0.02, 0.006, outOfBody(0.012)), leather(0x2b2019, 0.6, 0.2));
+  // armoured forearm guards and shin guards with steel edges, dark gloves, split-toed shoes
+  const plate = (y0, y1, n) => zoned(gloss(0x3f434c, 0.38, 0.65, 0.3), [
+    { g: `float u = (${y0.toFixed(3)} - p.y) * ${(n / (y0 - y1)).toFixed(3)}, f = fract(u), in1 = zIn(p.y, ${y1.toFixed(3)}, ${y0.toFixed(3)}); float ed = (zGt(f, 0.9) + zLt(min(${y0.toFixed(3)} - p.y, p.y - ${y1.toFixed(3)}), 0.0055)) * in1; col = mix(col, uZ0, clamp(ed, 0.0, 1.0)); hR = mix(hR, 0.24, clamp(ed, 0.0, 1.0)); hM = mix(hM, 1.0, clamp(ed, 0.0, 1.0)); col *= 1.0 - 0.3 * in1 * smoothstep(0.35, 0.0, f);`, cs: [0xb9bec7] }]);
+  pair(r, SHADE.fore, plate(-0.045, -0.222, 3), 'el');
+  const shinM = plate(-0.075, -0.385, 4);
+  pair(r, SHADE.shin, zoned(shinM, [...shinM.userData.zones, { g: 'float k = max(zLt(p.z, -0.037), 0.0); col = mix(col, uZ0, k); hR = mix(hR, 0.88, k); hM = mix(hM, 0.0, k); if (k > 0.5) hK = 1.0;', cs: [SUIT] }]), 'kn');
+  pair(r, SHADE.hand, zoned(fabric(DARK, 0.75, 0.35), [{ c: 0x3f434c, m: 'zLt(max(abs(p.z) - 0.024, abs(p.y + 0.05) - 0.02), 0.0) * zGt(ax, 0.004)', r: 0.35, mt: 0.7 }, { c: 0x34363f, m: 'zGt(p.y, -0.014)' }]), 'hand');
+  pair(r, SHADE.shoe, zoned(fabric(0x1e1f25, 0.82, 0.35), [{ c: 0x3a3d47, m: 'zGt(p.y, 0.0)', k: 0.7 }, { c: 0x0b0c0f, m: 'zLt(abs(abs(p.x) - 0.012 + (p.z - 0.1) * -0.12), 0.0018) * zGt(p.z, 0.094)', k: 0.0 }]), 'an');
+  pair(r, SHADE.sole, std(0x121317, 0.85), 'an');
   return r;
 }
 
@@ -954,23 +511,20 @@ function sheriffModel(parent, name, mats, x = 0, y = 0, z = 0, rx = 0, ry = 0, r
 }
 function buildSheriff() {
   const r = skeleton(false);
-  const fm = faceMats(0xb98262, { iris: 0x3e2c1e, brow: 0x2e2219, lips: 0x9c6450 });
-  const ho = { hw: 1.05, jaw: 0.08, lid: 0.16 };
-  // a few days' stubble on the jaw and the upper lip
-  const headZones = [
-    { c: 0x5a4234, m: `smoothstep(${(HC - 0.025).toFixed(3)}, ${(HC - 0.07).toFixed(3)}, p.y) * smoothstep(-0.05, 0.03, p.z)`, k: 0.42 },
-    { c: 0x4a3426, m: `zIn(p.y, ${(HC - 0.052).toFixed(3)}, ${(HC - 0.036).toFixed(3)}) * zLt(ax, 0.028) * zGt(p.z, 0.08)`, k: 0.55 },
-  ];
-  humanHead(r, { ...ho, headZones, neckK: 0.012, headScale: 1.1 }, fm);
-  // short dark hair, grey at the temples
-  const hair = cutMat(fabric(0x2e241d, 0.75, 0.45), 'hairOut(p, 0.05, 0.0)', [{ c: 0x8a847c, m: 'smoothstep(0.55, 0.85, abs(hu(p).x)) * smoothstep(0.5, 0.0, hu(p).y)', k: 0.7 }]);
-  add(r.head, headGeo(ho, null, () => 0.004), hair);
+  r.head.scale.setScalar(1.1);
+  const SKIN = 0xb98262, KHAKI = 0xc2ab7f, BROWN = 0x553620;
+  // a few days' stubble, a moustache, short dark hair grey at the temples
+  headOn(r, SHERIFF.head, SHERIFF_I, faceSkin(SHERIFF_I, { skin: SKIN, brow: 0x33261c, lips: 0x95604c, browH: 0.0072, browArch: 0.0032, browY: 0.0225, browIn: 0.0006, zones: [
+    { c: 0x54402f, m: 'smoothstep(0.056, 0.03, p.y + 0.12 * max(0.0, 0.05 - p.z)) * smoothstep(-0.03, 0.02, p.z) * smoothstep(-0.014, 0.004, p.y) * (0.75 + 0.25 * zN(p.xy * 900.0))', k: 0.45 },
+    { g: 'float w = zGt(p.z, 0.02) * (zLt(abs(p.y - 0.142 - 0.05 * ax), 0.0007) + zLt(abs(p.y - 0.15 - 0.04 * ax), 0.0006)) * zLt(ax, 0.034); col *= 1.0 - 0.22 * w; hH -= w * 0.0006;', cs: [] }] }));
+  eyes(r, SHERIFF_I, 0x46525c, { iris: 0.57, open: 0.8 });
+  wear(r, SHERIFF.hair, zoned(hairMat(0x35281f, 0.7), [{ c: 0x9a948c, m: 'smoothstep(0.055, 0.073, ax) * smoothstep(0.15, 0.09, p.y) * smoothstep(-0.05, 0.0, p.z) + 0.35 * smoothstep(0.02, 0.0, p.y - 0.045) * zGt(p.z, 0.05)', k: 0.75 }]));
   // the materials of the modelled pieces: "kind::rrggbb"
   const mats = new Map();
   const mat = (key) => {
     if (!mats.has(key)) {
       const [k, hex] = key.split('::'), c = parseInt(hex, 16);
-      mats.set(key, k === 'felt' ? fabric(c, 0.9, 0.45) : k === 'leather' ? leather(c, 0.55, 0.25) : k === 'gold' ? std(c, 0.26, 0.95)
+      mats.set(key, k === 'felt' ? fabric(c, 0.95, 0.5) : k === 'leather' ? leather(c, 0.55, 0.25) : k === 'gold' ? std(c, 0.26, 0.95)
         : k === 'metal' ? std(c, 0.35, 0.8) : k === 'plastic' ? gloss(c, 0.45, 0, 0.3) : k === 'glow' ? glowMat(c, 2.6) : std(c, 0.6));
     }
     return mats.get(key);
@@ -980,127 +534,98 @@ function buildSheriff() {
   r.head.add(own);
   sheriffModel(own, 'hat', mat);
   r.ownHat = [own];
-
-  // the khaki shirt, its collar open at the neck
-  const KHAKI = 0xc2ab7f, BROWN = 0x553620, FLEECE = 0xe2d6c0;
-  add(r.spine, torsoGeo(false, 0.012, 0.014, 0.012), cutMat(fabric(KHAKI, 0.85, 0.45), 'zLt(p.y, 0.0)', [{ c: 0x8f7a55, m: 'zIn(p.x, -0.003, 0.003) * zGt(p.z, 0.0)' }]));
-  for (const sx of [-1, 1]) add(r.spine, rbox(0.05, 0.006, 0.04, 0.003), fabric(KHAKI, 0.85, 0.45), sx * 0.04, 0.405, 0.085, -0.9, 0, sx * 0.5);
-  // the jacket, open in a V down to the chest: two chest pockets with flaps,
-  // stitched seams, a darker hem band
-  const pocket = 'zIn(ax, 0.045, 0.125) * zIn(p.y, 0.215, 0.3) * zGt(p.z, 0.0)';
-  const jacket = zoned(fabric(BROWN, 0.88, 0.4), [
-    { c: 0x452b18, m: pocket, k: 0.6 },
-    { c: 0x3a2414, m: 'zIn(ax, 0.045, 0.125) * zIn(p.y, 0.28, 0.305) * zGt(p.z, 0.0)' },
-    { c: 0x8a6440, m: 'zIn(ax, 0.006, 0.01) * zGt(p.z, 0.0) * zLt(p.y, 0.25)' },
-    { c: 0x3e2817, m: 'zLt(p.y, 0.06)' },
-    { c: 0x8a6440, m: 'zIn(p.y, 0.36, 0.366) * zGt(ax, 0.1)', k: 0.7 },
-  ], 'max(zLt(p.y, 0.025), zGt(p.z, 0.0) * zGt(p.y, 0.25) * zLt(ax, 0.012 + (p.y - 0.25) * 0.62))');
-  add(r.spine, torsoGeo(false, 0.03, 0.036, 0.03), jacket);
-  // the fleece collar round the neck, open at the front
-  const fleece = cutMat(fabric(FLEECE, 0.98, 0.9), 'zGt(p.z, 0.0) * zLt(ax, (p.y - 0.36) * 0.9 + 0.02)');
-  add(r.spine, lathe([[0.135, 0.37], [0.128, 0.41], [0.112, 0.45], [0.098, 0.47], [0.086, 0.46], [0.088, 0.42], [0.1, 0.38]], 32, 1, 0.95).translate(0, 0, -0.008), fleece);
-  // the star on his left chest, just above the pocket
-  sheriffModel(r.spine, 'badge', mat, 0.085, 0.318, 0.146, -0.22, 0, 0, 1.45);
-  // sleeves of the jacket, the cuffs; bare hands
-  arms(r, { upper: fabric(BROWN, 0.88, 0.4), fore: fabric(BROWN, 0.88, 0.4), bulk: 0.008, upperK: 0.014, foreK: 0.016 });
-  for (const [side, sx] of SIDES) {
-    add(r.arms[side].el, hring(0.046, 0.009, 1, 6, 24), fabric(0x3e2817, 0.9, 0.4), 0, -M.fore + 0.03, 0);
-    hand(r, side, { skin: fm.skin, s: 1.05 });
-  }
+  // the khaki shirt, the canvas jacket with stitched seams, the fleece collar, the star
+  wear(r, SHERIFF.shirt, sewn(fabric(KHAKI, 0.86, 0.35), [
+    { c: 0x8a744f, m: 'zIn(ax, 0.0128, 0.0142) * zLt(p.y, 1.43)', k: 0.7 },
+    { g: 'float b = 0.0; b = max(b, zLt(length(p.xy - vec2(0.0, 1.375)), 0.0052)); b = max(b, zLt(length(p.xy - vec2(0.0, 1.31)), 0.0052)); b = max(b, zLt(length(p.xy - vec2(0.0, 1.245)), 0.0052)); b = max(b, zLt(length(p.xy - vec2(0.0, 1.18)), 0.0052)); b *= zGt(p.z, 0.0); col = mix(col, uZ0, b); hR = mix(hR, 0.35, b);', cs: [0xe9e1cd] },
+  ]));
+  const thr = 0xb08a55, A = 'zArm(p, vec2(0.19, 1.405))', px = 'abs(ax - 0.089)';
+  wear(r, SHERIFF.jacket, sewn(fabric(BROWN, 0.9, 0.35, 'twill'), [
+    { c: 0x7d5a3a, m: 'smoothstep(0.35, 0.75, zN(p.xy * 26.0) * zN(p.zy * 19.0 + 3.0) * 1.9)', k: 0.32 },
+    { c: 0x3a2414, m: `zLt(p.y, 1.0385) * zLt(ax, 0.23) + zLt(${A}.y, -0.4635) * zGt(ax, 0.3)`, k: 0.75 },
+    { c: 0x452b18, m: `zGt(p.z, 0.0) * zLt(max(${px} - 0.0395, max(p.y - 1.337, 1.302 - p.y - 0.3 * max(0.0, 0.02 - ${px}))), 0.0)`, k: 0.7 },
+    stitch('p.x', 'p.y - 1.3055 + 0.3 * max(0.0, 0.02 - abs(ax - 0.089))', thr, `zGt(p.z, 0.0) * zLt(${px}, 0.036)`), stitch('p.y', `${px} - 0.0335`, thr, 'zGt(p.z, 0.0) * zIn(p.y, 1.245, 1.302)'), stitch('p.x', `p.y - 1.2425 - ${px} * 0.22`, thr, `zGt(p.z, 0.0) * zLt(${px}, 0.033)`),
+    { c: 0xb8bcc2, m: 'zGt(p.z, 0.0) * zLt(length(vec2(ax - 0.089, p.y - 1.306)), 0.0048)', r: 0.3, mt: 0.9 },
+    stitch('p.x', 'p.y - 1.3985', thr, 'zLt(ax, 0.2)'), stitch('p.x', 'p.y - 1.0425', thr, 'zLt(ax, 0.23)'), stitch('p.y', 'ax - 0.0185', thr, 'zGt(p.z, 0.0) * zLt(p.y, 1.2)'),
+    { c: 0x1c120a, m: 'zGt(p.z, 0.0) * zLt(p.y, 1.21) * zLt(ax, 0.0016)', k: 0.8 },
+    { g: `vec3 A = ${A}; float s = zLt(abs(A.y - 0.012 - 0.32 * A.x), 0.0012) * step(length(A.xz), 0.125); col *= 1.0 - 0.5 * s; hH -= s * 0.0015; float t = zSt(atan(A.x, A.z) * 0.06, A.y + 0.4585, 0.0075, 0.0009) * zGt(ax, 0.3); col = mix(col, uZ0, t);`, cs: [thr] },
+    { c: 0xb8bcc2, m: `zGt(ax, 0.3) * zLt(length(vec2(${A}.y + 0.481, p.z + 0.02)), 0.005) * zGt(${A}.x, 0.0)`, r: 0.3, mt: 0.9 },
+  ]));
+  wear(r, SHERIFF.fleece, sewn(fabric(0xc9bb9f, 0.98, 0.5, 'fleece'), [{ c: 0x9c8b6b, m: 'zN(p.xy * 130.0 + p.z * 90.0)', k: 0.35 }]));
+  sheriffModel(r.spine, 'badge', mat, 0.089, 0.336, 0.139, -0.3, 0.1, 0, 1.35);
+  pair(r, SHERIFF.hand, zoned(skinMat(SKIN), [{ c: 0xe0b295, m: 'zLt(p.y, -0.15)', k: 0.15 }]), 'hand');
   // the flashlight in his right hand, pointing ahead
   sheriffModel(r.arms.R.hand, 'flashlight', mat, 0.019, -0.07, 0.014, 0.35, 0, 0, 1.2);
   // a leather belt with a silver buckle, the radio on the left hip, a pouch on the right
-  const belt = leather(0x3a2516, 0.55, 0.25);
-  add(r.hips, pelvisGeo(false, 0.012), fabric(0x1b263c, 0.85, 0.3));
-  add(r.hips, hring(0.17, 0.016, 0.66, 8, 40), belt, 0, 0.085, 0);
-  add(r.hips, rbox(0.055, 0.04, 0.012, 0.006), std(0xb8bcc2, 0.3, 0.9), 0, 0.085, 0.116);
-  sheriffModel(r.hips, 'radio', mat, 0.17, 0.055, 0.03, 0, -1.35);
-  add(r.hips, rbox(0.06, 0.075, 0.045, 0.01), leather(0x4a2f1c, 0.6, 0.2), -0.168, 0.04, 0.02, 0, 0, -0.05);
-  add(r.hips, rbox(0.064, 0.02, 0.05, 0.006), leather(0x3a2516, 0.6, 0.2), -0.168, 0.075, 0.02, 0, 0, -0.05);
+  wear(r, SHERIFF.kit, sewn(leather(0x3f2817, 0.5, 0.3), [
+    stitch('atan(p.x, p.z) * 0.15', 'abs(p.y - 1.0) - 0.0155', 0xb08a55, 'zGt(p.y, 0.981)'), { c: 0xc6cad0, m: 'zGt(p.z, 0.122) * zLt(ax, 0.03)', r: 0.25, mt: 0.95 }, { c: 0xc9a24a, m: 'zLt(p.x, -0.2005) * zLt(length(p.yz - vec2(0.975, 0.02)), 0.006)', r: 0.3, mt: 0.9 },
+    stitch('p.z', 'p.y - 0.9715', 0xb08a55, 'zLt(p.x, -0.14) * zLt(abs(p.z - 0.02), 0.03)'),
+  ]));
+  sheriffModel(r.hips, 'radio', mat, 0.198, 0.055, 0.03, 0, -1.35);
   // dark jeans, lighter at the knees; worn brown boots
-  const denim = 0x1b263c;
-  legs(r, {
-    thigh: zoned(fabric(denim, 0.85, 0.3), [{ c: 0x34486a, m: 'smoothstep(0.0, 0.06, p.z) * smoothstep(-0.4, -0.25, p.y)', k: 0.35 }]),
-    shin: zoned(fabric(denim, 0.85, 0.3), [{ c: 0x34486a, m: 'smoothstep(0.0, 0.05, p.z) * smoothstep(-0.12, 0.0, p.y)', k: 0.3 }]),
-    thighK: 0.01, shinK: 0.012, shinStraight: true,
-  });
-  for (const sx of [-1, 1]) add(r.hips, rbox(0.07, 0.07, 0.01, 0.006), fabric(0x1c2a44, 0.85, 0.3), sx * 0.075, -0.03, -0.106, 0.2);
-  const boot = zoned(leather(0x5a3a22, 0.6, 0.3), [{ c: 0x3e2716, m: 'zGt(p.z, 0.13) + zLt(p.z, -0.07)', k: 0.6 }]);
-  shoe(r, { upper: boot, soleMat: std(0x231a13, 0.85), hi: 0.09, sole: 0.03, s: 1.04, wide: 1.05, toe: 0.006 });
-  for (const [side] of SIDES) add(r.legs[side].an, hring(0.058, 0.012, 0.95, 8, 26), fabric(denim, 0.85, 0.45), 0, 0.075, -0.004);
+  const TX = 'ax - 0.092', dt = 0xb98a4a;
+  wear(r, SHERIFF.jeans, sewn(fabric(0x27375a, 0.88, 0.25, 'twill'), [
+    { c: 0x5d76a0, m: 'smoothstep(0.01, 0.085, p.z) * smoothstep(1.0, 0.86, p.y) * (0.35 + 0.65 * smoothstep(0.3, 0.6, p.y)) * (0.8 + 0.4 * zN(p.xy * vec2(60.0, 9.0)))', k: 0.42 },
+    { c: 0x6a5a44, m: 'smoothstep(0.26, 0.08, p.y) * zN(p.xy * 45.0)', k: 0.4 },
+    seam('p.y', 'p.z + 0.003', `zGt(${TX}, 0.0) * zLt(p.y, 0.98)`), stitch('p.y', 'p.z - 0.004', dt, `zGt(${TX}, 0.0) * zLt(p.y, 0.98)`), seam('p.y', 'p.z + 0.006', `zLt(${TX}, 0.0) * zLt(p.y, 0.86)`), seam('p.y', 'p.x', 'zGt(p.y, 0.86)'),
+    stitch('p.y', 'abs(ax - 0.075) - 0.0335', dt, 'zLt(p.z, -0.03) * zIn(p.y, 0.92, 0.976)'), stitch('p.x', 'p.y - 0.9045 - abs(ax - 0.075) * 0.42', dt, 'zLt(p.z, -0.03) * zLt(abs(ax - 0.075), 0.0335)'),
+    stitch(`atan(${TX}, p.z) * 0.06`, 'p.y - 0.106', dt),
+  ]));
+  pair(r, SHERIFF.shoe, zoned(leather(0x5f3e25, 0.55, 0.35), [
+    { c: 0x3b2414, m: 'zGt(p.z + 0.9 * ax, 0.091) + zLt(p.z + 0.3 * p.y, -0.043)', k: 0.65 }, { c: 0x93683f, m: 'zN(p.zy * 60.0) * zLt(p.y, 0.0)', k: 0.35 },
+    stitch('p.x', 'p.z + 0.9 * ax - 0.0875', 0xb08a55), stitch('p.y', 'p.z + 0.3 * p.y + 0.0395', 0xb08a55),
+  ]), 'an');
+  pair(r, SHERIFF.sole, zoned(std(0x231a13, 0.85), [{ c: 0x6e4c2c, m: 'zGt(p.y, -0.0555)', k: 0.7 }]), 'an');
   return r;
 }
 
 // 06 Spark: glossy white and dark titanium android, visible joints, cyan eyes and chest core
 function buildSpark() {
   const r = skeleton(false);
-  const shell = new THREE.MeshPhysicalMaterial({ color: 0xf0f2f5, metalness: 0.35, roughness: 0.22, clearcoat: 0.7, clearcoatRoughness: 0.12 });
-  const ti = std(0x3c4047, 0.35, 0.75);
-  const dark = std(0x16191e, 0.18, 0.6);
-  const cyan = glowMat(0x00f0ff, 2.4);
-  // head: a white helmet over a dark face plate, glowing eyes, ear discs
-  const ho = { hw: 0.96, jaw: -0.02 };
-  add(r.head, headGeo(ho), dark);
-  add(r.head, headGeo(ho, null, () => 0.008), cutMat(new THREE.MeshPhysicalMaterial({ color: 0xf0f2f5, metalness: 0.35, roughness: 0.22, clearcoat: 0.7, clearcoatRoughness: 0.12 }),
-    'max(step(0.5, hu(p).z) * step(-0.6, hu(p).y) * step(hu(p).y, 0.4 - 0.25 * abs(hu(p).x)) * step(abs(hu(p).x), 0.66), step(0.2, hu(p).z) * step(hu(p).y, -0.55))'));
-  for (const sx of [-1, 1]) {
-    const [ex, ey, ez] = onHead(ho, sx * 0.36, 0.12, 0.93);
-    add(r.head, sphere(0.016, 1.6, 0.42, 0.5, 14, 8), cyan, ex, ey, ez + 0.004, 0, 0, sx * 0.25);
-    const [ax, ay, az] = onHead(ho, sx, 0.05, 0.0);
-    add(r.head, cyl(0.034, 0.034, 0.016, 22).rotateZ(Math.PI / 2), shell, ax + sx * 0.006, ay, az);
-    add(r.head, cyl(0.018, 0.018, 0.006, 18).rotateZ(Math.PI / 2), ti, ax + sx * 0.016, ay, az);
-  }
-  const [, cy, cz] = onHead(ho, 0, 0.25, 1);
-  add(r.head, rbox(0.012, 0.06, 0.012, 0.005), ti, 0, cy + 0.03, cz + 0.004, -0.3);
   r.head.scale.setScalar(1.04);
-  add(r.neck, limbGeo(0.09, 0.045, 0.05, 0, 0.5, 16), ti, 0, 0.09, 0);
-  for (let k = 0; k < 3; k++) add(r.neck, hring(0.05, 0.006, 1, 6, 20), dark, 0, 0.0 + k * 0.025, 0);
-  // torso: dark core with a white chest plate and a segmented abdomen, the core light
-  add(r.spine, torsoGeo(false, -0.01, -0.01, -0.01), ti);
-  const chestM = zoned(new THREE.MeshPhysicalMaterial({ color: 0xf0f2f5, metalness: 0.35, roughness: 0.22, clearcoat: 0.7, clearcoatRoughness: 0.12 }), [
-    { c: 0x2a2e35, m: 'zIn(p.x, -0.002, 0.002) * zLt(p.y, 0.32) + zIn(p.y, 0.268, 0.273) * zGt(ax, 0.06)' },
-  ], 'max(zLt(p.y, 0.215 + 0.12 * max(0.0, ax - 0.1)), zGt(ax, 0.165) * zLt(p.y, 0.33))');
-  add(r.spine, torsoGeo(false, 0.008, 0.012, 0.008), chestM);
-  for (let k = 0; k < 4; k++) add(r.spine, hring(0.142 - k * 0.002, 0.009, 0.7, 6, 36), std(0x585e67, 0.3, 0.75), 0, 0.185 - k * 0.05, 0.006);
-  add(r.spine, cyl(0.042, 0.042, 0.02, 24).rotateX(Math.PI / 2), ti, 0.05, 0.31, 0.112);
-  add(r.spine, torus(0.03, 0.007, 8, 28), cyan, 0.05, 0.31, 0.122);
-  add(r.spine, cyl(0.02, 0.02, 0.006, 20).rotateX(Math.PI / 2), glowMat(0x7ff8ff, 1.6), 0.05, 0.31, 0.122);
-  // shoulders: white caps over dark joint discs
-  arms(r, { upper: shell, fore: shell, upperK: -0.004, foreK: 0.002 });
-  for (const [side, sx] of SIDES) {
-    const { sh, el } = r.arms[side];
-    add(sh, sphere(0.084, 1, 0.8, 1, 22, 14), shell, sx * 0.008, 0.012, 0);
-    add(sh, cyl(0.04, 0.04, 0.02, 22).rotateZ(Math.PI / 2), ti, sx * 0.082, 0.0, 0);
-    add(sh, cyl(0.022, 0.022, 0.024, 18).rotateZ(Math.PI / 2), dark, sx * 0.085, 0.0, 0);
-    add(sh, limbGeo(0.1, 0.05, 0.046, 0, 0.5, 14), ti, 0, -0.17, 0);
-    add(el, sphere(0.044, 1, 1, 1, 16, 12), ti, 0, 0, 0);
-    for (const s2 of [-1, 1]) add(el, cyl(0.024, 0.024, 0.012, 16).rotateZ(Math.PI / 2), dark, s2 * 0.042, 0, 0);
-    add(el, hring(0.04, 0.005, 1, 6, 22), ti, 0, -0.06, 0);
-    hand(r, side, { skin: ti, glove: shell, fullGlove: false, s: 1.02 });
-    add(r.arms[side].hand, sphere(0.03, 1, 1, 1, 14, 10), dark, 0, 0.0, 0);
-  }
-  // pelvis plate, hip joints, legs with dark inner sides and knee joints
-  add(r.hips, pelvisGeo(false, -0.004), ti);
-  add(r.hips, pelvisGeo(false, 0.007), cutMat(new THREE.MeshPhysicalMaterial({ color: 0xf0f2f5, metalness: 0.35, roughness: 0.22, clearcoat: 0.7, clearcoatRoughness: 0.12 }),
-    'max(max(zLt(p.y, -0.15), zGt(p.y, 0.05 - 0.4 * max(0.0, ax - 0.06))), zGt(ax, 0.13) * zGt(p.y, -0.1))'));
-  const thighM = (sx) => zoned(new THREE.MeshPhysicalMaterial({ color: 0xf0f2f5, metalness: 0.35, roughness: 0.22, clearcoat: 0.7, clearcoatRoughness: 0.12 }), [
-    { c: 0x3c4047, m: `zLt(p.x * ${sx.toFixed(1)}, -0.02)` },
-    { c: 0x2a2e35, m: `zIn(p.x * ${sx.toFixed(1)} - 0.04, -0.002, 0.002) * zGt(p.z, 0.0)` },
+  const W = 0xf0f2f5, TI = 0x3c4047, CY = 0x00f0ff;
+  const shell = (z) => sewn(new THREE.MeshPhysicalMaterial({ color: W, metalness: 0.3, roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.1 }), z);
+  // panel lines: thin dark grooves; a few cyan lights, grey service panels, small print
+  const line = (m, w = 0.0011) => ({ g: `float l = zLt(abs(${m}), ${w}); col *= 1.0 - 0.72 * l; hH -= l * 0.0012;`, cs: [] });
+  const A = 'zArm(p, vec2(0.19, 1.405))';
+  wear(r, SPARK.plates, shell([
+    { c: TI, m: `zGt(ax, 0.06) * zLt(p.y, 0.93) * (zLt(ax - 0.092, -0.032) + 0.0)`, mt: 0.7, r: 0.4 },
+    { c: 0x2a2e35, m: 'zLt(p.y, 0.47) * zLt(p.z, -0.03)', mt: 0.7, r: 0.4 },
+    { g: `vec3 A = ${A}; float arm = step(0.235, ax + max(0.0, 1.36 - p.y) * 0.0) * step(A.y, -0.02) * step(length(A.xz), 0.12);
+      float l = 0.0, X = ax - 0.092;
+      if (arm > 0.5) { l = zLt(abs(A.x + 0.004), 0.0009) * zGt(A.z, 0.0) * zLt(A.y, -0.33) + zLt(abs(A.y + 0.36 + 0.2 * A.z), 0.0011) + zLt(abs(A.y + 0.47), 0.0011) + zLt(abs(A.y + 0.12 - 0.25 * A.z), 0.0011); }
+      else if (p.y > 1.12) { l = zLt(abs(p.x), 0.0011) * zLt(p.z, 0.0) + zLt(abs(p.y - 1.298 + 0.2 * ax), 0.0011) * zGt(p.z, 0.0) + zLt(abs(ax - 0.062 - 0.3 * (p.y - 1.3)), 0.0011) * zGt(p.y, 1.298 - 0.2 * ax) * zGt(p.z, 0.0) + zLt(abs(p.y - 1.29 - 0.35 * ax), 0.0011) * zLt(p.z, 0.0) + zLt(abs(ax - 0.05), 0.0011) * zLt(p.z, 0.0) * zLt(p.y, 1.305); }
+      else if (p.y < 0.9) { l = zLt(abs(X - 0.012), 0.0010) * zGt(p.z, 0.0) * step(0.56, p.y) + zLt(abs(p.y - 0.78 + 0.35 * X), 0.0011) + zLt(abs(p.y - 0.36 - 0.6 * abs(X)), 0.0011) * zGt(p.z, 0.0) + zLt(abs(p.y - 0.17), 0.0011) + zLt(abs(X + 0.012), 0.0009) * zGt(p.z, 0.0) * step(p.y, 0.36); }
+      l = clamp(l, 0.0, 1.0); col *= 1.0 - 0.75 * l; hH -= l * 0.0012;
+      // lights: along the forearm, the outer thigh, the shin
+      float g = arm > 0.5 ? zLt(abs(A.z), 0.0035) * zGt(A.x, 0.0) * zIn(A.y, -0.44, -0.375) : p.y < 0.75 && p.y > 0.6 ? zLt(abs(p.z), 0.0035) * zGt(X, 0.0) * zIn(p.y, 0.62, 0.72) : p.y < 0.36 ? zLt(abs(X), 0.0032) * zGt(p.z, 0.0) * zIn(p.y, 0.2, 0.3) : 0.0;
+      col = mix(col, vec3(0.0), g); zEm += uZ0 * g * 2.0;`, cs: [CY] },
+    // hazard ticks and a number on the thigh, a warning mark on the shoulder blade
+    { c: 0x2a2e35, m: `zIn(p.y, 0.805, 0.823) * zGt(p.z, 0.02) * zIn(ax - 0.092, -0.01, 0.034) * step(0.5, fract((p.x + p.y) * 90.0))`, k: 0.85 },
+  ]));
+  // the core: titanium ribs, dark joints, the ring in the chest
+  wear(r, SPARK.core, sewn(std(TI, 0.36, 0.75), [
+    { c: 0x16191e, m: 'step(0.5, fract(p.y * 42.0)) * zLt(ax, 0.16) * zIn(p.y, 1.0, 1.24)', k: 0.7, r: 0.25 },
+    { c: 0x16191e, m: 'step(0.5, fract(p.y * 60.0)) * zGt(p.y, 1.44)', k: 0.7 },
+    { g: 'float q = length(p.xy - vec2(0.0, 1.325)), f = zGt(p.z, 0.08); float g = zIn(q, 0.0215, 0.0295) * f, d = zLt(q, 0.0165) * f; col = mix(col, vec3(0.0), max(g, d)); zEm += uZ0 * g * 2.4 + uZ1 * d * (1.1 + 0.5 * step(0.5, fract(atan(p.y - 1.325, p.x) * 0.955))); col *= 1.0 - 0.6 * zIn(q, 0.0165, 0.0215) * f;', cs: [CY, 0x7ff8ff] },
+    { c: 0x16191e, m: `zLt(abs(fract(${A}.y * 60.0) - 0.5), 0.22) * zGt(ax, 0.22) * zGt(p.y, 1.0)`, k: 0.6 },
+    { g: `vec3 A = ${A}; float e = zLt(length(A.yz + vec2(0.28, 0.0)), 0.0125) * zGt(ax, 0.3) + zLt(length(p.yz - vec2(0.5, 0.0)), 0.0165) * zLt(p.y, 0.6); col = mix(col, uZ0, e); hR = mix(hR, 0.22, e); float c = zIn(length(A.yz + vec2(0.28, 0.0)), 0.0125, 0.0155) * zGt(ax, 0.3) + zIn(length(p.yz - vec2(0.5, 0.0)), 0.0165, 0.02) * zLt(p.y, 0.6); zEm += uZ1 * c * 1.6;`, cs: [0x9aa3ad, CY] },
+  ]));
+  // the head: a white helmet, a black glass face, two bright eyes behind it
+  const helm = zoned(new THREE.MeshPhysicalMaterial({ color: W, metalness: 0.3, roughness: 0.2, clearcoat: 0.9, clearcoatRoughness: 0.08 }), [
+    line('p.x', 0.0009), { c: TI, m: 'zLt(length(p.yz - vec2(0.098, -0.008)), 0.031) * zGt(ax, 0.07)', mt: 0.8, r: 0.35 },
+    { g: 'float q = length(p.yz - vec2(0.098, -0.008)), s = step(0.07, ax); float g = zIn(q, 0.0165, 0.021) * s; col = mix(col, vec3(0.0), g); zEm += uZ0 * g * 2.2; float d = zLt(q, 0.0125) * s; col = mix(col, uZ1, d);', cs: [CY, 0x16191e] },
+    line('length((p.yz - vec2(0.13, -0.02)) * vec2(1.0, 0.8)) - 0.078', 0.001), { c: 0x2a2e35, m: 'zLt(p.y, 0.022) + zIn(p.y, 0.05, 0.053) * zLt(p.z, 0.05)', k: 0.85 },
+    { g: 'float g = zLt(ax, 0.0045) * zIn(p.y, 0.158, 0.19) * zGt(p.z, 0.0); col = mix(col, vec3(0.0), g); zEm += uZ0 * g * 1.8;', cs: [CY] },
   ]);
-  const shinM = zoned(new THREE.MeshPhysicalMaterial({ color: 0xf0f2f5, metalness: 0.35, roughness: 0.22, clearcoat: 0.7, clearcoatRoughness: 0.12 }), [
-    { c: 0x3c4047, m: 'zLt(p.z, -0.025)' },
-  ]);
-  legs(r, { thigh: thighM, shin: shinM, thighK: -0.004, shinK: 0.002 });
-  for (const [side, sx] of SIDES) {
-    const { th, kn, an } = r.legs[side];
-    add(th, cyl(0.05, 0.05, 0.03, 22).rotateZ(Math.PI / 2), ti, sx * 0.09, 0.0, 0);
-    add(kn, sphere(0.055, 1, 1, 1, 18, 12), ti, 0, 0, 0);
-    for (const s2 of [-1, 1]) add(kn, cyl(0.03, 0.03, 0.014, 18).rotateZ(Math.PI / 2), dark, s2 * 0.055, 0, 0);
-    add(kn, sphere(0.045, 1, 1.1, 0.6, 16, 10), shell, 0, -0.01, 0.045);
-    add(an, sphere(0.04, 1, 1, 1, 14, 10), ti, 0, 0, 0);
-    for (const s2 of [-1, 1]) add(an, cyl(0.022, 0.022, 0.01, 16).rotateZ(Math.PI / 2), dark, s2 * 0.04, 0, 0);
-  }
-  shoe(r, { upper: shell, soleMat: std(0x2a2e35, 0.5, 0.5), hi: 0.0, sole: 0.02, toe: 0.004 });
+  wear(r, SPARK.helm, helm);
+  wear(r, SPARK.visor, zoned(gloss(0x07090c, 0.05, 0.2, 1), [{ g: `vec2 e = vec2(ax - 0.0335, p.y - 0.1005 - 0.14 * (ax - 0.0335)); float d = length(e / vec2(0.0165, 0.0066)); float g = smoothstep(1.06, 0.9, d); float h = exp(-max(0.0, d - 1.0) * 2.4) * 0.22;
+    float sc = 0.8 + 0.2 * step(0.5, fract(p.y * 620.0)); zEm += uZ0 * (g * (1.7 + 0.9 * smoothstep(0.8, 0.0, d)) * sc + h); col = mix(col, vec3(0.0), g);
+    float m = zLt(abs(p.y - 0.0545), 0.0009) * zLt(ax, 0.016) * step(0.35, fract(p.x * 190.0)); zEm += uZ0 * m * 0.9;`, cs: [CY] }]));
+  pair(r, SPARK.hand, zoned(std(TI, 0.36, 0.75), [{ c: 0x16191e, m: 'zLt(abs(fract(p.y * 52.0) - 0.5), 0.16) * zLt(p.y, -0.085)', k: 0.8 }]), 'hand');
+  pair(r, SPARK.back, zoned(new THREE.MeshPhysicalMaterial({ color: W, metalness: 0.3, roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.1 }), [line('p.y + 0.055', 0.0009)]), 'hand');
+  pair(r, SPARK.foot, zoned(new THREE.MeshPhysicalMaterial({ color: W, metalness: 0.3, roughness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.1 }), [
+    line('p.z - 0.085 + 0.2 * p.y', 0.0011), line('p.z + 0.035', 0.0011), { c: TI, m: 'zLt(p.y, -0.052)', mt: 0.6, r: 0.5 }, { g: 'float g = zIn(p.y, -0.0505, -0.0465) * zGt(ax, 0.02) * zIn(p.z, -0.02, 0.07); col = mix(col, vec3(0.0), g); zEm += uZ0 * g * 1.8;', cs: [CY] }]), 'an');
   return r;
 }
 
@@ -1110,8 +635,7 @@ export function buildHero(id, outfit = null) {
   const b = BUILDERS[id] || buildAlex;
   const r = b();
   if (outfit && OUTFITS[outfit]) dress(r.root, id, OUTFITS[outfit]);
-  compact(r.root);
-  skinRig(r.root);
+  weld(r.root, r.rest);
   r.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return r;
 }
@@ -1123,14 +647,14 @@ export function buildHero(id, outfit = null) {
 // darker, greyer); skin, hair, eyes and the rest stay as they are. The
 // animals have only their collars.
 const DRESS = {
-  alex: { a: [0x1f2433], b: [0xd8641f] },
+  alex: { a: [0x222a3f], b: [0xdb6219, 0xf7a25c] },
   mira: { a: [0x17a39c, 0x1f8fa8], b: [0xf07a22] },
   ivo: { a: [0xff6d12], b: [0xd9f23a, 0xf2b705, 0xe8b820] },
   orbit: { a: [0xdfe1e4, 0xe9ebee, 0xeceef0], b: [0xff8a2a, 0x3fd0ff] },
-  shade: { a: [0x24262d], b: [0x8c1a2e] },
+  shade: { a: [0x24262d, 0x34363f], b: [0x8c1a2e, 0x5c0f1d] },
   spark: { a: [0xf0f2f5], b: [0x00f0ff, 0x7ff8ff] },
-  sheriff: { a: [0x553620, 0x452b18, 0x3a2414, 0x3e2817], b: [0xc2ab7f] },
-  pincho: { a: [], b: [0xe0141f, 0x9a0c16] },
+  sheriff: { a: [0x553620, 0x452b18, 0x3a2414], b: [0xc2ab7f] },
+  pincho: { a: [], b: [0xd8141f] },
   panther: { a: [], b: [0x2bff9a] },
 };
 const _h0 = {}, _h1 = {}, _hc = new THREE.Color();
@@ -1167,138 +691,6 @@ function dress(root, id, o) {
     if (o.metal && hit === 'a') { mat.metalness = Math.max(mat.metalness, 0.75); mat.roughness = Math.min(mat.roughness, 0.35); }
     if (o.glow && hit === 'b' && mat.emissive) { mat.emissive.copy(mat.color); mat.emissiveIntensity = Math.max(mat.emissiveIntensity, 0.9); }
   });
-}
-
-// ---------------------------------------------------------------- a few draws
-// After compact() a hero is still one mesh per body part and material: some
-// sixty draws, and as many again for its shadow, every frame (a phone spends
-// a good part of a frame on that alone). Here each material's pieces become
-// one skinned mesh: a vertex keeps its part's own frame (the garments' zones
-// are drawn from it) and the part it belongs to moves it (its "bone" is the
-// part's group, the joints the animation turns), so a hero is drawn in as many
-// draws as it has materials. Each vertex follows a single part: one bone
-// matrix fetched instead of four.
-const ONE_BONE = {
-  '#include <skinbase_vertex>': '#ifdef USE_SKINNING\n\tmat4 boneMatX = getBoneMatrix( skinIndex.x );\n#endif',
-  '#include <skinnormal_vertex>': '#ifdef USE_SKINNING\n\tmat4 skinMatrix = bindMatrixInverse * boneMatX * bindMatrix;\n\tobjectNormal = vec4( skinMatrix * vec4( objectNormal, 0.0 ) ).xyz;\n\t#ifdef USE_TANGENT\n\tobjectTangent = vec4( skinMatrix * vec4( objectTangent, 0.0 ) ).xyz;\n\t#endif\n#endif',
-  '#include <skinning_vertex>': '#ifdef USE_SKINNING\n\tvec4 skinVertex = bindMatrix * vec4( transformed, 1.0 );\n\ttransformed = ( bindMatrixInverse * ( boneMatX * skinVertex ) ).xyz;\n#endif',
-};
-function oneBone(mat) {
-  if (mat.userData.oneBone) return mat;
-  mat.userData.oneBone = true;
-  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
-  mat.onBeforeCompile = (sh, r) => {
-    if (prev) prev.call(mat, sh, r);
-    for (const [a, b] of Object.entries(ONE_BONE)) sh.vertexShader = sh.vertexShader.replace(a, b);
-  };
-  // (the default key is the source of onBeforeCompile: here that would be
-  // this wrapper's for every material, whatever each one did before)
-  const base = key === THREE.Material.prototype.customProgramCacheKey ? (prev ? prev.toString() : '') : null;
-  mat.customProgramCacheKey = () => (base === null ? key.call(mat) : base) + '|1bone';
-  return mat;
-}
-let skinDepth = null;   // the shadow of a skinned hero part without its own depth material
-const TEXTURED = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'alphaMap', 'emissiveMap', 'aoMap', 'bumpMap'];
-
-// Most of a hero's materials differ only in colour, roughness, metalness, glow
-// and (fabrics, plastics) sheen or clearcoat: those all become values on the
-// vertices of two shared materials, one standard and one physical. The
-// patterned garments (zoned) keep their own.
-function plainKind(m) {
-  if (m.userData.zoned || m.userData.depth || TEXTURED.some((k) => m[k])) return null;
-  if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return null;
-  if (m.transparent || m.opacity !== 1 || m.side !== THREE.FrontSide || m.flatShading || m.vertexColors || m.alphaTest || m.wireframe) return null;
-  if (m.envMapIntensity !== 1 || !m.visible) return null;
-  if (m.type === 'MeshStandardMaterial') return 'std';
-  if (m.type !== 'MeshPhysicalMaterial') return null;
-  if (m.iridescence || m.transmission || m.anisotropy || m.dispersion || m.specularIntensity !== 1 || m.ior !== 1.5 || m.specularColor.getHex() !== 0xffffff) return null;
-  return 'phys';
-}
-const UBER_VS = (phys) => (sh) => {
-  sh.vertexShader = 'attribute vec2 aPbr;\nattribute vec3 aEmis;\nvarying vec2 vPbr;\nvarying vec3 vEmis;\n'
-    + (phys ? 'attribute vec2 aCc;\nattribute vec4 aSh;\nvarying vec2 vCc;\nvarying vec4 vSh;\n' : '')
-    + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPbr = aPbr; vEmis = aEmis;' + (phys ? ' vCc = aCc; vSh = aSh;' : ''));
-  let fs = 'varying vec2 vPbr;\nvarying vec3 vEmis;\n' + (phys ? 'varying vec2 vCc;\nvarying vec4 vSh;\n' : '') + sh.fragmentShader;
-  fs = fs.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vPbr.x;')
-    .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vPbr.y;')
-    .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = vEmis;');
-  if (phys) {
-    fs = fs.replace('#include <lights_physical_fragment>', THREE.ShaderChunk.lights_physical_fragment
-      .replace('material.clearcoat = clearcoat;', 'material.clearcoat = vCc.x;')
-      .replace('material.clearcoatRoughness = clearcoatRoughness;', 'material.clearcoatRoughness = vCc.y;')
-      .replace('material.sheenColor = sheenColor;', 'material.sheenColor = vSh.rgb;')
-      .replace('material.sheenRoughness = clamp( sheenRoughness, 0.0001, 1.0 );', 'material.sheenRoughness = clamp( vSh.a, 0.0001, 1.0 );'));
-  }
-  sh.fragmentShader = fs;
-};
-export function uberMaterial(kind) {
-  const m = kind === 'phys'
-    ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 0, clearcoat: 1, sheen: 1, sheenColor: 0xffffff })
-    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
-  m.onBeforeCompile = UBER_VS(kind === 'phys');
-  m.customProgramCacheKey = () => 'heroUber-' + kind;
-  return m;
-}
-// the per-vertex values of a plain material (n vertices)
-export function uberAttrs(g, m, kind, n) {
-  const fill = (k, vals) => { const a = new Float32Array(n * vals.length); for (let i = 0; i < n; i++) a.set(vals, i * vals.length); g.setAttribute(k, new THREE.BufferAttribute(a, vals.length)); };
-  fill('color', [m.color.r, m.color.g, m.color.b]);
-  fill('aPbr', [m.roughness, m.metalness]);
-  const e = m.emissiveIntensity;
-  fill('aEmis', [m.emissive.r * e, m.emissive.g * e, m.emissive.b * e]);
-  if (kind === 'phys') {
-    fill('aCc', [m.clearcoat, m.clearcoatRoughness]);
-    fill('aSh', [m.sheenColor.r * m.sheen, m.sheenColor.g * m.sheen, m.sheenColor.b * m.sheen, m.sheenRoughness]);
-  }
-}
-function skinRig(root) {
-  root.updateMatrixWorld(true);
-  const bones = [], boneIdx = new Map(), byMat = new Map();
-  const uber = { std: null, phys: null };
-  root.traverse((o) => {
-    if (!o.isMesh || !o.visible || Array.isArray(o.material) || o.isSkinnedMesh) return;
-    const m = o.material;
-    if (TEXTURED.some((k) => m[k])) return;            // (textured: left as it is)
-    const bone = o.parent;
-    if (!boneIdx.has(bone)) { boneIdx.set(bone, bones.length); bones.push(bone); }
-    const kind = plainKind(m);
-    const key = kind ? (uber[kind] || (uber[kind] = uberMaterial(kind))) : m;
-    if (!byMat.has(key)) byMat.set(key, []);
-    byMat.get(key).push(o);
-  });
-  if (!bones.length) return;
-  const skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
-  for (const [mat, meshes] of byMat) {
-    const geos = meshes.map((o) => {
-      const src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', src.getAttribute('position'));
-      g.setAttribute('normal', src.getAttribute('normal'));
-      src.dispose();
-      o.updateMatrix();
-      g.applyMatrix4(o.matrix);                        // in its part's frame
-      const n = g.getAttribute('position').count, bi = boneIdx.get(o.parent);
-      const si = new Uint16Array(n * 4), sw = new Uint8Array(n * 4);
-      for (let i = 0; i < n; i++) { si[i * 4] = bi; sw[i * 4] = 255; }
-      g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
-      g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true));
-      if (mat !== o.material) uberAttrs(g, o.material, mat.isMeshPhysicalMaterial ? 'phys' : 'std', n);
-      return g;
-    });
-    const merged = mergeGeometries(geos);
-    for (const g of geos) g.dispose();
-    if (!merged) continue;
-    const geo = mergeVertices(merged);
-    merged.dispose();
-    const sk = new THREE.SkinnedMesh(geo, oneBone(mat));
-    // the parts' positions are in their own frames: bound with no offset, the
-    // bones' world matrices place them (the bounds would not follow the pose)
-    sk.bind(skeleton, new THREE.Matrix4());
-    sk.frustumCulled = false;
-    sk.customDepthMaterial = mat.userData.depth ? oneBone(mat.userData.depth) : (skinDepth || (skinDepth = oneBone(new THREE.MeshDepthMaterial())));
-    for (const o of meshes) { o.parent.remove(o); o.geometry.dispose(); if (o.material !== mat) o.material.dispose(); }
-    root.add(sk);
-  }
 }
 
 export function heroIndex(id) {

@@ -50,6 +50,7 @@ import { generateTown } from './town/townLevel.js';
 import { TownWorld } from './town/TownWorld.js';
 import { TownAudio } from './town/townAudio.js';
 import { HEROES, heroIndex } from './characters.js';
+import { heroDetail, HERO_FX } from './heroes/paint.js';
 import { PlayerView } from './playerView.js';
 import { Fireworks } from './fireworks.js';
 import { CameraRig } from './cameraRig.js';
@@ -308,6 +309,9 @@ const world = JUNGLE ? new JungleWorld(scene, level, renderer, { quality: worldQ
       : new World(scene, level);
 world.postFX = !!composer;
 const realShadows = WORLD === 'real' && !SKY && worldQ !== 'low';   // (the sky: cloud shadows only)
+// the heroes' cloth, leather, skin and fur (heroes/paint.js); lighter on the low levels
+heroDetail(renderer);
+HERO_FX.lite = worldQ === 'low';
 const view = new PlayerView(scene, {
   lights: WORLD === 'neon', blob: !realShadows, guideColor: WORLD === 'real' ? 0xffffff : 0x29f6ff, hero: settings.hero,
 });

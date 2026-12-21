@@ -9,441 +9,258 @@
 // springy landing. The body height and tilt come from the legs, so the paws
 // stay on the ground while walking.
 import * as THREE from 'three';
-import { CAT_MODELS } from './cat/catModels.js';
-import { DOG_MODELS } from './dog/dogModels.js';
-import { FOX_MODELS } from './fox/foxModels.js';
-import { SQUIRREL_MODELS } from './squirrel/squirrelModels.js';
-import { DRAGON_MODELS } from './dragon/dragonModels.js';
-import { FROG_MODELS } from './frog/frogModels.js';
-import { modelParts } from './real/models.js';
-import { lathe, limbGeo, sphere, rbox, add, fabric, std, zoned, gloss, glowMat, tube, torus, hring, cyl } from './characters.js';
+import { furMat, leather, gloss, std, sewn, zoned, kindOf } from './heroes/paint.js';
+import { wear, restFrames } from './heroes/skin.js';
+import { quadRig as beastRig, coat, into, beastEyes } from './heroes/beast.js';
+import PINCHO, { INFO as PINCHO_I } from './heroes/skins/pincho.js';
+import PANTHER, { INFO as PANTHER_I } from './heroes/skins/panther.js';
+import FOX, { INFO as FOX_I } from './heroes/skins/fox.js';
+import SQUIRREL, { INFO as SQUIRREL_I } from './heroes/skins/squirrel.js';
+import DRAGON, { INFO as DRAGON_I } from './heroes/skins/dragon.js';
+import FROG, { INFO as FROG_I } from './heroes/skins/frog.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const LEGS = ['LF', 'RF', 'LH', 'RH'];
 
-// the rig every four-legged hero returns
-function quadRig(o) {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-  root.scale.setScalar(o.scale);
-  return {
-    root, body, quad: true, lookH: o.lookH, scale: o.scale,
-    legs: {}, ears: [], tail: [], P: {},
-    neck: null, head: null, update: null, calm: !!o.cat,   // calm: a slow sway of the tail, not a wag
-    ...o,
-  };
-}
-
-// a blob mask for the zoned coats: inside an ellipsoid round c with radii k
-const blob = (c, k, xs = 'ax') => `zLt(length(vec3((${xs} - ${c[0].toFixed(3)}) / ${k[0].toFixed(3)}, (p.y - ${c[1].toFixed(3)}) / ${k[1].toFixed(3)}, (p.z - ${c[2].toFixed(3)}) / ${k[2].toFixed(3)})), 1.0)`;
-
 // ---------------------------------------------------------------- Pincho
-// A miniature pinscher: glossy black coat with rust-tan markings on the
-// muzzle, cheeks, brows, chest, legs and paws; tall erect ears, a red collar.
+// A miniature pinscher: a glossy black coat with rust-tan markings on the
+// muzzle, cheeks, brows, chest, legs and paws; tall cropped ears, a red collar.
 export function buildPincho() {
-  const TAN = 0xb4602a, BLACK = 0x121014;
-  const coatM = (zones) => zoned(new THREE.MeshPhysicalMaterial({
-    color: BLACK, roughness: 0.36, metalness: 0, sheen: 0.55, sheenRoughness: 0.4, sheenColor: new THREE.Color(0x5a5a74),
-    clearcoat: 0.4, clearcoatRoughness: 0.42,
-  }), zones.map((m) => ({ c: TAN, m })));
-  const tan = fabric(TAN, 0.55, 0.45);
-  const nose = gloss(0x0a0a0b, 0.3, 0, 0.6);
-  const eye = gloss(0x1e0f08, 0.1, 0, 1);
-  const shine = std(0xffffff, 0.2, 0, { emissive: 0xffffff, emissiveIntensity: 0.7 });
-  const collar = gloss(0xe0141f, 0.35, 0, 0.5);
-  const gold = std(0xd9a93a, 0.25, 1.0);
-  const nail = std(0x16110e, 0.4);
-  const earIn = fabric(0xc98a6c, 0.6, 0.5);
-
-  const r = quadRig({
-    scale: 0.86, lookH: 0.9, frameH: 1.05, camScale: 0.54, cat: false,
-    zF: 0.2, jYF: -0.07, zH: 0.22, jYH: -0.02, pawH: 0.03,
-    neckRest: 0.62, headRest: -0.68, tailRest: 2.55,
-  });
-  const b = r.body;
-  // deep chest down to the elbows, tucked-up loin, a straight back; tan on the chest and under the tail
-  const trunkM = coatM([
-    `${blob([0.032, -0.06, 0.33], [0.02, 0.05, 0.04])} * zGt(p.z, 0.28)`,
-    `zLt(p.z, -0.27) * zLt(p.y, 0.01)`,
-    `zLt(p.y, -0.045) * zLt(p.z, -0.14) * zLt(ax, 0.05)`,
-  ]);
-  b.add(partOf(DOG_MODELS, 'torso', trunkM));                                       // (modelled)
-  // a long arched neck, a thick bright red collar with a gold tag
-  const neck = new THREE.Group(); neck.position.set(0, 0.06, 0.24); b.add(neck);
-  neck.add(partOf(DOG_MODELS, 'neck', coatM([`zGt(p.z, 0.028) * zGt(p.y, 0.095) * zLt(ax, 0.042)`])));
-  add(neck, lathe([[0.066, -0.017], [0.073, -0.015], [0.076, -0.008], [0.076, 0.008], [0.073, 0.015], [0.066, 0.017]], 40, 1, 1.12), collar, 0, 0.065, 0.006, 0.12);
-  add(neck, lathe([[0.0765, -0.0035], [0.0775, 0], [0.0765, 0.0035]], 40, 1, 1.12), std(0x9a0c16, 0.5), 0, 0.065, 0.006, 0.12);
-  add(neck, cyl(0.015, 0.015, 0.004, 16).rotateX(Math.PI / 2), gold, 0, 0.032, 0.1, -0.2);
-  // head: a wedge with a flat skull, a clean stop and a long fine muzzle
-  const head = new THREE.Group(); head.position.y = 0.17; head.scale.setScalar(1.28); neck.add(head);
-  const headM = coatM([
-    `zLt(p.y, 0.003 - 0.016 * smoothstep(0.1, 0.17, p.z)) * zGt(p.z, 0.03)`,
-    blob([0.05, -0.014, 0.022], [0.03, 0.026, 0.04]),
-    blob([0.028, 0.069, 0.04], [0.011, 0.008, 0.012]),
-    `zLt(p.y, -0.03) * zGt(p.z, -0.03)`,
-  ]);
-  head.add(partOf(DOG_MODELS, 'head', headM));                                     // (modelled)
-  add(head, sphere(0.019, 1.15, 0.78, 0.85, 16, 10), nose, 0, -0.004, 0.168);
-  for (const sx of [-1, 1]) {
-    // a smiling mouth line, dark almond eyes with a coat-coloured lid, the ears
-    add(head, tube([[sx * 0.012, -0.031, 0.158], [sx * 0.026, -0.03, 0.12], [sx * 0.034, -0.024, 0.09], [sx * 0.038, -0.016, 0.075]], 0.0022, 5), nail);
-    add(head, sphere(0.0165, 1, 0.86, 0.72, 16, 12), eye, sx * 0.036, 0.037, 0.051, 0, sx * 0.55, 0);
-    add(head, sphere(0.0042), shine, sx * 0.041, 0.043, 0.0625);
-    add(head, new THREE.SphereGeometry(0.0178, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.36).scale(1, 0.86, 0.76), headM, sx * 0.036, 0.0372, 0.051, 0.6, sx * 0.55, 0);
-    const e = new THREE.Group();
-    e.add(partOf(DOG_MODELS, 'ear', headM), partOf(DOG_MODELS, 'earin', earIn));
-    e.position.set(sx * 0.044, 0.062, -0.022); e.rotation.set(-0.08, 0, -sx * 0.22);
-    e.children.forEach((m) => m.rotateY(-sx * 0.35));
-    head.add(e); r.ears.push(e);
-  }
-  r.neck = neck; r.head = head;
-  // slim straight legs: black above, tan on the lower legs and paws, tan inside the hind thighs
-  const ru = { F: 0.05, H: -0.42 }, rl = { F: -0.05, H: 0.78 };
-  const foreLow = coatM(['zLt(p.y, -0.1)', 'zLt(p.z, -0.012) * zLt(p.y, -0.04)']);
-  const hindLow = coatM(['zLt(p.y, -0.12)', 'zLt(p.z, -0.008)']);
-  for (const [side, sx] of [['L', 1], ['R', -1]]) {
-    const hindUp = coatM([`zLt(p.x * ${sx}.0, -0.014) * zLt(p.y, -0.07)`, `zLt(p.z, -0.035) * zLt(p.y, -0.16)`]);
-    const D = DOG_MODELS;
-    r.legs[side + 'F'] = { ...modelLeg(D, b, sx * 0.07, r.jYF, r.zF,
-      { n: 'fupper', len: 0.2, mat: trunkM }, { n: 'flower', len: 0.22, mat: foreLow }, { n: 'paw', mat: tan }), ru: ru.F, rl: rl.F };
-    r.legs[side + 'H'] = { ...modelLeg(D, b, sx * 0.066, r.jYH, -r.zH,
-      { n: 'hupper', len: 0.22, mat: hindUp }, { n: 'hlower', len: 0.28, mat: hindLow }, { n: 'paw', mat: tan }), ru: ru.H, rl: rl.H };
-    // the nails, in front of the toes (art/sculta/dog-gen.mjs TOES)
-    for (const L of ['F', 'H']) for (const t of [-0.72, -0.25, 0.25, 0.72]) {
-      add(r.legs[side + L].p, new THREE.ConeGeometry(0.0028, 0.01, 6).rotateX(Math.PI / 2 + 0.6), nail, t * 0.025, -0.022, 0.0525 - Math.abs(t) * 0.011);
+  const r = beastRig(PINCHO_I), TAN = 0xb5622a;
+  restFrames(r);
+  const E = PINCHO_I.eye, fur = furMat(0x141216, 0.35, 0.42);
+  fur.clearcoat = 0.3; fur.clearcoatRoughness = 0.45;
+  const M = coat(0, `
+    hL = 0.25; vec3 h = ${into(r, 'head')}, n = ${into(r, 'neck')}, e = ${into(r, 'eaL')}, u = ${into(r, 'uHL')}; float hx = abs(h.x), t = 0.0, nz = zN(h.xy * 420.0 + h.z * 300.0) - 0.5, nb = zN(p.xy * 160.0 + p.z * 190.0) - 0.5;
+    bool hd = h.y > -0.1 && h.z > -0.055;
+    if (hd) {
+      // the muzzle (black along its bridge), the cheeks, a spot over each eye, the throat
+      float top = 0.004 + 0.012 * smoothstep(0.045, 0.075, h.z) - 0.008 * smoothstep(0.1, 0.15, h.z);
+      t = max(t, smoothstep(0.004, -0.004, h.y - top + nz * 0.008) * smoothstep(0.03, 0.05, h.z + nz * 0.01));
+      t = max(t, EL(vec3(hx, h.yz) + nz * 0.006, vec3(0.05, -0.012, 0.022), vec3(0.022, 0.021, 0.034)));
+      t = max(t, EL(vec3(hx, h.yz) + nz * 0.004, vec3(0.0235, 0.061, 0.045), vec3(0.0095, 0.0075, 0.013)));
+      t = max(t, smoothstep(-0.022, -0.032, h.y + nz * 0.01) * smoothstep(-0.03, -0.005, h.z) * smoothstep(-0.088, -0.066, h.y + nz * 0.014));
+      // the lids are dark, the lips a thin dark line
+      float ed = length(vec3(hx, h.yz) - vec3(${E.c.map((v) => v.toFixed(5)).join()}));
+      col = mix(col, vec3(0.004), smoothstep(${(E.r + 0.0042).toFixed(4)}, ${(E.r + 0.002).toFixed(4)}, ed));
+      hF = 0.0;
     }
-  }
-  // a short tail carried high, tan underneath
-  r.tail = modelTail(DOG_MODELS, b, 3, 0.05, trunkM, 0, 0.1, -0.29);
+    if (e.y > 0.012 && length(e.xz) < 0.05) { t = 0.0; col = mix(col, uZ1, smoothstep(0.1, 0.5, vON.z) * smoothstep(0.012, 0.03, e.y) * smoothstep(0.105, 0.07, e.y) * 0.75); hF = 1.0; }
+    else if (!hd) {
+      // two patches on the chest, the insides and the lower parts of the legs, under the tail
+      t = max(t, EL(vec3(ax, p.yz) + nb * 0.012, vec3(0.034, -0.03, 0.31), vec3(0.021, 0.034, 0.05)));
+      float fr = step(0.0, p.z), hi = smoothstep(-0.365, -0.385, p.y + nb * 0.02);
+      t = max(t, fr * hi); t = max(t, fr * smoothstep(-0.13, -0.2, p.y) * smoothstep(0.07, 0.062, ax + nb * 0.006) * 0.0);
+      t = max(t, (1.0 - fr) * smoothstep(-0.3, -0.33, p.y + nb * 0.03 + (p.z + 0.2) * 0.6));
+      t = max(t, (1.0 - fr) * smoothstep(-0.05, -0.12, p.y) * smoothstep(0.062, 0.05, ax + nb * 0.01));
+      t = max(t, smoothstep(-0.262, -0.275, p.z + nb * 0.01) * smoothstep(0.02, 0.0, p.y) * smoothstep(0.05, 0.035, ax));
+      hF = smoothstep(-0.08, -0.2, p.y);
+      // dark strokes on the toes
+      if (p.y < -0.485) t *= 0.86;
+    }
+    vec3 tan1 = uZ0 * (0.86 + 0.3 * zN(p.zy * 70.0));
+    col = mix(col, tan1, clamp(t, 0.0, 1.0)); hR = mix(hR, 0.62, t);`, [TAN, 0xc78a72], fur);
+  wear(r, PINCHO.body, M); wear(r, PINCHO.head, M);
+  wear(r, PINCHO.nose, leather(0x0c0a0b, 0.32, 0.8));
+  wear(r, PINCHO.claws, std(0x1a1512, 0.35));
+  const red = leather(0xd8141f, 0.42, 0.55);
+  wear(r, PINCHO.collar, sewn(red, [{ g: `vec3 n = ${into(r, 'neck')}; float k = n.y - 0.075 - 0.1 * n.z, a = atan(n.x, n.z);
+    float tag = step(0.0715, n.z) * step(n.y, 0.062) * step(abs(n.x), 0.0165);
+    col *= mix(1.0, 0.72, zGt(abs(k), 0.0098)); float st = zSt(a * 0.066, abs(k) - 0.0086, 0.0052, 0.0006); col = mix(col, uZ1, st * (1.0 - tag)); hH += st * 0.0004;
+    col = mix(col, uZ0, tag); hM = mix(hM, 1.0, tag); hR = mix(hR, 0.22, tag); hK = mix(hK, 0.0, tag);
+    if (tag > 0.5) { vec2 q = vec2(n.x, n.y - 0.037); float pw = min(length(q - vec2(0.0, -0.002)) - 0.0042, min(length(vec2(abs(q.x) - 0.0062, q.y - 0.0022)) - 0.0021, length(vec2(abs(q.x) - 0.0024, q.y - 0.006)) - 0.0021)); float pk = zLt(pw, 0.0); col *= 1.0 - 0.55 * pk; hH -= pk * 0.0006; }`, cs: [0xe0ae3c, 0xffd9c8] }]));
+  beastEyes(r, PINCHO_I, { color: 0x5a2c12, dark: 0x140804, light: 0x9a5a26, iris: 1.02, pupil: 0.52, white: 0x2a1a12 });
   return r;
 }
 
 // ---------------------------------------------------------------- Panther
-// The animals' bodies, heads, ears, legs, paws and tails are modelled
-// (art/sculta/cat-gen.mjs and dog-gen.mjs, packed into src/cat/catModels.js
-// and src/dog/dogModels.js), a part for each bone, in that bone's frame.
-function partOf(models, name, mat) {
-  return new THREE.Mesh(modelParts(models[name], () => [1, 1])[0].geo, mat);
-}
-const catPart = (name, mat) => partOf(CAT_MODELS, name, mat);
-// a leg of modelled parts: up/low { n: part, len, mat }, paw { n, mat }
-function modelLeg(models, body, x, y, z, up, low, paw) {
-  const u = new THREE.Group(); u.position.set(x, y, z); body.add(u);
-  u.add(partOf(models, up.n, up.mat));
-  const l = new THREE.Group(); l.position.y = -up.len; u.add(l);
-  l.add(partOf(models, low.n, low.mat));
-  const p = new THREE.Group(); p.position.y = -low.len; l.add(p);
-  p.add(partOf(models, paw.n, paw.mat));
-  return { u, l, p, a: up.len, b: low.len };
-}
-const catLeg = (body, x, y, z, upN, a, lowN, b, mat) =>
-  modelLeg(CAT_MODELS, body, x, y, z, { n: upN, len: a, mat }, { n: lowN, len: b, mat }, { n: 'paw', mat });
-// a modelled tail: n bones, each len down the one before (mat: one for all, or (i) => one each)
-function modelTail(models, body, n, len, mat, x, y, z) {
-  const segs = [];
-  for (let i = 0, p = body; i < n; i++) {
-    const g = new THREE.Group();
-    g.position.set(0, i ? -len : y, i ? 0 : z);
-    if (!i) g.position.x = x;
-    const m = partOf(models, 'tail' + i, typeof mat === 'function' ? mat(i) : mat);
-    m.userData.keep = true;
-    g.add(m); p.add(g); segs.push(g); p = g;
-  }
-  return segs;
-}
-
-// A sleek black cat: blue-violet sheen, big glowing emerald eyes with slit
-// pupils, a dark collar with glowing emerald circuit lines and a medallion,
-// tall ears and a long tail curling at the tip.
+// A sleek black cat: a blue-violet sheen with the ghost of rosettes in it, big
+// glowing emerald eyes with slit pupils, a dark collar with glowing emerald
+// circuit lines and a medallion, tall ears and a long tail curling at the tip.
 export function buildPanther() {
-  const fur = zoned(new THREE.MeshPhysicalMaterial({
-    color: 0x0b0b12, roughness: 0.6, metalness: 0, sheen: 0.6, sheenRoughness: 0.38, sheenColor: new THREE.Color(0x3a3a7a),
-    clearcoat: 0.15, clearcoatRoughness: 0.6,
-  }), [{ c: 0x191a33, m: 'smoothstep(0.55, 1.0, sin(p.z * 140.0 + sin(p.y * 90.0 + p.x * 40.0) * 2.2) * sin(p.y * 70.0 - p.x * 30.0))', k: 0.55 }]);
-  const pad = std(0x2c2230, 0.6);
-  const inner = fabric(0x3c2440, 0.7, 0.5);
-  const EM = 0x19e07a;
-  const eyeM = glowMat(EM, 1.25);
-  const irisM = glowMat(0x8affc0, 1.5);
-  const pupil = std(0x030405, 0.2);
-  const shine = std(0xffffff, 0.2, 0, { emissive: 0xffffff, emissiveIntensity: 1.0 });
-  const whisker = std(0xdedede, 0.5);
-  const glow = glowMat(0x2bff9a, 2.6);
-
-  const r = quadRig({
-    scale: 0.9, lookH: 0.74, frameH: 0.9, camScale: 0.52, cat: true,
-    zF: 0.2, jYF: -0.05, zH: 0.22, jYH: -0.02, pawH: 0.028,
-    neckRest: 0.85, headRest: -0.85, tailRest: 2.35,
-  });
-  const b = r.body;
-  // a long supple body: deep chest, a slim tucked waist, round haunches (modelled)
-  b.add(catPart('torso', fur));
-  // neck with the collar: a dark band, glowing circuit lines, a medallion with a power sign
-  const neck = new THREE.Group(); neck.position.set(0, 0.04, 0.24); b.add(neck);
-  neck.add(catPart('neck', fur));
-  const band = zoned(gloss(0x10141a, 0.35, 0.6, 0.6), [
-    { c: 0x2bff9a, e: 2.4, m: 'zIn(p.y, 0.0485, 0.0515) * step(0.18, fract(atan(p.x, p.z) * 1.4))' },
-    { c: 0x2bff9a, e: 2.4, m: 'zIn(fract(atan(p.x, p.z) * 1.4), 0.17, 0.19) * zIn(p.y, 0.0415, 0.0515)' },
-    { c: 0x2bff9a, e: 2.4, m: 'zIn(p.y, 0.0405, 0.0435) * zIn(fract(atan(p.x, p.z) * 1.4), 0.06, 0.19)' },
-    { c: 0x2bff9a, e: 2.4, m: 'zLt(length(vec2(fract(atan(p.x, p.z) * 1.4 + 0.5) - 0.5, (p.y - 0.057) * 8.0)), 0.035)' },
-  ]);
-  add(neck, cyl(0.063, 0.061, 0.026, 40, true), band, 0, 0.05, 0.003);
-  for (const dy of [-0.013, 0.013]) add(neck, hring(0.062, 0.003, 1, 5, 40), std(0x2a3a3c, 0.3, 0.8), 0, 0.05 + dy, 0.003);
-  add(neck, cyl(0.019, 0.019, 0.007, 24).rotateX(Math.PI / 2), gloss(0x10141a, 0.3, 0.7, 0.6), 0, 0.04, 0.066, -0.1);
-  add(neck, torus(0.0135, 0.0018, 6, 28), glow, 0, 0.04, 0.0705, -0.1);
-  add(neck, torus(0.0068, 0.0013, 5, 20, Math.PI * 1.55).rotateZ(Math.PI / 2 + Math.PI * 0.225), glow, 0, 0.039, 0.071, -0.1);
-  add(neck, rbox(0.0026, 0.009, 0.002, 0.001), glow, 0, 0.044, 0.0712, -0.1);
-  // head: round skull, broad cheeks, a short muzzle, huge emerald eyes, tall ears
-  const head = new THREE.Group(); head.position.y = 0.13; head.scale.setScalar(1.4); neck.add(head);
-  head.add(catPart('head', fur));                                                 // skull, cheeks, muzzle, chin (modelled)
-  for (const sx of [-1, 1]) {
-    add(head, sphere(0.0235, 1, 0.9, 0.5, 20, 14), eyeM, sx * 0.032, 0.025, 0.054, 0, sx * 0.4, 0);
-    add(head, sphere(0.0155, 1, 0.9, 0.36, 16, 10), irisM, sx * 0.0355, 0.025, 0.0612, 0, sx * 0.4, 0);
-    add(head, sphere(0.0055, 0.75, 3.4, 0.32, 10, 8), pupil, sx * 0.0365, 0.025, 0.0648, 0, sx * 0.4, 0);
-    add(head, sphere(0.0045), shine, sx * 0.0295, 0.034, 0.0655);
-    // the lids over each eye, so they read almond shaped
-    add(head, torus(0.0235, 0.0045, 6, 24, Math.PI).scale(1, 0.7, 0.8), fur, sx * 0.032, 0.026, 0.055, 0, sx * 0.4, 0);
-    for (let k = 0; k < 3; k++) {
-      add(head, limbGeo(0.07, 0.0009, 0.0005, 0, 0.5, 4), whisker, sx * 0.026, -0.022 - k * 0.005, 0.066, 0.1 * (k - 1), 0, sx * (Math.PI / 2 + 0.12 - k * 0.12));
-    }
-    const e = new THREE.Group();
-    e.add(catPart('ear', fur), catPart('earin', inner));
-    e.position.set(sx * 0.044, 0.06, -0.012); e.rotation.set(-0.12, 0, -sx * 0.32);
-    e.children.forEach((m) => m.rotateY(-sx * 0.3));
-    head.add(e); r.ears.push(e);
-  }
-  add(head, sphere(0.0105, 1.25, 0.75, 0.8), pad, 0, -0.006, 0.077);               // nose
-  add(head, tube([[-0.011, -0.033, 0.066], [0, -0.029, 0.072], [0.011, -0.033, 0.066]], 0.0012, 4), pad);
-  r.neck = neck; r.head = head;
-  // long slender legs and neat round paws
-  const ru = { F: 0.05, H: -0.5 }, rl = { F: -0.05, H: 0.95 };
-  for (const [side, sx] of [['L', 1], ['R', -1]]) {
-    // (the lengths: as modelled, art/sculta/cat-gen.mjs)
-    r.legs[side + 'F'] = { ...catLeg(b, sx * 0.058, r.jYF, r.zF, 'fupper', 0.14, 'flower', 0.14, fur), ru: ru.F, rl: rl.F };
-    r.legs[side + 'H'] = { ...catLeg(b, sx * 0.058, r.jYH, -r.zH, 'hupper', 0.165, 'hlower', 0.175, fur), ru: ru.H, rl: rl.H };
-  }
-  // a long tail with a curl at the tip
-  r.tail = modelTail(CAT_MODELS, b, 9, 0.062, fur, 0, 0.06, -0.28);
+  const r = beastRig(PANTHER_I);
+  restFrames(r);
+  const E = PANTHER_I.eye, fur = furMat(0x0d0d14, 0.55, 0.5);
+  fur.sheenColor.set(0x4a4a96);
+  const M = coat(0, `
+    hL = 0.35; vec3 h = ${into(r, 'head')}, e = ${into(r, 'eaL')}; float hx = abs(h.x);
+    if (h.y > -0.045 && h.z > -0.05) {
+      float ed = length(vec3(hx, h.yz) - vec3(${E.c.map((v) => v.toFixed(5)).join()}));
+      col = mix(col, vec3(0.002), smoothstep(${(E.r + 0.0042).toFixed(4)}, ${(E.r + 0.0018).toFixed(4)}, ed));
+      col = mix(col, uZ0 * 1.5, EL(vec3(hx, h.yz), vec3(0.0125, -0.0135, 0.066), vec3(0.017, 0.012, 0.018)) * 0.7);
+      float wk = length(fract(vec2(hx * 190.0, h.y * 210.0 + hx * 60.0)) - 0.5); col *= 1.0 - 0.7 * zLt(wk, 0.2) * EL(vec3(hx, h.yz), vec3(0.015, -0.0135, 0.075), vec3(0.009, 0.007, 0.012));
+      if (e.y > 0.008 && length(e.xz) < 0.055) { col = mix(col, uZ1, smoothstep(0.1, 0.5, vON.z) * smoothstep(0.012, 0.026, e.y) * smoothstep(0.08, 0.05, e.y) * 0.8); hAo = max(hAo, 0.45); hF = 1.0; }
+    } else {
+      // rosettes, only just darker and bluer than the coat
+      vec2 q = vec2(p.z * 17.0, (p.y + ax * 0.6) * 19.0) + 0.35 * vec2(zN(p.zy * 30.0), zN(p.zy * 30.0 + 7.0)); q.x += 0.5 * mod(floor(q.y), 2.0);
+      float d = length(fract(q) - 0.5), ro = smoothstep(0.1, 0.0, abs(d - 0.29) - 0.03) * (0.55 + 0.45 * sin(atan(fract(q.y) - 0.5, fract(q.x) - 0.5) * 3.0 + zH(floor(q)) * 6.0));
+      col = mix(col, uZ0 * 1.25, ro * 0.6 * smoothstep(-0.3, -0.05, p.y)); hF = smoothstep(-0.05, -0.12, p.y);
+      if (p.y < -0.33) col = mix(col, vec3(0.02, 0.014, 0.018), smoothstep(-0.335, -0.345, p.y));
+    }`, [0x1a1b38, 0x4a2c4a], fur);
+  wear(r, PANTHER.body, M); wear(r, PANTHER.head, M);
+  wear(r, PANTHER.nose, leather(0x2c1e28, 0.42, 0.5));
+  wear(r, PANTHER.whiskers, std(0xd8dae0, 0.5));
+  wear(r, PANTHER.collar, sewn(gloss(0x12161c, 0.36, 0.55, 0.6), [{ g: `vec3 n = ${into(r, 'neck')}; float k = n.y - 0.046 - 0.12 * n.z, a = atan(n.x, n.z) * 1.75, f = fract(a), g = 0.0;
+    float medal = step(length(vec2(n.x, n.y - 0.0385)), 0.0197) * step(0.057, n.z);
+    hM = mix(hM, 0.95, step(0.0112, abs(k)) * (1.0 - medal)); col = mix(col, uZ1, step(0.0112, abs(k)) * (1.0 - medal));
+    g = max(zIn(k, -0.0014, 0.0014) * step(0.2, f), max(zIn(f, 0.185, 0.215) * zIn(k, -0.0074, 0.0014), zIn(k, -0.0082, -0.0056) * zIn(f, 0.05, 0.215)));
+    g = max(g, max(zIn(f, 0.6, 0.63) * zIn(k, 0.0, 0.0075), zLt(length(vec2((f - 0.615) * 0.036, k - 0.0078)), 0.0016))); g *= 1.0 - medal;
+    if (medal > 0.5) { vec2 q = vec2(n.x, n.y - 0.0385); float R = length(q); col = mix(col, uZ1, zGt(R, 0.0168)); hM = mix(hM, 0.95, zGt(R, 0.0168));
+      g = max(zIn(R, 0.0122, 0.0142), max(zIn(R, 0.0056, 0.0072) * (1.0 - step(0.0, q.y) * zLt(abs(q.x), 0.0034)), zLt(abs(q.x), 0.0009) * zIn(q.y, 0.0012, 0.0084))); }
+    zEm += uZ0 * g * 2.6;`, cs: [0x2bff9a, 0x5c6a70] }]));
+  beastEyes(r, PANTHER_I, { color: 0x2be08a, dark: 0x05402a, light: 0xb0ffd0, iris: 1.08, pupil: 0.4, white: 0x05281a, slit: true, glow: 0.75 });
   return r;
 }
 
-// ---------------------------------------------------------------- the new four
-// Rizhko, Katerichka, Drakoncho and Zhabok: every part modelled
-// (art/sculta/<set>-gen.mjs, packed into src/<set>/<set>Models.js), placed
-// here on the same rig as Pincho's, with the same trot, jump and ledge grab.
+// ---------------------------------------------------------------- the other four
+// Rizhko, Katerichka, Drakoncho and Zhabok: on the same rig as Pincho's, with
+// the same trot, jump and ledge grab.
 
-// a part of a set, put at a place (and turned)
-function put(parent, models, name, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-  const m = partOf(models, name, mat);
-  m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
-  parent.add(m);
-  return m;
-}
-// a pair of eyes: the ball, the pupil on its front, a glint; turned out by yaw
-function eyePair(head, models, at, yaw, front, mats, pupil = true) {
-  for (const sx of [-1, 1]) {
-    const e = new THREE.Group();
-    e.position.set(sx * at[0], at[1], at[2]); e.rotation.y = sx * yaw;
-    head.add(e);
-    put(e, models, 'eye', mats.eye);
-    if (pupil) put(e, models, 'pupil', mats.pupil, 0, 0, front - 0.0012);
-    put(e, models, 'glint', mats.shine, -sx * front * 0.25, front * 0.35, front * 0.92);
-  }
-}
-const shineM = () => std(0xffffff, 0.2, 0, { emissive: 0xffffff, emissiveIntensity: 0.8 });
-
-// Rizhko: a red fox. Russet coat, white chest, cheeks and tail tip, black
-// stockings and ear tips, amber eyes; shorter legs than Pincho's.
+// Rizhko: a red fox. A russet coat with darker tips along the back, a white
+// chest, cheeks and tail tip, black stockings and ear backs, amber eyes.
 export function buildFox() {
-  const RED = 0xd9621e, WHITE = 0xf4efe6, BLACK = 0x1a1412;
-  const coat = (zones) => zoned(new THREE.MeshPhysicalMaterial({
-    color: RED, roughness: 0.62, metalness: 0, sheen: 0.7, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffb27a),
-  }), zones);
-  const W = (m) => ({ c: WHITE, m }), B = (m) => ({ c: BLACK, m });
-  const r = quadRig({
-    scale: 0.86, lookH: 0.88, frameH: 1.02, camScale: 0.54, cat: false, calm: false,
-    zF: 0.2, jYF: -0.07, zH: 0.22, jYH: -0.02, pawH: 0.03,
-    neckRest: 0.66, headRest: -0.7, tailRest: 1.75, tailBend: -0.12, tailSway: 0.1,
-  });
-  const M = FOX_MODELS, b = r.body;
-  put(b, M, 'torso', coat([W(`zLt(p.y, -0.065) * zGt(p.z, -0.06)`), W(blob([0, -0.03, 0.3], [0.05, 0.09, 0.07]))]));
-  const neck = new THREE.Group(); neck.position.set(0, 0.06, 0.24); b.add(neck);
-  put(neck, M, 'neck', coat([W(`zGt(p.z, 0.022)`)]));
-  const head = new THREE.Group(); head.position.y = 0.17; head.scale.setScalar(1.25); neck.add(head);
-  const headM = coat([W(`zLt(p.y, -0.014) * zGt(p.z, -0.03)`), W(blob([0.046, -0.012, 0.0], [0.03, 0.022, 0.036]))]);
-  put(head, M, 'head', headM);
-  put(head, M, 'nose', gloss(0x0e0b0a, 0.3, 0, 0.6), 0, -0.004, 0.17);
-  eyePair(head, M, [0.035, 0.036, 0.058], 0.5, 0.012, { eye: gloss(0xd98a1a, 0.15, 0, 1), pupil: std(0x0a0706, 0.3), shine: shineM() });
-  const earM = coat([B(`zGt(p.y, 0.072)`)]), earIn = fabric(0xf2e6da, 0.7, 0.5);
-  for (const sx of [-1, 1]) {
-    const e = new THREE.Group();
-    put(e, M, 'ear', earM, 0, 0, 0, 0, -sx * 0.3); put(e, M, 'earin', earIn, 0, 0, 0, 0, -sx * 0.3);
-    e.position.set(sx * 0.042, 0.058, -0.02); e.rotation.set(-0.1, 0, -sx * 0.3);
-    head.add(e); r.ears.push(e);
-  }
-  r.neck = neck; r.head = head;
-  // shorter legs than Pincho's (a fox runs low), in black stockings
-  const up = coat([]), foreLow = coat([B('zLt(p.y, -0.05)')]), hindLow = coat([B('zLt(p.y, -0.08)')]), paw = std(BLACK, 0.7);
-  const ru = { F: 0.05, H: -0.42 }, rl = { F: -0.05, H: 0.78 };
-  for (const [side, sx] of [['L', 1], ['R', -1]]) {
-    r.legs[side + 'F'] = { ...modelLeg(M, b, sx * 0.07, r.jYF, r.zF,
-      { n: 'fupper', len: 0.16, mat: up }, { n: 'flower', len: 0.17, mat: foreLow }, { n: 'paw', mat: paw }), ru: ru.F, rl: rl.F };
-    r.legs[side + 'H'] = { ...modelLeg(M, b, sx * 0.066, r.jYH, -r.zH,
-      { n: 'hupper', len: 0.18, mat: up }, { n: 'hlower', len: 0.22, mat: hindLow }, { n: 'paw', mat: paw }), ru: ru.H, rl: rl.H };
-  }
-  // a big bushy brush with a white tip
-  const tailM = coat([]), tipM = coat([W('zLt(p.y, -0.028)')]);
-  r.tail = modelTail(M, b, 5, 0.07, (i) => (i === 4 ? tipM : tailM), 0, 0.07, -0.3);
+  const r = beastRig(FOX_I); restFrames(r);
+  const E = FOX_I.eye;
+  const M = coat(0xd9601c, `
+    vec3 h = ${into(r, 'head')}, e = ${into(r, 'eaL')}; float hx = abs(h.x), nb = zN(p.xy * 90.0 + p.z * 120.0) - 0.5, w = 0.0, bl = 0.0;
+    bool hd = h.y > -0.045 && h.z > -0.06 && p.z > 0.2;
+    col *= 0.86 + 0.3 * zN(p.zy * 26.0 + p.x * 20.0);
+    if (e.y > 0.012 && length(e.xz) < 0.06 && hd) {
+      float inn = smoothstep(0.05, 0.4, vON.z) * smoothstep(0.012, 0.03, e.y) * smoothstep(0.1, 0.075, e.y);
+      bl = smoothstep(0.03, 0.055, e.y + nb * 0.03) * (1.0 - inn); w = inn * 0.92; hAo = max(hAo, 0.5); hF = 1.0;
+    } else if (hd) {
+      float nz = zN(h.xy * 300.0 + h.z * 260.0) - 0.5;
+      // white: the lips, the chin, the cheeks and their ruff, a touch at the inner corner of the eyes
+      w = smoothstep(0.003, -0.003, h.y - 0.0015 - 0.006 * smoothstep(0.1, 0.05, h.z) + nz * 0.007) * smoothstep(-0.05, -0.02, h.z);
+      w = max(w, EL(vec3(hx, h.yz) + nz * 0.006, vec3(0.056, -0.012, 0.004), vec3(0.03, 0.02, 0.042)));
+      w = max(w, 0.4 * EL(vec3(hx, h.yz) + nz * 0.004, vec3(0.0235, 0.0525, 0.051), vec3(0.0085, 0.006, 0.01)));
+      // a dark line from the eye to the nose, dark lids
+      float ed = length(vec3(hx, h.yz) - vec3(${E.c.map((v) => v.toFixed(5)).join()})), st = abs(h.y - 0.026 + (h.z - 0.06) * 0.2) ;
+      bl = smoothstep(${(E.r + 0.0038).toFixed(4)}, ${(E.r + 0.0018).toFixed(4)}, ed); bl = max(bl, 0.5 * smoothstep(0.0055, 0.002, st + nz * 0.003) * smoothstep(0.055, 0.065, h.z) * smoothstep(0.125, 0.09, h.z) * smoothstep(0.012, 0.018, hx));
+    } else if (p.z < -0.34) {
+      // the brush: darker over the top, the tip white
+      vec3 q = ${into(r, 't4')}; w = smoothstep(-0.028, -0.05, q.y + nb * 0.03); col = mix(col, uZ2, 0.4 * smoothstep(0.0, -0.06, q.z) * (1.0 - w)); hL = 1.6;
+    } else {
+      vec3 n = ${into(r, 'neck')}; float fr = step(0.0, p.z);
+      w = smoothstep(0.012, 0.045, n.z + nb * 0.02) * smoothstep(0.14, 0.18, p.z) * smoothstep(-0.15, -0.11, p.y + nb * 0.05);
+      w = max(w, smoothstep(-0.052, -0.072, p.y + nb * 0.02) * smoothstep(0.052, 0.036, ax) * smoothstep(-0.2, -0.13, p.y + nb * 0.05));
+      col = mix(col, uZ2, 0.45 * smoothstep(0.03, 0.075, p.y + nb * 0.02) * smoothstep(0.07, 0.03, ax));
+      float lo = fr > 0.5 ? smoothstep(-0.2, -0.27, p.y + nb * 0.05) : smoothstep(-0.27, -0.33, p.y + nb * 0.05 + (p.z + 0.17) * 0.35);
+      bl = lo; w *= 1.0 - lo; hF = smoothstep(-0.08, -0.18, p.y);
+    }
+    col = mix(col, uZ0 * (0.93 + 0.1 * nb), clamp(w, 0.0, 1.0)); col = mix(col, uZ1, clamp(bl, 0.0, 1.0));`, [0xf1e9dc, 0x17100e, 0x8c3510]);
+  wear(r, FOX.body, M); wear(r, FOX.head, M);
+  wear(r, FOX.nose, leather(0x0c0a0a, 0.32, 0.8)); wear(r, FOX.claws, std(0x1c1614, 0.4));
+  beastEyes(r, FOX_I, { color: 0xc8791a, dark: 0x3a1a06, light: 0xf4b848, iris: 1.02, pupil: 0.42, white: 0x2a1408 });
   return r;
 }
 
-// Katerichka: a red squirrel. Russet coat, a cream belly and eye rings, big
+// Katerichka: a red squirrel. A russet coat, a cream belly and eye rings, big
 // dark eyes, tufted ears, little hands, long hind feet and a huge plume of a tail.
 export function buildSquirrel() {
-  const RED = 0xb5562a, CREAM = 0xf2e2c2;
-  const coat = (zones) => zoned(new THREE.MeshPhysicalMaterial({
-    color: RED, roughness: 0.66, metalness: 0, sheen: 0.75, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffa070),
-  }), zones);
-  const C = (m, k) => ({ c: CREAM, m, k });
-  const r = quadRig({
-    scale: 0.95, lookH: 0.55, frameH: 0.86, camScale: 0.48, cat: false, calm: false,
-    zF: 0.13, jYF: -0.045, zH: 0.13, jYH: -0.01, pawH: 0.021,
-    neckRest: 0.7, headRest: -0.78, tailRest: 3.25, tailBend: -0.36, tailSway: 0.08,
-  });
-  const M = SQUIRREL_MODELS, b = r.body;
-  put(b, M, 'torso', coat([C(`zLt(p.y, -0.03) * zGt(p.z, -0.12)`)]));
-  const neck = new THREE.Group(); neck.position.set(0, 0.05, 0.17); b.add(neck);
-  put(neck, M, 'neck', coat([C(`zGt(p.z, 0.02)`)]));
-  const head = new THREE.Group(); head.position.y = 0.09; head.scale.setScalar(1.25); neck.add(head);
-  put(head, M, 'head', coat([C(`zLt(p.y, -0.012) * zGt(p.z, -0.01)`), C(blob([0.038, 0.03, 0.05], [0.026, 0.024, 0.022]), 0.85)]));
-  put(head, M, 'nose', gloss(0x5a2c2a, 0.35, 0, 0.5), 0, 0.004, 0.087);
-  const tooth = gloss(0xfbf6e8, 0.3, 0, 0.5);
-  for (const sx of [-1, 1]) put(head, M, 'tooth', tooth, sx * 0.0038, -0.02, 0.074);
-  eyePair(head, M, [0.036, 0.03, 0.044], 0.75, 0.012, { eye: gloss(0x120c0a, 0.08, 0, 1), shine: shineM() }, false);
-  const earIn = fabric(0xe8b49a, 0.7, 0.5), earM = coat([]);
-  for (const sx of [-1, 1]) {
-    const e = new THREE.Group();
-    put(e, M, 'ear', earM, 0, 0, 0, 0, -sx * 0.25); put(e, M, 'earin', earIn, 0, 0, 0, 0, -sx * 0.25);
-    put(e, M, 'tuft', earM, 0, 0.064, -0.008);
-    e.position.set(sx * 0.032, 0.062, -0.012); e.rotation.set(-0.1, 0, -sx * 0.2);
-    head.add(e); r.ears.push(e);
-  }
-  r.neck = neck; r.head = head;
-  const leg = coat([]), paw = coat([{ c: 0x8a3e1c, m: '1.0', k: 0.6 }]);
-  const ru = { F: 0.05, H: -0.85 }, rl = { F: -0.05, H: 1.5 };
-  for (const [side, sx] of [['L', 1], ['R', -1]]) {
-    r.legs[side + 'F'] = { ...modelLeg(M, b, sx * 0.055, r.jYF, r.zF,
-      { n: 'fupper', len: 0.07, mat: leg }, { n: 'flower', len: 0.08, mat: leg }, { n: 'paw', mat: paw }), ru: ru.F, rl: rl.F };
-    r.legs[side + 'H'] = { ...modelLeg(M, b, sx * 0.06, r.jYH, -r.zH,
-      { n: 'hupper', len: 0.11, mat: leg }, { n: 'hlower', len: 0.15, mat: leg }, { n: 'hpaw', mat: paw }), ru: ru.H, rl: rl.H };
-  }
-  // the plume: up from the rump and curling back, paler at its edges
-  r.tail = modelTail(M, b, 6, 0.06, coat([{ c: 0xd88250, m: 'smoothstep(0.05, 0.068, length(p.xz))', k: 0.5 }]), 0, 0.055, -0.2);
+  const r = beastRig(SQUIRREL_I); restFrames(r);
+  const E = SQUIRREL_I.eye;
+  const M = coat(0xb65524, `
+    vec3 h = ${into(r, 'head')}, e = ${into(r, 'eaL')}, t0 = ${into(r, 't0')}; float hx = abs(h.x), nb = zN(p.xy * 110.0 + p.z * 140.0) - 0.5, w = 0.0;
+    bool hd = h.y > -0.03 && h.z > -0.05 && p.z > 0.12;
+    col *= 0.84 + 0.32 * zN(p.zy * 34.0 + p.x * 22.0);
+    if (e.y > 0.01 && length(e.xz) < 0.05 && hd) {
+      float inn = smoothstep(0.05, 0.4, vON.z) * smoothstep(0.008, 0.02, e.y) * smoothstep(0.058, 0.044, e.y);
+      col = mix(col, uZ2, inn * 0.75); hAo = max(hAo, 0.5); col = mix(col, uZ1, smoothstep(0.05, 0.085, e.y) * 0.85); hF = 1.0;
+    } else if (hd) {
+      float nz = zN(h.xy * 340.0 + h.z * 280.0) - 0.5, ed = length(vec3(hx, h.yz) - vec3(${E.c.map((v) => v.toFixed(5)).join()}));
+      w = smoothstep(0.003, -0.003, h.y + 0.001 + nz * 0.006) * smoothstep(-0.02, 0.0, h.z);
+      w = max(w, 0.9 * smoothstep(${(E.r + 0.0105).toFixed(4)}, ${(E.r + 0.0075).toFixed(4)}, ed + nz * 0.004));
+            float lid = smoothstep(${(E.r + 0.003).toFixed(4)}, ${(E.r + 0.0014).toFixed(4)}, ed); w *= 1.0 - lid; col = mix(col, vec3(0.012, 0.006, 0.004), lid);
+    } else if (p.z < -0.17 && p.y > 0.03 || t0.y < -0.03 && p.z < -0.12) {
+      // the plume: dark down the middle, pale at the ends of the hairs
+      float rr = smoothstep(0.035, 0.09, hAo * 0.09); col = mix(uZ1 * 1.6, col, 0.35 + 0.65 * rr); col = mix(col, uZ3, 0.22 * smoothstep(0.62, 0.95, hAo) * (0.6 + 0.8 * nb)); hL = 1.7; hF = 1.0;
+    } else {
+      w = smoothstep(-0.014, -0.034, p.y + nb * 0.022 - 0.05 * smoothstep(0.12, 0.2, p.z)) * smoothstep(0.062, 0.05, ax) * smoothstep(-0.12, -0.09, p.z) * smoothstep(-0.15, -0.11, p.y);
+      col = mix(col, uZ1, 0.3 * smoothstep(0.045, 0.08, p.y) * smoothstep(0.06, 0.02, ax));
+      col = mix(col, uZ1 * 1.7, 0.45 * smoothstep(-0.15, -0.19, p.y)); hF = smoothstep(-0.05, -0.1, p.y);
+    }
+    col = mix(col, uZ0 * (0.95 + 0.12 * nb), clamp(w, 0.0, 1.0));`, [0xf3e4c8, 0x4a1c0c, 0xe6a58c, 0xe89a5c]);
+  wear(r, SQUIRREL.body, M); wear(r, SQUIRREL.head, M);
+  wear(r, SQUIRREL.nose, leather(0x3c1c1c, 0.4, 0.6)); wear(r, SQUIRREL.teeth, gloss(0xf8f0dc, 0.3, 0, 0.6)); wear(r, SQUIRREL.claws, std(0x2a1a14, 0.4));
+  beastEyes(r, SQUIRREL_I, { color: 0x2c140a, dark: 0x0a0402, light: 0x5c2c14, iris: 1.12, pupil: 0.6, white: 0x140a06 });
   return r;
 }
 
-// Drakoncho: a little dragon. Green scales with a pale golden belly, big
-// golden eyes, ivory horns, fangs and claws, orange fins, spikes and little
-// wings (folded away under a cape or a backpack), a spade on the tail.
+// Drakoncho: a little dragon. Green scales, darker and bluer along the back,
+// pale golden belly plates, big golden eyes, ivory horns, fangs and claws,
+// orange spikes, fins and little wings (folded away under a cape or a backpack).
 export function buildDragon() {
-  const GREEN = 0x2aa86a, BELLY = 0xf2d58a;
-  const scales = (zones) => zoned(new THREE.MeshPhysicalMaterial({
-    color: GREEN, roughness: 0.45, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.35, sheen: 0.3, sheenRoughness: 0.4, sheenColor: new THREE.Color(0x9affd0),
-  }), [{ c: 0x1c8452, m: 'smoothstep(0.5, 0.95, sin(p.x * 160.0) * sin(p.z * 160.0 + p.y * 90.0))', k: 0.45 }, ...zones]);
-  const Y = (m) => ({ c: BELLY, m });
-  const r = quadRig({
-    scale: 0.86, lookH: 0.86, frameH: 1.05, camScale: 0.54, cat: false, calm: true,
-    zF: 0.19, jYF: -0.07, zH: 0.2, jYH: -0.03, pawH: 0.032,
-    neckRest: 0.62, headRest: -0.64, tailRest: 1.8, tailBend: -0.07, tailSway: 0.14,
-  });
-  const M = DRAGON_MODELS, b = r.body;
-  const horn = gloss(0xf1e6c8, 0.4, 0, 0.4), spike = gloss(0xff8a2a, 0.45, 0, 0.4);
-  put(b, M, 'torso', scales([Y(`zLt(p.y, -0.055)`)]));
-  const neck = new THREE.Group(); neck.position.set(0, 0.06, 0.25); b.add(neck);
-  const neckM = scales([Y(`zGt(p.z, 0.03)`)]);
-  put(neck, M, 'neck', neckM);
-  for (const y of [-0.025, 0.04, 0.105]) {
-    const rr = 0.072 - 0.022 * (y + 0.07) / 0.22;
-    put(neck, M, 'spike', spike, 0, y, -(rr - 0.008), -1.25);
-  }
-  const head = new THREE.Group(); head.position.y = 0.15; head.scale.setScalar(1.25); neck.add(head);
-  put(head, M, 'head', scales([Y(`zLt(p.y, -0.03) * zGt(p.z, 0.0)`)]));
-  eyePair(head, M, [0.044, 0.034, 0.054], 0.55, 0.013, { eye: gloss(0xffc21a, 0.15, 0, 1), pupil: std(0x10140f, 0.3), shine: shineM() });
-  for (const sx of [-1, 1]) {
-    put(head, M, 'horn', horn, sx * 0.035, 0.07, -0.03, -0.15, 0, -sx * 0.25);
-    put(head, M, 'fang', horn, sx * 0.022, -0.033, 0.128);
-    const e = new THREE.Group();
-    put(e, M, 'fin', spike, 0, 0, 0, 0, -sx * 0.5);
-    e.position.set(sx * 0.062, 0.03, -0.03); e.rotation.set(-0.2, 0, -sx * 1.15);
-    head.add(e); r.ears.push(e);
-  }
-  r.neck = neck; r.head = head;
-  // little wings on the shoulders (they flap in the air)
-  const wingM = std(0xff9b45, 0.7), armM = scales([]);
-  r.wings = [];
-  for (const sx of [-1, 1]) {
-    const w = new THREE.Group();
-    w.position.set(sx * 0.05, 0.088, 0.14); w.rotation.set(-0.35, 0, -sx * 0.45);
-    put(w, M, 'wing', wingM); put(w, M, 'wingarm', armM);
-    b.add(w); r.wings.push({ g: w, sx });
-  }
-  const leg = scales([]), paw = scales([]);
-  const ru = { F: 0.05, H: -0.42 }, rl = { F: -0.05, H: 0.78 };
-  for (const [side, sx] of [['L', 1], ['R', -1]]) {
-    r.legs[side + 'F'] = { ...modelLeg(M, b, sx * 0.075, r.jYF, r.zF,
-      { n: 'fupper', len: 0.15, mat: leg }, { n: 'flower', len: 0.16, mat: leg }, { n: 'paw', mat: paw }), ru: ru.F, rl: rl.F };
-    r.legs[side + 'H'] = { ...modelLeg(M, b, sx * 0.075, r.jYH, -r.zH,
-      { n: 'hupper', len: 0.17, mat: leg }, { n: 'hlower', len: 0.2, mat: leg }, { n: 'paw', mat: paw }), ru: ru.H, rl: rl.H };
-    for (const L of ['F', 'H']) for (const t of [-0.6, 0, 0.6]) put(r.legs[side + L].p, M, 'claw', horn, t * 0.024, -0.02, 0.05 + (1 - Math.abs(t)) * 0.008);
-  }
-  // a long tail, pale underneath, spikes along its top
-  const tailM = scales([Y(`zGt(p.z, 0.014)`)]);
-  r.tail = modelTail(M, b, 7, 0.068, tailM, 0, 0.05, -0.3);
-  r.tail.forEach((seg, i) => {
-    if (i > 5) return;
-    const k = 0.045 - 0.033 * (i + 0.5) / 7, s = put(seg, M, 'spike', spike, 0, -0.034, -(k - 0.005), -1.88);
-    s.scale.setScalar(1 - 0.09 * i);
-  });
+  const r = beastRig(DRAGON_I); restFrames(r);
+  const E = DRAGON_I.eye, sk = kindOf(new THREE.MeshPhysicalMaterial({ color: 0x2bab69, roughness: 0.42, metalness: 0, clearcoat: 0.45, clearcoatRoughness: 0.35, sheen: 0.35, sheenRoughness: 0.4, sheenColor: new THREE.Color(0x9affd0) }), 'plain');
+  const M = coat(0, `
+    vec3 h = ${into(r, 'head')}, e = ${into(r, 'eaL')}, t = ${into(r, 't0')}, n = ${into(r, 'neck')}; float hx = abs(h.x), w = 0.0, fin = 0.0, nw = smoothstep(0.02, 0.034, n.z) * smoothstep(0.05, 0.036, ax), nb = zN(p.zy * 40.0 + p.x * 30.0);
+    bool hd = h.y > -0.05 && h.z > -0.07 && p.z > 0.22;
+    col *= 0.88 + 0.24 * nb; col = mix(col, uZ2, 0.55 * smoothstep(0.62, 0.95, hAo) * 0.5);
+    col = mix(col, uZ1, (1.0 - smoothstep(0.35, 0.8, hAo)) * 0.6);                     // (dark between the scales)
+    if (e.y > 0.019 && length(e.xy) < 0.12 && abs(e.z) < 0.0085 && hd) { fin = 1.0; float a = atan(e.x, e.y + 0.012) * sign(1.0); col = mix(uZ3, uZ4, smoothstep(0.03, 0.09, length(e.xy)) * 0.7); col *= 0.9 + 0.2 * zN(e.xy * 200.0); }
+    else if (hd) {
+      w = smoothstep(0.003, -0.002, h.y + 0.012 + 0.004 * smoothstep(0.07, 0.03, h.z) + 0.018 * smoothstep(0.035, 0.0, h.z)) * smoothstep(-0.03, 0.0, h.z); w = mix(w, nw, smoothstep(-0.026, -0.044, h.y));
+      col = mix(col, uZ1, 0.5 * smoothstep(0.045, 0.08, h.y) * smoothstep(0.045, 0.01, hx));
+      col = mix(col, uZ2, 0.5 * EL(vec3(hx, h.yz), vec3(0.0, 0.012, 0.115), vec3(0.036, 0.02, 0.03)));
+      col = mix(col, uZ3, 0.35 * EL(vec3(hx, h.yz), vec3(0.052, 0.002, 0.03), vec3(0.02, 0.013, 0.02)));                // (a blush)
+      float ed = length(vec3(hx, h.yz) - vec3(${E.c.map((v) => v.toFixed(5)).join()})); col = mix(col, vec3(0.006, 0.02, 0.012), smoothstep(${(E.r + 0.0034).toFixed(4)}, ${(E.r + 0.0016).toFixed(4)}, ed));
+      col *= 1.0 - 0.8 * EL(vec3(hx, h.yz), vec3(0.0158, 0.0185, 0.131), vec3(0.003, 0.0028, 0.006));
+    } else {
+      if (p.z < -0.3) { float a = atan(t.x, t.z); w = p.z < -0.3 ? smoothstep(-0.006, -0.018, p.y - 0.045 + (p.z + 0.285) * 0.05 + 0.02 * smoothstep(-0.4, -0.75, p.z)) * smoothstep(0.045, 0.03, ax) * step(-0.2, p.y) : 0.0; }
+      else if (p.z > 0.24 && n.y > -0.01) w = nw;
+      else w = smoothstep(-0.045, -0.058, p.y - 0.04 * smoothstep(0.2, 0.27, p.z)) * smoothstep(0.062, 0.05, ax) * smoothstep(-0.135, -0.12, p.y);
+      col = mix(col, uZ1, 0.5 * smoothstep(0.03, 0.09, p.y) * smoothstep(0.07, 0.02, ax) * step(p.z, 0.3));
+      float sp = zN(p.zy * 26.0 + 9.0) * zN(p.xz * 31.0 + 3.0); col = mix(col, uZ1, 0.7 * smoothstep(0.4, 0.55, sp));
+    }
+    col = mix(col, uZ0 * (0.8 + 0.3 * smoothstep(0.4, 0.9, hAo)), clamp(w, 0.0, 1.0) * (1.0 - fin)); hR = mix(hR, 0.55, w);`, [0xf4dc98, 0x11643c, 0x74e39a, 0xff9438, 0xe0521c], sk);
+  const horn = gloss(0xeee2c2, 0.36, 0, 0.35), spike = leather(0xff8c2c, 0.42, 0.4);
+  wear(r, DRAGON.body, M); wear(r, DRAGON.head, M);
+  wear(r, DRAGON.horns, sewn(horn, [{ g: `vec3 h = ${into(r, 'head')}; col = mix(col, uZ0, smoothstep(0.085, 0.066, h.y) * step(0.0, h.y) * 0.65); col *= 0.92 + 0.1 * sin((h.z + h.y * 0.4) * 420.0);`, cs: [0x8a6a3a] }]));
+  wear(r, DRAGON.claws, horn);
+  wear(r, DRAGON.spikes, sewn(spike, [{ g: 'col = mix(col, uZ0, smoothstep(0.55, 0.95, hAo) * 0.45); col = mix(col, uZ1, smoothstep(0.55, 0.2, hAo) * 0.6);', cs: [0xffc258, 0xc8401a] }]));
+  // little wings on the shoulders (they flap in the air): green arms, orange skin with veins in it
+  const wing = zoned(leather(0xff9a40, 0.55, 0.2), [{ g: `vec2 q = vec2(ax, p.y) - vec2(0.05, 0.095); float a = atan(q.x, q.y), l = length(q);
+    float arm = max(zLt(l, 0.009), zLt(abs((ax * 0.095 - p.y * 0.05) / 0.10735) - 0.0065, 0.0) * zLt(p.y, 0.096));
+    col = mix(col, uZ1, smoothstep(0.02, 0.1, l) * 0.55); float v = abs(fract(a * 5.0 + sin(l * 90.0) * 0.12) - 0.5); col = mix(col, uZ1, 0.35 * smoothstep(0.07, 0.02, v) * smoothstep(0.1, 0.03, l));
+    zEm += col * 0.07; float bn = smoothstep(0.0022, 0.0036, abs(p.z - 0.004 + 0.08 * l)); col = mix(col, uZ0, max(arm, bn * 0.85)); zEm *= 1.0 - max(arm, bn);`, cs: [0x229158, 0xe2571e] }]);
+  wear(r, DRAGON.wing, wing, { local: true, on: 'wiL' }); wear(r, DRAGON.wing, wing, { local: true, on: 'wiR', mirror: true });
+  beastEyes(r, DRAGON_I, { color: 0xf2a614, dark: 0x6a3204, light: 0xffe27a, iris: 1.0, pupil: 0.42, slit: true, white: 0x5a3008, glow: 0.12 });
   return r;
 }
 
-// Zhabok: a frog. Glossy green skin with dark spots, a pale belly and throat,
-// big golden eyes on top of a wide flat head, a wide smile, thin arms, big
-// folded hind legs and webbed feet; no tail.
+// Zhabok: a frog. Glossy green skin with dark spots and a pale stripe down
+// each side, a pale belly and throat, big golden eyes on top of a wide flat
+// head, a wide smile, thin arms, big folded hind legs and webbed feet; no tail.
 export function buildFrog() {
-  const GREEN = 0x4fae3c, BELLY = 0xe8f0b0;
-  const SPOTS = { c: 0x2c7a25, m: 'smoothstep(0.55, 0.85, sin(p.x * 70.0 + 1.3) * sin(p.z * 55.0 + 0.4) * sin(p.y * 60.0 + 2.0) * 2.0)', k: 0.9 };
-  const skin = (zones) => zoned(new THREE.MeshPhysicalMaterial({
-    color: GREEN, roughness: 0.38, metalness: 0, clearcoat: 0.75, clearcoatRoughness: 0.25,
-  }), [SPOTS, ...zones]);
-  const P = (m) => ({ c: BELLY, m });
-  const r = quadRig({
-    scale: 0.95, lookH: 0.55, frameH: 0.86, camScale: 0.48, cat: false, calm: true,
-    zF: 0.11, jYF: -0.04, zH: 0.1, jYH: 0, pawH: 0.012,
-    neckRest: 1.1, headRest: -1.1, tailRest: 0,
-  });
-  const M = FROG_MODELS, b = r.body;
-  put(b, M, 'torso', skin([P(`zLt(p.y, -0.035)`)]));
-  const neck = new THREE.Group(); neck.position.set(0, 0.035, 0.14); b.add(neck);
-  put(neck, M, 'neck', skin([]));
-  const head = new THREE.Group(); head.position.y = 0.03; head.scale.setScalar(1.1); neck.add(head);
-  put(head, M, 'head', skin([P(`zLt(p.y, -0.016)`)]));
-  put(head, M, 'mouth', std(0x2a3a1c, 0.5));
-  eyePair(head, M, [0.05, 0.064, 0.014], 0.55, 0.022, { eye: gloss(0xf2c230, 0.12, 0, 1), pupil: std(0x0c0e0a, 0.25), shine: shineM() });
-  r.neck = neck; r.head = head;
-  const arm = skin([]), thigh = skin([{ c: 0x2c7a25, m: 'smoothstep(0.3, 0.7, sin(p.y * 90.0))', k: 0.55 }]), foot = skin([]);
-  const ru = { F: 0.15, H: -1.0 }, rl = { F: -0.1, H: 1.9 };
-  for (const [side, sx] of [['L', 1], ['R', -1]]) {
-    r.legs[side + 'F'] = { ...modelLeg(M, b, sx * 0.07, r.jYF, r.zF,
-      { n: 'fupper', len: 0.085, mat: arm }, { n: 'flower', len: 0.095, mat: arm }, { n: 'paw', mat: foot }), ru: ru.F, rl: rl.F };
-    r.legs[side + 'H'] = { ...modelLeg(M, b, sx * 0.075, r.jYH, -r.zH,
-      { n: 'hupper', len: 0.14, mat: thigh }, { n: 'hlower', len: 0.17, mat: thigh }, { n: 'hpaw', mat: foot }), ru: ru.H, rl: rl.H };
-    r.legs[side + 'H'].u.rotation.z = sx * 0.22;       // the hind legs a little splayed
-    r.legs[side + 'H'].p.rotation.y = sx * 0.3;        // and the feet turned out
-  }
-  r.tail = [];
+  const r = beastRig(FROG_I); restFrames(r);
+  const E = FROG_I.eye, sk = kindOf(new THREE.MeshPhysicalMaterial({ color: 0x4fb234, roughness: 0.34, metalness: 0, clearcoat: 0.7, clearcoatRoughness: 0.22 }), 'plain');
+  const M = coat(0, `
+    vec3 h = ${into(r, 'head')}, th = ${into(r, 'uHL')}, sh = ${into(r, 'lHL')}; float hx = abs(h.x), w = 0.0, sp = 0.0, nb = zN(p.xz * 60.0 + p.y * 40.0) - 0.5;
+    bool hd = p.z > 0.155 && h.y > -0.06;
+    col = mix(col, uZ2, 0.35 * zN(p.xz * 22.0 + p.y * 18.0));
+    vec3 q = p * 21.0 + 0.5 * vec3(zN(p.zy * 30.0), zN(p.xz * 30.0), zN(p.xy * 30.0)); vec3 c = floor(q); float dm = 9.0;
+    for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) for (int k = 0; k < 2; k++) { vec3 o = floor(q - 0.5) + vec3(float(i), float(j), float(k)); float rr = zH(o.xy + o.z * 7.3); if (rr > 0.42) dm = min(dm, length(q - o - 0.5 - 0.3 * vec3(zH(o.yz), zH(o.zx), zH(o.xy + 3.0))) / (0.3 + 0.35 * rr)); }
+    sp = smoothstep(1.06, 0.9, dm); float halo = smoothstep(1.45, 1.0, dm) * (1.0 - sp);
+    if (hd) {
+      float my = -0.0045 - 0.003 * smoothstep(0.0, 0.04, hx) + 0.02 * smoothstep(0.06, 0.09, hx);
+      w = smoothstep(0.004, -0.004, h.y - my + 0.004); float ed = length(vec3(hx, h.yz) - vec3(${E.c.map((v) => v.toFixed(5)).join()}));
+      sp *= smoothstep(0.03, 0.05, ed) * smoothstep(0.012, 0.022, h.y); halo *= smoothstep(0.02, 0.03, h.y);
+      col = mix(col, uZ2, 0.6 * smoothstep(0.035, 0.028, ed)); col = mix(col, vec3(0.004, 0.012, 0.002), smoothstep(${(E.r + 0.0036).toFixed(4)}, ${(E.r + 0.0018).toFixed(4)}, ed));
+      float dr = length(vec2(h.y - 0.021, h.z + 0.026)); col = mix(col, uZ1, 0.75 * smoothstep(0.0115, 0.009, dr) * step(0.07, hx));                     // (the eardrum)
+      col = mix(col, uZ3, 0.22 * EL(vec3(hx, h.yz), vec3(0.068, 0.006, 0.058), vec3(0.013, 0.0085, 0.02)));                             // (a blush)
+    } else {
+      float leg = step(0.055, ax) * step(p.y, 0.05);
+      w = smoothstep(-0.018, -0.036, p.y + nb * 0.012) * smoothstep(0.075, 0.06, ax) * step(-0.085, p.y);
+      float st = smoothstep(0.012, 0.004, abs(p.y - 0.048 + 0.12 * max(0.0, -p.z)) + 0.006 * nb) * smoothstep(0.035, 0.045, ax) * step(-0.12, p.z); col = mix(col, uZ0, st * 0.75); sp *= 1.0 - st;
+      // bands round the folded legs, orange webs
+      if (p.y < -0.105) { sp *= smoothstep(-0.19, -0.165, p.y); col = mix(col, uZ3, 0.6 * smoothstep(-0.172, -0.196, p.y)); }
+    }
+    sp *= 1.0 - w; halo *= 1.0 - w; col = mix(col, uZ2, halo * 0.5); col = mix(col, uZ1, sp * 0.88);
+    col = mix(col, uZ0 * (0.94 + 0.12 * nb), w); hH += 0.0004 * zN(p.xy * 500.0 + p.z * 400.0);`, [0xeef2bc, 0x1e6420, 0x9ad84a, 0xf08a3c], sk);
+  wear(r, FROG.body, M); wear(r, FROG.head, M);
+  beastEyes(r, FROG_I, { color: 0xe6a91c, dark: 0x5a3404, light: 0xffe680, iris: 1.04, pupil: 0.5, flat: true, white: 0x3a2404 });
   return r;
 }
 

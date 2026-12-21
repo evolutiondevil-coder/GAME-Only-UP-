@@ -3,6 +3,7 @@
 // replays it in step with the run clock, so you race against yourself.
 import * as THREE from 'three';
 import { PlayerView } from './playerView.js';
+import { softBones } from './heroes/paint.js';
 
 export const HZ = 10;
 const MAX_SAMPLES = HZ * 60 * 120; // two hours
@@ -47,13 +48,21 @@ export function decode(e) {
 function ghostMaterial(color) {
   return new THREE.ShaderMaterial({
     uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 1 } },
-    vertexShader: `
+    // (the hero is one welded mesh on its joints, heroes/skin.js)
+    vertexShader: softBones(`
+      #include <common>
+      #include <skinning_pars_vertex>
       varying vec3 vN; varying vec3 vV;
       void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vV = -mv.xyz; vN = normalize(normalMatrix * normal);
+        #include <beginnormal_vertex>
+        #include <skinbase_vertex>
+        #include <skinnormal_vertex>
+        #include <begin_vertex>
+        #include <skinning_vertex>
+        vec4 mv = modelViewMatrix * vec4(transformed, 1.0);
+        vV = -mv.xyz; vN = normalize(normalMatrix * objectNormal);
         gl_Position = projectionMatrix * mv;
-      }`,
+      }`),
     fragmentShader: `
       uniform vec3 uColor; uniform float uOpacity;
       varying vec3 vN; varying vec3 vV;

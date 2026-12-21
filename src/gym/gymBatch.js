@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clean } from '../real/geometry.js';
 import { VC_ALIAS } from '../house/houseMats.js';
-import { uberMaterial } from '../characters.js';
+import { uberMaterial } from '../heroes/paint.js';
 
 // roughness, metalness and how much a kind glows (its colour as light)
 const PBR = {
