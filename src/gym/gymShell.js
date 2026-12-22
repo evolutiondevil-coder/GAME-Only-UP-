@@ -8,13 +8,12 @@
 import * as THREE from 'three';
 import { box, cylinder } from '../real/geometry.js';
 import { sheet, rectPath, quad } from '../house/houseShell.js';
-import { UberBatcher, gymUber } from './gymBatch.js';
+import { UberBatcher } from './gymBatch.js';
 import { mulberry32 } from '../rng.js';
 import { GYM } from './gymConfig.js';
 import { model, PLATE } from './gymParts.js';
-import {
-  rubberTex, courtTex, tatamiTex, blockWallTex, ceilingTex, deckTex, waterTex, asphaltTex, facadeTex, posterTex, signTex,
-} from './gymTextures.js';
+import { posterTex, signTex } from './gymTextures.js';
+import { fxTexture } from '../real/fxTextures.js';
 
 const H = GYM.HALF, W = GYM.WALL, Z = GYM.ZONES.map((z) => z.y0), ROOF = Z[4], TOP = ROOF + GYM.PARAPET;
 const ceilingOf = (zi) => Z[zi + 1] - GYM.SLAB;
@@ -26,37 +25,64 @@ const WALLS = {
   w: { map: (u, y, d) => [-H - d, y, u], n: [1, 0, 0] },
 };
 const vertOf = (k) => k === 'e' || k === 'w';
-// the halls' plain pieces share one material (see gymBatch.js)
-let UBER = null;
-const batcher = (mats) => new UberBatcher((k) => mats.get(k), UBER || (UBER = gymUber(null)));
+// (the halls' plain pieces share one material: see gymBatch.js)
+const batcher = (mats) => new UberBatcher((k) => mats.get(k), mats.uber, [44, 16]);
 
+// the floors and walls (metres in a repeat; the colours are the paint's, the rubber's, the wood's)
+export const GYM_SETS = {
+  'gs:floor0': { fn: 'rubberTile', tile: [40, 40], bump: 3, a: '#26272b', b: '#c8302a', c: '#b8bac0' },
+  'gs:floor1': { fn: 'strips', tile: [44, 44], bump: 2, a: '#a06c36', b: '#dcae74' },
+  'gs:floor2': { fn: 'rubberTile', tile: [36, 36], bump: 3, a: '#1c1f26', b: '#f2c414', c: '#8a8c94' },
+  'gs:floor3': { fn: 'mats', tile: [64, 64], bump: 4, a: '#22408a', b: '#a82c26' },
+  'gs:floor4': { fn: 'pavers', tile: [40, 40], bump: 4 },
+  'gs:blocks': { fn: 'blocks', tile: [40, 40], bump: 4, a: '#ffffff' },
+  'gs:brick': { fn: 'brick', tile: [38, 32], bump: 4 },
+  'gs:ceiling': { fn: 'deckSteel', tile: [26, 40], bump: 4, a: '#565a64', b: '#6a4a38' },
+  'gs:asphalt': { fn: 'asphalt', tile: [60, 60], bump: 2 },
+  'gs:facade0': { fn: 'glassFacade', tile: [96, 58], bump: 3 },
+  'gs:facade1': { fn: 'brickFacade', tile: [100, 64], bump: 3 },
+  'gs:facade2': { fn: 'panelFacade', tile: [110, 54], bump: 3 },
+};
+// painted bands at two heights of a hall
+const bands = (zi, col, col2) => [[Z[zi] + 34, Z[zi] + 45, col], [Z[zi] + 47, Z[zi] + 48.6, col2], [ceilingOf(zi) - 34, ceilingOf(zi) - 23, col]];
 export function makeGymShellMats(mats, renderer) {
-  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const M = (map, metres, o = {}) => {
-    if (map) { map.repeat.set(1 / metres, 1 / metres); map.anisotropy = aniso; }
-    return new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.85, ...o });
+  const S = mats.sets, on = (m, key, set, x) => mats.cache.set(key, mats.finish(m, key, null, { set: S[set || key], ...x }));
+  const M = (key, set, o = {}, x = {}) => on(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1, ...o }), key, set, x);
+  // rubber, blocks, brick and asphalt never shine
+  const D = (key, set, o = {}, x = {}) => on(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, ...o }), key, set, x);
+  for (const k of ['gs:floor1', 'gs:floor3']) M(k);
+  for (const k of ['gs:floor0', 'gs:floor2', 'gs:floor4']) D(k);
+  D('gs:wall0', 'gs:blocks', { color: 0x565860 }, { band: bands(0, '#c8302a', '#e8e4dc') });
+  D('gs:wall1', 'gs:blocks', { color: 0xeceef2 }, { band: bands(1, '#22b4c6', '#12323c') });
+  D('gs:wall2', 'gs:brick');
+  D('gs:wall3', 'gs:blocks', { color: 0x32343c }, { band: bands(3, '#d8a440', '#e8e4dc') });
+  D('gs:ceiling');
+  D('gs:outer', 'gs:blocks', { color: 0x7a7e88 }, { band: [[ROOF - 26, ROOF - 14, '#ffd23f']] });
+  D('gs:asphalt', null, { side: THREE.FrontSide }, { room: null });
+  for (const k of ['gs:facade0', 'gs:facade1', 'gs:facade2']) M(k, null, {}, { room: null });
+  mats.cache.set('gs:water', poolWater(renderer));
+  mats.cache.set('gs:glass', new THREE.MeshStandardMaterial({ color: 0xbfe0ff, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }));
+  mats.cache.set('gs:mirror', new THREE.MeshStandardMaterial({ color: 0x9aa4ae, metalness: 1, roughness: 0.04 }));
+  mats.cache.set('gs:frame', mats.finish(new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.42, metalness: 0.5 }), 'paint'));
+  mats.cache.set('gs:sign', new THREE.MeshBasicMaterial({ map: signTex(), side: THREE.DoubleSide, toneMapped: false }));
+}
+// the pool: tiles under clear water, the web of light on them, small waves
+function poolWater(renderer) {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, metalness: 0.0 }), uT = { value: 0 }, uW = { value: fxTexture(renderer, 'water') };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uT, uW });
+    sh.vertexShader = 'varying vec3 vP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
+    sh.fragmentShader = 'varying vec3 vP; uniform float uT; uniform sampler2D uW; vec2 wS;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', `
+        wS = texture2D(uW, vP.xz * 0.045 + uT * vec2(0.011, 0.006)).rg + texture2D(uW, vP.zx * 0.071 - uT * vec2(0.009, 0.004)).rg - 1.0;
+        vec3 V = normalize(vP - cameraPosition); vec2 q = vP.xz + V.xz / max(0.3, -V.y) * 2.6 + wS * 1.4, g = abs(fract(q / 2.4) - 0.5) * 2.4;
+        float gr = smoothstep(1.2, 1.12, max(g.x, g.y)), ca = texture2D(uW, q * 0.031 + uT * 0.006).b * texture2D(uW, q * 0.026 - uT * 0.007 + 0.4).b;
+        diffuseColor.rgb = mix(vec3(0.30, 0.62, 0.66), vec3(0.06, 0.40, 0.56), gr * 0.85) * (0.86 + 0.2 * fract(sin(dot(floor(q / 2.4), vec2(12.9, 78.2))) * 43758.5)) + vec3(0.5, 0.7, 0.7) * ca * 0.9;`)
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(wS.x * 0.22, 0.0, wS.y * 0.22, 0.0)).xyz);');
   };
-  const set = (k, m) => mats.cache.set(k, m);
-  set('gs:floor0', M(rubberTex('#2a2b2f', ['#c8302a', '#e8e8e8', '#6a6a70']), 40, { roughness: 0.9 }));
-  set('gs:floor1', M(courtTex(), 70, { roughness: 0.45 }));
-  set('gs:floor2', M(rubberTex('#1e2128', ['#f2c414', '#9a9aa2', '#3a3d44']), 36, { roughness: 0.95 }));
-  set('gs:floor3', M(tatamiTex(), 64, { roughness: 0.9 }));
-  set('gs:floor4', M(deckTex(), 24, { roughness: 0.85 }));
-  set('gs:wall0', M(blockWallTex('#4a4c52', '#c8302a'), 60));
-  set('gs:wall1', M(blockWallTex('#e8eaee', '#2ac8d8'), 60));
-  set('gs:wall2', M(blockWallTex('#8a5a44', null), 40, { roughness: 0.95 }));
-  set('gs:wall3', M(blockWallTex('#24252a', '#e0b04a'), 60));
-  set('gs:ceiling', M(ceilingTex(), 16, { roughness: 0.7, metalness: 0.3 }));
-  set('gs:outer', M(blockWallTex('#5a5e66', '#ffd23f'), 90, { roughness: 0.9 }));
-  set('gs:water', M(waterTex(), 30, { roughness: 0.08, metalness: 0.1 }));
-  set('gs:asphalt', M(asphaltTex(), 30, { roughness: 1, side: THREE.FrontSide }));
-  set('gs:facade0', M(facadeTex('#8a8f98'), 60));
-  set('gs:facade1', M(facadeTex('#b09a80'), 60));
-  set('gs:facade2', M(facadeTex('#6a7a8a'), 60));
-  set('gs:glass', new THREE.MeshStandardMaterial({ color: 0xbfe0ff, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }));
-  set('gs:mirror', new THREE.MeshStandardMaterial({ color: 0x7a848e, metalness: 0.95, roughness: 0.1 }));
-  set('gs:frame', new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.45, metalness: 0.5 }));
-  set('gs:sign', new THREE.MeshBasicMaterial({ map: signTex(), side: THREE.DoubleSide, toneMapped: false }));
+  m.customProgramCacheKey = () => 'gymPool';
+  m.userData.uT = uT;
+  return m;
 }
 
 // ------------------------------------------------------------------ the halls

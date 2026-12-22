@@ -26,7 +26,8 @@ import { UberBatcher, gymUber } from './gymBatch.js';
 import { puffTex } from '../house/houseTextures.js';
 import { GYM, gymZoneAt, ROOF_Y, hangPoints } from './gymConfig.js';
 import { partsOf, model } from './gymParts.js';
-import { makeGymShellMats, buildHalls, buildFurniture, buildPosters, buildCity } from './gymShell.js';
+import { makeGymShellMats, buildHalls, buildFurniture, buildPosters, buildCity, GYM_SETS } from './gymShell.js';
+import { roomLight } from '../real/indoor.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -46,12 +47,12 @@ const GOLD = 'metal:#e0b04a';
 
 // the light of each hall (blended by height)
 const KEYS = [
-  { y: 60, sun: '#ffe6c8', sunI: 2.4, sky: '#fff0dc', ground: '#4a3a34', hemiI: 0.9, env: 0.45, fog: '#8a7c72', fogD: 0.0026, exp: 0.9, rim: '#ffd8a8' },
-  { y: 300, sun: '#eef8ff', sunI: 2.5, sky: '#e8f6ff', ground: '#5a6a78', hemiI: 1.0, env: 0.5, fog: '#c8dce8', fogD: 0.0024, exp: 0.82, rim: '#c8f0ff' },
-  { y: 500, sun: '#ffd8a8', sunI: 2.3, sky: '#ffe0c0', ground: '#5a3a2a', hemiI: 0.85, env: 0.42, fog: '#a88a70', fogD: 0.0028, exp: 0.9, rim: '#ffc890' },
-  { y: 690, sun: '#ffe8c8', sunI: 2.6, sky: '#d8c8d8', ground: '#2a1a20', hemiI: 0.62, env: 0.36, fog: '#4a3a44', fogD: 0.003, exp: 1.0, rim: '#ff9a7a' },
-  { y: 870, sun: '#fff0d8', sunI: 3.0, sky: '#bcd8ff', ground: '#6a6a70', hemiI: 0.75, env: 0.6, fog: '#c6dcf2', fogD: 0.0012, exp: 0.72, rim: '#dceaff' },
-].map((k) => ({ ...k, sunC: new THREE.Color(k.sun), skyC: new THREE.Color(k.sky), groundC: new THREE.Color(k.ground), fogC: new THREE.Color(k.fog), rimC: new THREE.Color(k.rim) }));
+  { y: 60, sun: '#ffe6c8', sunI: 2.4, sky: '#fff0dc', ground: '#4a3a34', hemiI: 0.9, env: 0.45, fog: '#8a7c72', fogD: 0.0026, exp: 0.9, rim: '#ffd8a8', win: '#ffd8a0', winI: 8, fill: 0.7 },
+  { y: 300, sun: '#eef8ff', sunI: 2.5, sky: '#e8f6ff', ground: '#5a6a78', hemiI: 1.0, env: 0.5, fog: '#c8dce8', fogD: 0.0024, exp: 0.82, rim: '#c8f0ff', win: '#fff0d8', winI: 6, fill: 0.7 },
+  { y: 500, sun: '#ffd8a8', sunI: 2.3, sky: '#ffe0c0', ground: '#5a3a2a', hemiI: 0.85, env: 0.42, fog: '#a88a70', fogD: 0.0028, exp: 0.9, rim: '#ffc890', win: '#ffc080', winI: 8, fill: 0.7 },
+  { y: 690, sun: '#ffe8c8', sunI: 2.6, sky: '#d8c8d8', ground: '#2a1a20', hemiI: 0.62, env: 0.36, fog: '#4a3a44', fogD: 0.003, exp: 1.0, rim: '#ff9a7a', win: '#ffb070', winI: 9, fill: 0.75 },
+  { y: 870, sun: '#fff0d8', sunI: 3.0, sky: '#bcd8ff', ground: '#6a6a70', hemiI: 0.75, env: 0.6, fog: '#c6dcf2', fogD: 0.0012, exp: 0.72, rim: '#dceaff', win: '#fff4e2', winI: 6, fill: 1 },
+].map((k) => ({ ...k, sunC: new THREE.Color(k.sun), skyC: new THREE.Color(k.sky), groundC: new THREE.Color(k.ground), fogC: new THREE.Color(k.fog), rimC: new THREE.Color(k.rim), winC: new THREE.Color(k.win) }));
 
 // particles that stream along a direction (the air over a vent, the wind of a fan)
 const STREAM_VS = `
@@ -72,15 +73,6 @@ const STREAM_FS = `
   varying float vA;
   void main(){ vec4 t = texture2D(uMap, gl_PointCoord); gl_FragColor = vec4(uColor, t.a * vA * uOpacity); }`;
 
-// the house's materials, with leather and glowing displays
-class GymMats extends HouseMats {
-  make(key) {
-    if (key === 'vc:leather') return new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.5 });
-    if (key === 'vc:glow') return new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false });
-    return super.make(key);
-  }
-}
-
 export class GymWorld {
   constructor(scene, level, renderer, { quality = 'medium' } = {}) {
     this.scene = scene;
@@ -97,9 +89,16 @@ export class GymWorld {
     this.fog = new THREE.FogExp2(0x8a7c72, 0.0026);
     scene.fog = this.fog;
 
-    this.mats = new GymMats();
+    // the sun comes in from the south and the west, late in the day
+    this.room = roomLight({
+      half: H, floors: GYM.ZONES.map((z) => z.y0), tops: GYM.ZONES.map((z, i) => (i < 4 ? GYM.ZONES[i + 1].y0 - GYM.SLAB : 0)), bars: 3,
+      windows: level.windows.filter((w) => w.wall !== 'e' || !level.windows.some((q) => q.zone === w.zone && q.wall !== 'e')).map((w) => ({ ...w, slope: 1.15, side: w.wall === 's' ? -0.35 : 0.3 })),
+    });
+    const lite = quality === 'low', fine = quality === 'high';
+    this.mats = new HouseMats(renderer, { room: this.room, sets: GYM_SETS, size: lite ? 256 : quality === 'high' ? 1024 : 512, lite, fine });
+    this.mats.uber = gymUber({ room: this.room, lite, fine });
     makeGymShellMats(this.mats, renderer);
-    this.sky = buildSkyDome(scene);
+    this.sky = buildSkyDome(scene, renderer);
     this.buildLights();
     this.buildEnvironment();
     this.buildGym();
@@ -154,9 +153,9 @@ export class GymWorld {
     let i = 0;
     while (i < KEYS.length - 2 && h > KEYS[i + 1].y) i++;
     const a = KEYS[i], b = KEYS[i + 1], k = smooth(a.y, b.y, h);
-    const o = this._s || (this._s = { sunC: new THREE.Color(), skyC: new THREE.Color(), groundC: new THREE.Color(), fogC: new THREE.Color(), rimC: new THREE.Color() });
-    for (const key of ['sunI', 'hemiI', 'env', 'fogD', 'exp']) o[key] = lerp(a[key], b[key], k);
-    for (const key of ['sunC', 'skyC', 'groundC', 'fogC', 'rimC']) o[key].copy(a[key]).lerp(b[key], k);
+    const o = this._s || (this._s = { sunC: new THREE.Color(), skyC: new THREE.Color(), groundC: new THREE.Color(), fogC: new THREE.Color(), rimC: new THREE.Color(), winC: new THREE.Color() });
+    for (const key of ['sunI', 'hemiI', 'env', 'fogD', 'exp', 'winI', 'fill']) o[key] = lerp(a[key], b[key], k);
+    for (const key of ['sunC', 'skyC', 'groundC', 'fogC', 'rimC', 'winC']) o[key].copy(a[key]).lerp(b[key], k);
     return o;
   }
   apply(s) {
@@ -169,6 +168,8 @@ export class GymWorld {
     this.hemi.groundColor.copy(s.groundC);
     this.hemi.intensity = s.hemiI;
     this.scene.environmentIntensity = s.env;
+    this.room.u.uWinC.value.copy(s.winC).multiplyScalar(s.winI);
+    this.room.u.uFill.value = s.fill;
     RIM.color.value.copy(s.rimC).multiplyScalar(0.5);
   }
 
@@ -188,22 +189,9 @@ export class GymWorld {
 
   // ------------------------------------------------------------------ platforms
   // the platforms' materials with a soft rim light (brighter for high contrast)
-  platMat(key) {
-    const ck = key + '#rim';
-    const cache = this.mats.cache;
-    if (cache.has(ck)) return cache.get(ck);
-    const base = this.mats.get(key);
-    let m = base;
-    if (key !== 'glow' && !base.transparent && base.isMeshStandardMaterial) {
-      m = base.clone();
-      m.onBeforeCompile = rimPatch;
-      m.customProgramCacheKey = () => 'gym-rim';
-    }
-    cache.set(ck, m);
-    return m;
-  }
+  platMat(key) { return this.mats.plat(key, RIM); }
   // a batcher for platforms: the plain pieces in the shared rim-lit material
-  pb() { return new UberBatcher((k) => this.platMat(k), this.uberP || (this.uberP = gymUber(rimPatch, 'rim'))); }
+  pb() { return new UberBatcher((k) => this.platMat(k), this.uberP || (this.uberP = gymUber({ room: this.room, rim: RIM, lite: this.mats.lite, fine: this.mats.fine }))); }
   buildPlatforms() {
     const { level, scene } = this;
     const bands = new Map();
@@ -491,6 +479,8 @@ export class GymWorld {
     if (Math.abs(f.y - this.hs) > 60) this.hs = f.y;
     this.apply(this.sample(this.hs));
     this.sky.position.copy(camera.position);
+    this.sky.material.uniforms.uT.value = t;
+    this.mats.get('gs:water').userData.uT.value = t;
 
     // the light and its shadow box follow the hero, moved in whole shadow texels
     const texel = this.shadowSpan / this.sun.shadow.mapSize.x;
@@ -586,14 +576,5 @@ export class GymWorld {
   }
 }
 
-// the platforms' soft rim light (so they stand out against the big halls)
-function rimPatch(sh) {
-  sh.uniforms.uRimColor = RIM.color;
-  sh.uniforms.uRim = RIM.strength;
-  sh.fragmentShader = 'uniform vec3 uRimColor;\nuniform float uRim;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
-    'float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);\n' +
-    'outgoingLight += uRimColor * uRim * rimF * rimF * rimF * (0.35 + 0.65 * diffuseColor.rgb / max(0.05, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))));\n' +
-    '#include <opaque_fragment>');
-}
 // the ceiling over a hall (the fans hang from it)
 function Z_CEIL(zi) { return zi < 4 ? GYM.ZONES[zi + 1].y0 - GYM.SLAB : ROOF_Y + 200; }

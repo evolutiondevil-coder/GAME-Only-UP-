@@ -23,7 +23,9 @@ import { makeCloth, poleGeometry, poleMaterial } from '../real/flag.js';
 import { HOUSE, houseZoneAt, roofIn, roofOut } from './houseConfig.js';
 import { HouseMats } from './houseMats.js';
 import { partsOf } from './houseParts.js';
-import { Batcher, buildRooms, buildFurniture, buildPictures, buildOutside, buildSkyDome, makeShellMats } from './houseShell.js';
+import { buildRooms, buildFurniture, buildPictures, buildOutside, buildSkyDome, makeShellMats, HOUSE_SETS } from './houseShell.js';
+import { UberBatcher, gymUber } from '../gym/gymBatch.js';
+import { roomLight } from '../real/indoor.js';
 import { puffTex } from './houseTextures.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -44,12 +46,12 @@ function halfRoom(y) {
 
 // the light of each room (blended by height)
 const KEYS = [
-  { y: 60, sun: '#fff0d8', sunI: 2.5, sky: '#fff4e2', ground: '#8a7058', hemiI: 0.95, env: 0.45, fog: '#eadfcb', fogD: 0.0026, exp: 0.84, rim: '#fff0d8' },
-  { y: 300, sun: '#ffd9a4', sunI: 2.2, sky: '#ffe8cc', ground: '#6a4a3a', hemiI: 0.9, env: 0.42, fog: '#dcc5a6', fogD: 0.0028, exp: 0.86, rim: '#ffe2b8' },
-  { y: 500, sun: '#f4f8ff', sunI: 2.5, sky: '#e8f0ff', ground: '#a090a8', hemiI: 1.0, env: 0.5, fog: '#e2e8f4', fogD: 0.0024, exp: 0.82, rim: '#eef4ff' },
-  { y: 690, sun: '#ffd6a0', sunI: 2.0, sky: '#dcc8a8', ground: '#4a3a2a', hemiI: 0.8, env: 0.36, fog: '#bea888', fogD: 0.004, exp: 0.92, rim: '#ffdcb0' },
-  { y: 870, sun: '#fff4e2', sunI: 2.9, sky: '#bcd8ff', ground: '#6a8a4a', hemiI: 0.7, env: 0.6, fog: '#c6dcf2', fogD: 0.0016, exp: 0.72, rim: '#dceaff' },
-].map((k) => ({ ...k, sunC: new THREE.Color(k.sun), skyC: new THREE.Color(k.sky), groundC: new THREE.Color(k.ground), fogC: new THREE.Color(k.fog), rimC: new THREE.Color(k.rim) }));
+  { y: 60, sun: '#fff0d8', sunI: 2.5, sky: '#fff4e2', ground: '#8a7058', hemiI: 0.95, env: 0.45, fog: '#eadfcb', fogD: 0.0026, exp: 0.84, rim: '#fff0d8', win: '#ffe2b4', winI: 7, fill: 0.62 },
+  { y: 300, sun: '#ffd9a4', sunI: 2.2, sky: '#ffe8cc', ground: '#6a4a3a', hemiI: 0.9, env: 0.42, fog: '#dcc5a6', fogD: 0.0028, exp: 0.86, rim: '#ffe2b8', win: '#ffb870', winI: 7.5, fill: 0.55 },
+  { y: 500, sun: '#f4f8ff', sunI: 2.5, sky: '#e8f0ff', ground: '#a090a8', hemiI: 1.0, env: 0.5, fog: '#e2e8f4', fogD: 0.0024, exp: 0.82, rim: '#eef4ff', win: '#fff0d8', winI: 7, fill: 0.62 },
+  { y: 690, sun: '#ffd6a0', sunI: 2.0, sky: '#dcc8a8', ground: '#4a3a2a', hemiI: 1.15, env: 0.5, fog: '#bea888', fogD: 0.004, exp: 0.92, rim: '#ffdcb0', win: '#ffc888', winI: 9, fill: 0.7 },
+  { y: 870, sun: '#fff4e2', sunI: 2.9, sky: '#bcd8ff', ground: '#6a8a4a', hemiI: 0.7, env: 0.6, fog: '#c6dcf2', fogD: 0.0011, exp: 0.72, rim: '#dceaff', win: '#fff4e2', winI: 6, fill: 1 },
+].map((k) => ({ ...k, sunC: new THREE.Color(k.sun), skyC: new THREE.Color(k.sky), groundC: new THREE.Color(k.ground), fogC: new THREE.Color(k.fog), rimC: new THREE.Color(k.rim), winC: new THREE.Color(k.win) }));
 
 // particles that stream along a direction (warm air over a vent, the wind of a fan)
 const STREAM_VS = `
@@ -86,9 +88,17 @@ export class HouseWorld {
     this.fog = new THREE.FogExp2(0xeadfcb, 0.0026);
     scene.fog = this.fog;
 
-    this.mats = new HouseMats();
-    makeShellMats(this.mats, renderer);
-    this.sky = buildSkyDome(scene);
+    // the sun through each window: how steep it falls and how much to the side
+    const SUN = [{ slope: 1.25, side: -0.3 }, { slope: 0.95, side: 0.4 }, { slope: 1.05, side: -0.45 }, { slope: 1.0, side: 0.3 }];
+    this.room = roomLight({
+      half: H, floors: HOUSE.ZONES.map((z) => z.y0), tops: HOUSE.ZONES.map((z, i) => (i < 3 ? HOUSE.ZONES[i + 1].y0 - HOUSE.SLAB : i === 3 ? HOUSE.RIDGE + 60 : 0)),
+      windows: level.windows.filter((w) => !w.door).map((w) => ({ ...w, ...SUN[w.zone], k: w.zone === 3 && w.wall === 'w' ? 0 : 1 })),
+    });
+    const lite = quality === 'low', fine = quality === 'high';
+    this.mats = new HouseMats(renderer, { room: this.room, sets: HOUSE_SETS, size: lite ? 256 : quality === 'high' ? 1024 : 512, lite, fine });
+    this.mats.uber = gymUber({ room: this.room, lite, fine });
+    makeShellMats(this.mats);
+    this.sky = buildSkyDome(scene, renderer);
     this.buildLights();
     this.buildEnvironment();
     this.buildHouse();
@@ -143,9 +153,9 @@ export class HouseWorld {
     let i = 0;
     while (i < KEYS.length - 2 && h > KEYS[i + 1].y) i++;
     const a = KEYS[i], b = KEYS[i + 1], k = smooth(a.y, b.y, h);
-    const o = this._s || (this._s = { sunC: new THREE.Color(), skyC: new THREE.Color(), groundC: new THREE.Color(), fogC: new THREE.Color(), rimC: new THREE.Color() });
-    for (const key of ['sunI', 'hemiI', 'env', 'fogD', 'exp']) o[key] = lerp(a[key], b[key], k);
-    for (const key of ['sunC', 'skyC', 'groundC', 'fogC', 'rimC']) o[key].copy(a[key]).lerp(b[key], k);
+    const o = this._s || (this._s = { sunC: new THREE.Color(), skyC: new THREE.Color(), groundC: new THREE.Color(), fogC: new THREE.Color(), rimC: new THREE.Color(), winC: new THREE.Color() });
+    for (const key of ['sunI', 'hemiI', 'env', 'fogD', 'exp', 'winI', 'fill']) o[key] = lerp(a[key], b[key], k);
+    for (const key of ['sunC', 'skyC', 'groundC', 'fogC', 'rimC', 'winC']) o[key].copy(a[key]).lerp(b[key], k);
     return o;
   }
   apply(s) {
@@ -158,6 +168,9 @@ export class HouseWorld {
     this.hemi.groundColor.copy(s.groundC);
     this.hemi.intensity = s.hemiI;
     this.scene.environmentIntensity = s.env;
+    // indoors the light comes through the windows: the even light is less, the sun's patches do the rest
+    this.room.u.uWinC.value.copy(s.winC).multiplyScalar(s.winI);
+    this.room.u.uFill.value = s.fill;
     RIM.color.value.copy(s.rimC).multiplyScalar(0.5);
   }
 
@@ -190,7 +203,7 @@ export class HouseWorld {
     if (anim.mobile) {
       const m = anim.mobile, g = new THREE.Group();
       g.position.set(m.x, 0, m.z);
-      const b = new Batcher((k) => mats.get(k));
+      const b = new UberBatcher((k) => mats.get(k), mats.uber, [44, 16]);
       const barY = m.y1 - 22;
       b.add('woodLight', new THREE.CylinderGeometry(0.25, 0.25, m.y1 - barY, 6).translate(0, (m.y1 + barY) / 2, 0));
       for (const a of [0, Math.PI / 2]) b.add('woodLight', box(2 * m.r, 0.7, 0.7, 0.2, [1, 1]).rotateY(a).translate(0, barY, 0));
@@ -220,38 +233,19 @@ export class HouseWorld {
   // ------------------------------------------------------------------ platforms
   // the platforms' materials: the house's ones with a soft rim light (so they
   // stand out against the big rooms; brighter for the high-contrast option)
-  platMat(key) {
-    const ck = key + '#rim';
-    const cache = this.mats.cache;
-    if (cache.has(ck)) return cache.get(ck);
-    const base = this.mats.get(key);
-    let m = base;
-    if (key !== 'glow' && !base.transparent) {
-      m = base.clone();
-      m.onBeforeCompile = (sh) => {
-        sh.uniforms.uRimColor = RIM.color;
-        sh.uniforms.uRim = RIM.strength;
-        sh.fragmentShader = 'uniform vec3 uRimColor;\nuniform float uRim;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
-          'float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);\n' +
-          'outgoingLight += uRimColor * uRim * rimF * rimF * rimF * (0.35 + 0.65 * diffuseColor.rgb / max(0.05, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))));\n' +
-          '#include <opaque_fragment>');
-      };
-      m.customProgramCacheKey = () => 'house-rim';
-    }
-    cache.set(ck, m);
-    return m;
-  }
+  platMat(key) { return this.mats.plat(key, RIM); }
+  // a batcher for platforms: the plain pieces in the shared rim-lit material
+  pb() { return new UberBatcher((k) => this.platMat(k), this.uberP || (this.uberP = gymUber({ room: this.room, rim: RIM, lite: this.mats.lite, fine: this.mats.fine }))); }
   buildPlatforms() {
     const { level, scene } = this;
     const bands = new Map();
     this.dyn = [];
-    const matOf = (k) => this.platMat(k);
     for (const c of level.colliders) {
       if (!c.render || c.kind === 'goal') continue;
       const parts = partsOf(c);
       if (!c.dynamic) {
         const band = halfRoom(c.y);
-        if (!bands.has(band)) bands.set(band, new Batcher(matOf));
+        if (!bands.has(band)) bands.set(band, this.pb());
         const b = bands.get(band);
         for (const p of parts) {
           const g = p.geo;
@@ -273,7 +267,7 @@ export class HouseWorld {
         const brass = c.type === 'pendulum';
         const mat = brass ? 'metal:brass' : 'matte:#3a3028', rr = brass ? 0.07 : 0.05;
         const top = c.hy, hook = new THREE.Vector3(0, top + arch, 0);
-        const pb = new Batcher(matOf);
+        const pb = this.pb();
         for (const p of parts) pb.add(p.mat, p.geo);
         for (let i = 0; i < 3; i++) {
           const a = Math.atan2(wz, wx) + (i * 2 * Math.PI) / 3 + Math.PI / 6;
@@ -287,7 +281,7 @@ export class HouseWorld {
         }
         pb.add(brass ? 'metal:brass' : 'metal:iron', new THREE.TorusGeometry(0.2, 0.06, 5, 10).rotateY(Math.atan2(wx, wz)).translate(0, hook.y + 0.12, 0));
         pb.build(pan, { cast: true });
-        const cb = new Batcher(matOf);
+        const cb = this.pb();
         cb.add(mat, new THREE.CylinderGeometry(rr * 1.6, rr * 1.6, 1, 6).translate(0, 0.5, 0));   // a unit rod, stretched to fit
         cb.build(cable, { cast: true });
         group.add(cable, pan);
@@ -295,7 +289,7 @@ export class HouseWorld {
         d.axis = new THREE.Vector3(-wz, 0, wx).normalize();
       } else {
         const holder = new THREE.Group();
-        const b = new Batcher(matOf);
+        const b = this.pb();
         for (const p of parts) b.add(p.mat, p.geo);
         const meshes = b.build(holder, { cast: true });
         group.add(holder);
@@ -305,7 +299,7 @@ export class HouseWorld {
           const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 5).translate(0, 0.5, 0), this.platMat('matte:#6a5a40'));
           group.add(rope);
           d.rope = rope;
-          const hb = new Batcher(matOf);
+          const hb = this.pb();
           const pts = [];
           for (let i = 0; i <= 12; i++) { const t = (i / 12) * Math.PI; pts.push(new THREE.Vector3(c.hx * Math.cos(t), c.hy + 1.6 * Math.sin(t), 0)); }
           hb.add('metal:iron', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.05, 5));
@@ -327,7 +321,7 @@ export class HouseWorld {
   }
   // the pulley over each crate that goes up and down
   buildPulleys() {
-    const b = new Batcher((k) => this.platMat(k));
+    const b = this.pb();
     for (const d of this.dyn) {
       const c = d.c;
       if (!c.pulley) continue;
@@ -339,7 +333,7 @@ export class HouseWorld {
     b.build(this.scene, { cast: true });
     // each pendulum's pivot block, hanging from the ceiling on a cord
     // (plain shapes, no shadows: one light draw for them all)
-    const hb = new Batcher((k) => this.platMat(k));
+    const hb = this.pb();
     for (const d of this.dyn) {
       const c = d.c;
       if (c.kind !== 'pendulum') continue;
@@ -411,7 +405,7 @@ export class HouseWorld {
   // ------------------------------------------------------------------ the top
   buildGoal() {
     const g = this.level.goal, top = g.y + g.hy;
-    const b = new Batcher((k) => this.platMat(k));
+    const b = this.pb();
     b.add('metal:steel', cylinder(g.r, g.hy * 2, 0.1, [1, 1], 48).translate(g.x, g.y, g.z));
     b.add('metal:gold', new THREE.TorusGeometry(g.r - 0.1, 0.12, 8, 48).rotateX(Math.PI / 2).translate(g.x, top - 0.05, g.z));
     b.add('paint:#c8302a', new THREE.RingGeometry(g.r * 0.35, g.r * 0.55, 40).rotateX(-Math.PI / 2).translate(g.x, top + 0.01, g.z));
@@ -438,7 +432,7 @@ export class HouseWorld {
   buildMast() {
     const m = this.level.colliders.find((c) => c.kind === 'mast');
     if (!m) return;
-    const b = new Batcher((k) => this.platMat(k));
+    const b = this.pb();
     const y0 = m.y - m.hy, y1 = m.y + m.hy;
     b.add('metal:steel', new THREE.CylinderGeometry(m.r, m.r, y1 - y0, 12).translate(m.x, (y0 + y1) / 2, m.z));
     for (let y = y0 + 6; y < y1 - 1; y += 6) b.add('metal:iron', new THREE.CylinderGeometry(m.r + 0.08, m.r + 0.08, 0.3, 12).translate(m.x, y, m.z));
@@ -489,7 +483,7 @@ export class HouseWorld {
       const g = new THREE.Group();
       g.position.set(f.x, f.y, f.z);
       g.rotation.y = Math.atan2(f.nx, f.nz);
-      const b = new Batcher((k) => this.platMat(k));
+      const b = this.pb();
       const R = 2.3;
       // the cage: rings and spokes, the motor behind, the stand and its base below
       for (const z of [0.35, -0.35]) b.add('metal:silver', new THREE.TorusGeometry(R, 0.06, 6, 40).translate(0, 0, z));
@@ -505,7 +499,7 @@ export class HouseWorld {
       b.add('matte:#2a2a2a', new THREE.CylinderGeometry(0.05, 0.05, ceil - f.y - 0.8, 4).translate(0, (ceil - f.y + 0.8) / 2, -1.0));
       b.build(g, { cast: true });
       const blades = new THREE.Group();
-      const bb = new Batcher((k) => this.platMat(k));
+      const bb = this.pb();
       for (let i = 0; i < 3; i++) bb.add('plastic:#cfe6ff', new THREE.SphereGeometry(1, 12, 6).scale(0.75, 1.9, 0.12).translate(0, 1.15, 0).rotateZ(i * Math.PI * 2 / 3));
       bb.build(blades);
       g.add(blades);
@@ -570,6 +564,8 @@ export class HouseWorld {
     if (Math.abs(f.y - this.hs) > 60) this.hs = f.y;
     this.apply(this.sample(this.hs));
     this.sky.position.copy(camera.position);
+    this.sky.material.uniforms.uT.value = t;
+    this.garden.userData.uTime.value = t * 0.35;   // (giant leaves: a slow sway)
 
     // the light and its shadow box follow the hero, moved in whole shadow texels
     const texel = this.shadowSpan / this.sun.shadow.mapSize.x;

@@ -25,69 +25,6 @@ function grain(g, w, h, k, seed, n = 3000) {
   }
 }
 
-// the kitchen floor: black and white tiles
-export function checkerTex(size = 256) {
-  const [c, g] = canvas(size);
-  const n = 2, s = size / n;
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-    g.fillStyle = (i + j) % 2 ? '#2b2d31' : '#ece8df';
-    g.fillRect(i * s, j * s, s, s);
-  }
-  g.strokeStyle = 'rgba(120,115,105,0.8)'; g.lineWidth = 3;
-  for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * s, 0); g.lineTo(i * s, size); g.stroke(); g.beginPath(); g.moveTo(0, i * s); g.lineTo(size, i * s); g.stroke(); }
-  grain(g, size, size, 0.06, 11);
-  return tex(c);
-}
-// wall tiles (the kitchen): small white squares
-export function wallTileTex(size = 256) {
-  const [c, g] = canvas(size);
-  g.fillStyle = '#f3f1ea'; g.fillRect(0, 0, size, size);
-  const n = 4, s = size / n;
-  g.strokeStyle = '#c9c3b6'; g.lineWidth = 3;
-  for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * s, 0); g.lineTo(i * s, size); g.stroke(); g.beginPath(); g.moveTo(0, i * s); g.lineTo(size, i * s); g.stroke(); }
-  grain(g, size, size, 0.04, 12);
-  return tex(c);
-}
-// floor boards (the living room, the attic): long planks with grain
-export function planksTex(base = '#9b6a3e', rough = false, size = 512) {
-  const [c, g] = canvas(size);
-  const rnd = mulberry32(rough ? 21 : 22);
-  const rows = 6, h = size / rows;
-  for (let r = 0; r < rows; r++) {
-    let x = -rnd() * size;
-    while (x < size) {
-      const L = size * (0.5 + rnd() * 0.6);
-      const k = 0.82 + rnd() * 0.3;
-      const col = new THREE.Color(base).multiplyScalar(k);
-      g.fillStyle = '#' + col.getHexString();
-      g.fillRect(x, r * h, L, h);
-      // the grain
-      g.strokeStyle = 'rgba(40,20,5,0.18)'; g.lineWidth = 1;
-      for (let i = 0; i < 7; i++) {
-        const y = r * h + rnd() * h;
-        g.beginPath(); g.moveTo(x, y);
-        for (let t = 0; t <= L; t += 24) g.lineTo(x + t, y + Math.sin(t * 0.03 + i) * 2);
-        g.stroke();
-      }
-      if (rough && rnd() < 0.5) { g.fillStyle = 'rgba(30,15,5,0.5)'; g.beginPath(); g.ellipse(x + L * rnd(), r * h + h * 0.5, 6, 4, 0, 0, 7); g.fill(); }
-      g.fillStyle = 'rgba(25,12,4,0.65)'; g.fillRect(x, r * h, 2, h);
-      x += L;
-    }
-    g.fillStyle = 'rgba(25,12,4,0.7)'; g.fillRect(0, r * h, size, 2);
-  }
-  grain(g, size, size, rough ? 0.12 : 0.05, 23);
-  return tex(c);
-}
-// the children's carpet: soft blue with little stars
-export function carpetTex(size = 256) {
-  const [c, g] = canvas(size);
-  g.fillStyle = '#5d86c4'; g.fillRect(0, 0, size, size);
-  grain(g, size, size, 0.12, 31, 9000);
-  const rnd = mulberry32(32);
-  g.fillStyle = 'rgba(255,236,150,0.55)';
-  for (let i = 0; i < 6; i++) star(g, rnd() * size, rnd() * size, 6 + rnd() * 6);
-  return tex(c);
-}
 function star(g, x, y, r) {
   g.beginPath();
   for (let i = 0; i < 10; i++) {
@@ -95,107 +32,6 @@ function star(g, x, y, r) {
     g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
   }
   g.closePath(); g.fill();
-}
-// wallpaper by room
-export function wallpaperTex(kind, size = 256) {
-  const [c, g] = canvas(size);
-  const rnd = mulberry32(40 + kind.length);
-  if (kind === 'kitchen') {
-    g.fillStyle = '#f2e3b3'; g.fillRect(0, 0, size, size);
-    g.fillStyle = 'rgba(200,150,60,0.18)';
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.beginPath(); g.arc(i * 64 + 32 + (j % 2) * 32, j * 64 + 32, 7, 0, 7); g.fill(); }
-  } else if (kind === 'living') {
-    g.fillStyle = '#7f9a7c'; g.fillRect(0, 0, size, size);
-    g.fillStyle = 'rgba(255,250,230,0.12)';
-    for (let i = 0; i < 4; i++) g.fillRect(i * 64 + 26, 0, 12, size);
-    g.fillStyle = 'rgba(40,60,40,0.18)';
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
-      const x = i * 64 + 10 + (j % 2) * 32, y = j * 128 + 64;
-      g.beginPath(); g.ellipse(x, y, 9, 18, 0, 0, 7); g.fill();
-      g.beginPath(); g.ellipse(x, y - 24, 5, 5, 0, 0, 7); g.fill();
-    }
-  } else if (kind === 'kids') {
-    g.fillStyle = '#a9d3f0'; g.fillRect(0, 0, size, size);
-    g.fillStyle = 'rgba(255,255,255,0.75)';
-    for (let i = 0; i < 3; i++) {
-      const x = rnd() * size, y = rnd() * size;
-      for (const [dx, dy, r] of [[0, 0, 16], [16, 4, 13], [-15, 5, 12], [6, -9, 12]]) { g.beginPath(); g.arc(x + dx, y + dy, r, 0, 7); g.fill(); }
-    }
-    g.fillStyle = 'rgba(255,214,90,0.9)';
-    for (let i = 0; i < 7; i++) star(g, rnd() * size, rnd() * size, 5 + rnd() * 5);
-  } else {
-    // the attic: bare boards
-    g.fillStyle = '#7a5a3c'; g.fillRect(0, 0, size, size);
-    for (let i = 0; i < 4; i++) {
-      g.fillStyle = `rgba(0,0,0,${0.05 + rnd() * 0.12})`; g.fillRect(i * 64, 0, 64, size);
-      g.fillStyle = 'rgba(20,10,3,0.6)'; g.fillRect(i * 64, 0, 3, size);
-    }
-    grain(g, size, size, 0.12, 44, 6000);
-  }
-  grain(g, size, size, 0.035, 45);
-  return tex(c);
-}
-export function plasterTex(color = '#f1eee6', size = 128) {
-  const [c, g] = canvas(size);
-  g.fillStyle = color; g.fillRect(0, 0, size, size);
-  grain(g, size, size, 0.05, 51, 2500);
-  return tex(c);
-}
-// furniture wood
-export function woodTex(base = '#a8743f', size = 256) {
-  const [c, g] = canvas(size);
-  g.fillStyle = base; g.fillRect(0, 0, size, size);
-  const rnd = mulberry32(61);
-  for (let i = 0; i < 40; i++) {
-    const y = rnd() * size;
-    g.strokeStyle = `rgba(50,25,8,${0.06 + rnd() * 0.14})`; g.lineWidth = 1 + rnd() * 2;
-    g.beginPath(); g.moveTo(0, y);
-    for (let x = 0; x <= size; x += 16) g.lineTo(x, y + Math.sin(x * 0.025 + i) * 4);
-    g.stroke();
-  }
-  return tex(c);
-}
-export function brickTex(size = 256) {
-  const [c, g] = canvas(size);
-  g.fillStyle = '#b7b0a2'; g.fillRect(0, 0, size, size);
-  const rnd = mulberry32(71);
-  const rows = 8, h = size / rows, w = size / 4;
-  for (let r = 0; r < rows; r++) for (let i = -1; i < 5; i++) {
-    const x = i * w + (r % 2) * w / 2;
-    const k = 0.75 + rnd() * 0.35;
-    g.fillStyle = `rgb(${Math.round(150 * k)},${Math.round(62 * k)},${Math.round(44 * k)})`;
-    g.fillRect(x + 2, r * h + 2, w - 4, h - 4);
-  }
-  grain(g, size, size, 0.1, 72, 5000);
-  return tex(c);
-}
-export function roofTex(size = 256) {
-  const [c, g] = canvas(size);
-  g.fillStyle = '#5a2418'; g.fillRect(0, 0, size, size);
-  const rnd = mulberry32(81);
-  const rows = 4, h = size / rows, n = 4, w = size / n;
-  for (let r = 0; r < rows; r++) for (let i = -1; i <= n; i++) {
-    const x = i * w + (r % 2) * w / 2, k = 0.8 + rnd() * 0.3;
-    const grd = g.createLinearGradient(0, r * h, 0, r * h + h);
-    grd.addColorStop(0, `rgb(${Math.round(150 * k)},${Math.round(64 * k)},${Math.round(40 * k)})`);
-    grd.addColorStop(1, `rgb(${Math.round(196 * k)},${Math.round(92 * k)},${Math.round(58 * k)})`);
-    g.fillStyle = grd;
-    g.beginPath(); g.moveTo(x + 2, r * h); g.lineTo(x + w - 2, r * h); g.lineTo(x + w - 2, r * h + h - 6);
-    g.quadraticCurveTo(x + w / 2, r * h + h + 2, x + 2, r * h + h - 6); g.closePath(); g.fill();
-  }
-  grain(g, size, size, 0.08, 82);
-  return tex(c);
-}
-export function grassTex(size = 256) {
-  const [c, g] = canvas(size);
-  g.fillStyle = '#5d8a3a'; g.fillRect(0, 0, size, size);
-  const rnd = mulberry32(91);
-  for (let i = 0; i < 2600; i++) {
-    const k = rnd();
-    g.fillStyle = k < 0.5 ? 'rgba(40,80,25,0.35)' : 'rgba(150,190,80,0.3)';
-    g.fillRect(rnd() * size, rnd() * size, 2, 3 + rnd() * 4);
-  }
-  return tex(c);
 }
 // paper with ruled lines (the edges of the pages of a book)
 export function pagesTex(size = 64) {
@@ -267,14 +103,6 @@ export function puffTex(size = 64) {
   grd.addColorStop(0, 'rgba(255,255,255,0.9)'); grd.addColorStop(0.5, 'rgba(255,255,255,0.35)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grd; g.fillRect(0, 0, size, size);
   return tex(c, false);
-}
-// cork (the flags stand on round cork coasters)
-export function corkTex(size = 128) {
-  const [c, g] = canvas(size);
-  g.fillStyle = '#b98a55'; g.fillRect(0, 0, size, size);
-  const rnd = mulberry32(121);
-  for (let i = 0; i < 1400; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(90,55,25,0.35)' : 'rgba(230,190,140,0.3)'; g.fillRect(rnd() * size, rnd() * size, 1 + rnd() * 3, 1 + rnd() * 3); }
-  return tex(c);
 }
 
 // the pictures on the walls

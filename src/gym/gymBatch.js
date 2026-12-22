@@ -8,20 +8,22 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { clean } from '../real/geometry.js';
 import { VC_ALIAS } from '../house/houseMats.js';
 import { uberMaterial } from '../heroes/paint.js';
+import { indoor, GRAIN_OF } from '../real/indoor.js';
 
 // roughness, metalness and how much a kind glows (its colour as light)
 const PBR = {
   metal: [0.32, 1, 0], paint: [0.6, 0, 0], matte: [0.92, 0, 0], gloss: [0.18, 0, 0], plastic: [0.34, 0, 0],
-  foam: [1, 0, 0], fabric: [0.95, 0, 0], rubber: [0.8, 0, 0], leather: [0.5, 0, 0], glow: [1, 0, 1.4],
+  foam: [1, 0, 0], fabric: [0.95, 0, 0], rubber: [0.8, 0, 0], leather: [0.5, 0, 0], glow: [1, 0, 1.4], stone: [0.34, 0, 0],
+  wax: [0.45, 0, 0], paper: [0.85, 0, 0], leaf: [0.7, 0, 0], thread: [0.9, 0, 0],
 };
 const tmpC = new THREE.Color();
-function paint(g, hex, pbr) {
+function paint(g, hex, pbr, grain) {
   tmpC.set(hex);
   const n = g.attributes.position.count;
   const col = new Float32Array(n * 3), pb = new Float32Array(n * 2), em = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
     col[i * 3] = tmpC.r; col[i * 3 + 1] = tmpC.g; col[i * 3 + 2] = tmpC.b;
-    pb[i * 2] = pbr[0]; pb[i * 2 + 1] = pbr[1];
+    pb[i * 2] = Math.min(0.97, pbr[0]) + grain; pb[i * 2 + 1] = pbr[1];   // (the whole part: what it is made of, see indoor.js)
     em[i * 3] = tmpC.r * pbr[2]; em[i * 3 + 1] = tmpC.g * pbr[2]; em[i * 3 + 2] = tmpC.b * pbr[2];
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -29,20 +31,25 @@ function paint(g, hex, pbr) {
   g.setAttribute('aEmis', new THREE.BufferAttribute(em, 3));
 }
 
-// the shared material (with `patch` added to its shader: the platforms' rim light)
-export function gymUber(patch, key) {
-  const m = uberMaterial('std');
-  if (patch) {
-    const base = m.onBeforeCompile;
-    m.onBeforeCompile = (sh, r) => { base(sh, r); patch(sh); };
-    m.customProgramCacheKey = () => 'gymUber-' + key;
+// the shared material (o: indoor.js, its room light and the platforms' rim light)
+export const gymUber = (o = {}) => indoor(uberMaterial('std'), { grain: 'attr', ...o });
+
+// the grain of a piece of wood runs along its longest side, and no two pieces are cut from the same place
+function grainUV(g, k, n) {
+  g.computeBoundingBox();
+  const p = g.attributes.position, q = g.attributes.normal, uv = g.attributes.uv, s = g.boundingBox.getSize(new THREE.Vector3()).toArray();
+  const L = s[0] >= s[1] && s[0] >= s[2] ? 0 : s[1] >= s[2] ? 1 : 2, at = [p.getX, p.getY, p.getZ].map((f) => f.bind(p)), nr = [q.getX, q.getY, q.getZ].map((f) => f.bind(q));
+  const ou = (n * 0.618) % 1, ov = (n * 0.381) % 1, A = [0, 1, 2].filter((i) => i !== L);
+  for (let i = 0; i < p.count; i++) {
+    const m = nr.map((f) => Math.abs(f(i))), end = m[L] > Math.max(m[A[0]], m[A[1]]), v = end || m[A[0]] <= m[A[1]] ? A[0] : A[1];
+    uv.setXY(i, at[end ? A[1] : L](i) / k[0] + ou, at[v](i) / k[1] + ov);
   }
-  return m;
 }
 
 export class UberBatcher {
   // matOf(key): a named material; uber: the shared one
-  constructor(matOf, uber) { this.matOf = matOf; this.uber = uber; this.b = new Map(); }
+  // wood: how many metres of timber one picture of it covers, along the grain and across
+  constructor(matOf, uber, wood = [7, 2.6]) { this.matOf = matOf; this.uber = uber; this.wood = wood; this.b = new Map(); this.n = 1; }
   add(mat, geo) {
     if (VC_ALIAS[mat]) mat = VC_ALIAS[mat][0] + ':' + VC_ALIAS[mat][1];
     const i = mat.indexOf(':#');
@@ -50,8 +57,10 @@ export class UberBatcher {
     let key = mat;
     if (i > 0) {
       key = '#uber';
-      paint(g, mat.slice(i + 1), PBR[mat.slice(0, i)] || PBR.paint);
+      const k = mat.slice(0, i);
+      paint(g, mat.slice(i + 1), PBR[k] || PBR.paint, GRAIN_OF[k] || 0);
     }
+    if (key.startsWith('wood')) grainUV(g, this.wood, this.n++);
     if (!this.b.has(key)) this.b.set(key, []);
     this.b.get(key).push(g);
   }

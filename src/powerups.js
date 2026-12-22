@@ -249,52 +249,63 @@ function glowShell(color) {
   });
 }
 
-function beamMat(color) {
-  return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(color) }, uA: { value: 1 } },
-    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform vec3 uColor; uniform float uA; varying vec2 vUv;
-      void main(){ float a = (1.0 - vUv.y) * (1.0 - vUv.y) * 0.5 * uA; gl_FragColor = vec4(uColor * 1.4, a); }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-  });
-}
+// All the capsules near the player in four draws: the light beam, the glass shell, the ring and
+// the picture (one sheet with every power's icon), each an instanced mesh filled anew every frame.
+const NEAR = 40;
+const GLASS_VS = `
+  attribute float aA;
+  varying vec3 vN, vV, vC; varying vec2 vUv; varying float vA;
+  void main() {
+    vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    vN = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+    vV = normalize(-mv.xyz); vUv = uv; vA = aA; vC = instanceColor;
+    gl_Position = projectionMatrix * mv;
+  }`;
+const pickMat = (fs) => new THREE.ShaderMaterial({ vertexShader: GLASS_VS, fragmentShader: 'varying vec3 vN, vV, vC; varying vec2 vUv; varying float vA;\nvoid main() {' + fs + '}', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 
 export class PickupView {
   constructor(scene, spots) {
     this.root = new THREE.Group();
     scene.add(this.root);
-    const shellGeo = new THREE.CapsuleGeometry(0.3, 0.34, 6, 18);
-    const ringGeo = new THREE.TorusGeometry(0.5, 0.022, 8, 56);
-    const beamGeo = new THREE.CylinderGeometry(0.05, 0.05, 7, 8, 6, true);
-    beamGeo.translate(0, 3.5, 0);
-    const mats = {};
-    for (const p of POWERS) {
-      const tex = new THREE.CanvasTexture(iconCanvas(p.id, 128, true));
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 2;
-      mats[p.id] = {
-        shell: glowShell(p.color),
-        ring: new THREE.MeshBasicMaterial({ color: new THREE.Color(p.color).multiplyScalar(1.6), transparent: true, depthWrite: false }),
-        beam: beamMat(p.color),
-        icon: new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }),
-      };
-    }
+    const inst = (geo, mat, order, alpha = false) => {
+      const m = new THREE.InstancedMesh(geo, mat, NEAR);
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(NEAR * 3), 3);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      if (alpha) geo.setAttribute('aA', new THREE.InstancedBufferAttribute(new Float32Array(NEAR), 1).setUsage(THREE.DynamicDrawUsage));
+      m.frustumCulled = false; m.renderOrder = order; m.count = 0;
+      this.root.add(m);
+      return m;
+    };
+    const beamGeo = new THREE.CylinderGeometry(0.05, 0.05, 7, 8, 1, true).translate(0, 3.6, 0);
+    const beamM = pickMat('float a = (1.0 - vUv.y) * (1.0 - vUv.y) * 0.5 * vA; gl_FragColor = vec4(vC * 1.4, a);');
+    beamM.side = THREE.DoubleSide;
+    this.beam = inst(beamGeo, beamM, 5, true);
+    this.shell = inst(new THREE.CapsuleGeometry(0.3, 0.34, 6, 18), pickMat(`
+      float f = clamp(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0), rim = f * f;
+      // a glint high on the glass, on the side of the light
+      vec3 h = normalize(normalize(vV) + vec3(0.35, 0.8, 0.2)); float gl = pow(max(dot(normalize(vN), h), 0.0), 60.0);
+      gl_FragColor = vec4(vC * (0.25 + rim * 1.6) + gl * 0.9, (0.12 + rim * 0.85 + gl * 0.8) * vA);`), 6, true);
+    this.ring = inst(new THREE.TorusGeometry(0.5, 0.022, 8, 56), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }), 6);
+    // the pictures: one sheet, four across; the quad always faces the camera
+    const rows = Math.ceil(POWERS.length / 4), cv = document.createElement('canvas');
+    cv.width = 512; cv.height = 128 * rows;
+    const c2 = cv.getContext('2d');
+    POWERS.forEach((p, i) => c2.drawImage(iconCanvas(p.id, 128, true), (i % 4) * 128, (i >> 2) * 128, 128, 128));
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 2;
+    const pic = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
+    pic.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'attribute float aA;\n' + sh.vertexShader
+        .replace('#include <uv_vertex>', `vMapUv = (vec2(mod(aA, 4.0), ${rows - 1}.0 - floor(aA / 4.0 + 0.01)) + uv) / vec2(4.0, ${rows}.0);`)
+        .replace('#include <project_vertex>', 'vec4 mvPosition = modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0);\nmvPosition.xy += transformed.xy * instanceMatrix[0][0];\ngl_Position = projectionMatrix * mvPosition;');
+    };
+    pic.customProgramCacheKey = () => 'pickIcon';
+    this.icon = inst(new THREE.PlaneGeometry(1, 1), pic, 7, true);
+    this.icon.instanceColor.array.fill(1);
+    const idx = new Map(POWERS.map((p, i) => [p.id, i]));
     this.items = spots.map((s) => {
-      const g = new THREE.Group();
-      g.position.set(s.x, s.y, s.z);
-      const m = mats[s.type];
-      // each item gets its own material copies only for opacity; share geometry
-      const shell = new THREE.Mesh(shellGeo, m.shell.clone());
-      const ring = new THREE.Mesh(ringGeo, m.ring.clone());
-      const beam = new THREE.Mesh(beamGeo, m.beam.clone());
-      const icon = new THREE.Sprite(m.icon.clone());
-      icon.scale.setScalar(0.52);
-      shell.renderOrder = 6; icon.renderOrder = 7; ring.renderOrder = 6; beam.renderOrder = 5;
-      ring.rotation.x = Math.PI / 2;
-      beam.position.y = 0.1;
-      g.add(beam, shell, icon, ring);
-      this.root.add(g);
-      return { s, g, shell, ring, beam, icon, show: 1, vis: true };
+      const i = idx.get(s.type), c = new THREE.Color(POWERS[i].color);
+      return { s, i, c, show: 1 };
     });
   }
 
@@ -302,27 +313,36 @@ export class PickupView {
 
   // avail(i) -> is the capsule there right now
   update(dt, time, f, avail) {
+    let n = 0;
+    const { beam, shell, ring, icon } = this;
     for (const it of this.items) {
       const dx = it.s.x - f.x, dz = it.s.z - f.z;
       const near = Math.abs(it.s.y - f.y) < 45 && dx * dx + dz * dz < 8100;
       const want = avail(it.s.i) ? 1 : 0;
       it.show += (want - it.show) * Math.min(1, dt * (want ? 4 : 9));
-      const on = near && it.show > 0.01;
-      // (one out of sight is out of the scene too: there are a few hundred on a long map)
-      if (on !== it.vis) { it.vis = on; it.g.visible = on; if (on) this.root.add(it.g); else this.root.remove(it.g); }
-      if (!on) continue;
+      if (!near || it.show <= 0.01 || n >= NEAR) continue;
       const k = it.s.i * 1.7;
-      const pop = want ? 1 + (1 - it.show) * 0.6 : 0.4 + it.show * 0.6;
-      it.g.position.y = it.s.y + Math.sin(time * 2.2 + k) * 0.1;
-      it.shell.rotation.y = time * 1.3 + k;
-      it.ring.rotation.z = time * 1.8 + k;
-      it.ring.rotation.y = Math.sin(time * 0.9 + k) * 0.5;
-      it.g.scale.setScalar(it.show * pop * 1.25);
-      it.shell.material.uniforms.uA.value = 0.85 + 0.15 * Math.sin(time * 4 + k);
-      it.beam.material.uniforms.uA.value = it.s.risky ? 0.9 : 0.6;
+      const S = it.show * (want ? 1 + (1 - it.show) * 0.6 : 0.4 + it.show * 0.6) * 1.25;
+      const y = it.s.y + Math.sin(time * 2.2 + k) * 0.1;
+      const put = (m, q) => m.setMatrixAt(n, mPick.compose(vPick.set(it.s.x, y, it.s.z), q, sPick.setScalar(S)));
+      put(beam, qNone); put(shell, qPick.setFromEuler(ePick.set(0, time * 1.3 + k, 0)));
+      put(ring, qPick.setFromEuler(ePick.set(Math.PI / 2, Math.sin(time * 0.9 + k) * 0.5, time * 1.8 + k)));
+      sPick.setScalar(S * 0.52); icon.setMatrixAt(n, mPick.compose(vPick, qNone, sPick));
+      beam.setColorAt(n, it.c); shell.setColorAt(n, it.c); ring.setColorAt(n, cPick.copy(it.c).multiplyScalar(1.6));
+      shell.geometry.attributes.aA.array[n] = 0.85 + 0.15 * Math.sin(time * 4 + k);
+      beam.geometry.attributes.aA.array[n] = it.s.risky ? 0.9 : 0.6;
+      icon.geometry.attributes.aA.array[n] = it.i;
+      n++;
+    }
+    for (const m of [beam, shell, ring, icon]) {
+      m.count = n; m.visible = n > 0;
+      if (!n) continue;
+      m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
+      if (m.geometry.attributes.aA) m.geometry.attributes.aA.needsUpdate = true;
     }
   }
 }
+const mPick = new THREE.Matrix4(), vPick = new THREE.Vector3(), sPick = new THREE.Vector3(), qPick = new THREE.Quaternion(), qNone = new THREE.Quaternion(), ePick = new THREE.Euler(), cPick = new THREE.Color();
 
 // ---- effect visuals ------------------------------------------------------------------
 export class EffectsView {

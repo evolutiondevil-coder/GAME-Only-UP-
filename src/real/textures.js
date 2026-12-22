@@ -45,7 +45,7 @@ export const MAT_INFO = {
   dirt: { tile: [2.6, 2.6], bump: 3.5 },
 };
 
-const VS = /* glsl */`
+export const BAKE_VS = /* glsl */`
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
@@ -571,10 +571,10 @@ S dirt(vec2 uv) {
 `;
 
 // the functions of the library by name, and the ones a material calls
-const FN = {};
+export const FN = {};
 for (const m of LIB.matchAll(/^S (\w+)\(vec2 uv\) \{[\s\S]*?^\}$/gm)) FN[m[1]] = m[0];
-const HEAD = LIB.slice(0, LIB.indexOf('\nS concrete(vec2 uv) {'));
-const DEPS = { brickFacade: ['brick'], panelFacade: ['concrete'] };
+export const HEAD = LIB.slice(0, LIB.indexOf('\nS concrete(vec2 uv) {'));
+export const DEPS = { brickFacade: ['brick'], panelFacade: ['concrete'] };
 
 // a material's program: 0 albedo + paint mask, 1 height (packed in two bytes), 2 ORM
 function matShader(name) {
@@ -619,7 +619,7 @@ export function bakeTextures(renderer, size = 512, names = null) {
   quad.frustumCulled = false;
   scene.add(quad);
   const normalMat = new THREE.ShaderMaterial({
-    vertexShader: VS, fragmentShader: NORMAL_FS,
+    vertexShader: BAKE_VS, fragmentShader: NORMAL_FS,
     uniforms: { uH: { value: null }, uSize: { value: size }, uBump: { value: 2 } },
     depthTest: false, depthWrite: false,
   });
@@ -648,7 +648,7 @@ export function bakeTextures(renderer, size = 512, names = null) {
     if (names && !names.includes(name) && name !== 'painted') continue;
     const info = MAT_INFO[name];
     const mat = new THREE.ShaderMaterial({
-      vertexShader: VS, fragmentShader: matShader(name),
+      vertexShader: BAKE_VS, fragmentShader: matShader(name),
       uniforms: { uOut: { value: 0 } },
       depthTest: false, depthWrite: false,
     });
