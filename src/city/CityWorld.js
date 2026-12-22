@@ -7,8 +7,9 @@
 import * as THREE from 'three';
 import {
   GLSL_AA, GLSL_HASH, platformMaterial, SKY_VS, SKY_FS, STAR_VS, POINT_FS, BUILD_VS, BUILD_FS, BOARD_VS, BOARD_FS,
-  BEAM_VS, BEAM_FS, labelTexture, evenNeon, rng, NEONS,
+  BEAM_VS, BEAM_FS, labelTexture, evenNeon, rng, NEONS, GLSL_WET,
 } from '../world.js';
+import { GLSL_ENV, GLSL_ROOM, neon, neonAir, neonSetup, planetDir, roofUnits } from '../neon.js';
 import { radialDisc } from '../disc.js';
 import { CITY_ZONES } from './cityLevel.js';
 import { CPLAN, CS, smooth } from './course.js';
@@ -41,8 +42,12 @@ const GROUND_FS = /* glsl */`
 uniform vec3 uHor;
 #include <common>
 #include <fog_pars_fragment>
+uniform float uTime;
 varying vec3 vW;
 ${GLSL_AA}
+${GLSL_HASH}
+${GLSL_ENV}
+${GLSL_WET}
 void main() {
   vec2 p = vW.xz;
   vec3 col = vec3(0.010, 0.007, 0.024);
@@ -51,9 +56,9 @@ void main() {
   float street = max(1.0 - smoothstep(4.8, 5.2, bd.x), 1.0 - smoothstep(4.8, 5.2, bd.y));
   col += vec3(0.8, 0.25, 0.9) * max(aaLine(bd.x - 5.0, 0.1), aaLine(bd.y - 5.0, 0.1)) * 0.25;
   col += vec3(0.25, 0.8, 1.0) * max(aaLine(bd.x, 0.1), aaLine(bd.y, 0.1)) * street * 0.12;
-  vec3 V = normalize(cameraPosition - vW);
-  float gr = clamp(1.0 - V.y, 0.0, 1.0); gr = gr * gr * gr;
-  col += uHor * gr * gr * 0.3;
+  float inX = 1.0 - smoothstep(4.6, 5.0, bd.x), inY = 1.0 - smoothstep(4.6, 5.0, bd.y);
+  col += cars(p.x, p.y, p.x / 34.0, inX * (1.0 - inY)) + cars(p.y, p.x, p.y / 34.0, inY * (1.0 - inX));
+  col = wet(col, vW, 1.0);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -83,6 +88,8 @@ varying vec3 vSD;
 varying vec3 vW;
 ${GLSL_AA}
 ${GLSL_HASH}
+${GLSL_ENV}
+${GLSL_WET}
 void main() {
   float d = vSD.x, s = vSD.y, hw = vSD.z;
   float ad = abs(d);
@@ -107,7 +114,8 @@ void main() {
   float k = (s + dir * uTime * sp) / 19.0 + hash12(vec2(li * 3.1, dir)) * 7.0;
   float cell = floor(k), f = fract(k);
   float car = step(0.35, hash12(vec2(cell, li + dir * 9.0)));
-  float body = smoothstep(0.0, 0.04, f) * (1.0 - smoothstep(0.2, 0.26, f));
+  float fb = dir > 0.0 ? f : 1.0 - f;                       // (the lamps in front, their light on the wet road behind)
+  float body = smoothstep(0.0, 0.03, fb) * (exp(-fb * 5.5) * 0.75 + (1.0 - smoothstep(0.02, 0.06, fb)));
   vec3 tint = dir > 0.0 ? vec3(1.0, 0.9, 0.75) : vec3(1.0, 0.18, 0.15);
   col += tint * body * car * across * road * step(ad + 1.0, hw - 3.0) * 1.3;
   // the plaza round the tower: rings travelling outwards
@@ -117,9 +125,7 @@ void main() {
   col = mix(col, vec3(0.02, 0.012, 0.04), plaza * 0.7);
   col += uNeon * (aaLineFw(rep(rx), 0.03, fwidth(rx)) * 0.35 * plaza + aaLine(r - uTower.z, 0.2) * 0.9);
   col += uNeon * exp(-max(r - 10.0, 0.0) * 0.08) * 0.3 * plaza;
-  vec3 V = normalize(cameraPosition - vW);
-  float gr = clamp(1.0 - V.y, 0.0, 1.0); gr = gr * gr * gr;
-  col += uHor * gr * gr * 0.3;
+  col = wet(col, vW, 1.0 - 0.4 * walk);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -127,20 +133,23 @@ void main() {
 
 // ------------------------------------------------------------------ the Zenith tower
 const TOWER_VS = /* glsl */`
-varying vec3 vW, vN, vL;
+varying vec3 vW, vN, vL, vRay;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vW = wp.xyz; vL = position;
   vN = normal;                             // the box's own frame: the tower is turned
+  vRay = transpose(mat3(modelMatrix)) * (wp.xyz - cameraPosition);
 
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const TOWER_FS = /* glsl */`
 uniform float uTime, uA, uH, uFogD;
 uniform vec3 uNeon, uFogC, uGold;
-varying vec3 vW, vN, vL;
+varying vec3 vW, vN, vL, vRay;
 ${GLSL_AA}
 ${GLSL_HASH}
+${GLSL_ENV}
+${GLSL_ROOM}
 void main() {
   vec3 n = normalize(vN);
   vec3 col = vec3(0.02, 0.016, 0.04);
@@ -157,7 +166,18 @@ void main() {
     float lit = step(0.7, hash12(floor(cu) + vec2(face * 41.0, 7.0)));
     vec2 wm = smoothstep(0.14 - fw, 0.14 + fw, fc) * (1.0 - smoothstep(0.86 - fw, 0.86 + fw, fc));
     float lod = smoothstep(0.15, 0.4, max(fw.x, fw.y));
-    col += mix(vec3(1.0, 0.62, 0.8), uNeon, 0.45) * mix(wm.x * wm.y * lit, 0.22, lod) * 0.3;
+    vec3 ray = normalize(vRay), rd = alongX ? vec3(ray.x, ray.y, -sign(n.z) * ray.z) : vec3(ray.z, ray.y, -sign(n.x) * ray.x);
+    rd.z = max(rd.z, 0.001);
+    vec3 lamp = mix(vec3(1.0, 0.70, 0.55), uNeon, 0.35), rm = lamp * 0.42;
+    #ifdef LITE
+    rm *= 0.62 + 0.7 * fc.y;
+    #else
+    float nk = 1.0 - smoothstep(0.035, 0.11, max(fw.x, fw.y));
+    if (nk > 0.0) rm = mix(rm, room(fc * vec2(2.5, 4.0), vec2(2.5, 4.0), rd, floor(cu) + face * 41.0, lamp), nk);
+    #endif
+    float fr = 1.0 - clamp(rd.z, 0.0, 1.0); fr *= fr; fr *= fr;
+    col = mix(col, vec3(0.008, 0.007, 0.018) + cityGlow(vec3(rd.x + face * 0.4, rd.y, -rd.z)) * (0.12 + 0.8 * fr), mix(wm.x * wm.y, 0.5, lod));
+    col += mix(rm * wm.x * wm.y * lit, lamp * 0.07, lod) * 0.75;
     // bright corners and four channels with data pulses running up
     col += uNeon * aaLine(uA - abs(u), 0.18) * 1.2;
     float ch = (u + uA) / (uA * 0.5);
@@ -169,8 +189,19 @@ void main() {
     col += uGold * smoothstep(uH - 5.0, uH - 0.5, y) * (0.25 + 0.15 * sin(uTime * 2.0 + y));
     col += uNeon * 0.1 * exp(-y * 0.05);
   } else if (n.y > 0.5) {
-    vec2 ed = uA - abs(vL.xz);
-    col += uGold * aaLine(min(ed.x, ed.y), 0.15) * 1.2;
+    // the roof one climbs to: plates of dark metal, wet, a golden dial round the goal
+    float em = max(min(uA - abs(vL.x), uA - abs(vL.z)), 0.0), r = length(vL.xz), an = atan(vL.z, vL.x) / 6.2831853, da = length(fwidth(vL.xz)) / max(r, 0.1) / 6.2831853;
+    vec4 st = texture2D(tCl, vL.xz * 0.05);
+    float seam = aaGrid(vL.xz / 2.0, 0.025);
+    col = mix(vec3(0.018, 0.015, 0.030), vec3(0.060, 0.052, 0.080), hash12(floor(vL.xz / 2.0) + 40.0) * 0.5 + st.b * 0.55) * (1.0 - 0.55 * seam);
+    vec3 V = normalize(cameraPosition - vW);
+    float f = 1.0 - clamp(V.y, 0.0, 1.0); f *= f; f *= f;
+    col += cityGlow(vec3(-V.x + (st.g - 0.5) * 0.12, V.y, -V.z)) * (0.05 + 0.6 * f + 0.14 * smoothstep(0.5, 0.66, st.a * 0.55 + st.g * 0.5));
+    float R = uA * 0.62, rays = aaLineFw(rep(an * 12.0), 0.05, da * 12.0) * smoothstep(R * 0.42, R * 0.46, r) * (1.0 - smoothstep(R * 0.86, R * 0.9, r));
+    float ticks = aaLineFw(rep(an * 72.0), 0.12, da * 72.0) * aaLine(r - R * 1.07, 0.32);
+    float run = 0.5 + 0.5 * sin(r * 1.4 - uTime * 2.0);
+    col += uGold * (aaLine(r - R, 0.10) + aaLine(r - R * 0.4, 0.07) + (rays * 0.55 + ticks * 0.8) * (0.55 + 0.45 * run) + 0.10 * exp(-r * 0.22));
+    col += uGold * (aaLine(em, 0.15) * 1.2 + aaLine(em - 0.6, 0.04) * 0.7 + 0.12 * exp(-em * 0.9)) + vec3(0.5) * aaLine(em, 0.05);
   }
   // its own, thinner haze: the tower is the landmark you see from the start
   float dist = length(vW - cameraPosition);
@@ -306,6 +337,7 @@ const smoothK = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - 
 
 export class CityWorld {
   constructor(scene, level, renderer, opts = {}) {
+    neonSetup(renderer, opts.quality);
     this.scene = scene;
     this.level = level;
     this.course = level.course;
@@ -355,15 +387,17 @@ export class CityWorld {
     const T = this.towerF, c0 = this.course.frame(0);
     // the striped sun sits low behind the Zenith tower, seen from the start
     const dx = T.x - c0.x, dz = T.z - c0.z, l = Math.hypot(dx, dz) || 1;
+    const sun = new THREE.Vector3(dx / l, 0.09, dz / l), planet = planetDir(sun);
     this.skyMat = this.timedMat(new THREE.ShaderMaterial({
       uniforms: {
-        uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(dx / l, 0.09, dz / l) },
+        uTime: { value: 0 }, uSunDir: { value: sun }, uPlanet: { value: planet },
         uZen: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
       },
       vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false,
     }));
+    neon(this.skyMat);
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 48, 24), this.skyMat);
-    sky.renderOrder = -10;
+    sky.renderOrder = 50;        // after everything solid: only the pixels nothing covers
     sky.frustumCulled = false;
     this.sky = sky;
     this.scene.add(sky);
@@ -371,6 +405,7 @@ export class CityWorld {
     const r = rng(7);
     for (let i = 0; i < N; i++) {
       const y = 0.05 + r() * 0.95, a = r() * TAU, k = Math.sqrt(1 - y * y);
+      if (Math.cos(a) * k * planet.x + y * planet.y + Math.sin(a) * k * planet.z > 0.965) continue;   // (none before the planet)
       pos.set([Math.cos(a) * k * 900, y * 900, Math.sin(a) * k * 900], i * 3);
       ph[i] = r() * 100;
     }
@@ -389,15 +424,16 @@ export class CityWorld {
 
   // ---------------------------------------------------------------- the ground far below
   buildGround() {
-    this.groundMat = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uHor: { value: new THREE.Color() } }]),
+    this.groundMat = this.timedMat(neon(new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uHor: { value: new THREE.Color() } }]),
       vertexShader: GROUND_VS, fragmentShader: GROUND_FS, fog: true,
-    });
+    })));
     // centred on the route
     const C = this.course;
     const a = C.frame(0), b = C.frame(CPLAN.TOWER_S);
     const floor = new THREE.Mesh(radialDisc(1600, 56, 96), this.groundMat);
     floor.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
+    floor.renderOrder = 41;      // (after the houses that stand on it)
     this.center = { x: floor.position.x, z: floor.position.z };
     this.scene.add(floor);
   }
@@ -431,7 +467,9 @@ export class CityWorld {
       vertexShader: STREET_VS, fragmentShader: STREET_FS, fog: true, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }));
+    neon(this.streetMat);
     const m = new THREE.Mesh(g, this.streetMat);
+    m.renderOrder = 40;
     m.frustumCulled = false;
     this.scene.add(m);
   }
@@ -442,6 +480,9 @@ export class CityWorld {
   buildCity() {
     const { towers, boards, blades, beacons } = cityLayout(this.level, this.rnd);
     const r = this.rnd;
+    // machines and masts on the roofs one looks down on from the way
+    const C0 = this.course;
+    towers.push(...roofUnits(towers, rng(99), (t) => t.h + (t.base || 0) < 130 && Math.abs(C0.project(t.x, t.z).d) < 75, (t) => [t.d, t.w]));
 
     this.cityMat = this.timedMat(new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uBeat: { value: 0 }, uHor: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() } }]),
@@ -452,6 +493,7 @@ export class CityWorld {
     this.farMat.fog = false;
     this.farMat.uniforms.uHor.value = this.cityMat.uniforms.uHor.value;
     this.farMat.uniforms.uFogC.value = this.cityMat.uniforms.uFogC.value;
+    neon(this.cityMat); neon(this.farMat);
     this.timed.push(this.farMat);
     // the near buildings in squares of 240 m, each its own batch: only those
     // in view are drawn (round the long route there are some 13 000 of them)
@@ -464,6 +506,10 @@ export class CityWorld {
       cells.get(k).push(t);
     }
     batches.push(...cells.values());
+    // (the first row along the way first: it hides most of what stands behind it)
+    const off = new Map(), offOf = (t) => { if (!off.has(t)) off.set(t, Math.abs(C0.project(t.x, t.z).d)); return off.get(t); };
+    for (const list of cells.values()) list.sort((a, b) => offOf(a) - offOf(b));
+    this.batches = [];
     for (const list of batches) {
       const far = list[0] && list[0].far ? 1 : 0;
       const N = list.length;
@@ -487,6 +533,7 @@ export class CityWorld {
       geo.setAttribute('aB', new THREE.InstancedBufferAttribute(aB, 4));
       mesh.computeBoundingSphere();
       mesh.frustumCulled = !far;
+      if (!far) this.batches.push(mesh); else mesh.renderOrder = 30;
       this.scene.add(mesh);
     }
 
@@ -547,6 +594,7 @@ export class CityWorld {
       },
       vertexShader: TOWER_VS, fragmentShader: TOWER_FS,
     }));
+    neon(this.towerMat);
     const geo = new THREE.BoxGeometry(T.a * 2, T.top, T.a * 2, 1, 32, 1);
     const m = new THREE.Mesh(geo, this.towerMat);
     m.position.set(T.x, T.top / 2, T.z);
@@ -618,6 +666,7 @@ export class CityWorld {
         stateAttr.setUsage(THREE.DynamicDrawUsage);
         this.dynGroups.push({ mesh, list, state, stateAttr });
       }
+      mesh.renderOrder = -5;          // (nearest to the eye: before the city)
       this.scene.add(mesh);
     }
   }
@@ -970,6 +1019,7 @@ export class CityWorld {
     const k = b === a ? 0 : smoothK(CITY_ZONES[i + 1].s0 - 14, CITY_ZONES[i + 1].s0 + 14, s);
     for (const key of ['fog', 'zen', 'mid', 'hor', 'neon']) A[key].copy(a[key]).lerp(b[key], k);
     this.fog.color.copy(A.fog);
+    neonAir(A);
     this.fog.density = 0.0052;
     const su = this.skyMat.uniforms;
     su.uZen.value.copy(A.zen); su.uMid.value.copy(A.mid); su.uHor.value.copy(A.hor); su.uFog.value.copy(A.fog);
@@ -1006,6 +1056,12 @@ export class CityWorld {
     this.applyAir(this.hs);
     if (focus) this.heroLight.position.set(focus.x, focus.y + 2.6, focus.z);
 
+    // the blocks of houses from the nearest to the furthest (looked at now and then)
+    if ((this.orderT = (this.orderT || 0) - dt) <= 0) {
+      this.orderT = 0.4;
+      const c = camera.position;
+      for (const m of this.batches) { const q = m.boundingSphere.center; m.renderOrder = Math.min(29, Math.hypot(q.x - c.x, q.z - c.z) / 60); }
+    }
     for (const b of this.beams) b.m.rotation.set(0.3 + Math.sin(t * 0.21 + b.ph) * 0.16, b.a + Math.sin(t * 0.13 + b.ph) * 0.9, 0, 'YXZ');
     this.updateTraffic(dt, t);
 

@@ -306,7 +306,7 @@ const world = JUNGLE ? new JungleWorld(scene, level, renderer, { quality: worldQ
   : RIVER ? new RiverWorld(scene, level, renderer, { quality: worldQ })
   : CITY ? (WORLD === 'neon' ? new CityWorld(scene, level, renderer, { quality: worldQ }) : new RealCityWorld(scene, level, renderer, { quality: worldQ }))
     : WORLD === 'real' ? new RealWorld(scene, level, renderer, { quality: worldQ })
-      : new World(scene, level);
+      : new World(scene, level, renderer, { quality: worldQ });
 world.postFX = !!composer;
 const realShadows = WORLD === 'real' && !SKY && worldQ !== 'low';   // (the sky: cloud shadows only)
 // the heroes' cloth, leather, skin and fur (heroes/paint.js); lighter on the low levels

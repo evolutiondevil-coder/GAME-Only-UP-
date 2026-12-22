@@ -9,6 +9,7 @@
 // and the bloom on High turns the sparkle into flicker.
 import * as THREE from 'three';
 import { SPIRE_H, TY } from './level.js';
+import { GLSL_ENV, GLSL_ROOM, SKY_FS, neon, neonAir, neonSetup, planetDir, roofUnits } from './neon.js';
 
 // the platforms are drawn in chunks this tall (m), and only those within the
 // draw distance (m) of the camera's height
@@ -102,6 +103,8 @@ varying vec3 vW;
 varying vec3 vCol;
 varying vec4 vState;
 ${GLSL_AA}
+${GLSL_HASH}
+${GLSL_ENV}
 
 float edgeDist() {
   if (uCyl > 0.5) {
@@ -124,18 +127,38 @@ void main() {
   float pat = vState.y;
   vec3 neon = vCol;
 
-  // body: dark tinted glass and metal; the walkable top is lighter, the sides
-  // pick up a faint gradient of the edge colour, grazing angles reflect the sky
-  vec3 body = mix(vec3(0.030, 0.026, 0.065), vec3(0.075, 0.068, 0.13) + neon * 0.05, topFace);
-  body += neon * 0.06 * side * (vLocal.y + 0.5);
-  float rim = clamp(1.0 - ndv, 0.0, 1.0); rim *= rim;
-  body += vec3(0.30, 0.12, 0.45) * rim * rim * 0.3;
+  // the deck: plates of dark metal, each a little different, brushed, seams
+  // between them; the sides ribbed; under it the lights that hold it up
+  vec3 q3 = vLocal * vScale;
+  float botFace = smoothstep(0.55, 0.85, -n.y);
+  // (smoothed edges are worked out a hair outside the face, where a distance to
+  // the edge is below nought and a glow would blow up into a spark)
+  float e = max(edgeDist(), 0.0);
+  vec2 pq = q3.xz / 1.25 + vState.w;
+  float seam = aaGrid(pq, 0.045), tone = hash12(floor(pq) + floor(vState.w * 64.0));
+  float brush = 0.5;
+  #ifndef LITE
+  brush = texture2D(tCl, (tone > 0.5 ? q3.xz : q3.zx) * vec2(0.42, 0.05) + tone).b;
+  #endif
+  vec3 deck = mix(vec3(0.016, 0.015, 0.032), vec3(0.052, 0.048, 0.088), tone * 0.45 + brush * 0.6) * (1.0 - 0.6 * seam);
+  float gapL = aaLine(e - 0.115, 0.022);                      // a groove inside the lit edge
+  deck *= 1.0 - 0.75 * gapL;
+  float ribX = (abs(n.x) > abs(n.z) ? q3.z : q3.x) / 0.42;
+  if (uCyl > 0.5) ribX = atan(vLocal.z, vLocal.x) * vScale.x * 0.5 / 0.42;
+  float rib = 1.0 - smoothstep(0.1, 0.42, abs(fract(ribX) - 0.5));
+  vec3 wall = mix(vec3(0.010, 0.009, 0.022), vec3(0.036, 0.033, 0.062), mix(rib, 0.4, clamp(fwidth(ribX), 0.0, 1.0)));
+  wall += neon * 0.075 * (vLocal.y + 0.5);
+  vec3 body = mix(wall, deck, topFace);
+  // what the metal mirrors: more of it the flatter the eye looks along it
+  vec3 rn = normalize(n + vec3(brush - 0.5, 0.0, tone - 0.5) * 0.1 * topFace);
+  float fres = 1.0 - clamp(dot(rn, V), 0.0, 1.0); fres = fres * fres * fres;
+  body += cityGlow(reflect(-V, rn)) * (0.05 + 0.62 * fres) * (1.0 - 0.7 * seam * topFace) * (1.0 - botFace);
 
-  float e = edgeDist();
   float core = aaLine(e, 0.05 + uContrast * 0.03);
-  float glow = exp(-e * 7.0) * 0.24;
+  float hot = aaLine(e, 0.018 + uContrast * 0.012);           // the white heart of the tube
+  float glow = exp(-e * 7.0) * 0.24 + exp(-e * 2.2) * 0.055;
   float inset = aaLine(e - 0.26, 0.018) * topFace;
-  float tiles = aaGrid(vW.xz, 0.035) * topFace;
+  float tiles = seam * topFace * 0.5;
   float extra = 0.0;
   float intensity = 1.0;
 
@@ -150,17 +173,23 @@ void main() {
     vec2 q = vW.xz * 1.7;
     float crack = abs(sin(q.x * 2.1 + sin(q.y * 1.3) * 2.0) * sin(q.y * 1.7 + sin(q.x * 1.1)));
     extra = topFace * aaLine(crack, 0.035) * 0.5;
+    hot *= core;
     intensity = 1.0 + vState.z * (0.45 + 0.25 * sin(uTime * 9.0));
   } else if (pat > 2.5 && pat < 3.5) {    // blink: moving stripes, a soft pulse before vanishing
     float s = (vW.x - vW.z) * 1.2 + uTime * 0.6;
     extra = topFace * aaLineFw(rep(s), 0.1, fwidth(s)) * 0.35;
     if (vState.z > 0.5) intensity = 0.7 + 0.3 * (0.5 + 0.5 * cos(uTime * 9.0));
   } else if (pat > 3.5 && pat < 4.5) {    // checkpoint: slow rings
-    float x = length(vLocal.xz) * vScale.x * 0.8 - uTime * 0.5;
-    extra = topFace * aaLineFw(rep(x), 0.06, fwidth(x)) * 0.6;
+    // and a dial round them: ticks, and three arcs that turn
+    float rr = length(vLocal.xz) * vScale.x, x = rr * 0.8 - uTime * 0.5, R = vScale.x * 0.5;
+    extra = topFace * aaLineFw(rep(x), 0.06, fwidth(x)) * 0.42 * smoothstep(R * 0.2, R * 0.3, rr) * (1.0 - smoothstep(R * 0.66, R * 0.7, rr));
+    float an = atan(vLocal.z, vLocal.x) / 6.2831853, da = length(fwidth(q3.xz)) / max(rr, 0.1) / 6.2831853;
+    extra += topFace * aaLineFw(rep(an * 48.0), 0.09, da * 48.0) * aaLine(rr - R * 0.83, R * 0.035) * 0.8;
+    float arcs = smoothstep(0.42, 0.45, abs(fract(an * 3.0 + uTime * 0.05) - 0.5) * 1.6 + 0.02);
+    extra += topFace * aaLine(rr - R * 0.74, 0.06) * (1.0 - arcs) * 0.9;
     intensity = 1.15;
   } else if (pat > 4.5 && pat < 5.5) {    // plain
-    core = 0.0; glow *= 0.3; inset = 0.0;
+    core = 0.0; hot = 0.0; glow *= 0.3; inset = 0.0;
   } else if (pat > 5.5 && pat < 6.5) {    // spinning disc: spokes show the turn
     float a = atan(vLocal.z, vLocal.x + 1e-5) * 6.0 / 6.2831853;
     float fa = length(fwidth(vLocal.xz)) / max(length(vLocal.xz), 0.02) * 6.0 / 6.2831853;
@@ -187,7 +216,12 @@ void main() {
     if (vState.z > 0.5) intensity *= 0.55 + 0.45 * (0.5 + 0.5 * cos(uTime * 16.0));
   }
 
-  vec3 col = body + neon * (core * 1.4 + glow + inset * 0.6 + tiles * 0.1 + extra) * intensity;
+  // underneath: a lit frame and a slow pulse running out of the middle
+  if (botFace > 0.01) {
+    float m = uCyl > 0.5 ? length(q3.xz) : max(abs(q3.x), abs(q3.z)), px = m * 1.1 - uTime * 0.7;
+    extra += botFace * (aaLine(e - 0.42, 0.06) * 0.8 + aaLineFw(rep(px), 0.05, fwidth(px)) * 0.22 + 0.07 + 0.25 * exp(-m * 1.4));
+  }
+  vec3 col = body + neon * (core * 1.3 + glow + inset * 0.6 + tiles * 0.05 + extra) * intensity + vec3(0.75) * hot * intensity;
   gl_FragColor = vec4(min(col, vec3(3.0)), vState.x);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -196,7 +230,7 @@ void main() {
 `;
 
 export function platformMaterial(cyl, transparent) {
-  return new THREE.ShaderMaterial({
+  return neon(new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       { uTime: { value: 0 }, uBeat: { value: 0 }, uCyl: { value: cyl ? 1 : 0 }, uContrast: { value: 0 } },
@@ -205,7 +239,7 @@ export function platformMaterial(cyl, transparent) {
     fragmentShader: PLATFORM_FS,
     fog: true,
     transparent,
-  });
+  }));
 }
 
 // ------------------------------------------------------------------ sky
@@ -216,42 +250,7 @@ void main() {
   vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   gl_Position = p.xyww;
 }`;
-export const SKY_FS = /* glsl */`
-uniform float uTime;
-uniform vec3 uSunDir, uZen, uMid, uHor, uFog;
-varying vec3 vDir;
-${GLSL_HASH}
-void main() {
-  vec3 d = normalize(vDir);
-  float h = d.y;
-  vec3 col = mix(uMid, uZen, smoothstep(0.02, 0.7, h));
-  col = mix(uHor, col, smoothstep(-0.03, 0.3, h));
-  // slow nebula bands
-  vec2 q = vec2(atan(d.z, d.x) * 1.4, h * 3.0);
-  float n = fbm2(q * 1.6 + vec2(uTime * 0.003, 0.0));
-  float band = smoothstep(0.48, 0.85, n) * smoothstep(0.06, 0.32, h) * (1.0 - smoothstep(0.55, 0.95, h));
-  col += mix(vec3(0.32, 0.05, 0.42), vec3(0.05, 0.22, 0.42), fbm2(q * 0.7 + 3.1)) * band * 0.5;
-  // the synthwave sun: a disc with gaps that widen towards its bottom
-  vec3 sd3 = normalize(uSunDir);
-  float sd = dot(d, sd3);
-  float ang = acos(clamp(sd, -1.0, 1.0));
-  float R = 0.085;
-  float fa = fwidth(ang);
-  float disc = 1.0 - smoothstep(R - fa, R + fa, ang);
-  float yy = (h - sd3.y) / R;
-  float sc = yy * 7.0;
-  float gw = (1.0 - smoothstep(-0.9, 0.1, yy)) * 0.42;
-  float gap = (1.0 - smoothstep(gw - fwidth(sc), gw + fwidth(sc), abs(fract(sc) - 0.5) * 2.0 * 0.5)) * smoothstep(0.0, 0.04, gw);
-  disc *= 1.0 - gap;
-  vec3 sunCol = mix(vec3(1.0, 0.18, 0.55), vec3(1.0, 0.86, 0.32), smoothstep(-0.9, 0.7, yy));
-  col += sunCol * disc * 1.5;
-  col += vec3(1.0, 0.25, 0.55) * (pow(max(sd, 0.0), 40.0) * 0.45 + pow(max(sd, 0.0), 6.0) * 0.08);
-  // a glowing band along the horizon, the ground below fades into the fog
-  col += uHor * exp(-abs(h) * 16.0) * 0.45;
-  col = mix(col, uFog, 1.0 - smoothstep(-0.08, -0.005, h));
-  gl_FragColor = vec4(col, 1.0);
-  #include <colorspace_fragment>
-}`;
+export { SKY_FS };
 
 // ------------------------------------------------------------------ ground
 const GROUND_VS = /* glsl */`
@@ -265,6 +264,30 @@ void main() {
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
+// what rain leaves behind, and the traffic of the streets
+export const GLSL_WET = /* glsl */`
+vec3 wet(vec3 col, vec3 w, float k) {
+  vec3 V = normalize(cameraPosition - w);
+  vec3 n = vec3(0.0, 1.0, 0.0); float pud = 0.5;
+  #ifndef LITE
+  float dist = length(cameraPosition - w);
+  pud = smoothstep(0.42, 0.62, texture2D(tCl, w.xz * 0.011).a * 0.6 + texture2D(tCl, w.zx * 0.043).g * 0.45);
+  vec2 rp = texture2D(tWa, w.xz * 0.09).xy - 0.5;
+  n = normalize(vec3(rp.x, 1.0, rp.y) * vec3(mix(0.35, 0.07, pud) / (1.0 + dist * 0.01), 1.0, mix(0.35, 0.07, pud) / (1.0 + dist * 0.01)));
+  #endif
+  float f = 1.0 - clamp(dot(n, V), 0.0, 1.0); f = f * f; f *= f;
+  return col * (1.0 - 0.45 * pud * k) + cityGlow(reflect(-V, n)) * (0.05 + 0.75 * f + 0.16 * pud) * k;
+}
+// across: the place over the street, along: down it, cell: which street, on: where it is a street
+vec3 cars(float across, float along, float cell, float on) {
+  float c0 = floor(cell + 0.5), d = across - c0 * 34.0, dir = d > 0.0 ? 1.0 : -1.0;
+  float sp = 8.0 + 7.0 * hash12(vec2(c0, dir)), k = (along + dir * uTime * sp) / 21.0 + hash12(vec2(c0 * 3.1, dir)) * 7.0;
+  float id = floor(k), f = dir > 0.0 ? fract(k) : 1.0 - fract(k);
+  float body = smoothstep(0.0, 0.05, f) * exp(-f * 9.0) * step(0.45, hash12(vec2(id, c0 + dir * 9.0)));
+  float lane = 1.0 - smoothstep(0.7, 1.5, abs(abs(d) - 2.4));
+  return (dir > 0.0 ? vec3(1.0, 0.9, 0.75) : vec3(1.0, 0.16, 0.12)) * body * lane * on * 1.6;
+}
+`;
 const GROUND_FS = /* glsl */`
 uniform float uTime;
 uniform vec3 uHor, uNeon;
@@ -272,6 +295,9 @@ uniform vec3 uHor, uNeon;
 #include <fog_pars_fragment>
 varying vec3 vW;
 ${GLSL_AA}
+${GLSL_HASH}
+${GLSL_ENV}
+${GLSL_WET}
 void main() {
   vec2 p = vW.xz;
   float r = length(p);
@@ -288,6 +314,9 @@ void main() {
   // blocks: fine tiles
   float tiles = aaGrid(p / 4.0, 0.03) * (1.0 - street);
   col += vec3(0.25, 0.85, 1.0) * lanes * 0.35 + vec3(0.8, 0.2, 0.9) * kerb * 0.35 + vec3(0.35, 0.15, 0.6) * tiles * 0.16;
+  // cars in the streets: white one way, red the other
+  float inX = 1.0 - smoothstep(4.6, 5.0, bd.x), inY = 1.0 - smoothstep(4.6, 5.0, bd.y);
+  col += cars(p.x, p.y, bq.x, inX * (1.0 - inY)) + cars(p.y, p.x, bq.y, inY * (1.0 - inX));
   // the plaza round the tower: rings that slowly travel outwards
   float plaza = 1.0 - smoothstep(43.0, 44.0, r);
   float ringsX = r / 4.0 - uTime * 0.25;
@@ -296,10 +325,8 @@ void main() {
   col = mix(col, vec3(0.02, 0.012, 0.04), plaza * 0.6);
   col += uNeon * (rings * 0.35 + rim * 1.1) + uNeon * plaza * aaGrid(p / 2.0, 0.025) * 0.12;
   col += uNeon * exp(-max(r - 3.2, 0.0) * 0.12) * 0.25;   // light spilling from the spire
-  // a wet sheen: grazing angles reflect the glowing horizon
-  vec3 V = normalize(cameraPosition - vW);
-  float gr = clamp(1.0 - V.y, 0.0, 1.0); gr = gr * gr * gr;
-  col += uHor * gr * gr * 0.32;
+  // after the rain: the city stands on its head in the puddles
+  col = wet(col, vW, 1.0);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -310,7 +337,7 @@ export const BUILD_VS = /* glsl */`
 #include <common>
 #include <fog_pars_vertex>
 attribute vec4 aB;       // x seed, y style, z lit fraction, w haze (far ring)
-varying vec3 vLocal, vScale, vW, vTint, vLN;
+varying vec3 vLocal, vScale, vW, vTint, vLN, vRay;
 varying vec4 vB;
 void main() {
   mat4 im = instanceMatrix;
@@ -319,6 +346,8 @@ void main() {
   vec4 wp = modelMatrix * im * vec4(position, 1.0);
   vW = wp.xyz;
   vTint = instanceColor; vB = aB;
+  vec3 ray = wp.xyz - cameraPosition;                    // the eye's ray in the frame of the building (m)
+  vRay = vec3(dot(im[0].xyz, ray) / sc.x, dot(im[1].xyz, ray) / sc.y, dot(im[2].xyz, ray) / sc.z);
   vec4 mvPosition = viewMatrix * wp;
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -329,76 +358,163 @@ uniform float uBeat;
 uniform vec3 uHor, uFogC;
 #include <common>
 #include <fog_pars_fragment>
-varying vec3 vLocal, vScale, vW, vTint, vLN;
+varying vec3 vLocal, vScale, vW, vTint, vLN, vRay;
 varying vec4 vB;
 ${GLSL_AA}
 ${GLSL_HASH}
+${GLSL_ENV}
+${GLSL_ROOM}
 void main() {
+  #ifdef USE_FOG
+  { float fd = fogDensity * vFogDepth;            // (lost in the haze: nothing to work out)
+    if (fd * fd > 4.2) { gl_FragColor = vec4(fogColor, 1.0); return; } }
+  #endif
   // per building values come in as varyings, which can wobble a hair from pixel
   // to pixel; snapped, the window hash cannot flicker between lit and dark
   float seed = floor(vB.x * 1024.0 + 0.5) / 1024.0, style = vB.y, litF = floor(vB.z * 1024.0 + 0.5) / 1024.0;
-  vec3 col = vec3(0.018, 0.016, 0.038);
+  vec3 base = mix(vec3(0.013, 0.011, 0.028), vec3(0.024, 0.024, 0.041), fract(seed * 7.31));
+  vec3 col = base;
+  vec3 ray = normalize(vRay);
+  vec3 m = vLocal * vScale;
   if (vLN.y > 0.5) {
-    // roof: dark, a neon trim round the edge (a roof on the route: brighter,
-    // with tiles, so it reads as a place to land)
+    // roof: wet felt with seams and puddles, a neon trim round the edge (a roof
+    // on the route: a deck of plates, so it reads as a place to land)
     vec2 ed = (0.5 - abs(vLocal.xz)) * vScale.xz;
-    float walk = step(1.5, vB.w);
-    col += vTint * aaLine(min(ed.x, ed.y), 0.12 + walk * 0.06) * (0.9 + walk * 0.7);
-    col += walk * (vec3(0.05, 0.045, 0.09) + vTint * (aaGrid(vW.xz / 1.5, 0.03) * 0.09 + aaLine(min(ed.x, ed.y) - 0.45, 0.025) * 0.35));
+    float walk = step(1.5, vB.w), em = max(min(ed.x, ed.y), 0.0);
+    vec4 st = texture2D(tCl, m.xz * 0.045 + seed);
+    if (style > 3.5) {                       // the fan on a machine
+      vec2 fq = m.xz / max(0.6, min(vScale.x, vScale.z)) * 2.4; float fr = length(fq), fa = atan(fq.y, fq.x);
+      float blades = smoothstep(0.2, 0.5, abs(sin(fa * 2.5 + uTime * 5.0))) * step(fr, 0.85) * step(0.16, fr);
+      col = vec3(0.075, 0.072, 0.098) * (0.7 + 0.6 * st.g) * (1.0 - 0.75 * step(fr, 0.92) + 0.45 * blades);
+    } else {
+      float seam = walk > 0.5 ? aaGrid(m.xz / 1.5, 0.03) : aaGrid(m.xz / vec2(3.4, 40.0), 0.02);
+      float pud = smoothstep(0.5, 0.66, st.a * 0.55 + st.g * 0.5);
+      col = mix(vec3(0.016, 0.014, 0.028), vec3(0.036, 0.034, 0.056), st.g) * (1.0 - 0.45 * seam);
+      if (walk > 0.5) {
+        float tone = hash12(floor(m.xz / 1.5) + seed * 91.0);
+        col = mix(vec3(0.022, 0.020, 0.040), vec3(0.058, 0.054, 0.092), tone * 0.6 + st.b * 0.5) * (1.0 - 0.55 * seam);
+        float hz = (m.x + m.z) * 1.1;       // the edge to jump from: a striped border
+        float band = smoothstep(0.62, 0.66, em) * (1.0 - smoothstep(1.04, 1.08, em));
+        col = mix(col, mix(vec3(0.012, 0.010, 0.022), vTint * 0.42, smoothstep(0.0, clamp(fwidth(hz), 0.02, 0.5), abs(fract(hz) - 0.5) - 0.25)), band * 0.75);
+      }
+      float f = 1.0 - clamp(-ray.y, 0.0, 1.0); f *= f; f *= f;
+      col += cityGlow(vec3(ray.x + (st.g - 0.5) * 0.12, -ray.y, ray.z)) * (0.04 + 0.6 * f + 0.14 * pud);
+      col += vTint * aaLine(em, 0.12 + walk * 0.06) * (0.9 + walk * 0.7) + vec3(0.6) * aaLine(em, 0.05) * walk;
+      col += vTint * exp(-em * 0.8) * (0.05 + 0.06 * walk);
+      col += walk * vTint * aaLine(em - 0.45, 0.025) * 0.5;
+    }
   } else if (vLN.y > -0.5) {
     bool alongX = abs(vLN.z) > 0.5;
-    float u = (alongX ? vLocal.x * vScale.x : vLocal.z * vScale.z);
+    float u = alongX ? m.x : m.z;
     float face = alongX ? (vLN.z > 0.0 ? 1.0 : 2.0) : (vLN.x > 0.0 ? 3.0 : 4.0);
     float halfW = (alongX ? vScale.x : vScale.z) * 0.5;
-    float v = (vLocal.y + 0.5) * vScale.y;            // metres above the base
-    float top = vScale.y - v;
-    vec3 warm = vec3(1.0, 0.74, 0.45), cool = vTint * 1.3 + 0.15;
-    float light = 0.0; vec3 lc = warm;
-    if (style < 0.5) {
-      // windows: one per 2.4 m x 3.4 m cell, some lit; far away the grid melts into its average
-      vec2 cu = vec2((u + halfW) / 2.4, v / 3.4);
-      vec2 fw = fwidth(cu);
-      vec2 f = fract(cu);
-      vec2 lo = vec2(0.2, 0.28), hi = vec2(0.8, 0.74);
-      vec2 m = smoothstep(lo - fw, lo + fw, f) * (1.0 - smoothstep(hi - fw, hi + fw, f));
-      vec2 id = floor(cu) + vec2(face * 37.0, seed * 113.0);
-      float lit = step(1.0 - litF, hash12(id));
-      float tone = step(0.62, hash12(id * 1.7 + 3.0));
-      float lod = smoothstep(0.13, 0.4, max(fw.x, fw.y));
-      light = mix(m.x * m.y * lit, litF * 0.27, lod) * (0.6 + 0.4 * hash12(id + 9.0));
-      lc = mix(mix(warm, cool, tone), mix(warm, cool, 0.38), lod);
-    } else if (style < 1.5) {
-      // vertical light strips with slow pulses running up
-      float x = (u + halfW) / 3.0;
-      float s = aaLineFw(rep(x), 0.06, fwidth(x));
-      float pw = clamp(0.5 + 0.5 * sin(v * 0.12 - uTime * 1.5 + floor(x) * 1.3 + seed * 20.0), 0.0, 1.0); pw *= pw;
-      float pulse = 0.35 + 0.65 * pw * pw;
-      light = s * pulse * 1.2; lc = cool;
-    } else if (style < 2.5) {
-      // office floors: a lit band on every floor
-      float y = v / 3.4;
-      float b = aaLineFw(rep(y), 0.16, fwidth(y)) * step(0.3, hash12(vec2(floor(y), seed * 71.0 + face)));
-      light = b * 0.55 * litF * 1.6; lc = mix(warm, cool, 0.5);
+    float v = max(vLocal.y + 0.5, 0.0) * vScale.y;    // metres above the base
+    float top = max(vScale.y - v, 0.0);
+    // the eye's way seen from this face: across, up, into the house
+    vec3 rd = alongX ? vec3(ray.x, ray.y, -sign(vLN.z) * ray.z) : vec3(ray.z, ray.y, -sign(vLN.x) * ray.x);
+    rd.z = max(rd.z, 0.001);
+    if (style > 3.5) {
+      // a machine or a mast on a roof: louvres in sheet metal
+      float lo = v / 0.22;
+      col = vec3(0.055, 0.052, 0.075) * (0.55 + 0.55 * mix(smoothstep(0.1, 0.8, fract(lo)), 0.5, clamp(fwidth(lo), 0.0, 1.0)));
+      col += cityGlow(vec3(rd.x, rd.y, -rd.z)) * 0.07 + vTint * 0.03;
     } else {
+    vec3 cool = vTint * 1.1 + 0.18, warm = mix(vec3(1.0, 0.62, 0.30), vec3(1.0, 0.82, 0.58), fract(seed * 3.7));
+    // the cells of the front: windows (0), a glass wall with strips of light (1), ribbons of offices (2), the club (3)
+    vec2 cs = style < 0.5 ? vec2(2.4, 3.4) : style < 1.5 ? vec2(3.0, 3.4) : style < 2.5 ? vec2(4.8, 3.4) : vec2(5.0, 5.0);
+    vec4 op = style < 0.5 ? vec4(0.17, 0.24, 0.83, 0.80) : style < 1.5 ? vec4(0.10, 0.07, 0.90, 0.95) : style < 2.5 ? vec4(0.012, 0.28, 0.988, 0.86) : vec4(0.04, 0.05, 0.96, 0.95);
+    vec2 cu = vec2((u + halfW) / cs.x, v / cs.y), fw = fwidth(cu), f = fract(cu);
+    float px = max(fw.x, fw.y), lod = smoothstep(0.13, 0.4, px);
+    vec2 om = smoothstep(op.xy - fw, op.xy + fw, f) * (1.0 - smoothstep(op.zw - fw, op.zw + fw, f));
+    float glass = mix(om.x * om.y, (op.z - op.x) * (op.w - op.y), lod);
+    vec2 id = floor(cu) + vec2(face * 37.0, floor(seed * 113.0));
+    float p = style < 0.5 ? litF : style < 1.5 ? litF * 0.3 : style < 2.5 ? litF * 1.15 : 0.12;
+    float hl = hash12(id), h2 = hash12(id * 1.7 + 3.0), h3 = hash12(id + 9.0);
+    if (style > 1.5 && style < 2.5) hl = mix(hash12(vec2(id.y, seed * 71.0 + face)), hl, 0.4);   // (whole floors work late)
+    float lit = step(1.0 - p, hl), bri = 0.5 + 0.5 * h3;
+    vec3 lamp = mix(mix(warm, vec3(1.0, 0.86, 0.68), h3 * 0.6), cool, step(style > 0.5 ? 0.3 : 0.66, h2));
+    vec3 inside = lamp * 0.52;
+    float nearK = 0.0;
+    #ifdef LITE
+    inside *= 0.62 + 0.7 * clamp((f.y - op.y) / (op.w - op.y), 0.0, 1.0) * (1.0 - lod) + 0.35 * lod;   // (the lamp is under the ceiling)
+    #else
+    // near by one sees into the rooms
+    nearK = 1.0 - smoothstep(0.035, 0.11, px);
+    if (nearK > 0.0 && lit > 0.5) {
+      vec2 pc = f * cs;
+      vec3 rm = room(pc, cs, rd, id, lamp);
+      // blinds, some way down; frames
+      float down = op.w - (op.w - op.y) * h2 * h2 * 0.85, bl = step(down, f.y) * step(0.35, h3);
+      float slat = 0.72 + 0.28 * mix(smoothstep(0.1, 0.6, fract(pc.y * 9.0)), 0.6, clamp(fw.y * cs.y * 9.0, 0.0, 1.0));
+      rm = mix(rm, lamp * 0.34 * slat, bl);
+      float bar = max(aaLine((f.x - 0.5) * cs.x, 0.035), aaLine((f.y - mix(op.y, op.w, 0.68)) * cs.y, 0.03));
+      if (style > 1.5 && style < 2.5) bar = aaLineFw(rep(f.x * 3.0) * 1.6, 0.03, fw.x * 4.8);
+      rm *= 1.0 - 0.85 * bar;
+      rm *= 0.55 + 0.45 * smoothstep(0.0, 0.10, op.w - f.y);        // (the lintel's shadow)
+      inside = mix(inside, rm, nearK);
+    }
+    #endif
+    vec3 win = mix(inside * lit * bri, mix(warm, cool, 0.38) * p * 0.4, lod);
+    // the glass mirrors the city, the flatter the look the more
+    float fr = 1.0 - clamp(rd.z, 0.0, 1.0); fr *= fr; fr *= fr;
+    float ax = face < 1.5 ? -1.0 : face < 2.5 ? 1.0 : 0.6;
+    vec3 mr = vec3(rd.x * ax + 0.3 * face, rd.y, -rd.z), mir = px < 0.16 ? cityGlow(mr) : cityDim(mr);
+    vec3 gl = vec3(0.007, 0.008, 0.017) + win + mir * (0.065 + 0.85 * fr) * (1.0 - 0.5 * lit * (1.0 - lod));
+
+    // the wall: plates with seams, stained by the rain, lit by its own neon
+    float stain = 0.55;
+    #ifndef LITE
+    if (px < 0.3) stain = texture2D(tCl, vec2(u * 0.05 + seed, v * 0.017)).b;
+    #endif
+    float floors = aaLineFw(rep(cu.y), 0.022, fw.y) , piers = aaLineFw(rep(cu.x), 0.02, fw.x);
+    vec3 wall = base * (0.65 + 1.0 * stain) * (1.0 - 0.6 * max(floors, piers)) + base * 1.6 * aaLineFw(rep(cu.y) - 0.05, 0.016, fw.y);
+    wall += mir * (0.018 + 0.12 * fr);
+    col = mix(wall, gl, glass);
+
+    if (style > 0.5 && style < 1.5) {
+      // strips of light up the front with slow pulses in them; they colour the glass beside
+      float x = cu.x, s = aaLineFw(rep(x), 0.055, fw.x);
+      float pw = clamp(0.5 + 0.5 * sin(v * 0.12 - uTime * 1.5 + floor(x + 0.5) * 1.3 + seed * 20.0), 0.0, 1.0); pw *= pw;
+      float pulse = 0.35 + 0.65 * pw * pw;
+      col += (cool * s * 1.1 + vec3(0.5) * aaLineFw(rep(x), 0.018, fw.x) + vTint * exp(-rep(x) * 9.0) * 0.16) * pulse;
+    } else if (style > 2.5) {
       // the club district: chevrons of light that flash on the beat
       float flash = exp(-fract(uBeat) * 4.0);
-      float y = v / 5.0 - abs(u) * 0.35 / 5.0;
-      float band = aaLineFw(rep(y), 0.09, fwidth(y));
-      float row = floor(y);
-      float on = step(0.45, hash12(vec2(row, seed * 31.0 + face + floor(uBeat * 0.25))));
-      light = band * (0.25 + 1.1 * flash * on);
-      lc = cool;
+      float y = v / 5.0 - abs(u) * 0.35 / 5.0, row = floor(y);
+      float on = step(0.45, hash12(vec2(row, seed * 31.0 + face + floor(uBeat * 0.25)))), pw = 0.25 + 1.1 * flash * on;
+      col += (cool * aaLineFw(rep(y), 0.09, fwidth(y)) + vTint * exp(-rep(y) * 8.0) * 0.14) * pw;
     }
-    col += lc * light;
-    // neon at the roofline and up the corners
-    col += vTint * (aaLine(top - 0.45, 0.16) * 1.3 + aaLine(halfW - abs(u), 0.07) * 0.35);
+    // shops at the foot: lit rooms behind panes, a sign of neon over each
+    if (v < 5.4 && vW.y < 6.0) {
+      vec2 sq = vec2((u + halfW) / 4.6, v); float sid = floor(sq.x) + face * 17.0, sh = hash12(vec2(sid, seed * 57.0)), sfw = fwidth(sq.x), sf = fract(sq.x);
+      vec3 sc = sh < 0.35 ? vec3(0.2, 0.85, 1.0) : sh < 0.6 ? vec3(1.0, 0.25, 0.75) : sh < 0.8 ? vec3(1.0, 0.62, 0.3) : vec3(0.55, 0.35, 1.0);
+      float on = step(0.22, hash12(vec2(sid, 7.0 + seed * 31.0)));
+      float open = smoothstep(0.06, 0.06 + sfw, sf) * (1.0 - smoothstep(0.94 - sfw, 0.94, sf)) * smoothstep(0.4, 0.5, v) * (1.0 - smoothstep(3.2, 3.3, v));
+      vec3 rm = mix(vec3(1.0, 0.8, 0.6), sc, 0.35) * 0.32;
+      #ifndef LITE
+      rm = mix(rm, room(vec2(sf * 4.6, v), vec2(4.6, 3.4), rd, vec2(sid, seed * 57.0), mix(vec3(1.0, 0.82, 0.64), sc, 0.4)), 1.0 - smoothstep(0.03, 0.12, sfw));
+      #endif
+      float bar = max(aaLineFw(rep(sf * 3.0) * 1.53, 0.035, sfw * 4.6), aaLine(v - 2.5, 0.04));
+      col = mix(col, rm * (0.12 + 0.75 * on) * (1.0 - 0.8 * bar) + mir * 0.1, open);
+      // the sign: a tube round a word of light
+      vec2 sg = vec2((sf - 0.5) * 4.6, v - 4.15); float w = 0.9 + 0.8 * sh, bx = max(abs(sg.x) - w, abs(sg.y) - 0.42);
+      float word = step(0.38, hash12(vec2(floor(sg.x * 4.5), sid))) * step(abs(sg.x), w - 0.25) * step(abs(sg.y), 0.17) * step(0.16, fract(sg.x * 4.5));
+      float sn = clamp(sfw * 4.6 * 3.0, 0.0, 1.0);
+      col += sc * on * (aaLine(bx, 0.045) * 1.1 + mix(word, 0.45 * step(bx, 0.0), sn) * 0.9 + 0.16 * exp(-max(bx, 0.0) * 2.4));
+    }
+    // neon at the roofline and up the corners, and what it throws on the wall
+    float edU = max(halfW - abs(u), 0.0);   // (never below nought: see the platforms)
+    col += vTint * (aaLine(top - 0.45, 0.16) * 1.2 + aaLine(edU, 0.07) * 0.35) + vec3(0.5) * aaLine(top - 0.45, 0.05);
+    col += vTint * (exp(-abs(top - 0.45) * 0.9) * 0.10 + exp(-edU * 1.1) * 0.035) * (1.0 - 0.5 * glass);
     // light bouncing up from the street
-    col += vTint * 0.05 * exp(-v * 0.08);
+    col += vTint * 0.05 * exp(-v * 0.08) + uHorG * 0.10 * exp(-max(vW.y, 0.0) * 0.045);
+    }
   }
   // the far ring has its own haze, thicker near the ground
-  if (vB.w > 0.5) {
-    float hz = 0.62 + 0.3 * (1.0 - smoothstep(0.0, 220.0, vW.y));
-    col = mix(col, uHor * 0.55 + uFogC * 0.5, hz);
+  if (vB.w > 0.5 && vB.w < 1.5) {
+    float up = vW.y - cameraPosition.y;       // (below the eye they sink into the dark haze, above it they stand before the glow)
+    float hz = 0.52 + 0.38 * (1.0 - smoothstep(-60.0, 170.0, up));
+    col = mix(col, mix(uFogC, uHor * 0.36 + uFogC * 0.55, smoothstep(-90.0, 50.0, up)), hz);
   }
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -528,7 +644,11 @@ const SPIRE_VS = /* glsl */`
 varying vec3 vW;
 varying vec3 vN;
 void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vec4 wp = vec4(position, 1.0);
+  #ifdef USE_INSTANCING
+  wp = instanceMatrix * wp;
+  #endif
+  wp = modelMatrix * wp;
   vW = wp.xyz;
   vN = normalize(mat3(modelMatrix) * normal);
   vec4 mvPosition = viewMatrix * wp;
@@ -543,6 +663,8 @@ uniform vec3 uZ0, uZ1, uZ2, uZ3, uZ4;
 varying vec3 vW;
 varying vec3 vN;
 ${GLSL_AA}
+${GLSL_HASH}
+${GLSL_ENV}
 vec3 zoneCol(float y) {
   vec3 c = mix(uZ0, uZ1, smoothstep(${(TY(42) - 6).toFixed(1)}, ${(TY(42) + 6).toFixed(1)}, y));
   c = mix(c, uZ2, smoothstep(${(TY(86) - 6).toFixed(1)}, ${(TY(86) + 6).toFixed(1)}, y));
@@ -567,10 +689,20 @@ void main() {
   float pulse = pow(clamp(0.5 + 0.5 * sin(y * 0.3 - uTime * 2.6 + lane * 1.9), 0.0, 1.0), 10.0);
   // bright rings every 20 m
   float ring = aaLine(rep(y / 20.0) * 20.0, 0.22);
-  vec3 body = vec3(0.04, 0.035, 0.08) * (0.55 + 0.45 * max(dot(n, normalize(vec3(0.3, 0.6, 0.2))), 0.0));
+  // plates of dark metal, every other pair a screen where data runs down
+  vec2 pid = floor(vec2(pu, pv));
+  float tone = hash12(mod(pid, vec2(16.0, 997.0)) + 3.0);
+  vec3 body = mix(vec3(0.030, 0.027, 0.060), vec3(0.075, 0.068, 0.120), tone) * (1.0 - 0.6 * panels);
+  vec2 dq = vec2(a * 128.0, y * 2.4 + uTime * (0.8 + 2.4 * hash12(vec2(floor(a * 128.0), 5.0))));
+  float scr = step(0.62, hash12(vec2(pid.x, floor(pid.y / 4.0)))), dl = clamp(da * 128.0 + fwidth(y * 2.4), 0.0, 1.0);
+  vec2 df = abs(fract(dq) - 0.5);
+  float bits = step(0.72, hash12(floor(dq))) * step(df.x, 0.36) * step(df.y, 0.3);
+  body += neon * scr * mix(bits, 0.12, smoothstep(0.3, 0.9, dl)) * 0.34 * (1.0 - panels);
+  vec3 rn = normalize(n + vec3(tone - 0.5, 0.0, 0.5 - tone) * 0.08);
+  body += cityGlow(reflect(-V, rn)) * (0.10 + 0.6 * pow(1.0 - clamp(dot(rn, V), 0.0, 1.0), 4.0));
   float fr = clamp(1.0 - abs(dot(n, V)), 0.0, 1.0);
   body += neon * fr * fr * fr * 0.25;
-  vec3 col = body + neon * (panels * 0.1 + ch * (0.16 + 1.3 * pulse) + ring * 1.5);
+  vec3 col = body + neon * (panels * 0.06 + ch * (0.16 + 1.3 * pulse) + exp(-rep(cu) * 9.0) * pulse * 0.16 + ring * 1.4 + exp(-rep(y / 20.0) * 20.0 * 1.2) * 0.14) + vec3(0.6) * ring;
   gl_FragColor = vec4(min(col, vec3(3.0)), 1.0);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -626,7 +758,8 @@ export const rng = (seed) => { let s = seed; return () => (s = (s * 16807) % 214
 export const NEONS = [0xff2bd6, 0x00e5ff, 0x8a5cff, 0xff8c1a, 0x39ffb0, 0xff3b6b];
 
 export class World {
-  constructor(scene, level) {
+  constructor(scene, level, renderer, opts = {}) {
+    neonSetup(renderer, opts.quality);
     this.scene = scene;
     this.level = level;
     this.time = 0;
@@ -663,15 +796,17 @@ export class World {
 
   // ---------------------------------------------------------------- sky
   buildSky() {
+    const sun = new THREE.Vector3(-0.8, 0.075, -0.55), planet = planetDir(sun);
     this.skyMat = this.timedMat(new THREE.ShaderMaterial({
       uniforms: {
-        uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(-0.8, 0.075, -0.55) },
+        uTime: { value: 0 }, uSunDir: { value: sun }, uPlanet: { value: planet },
         uZen: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uFog: { value: new THREE.Color() },
       },
       vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false,
     }));
+    neon(this.skyMat);
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 48, 24), this.skyMat);
-    sky.renderOrder = -10;
+    sky.renderOrder = 50;        // after everything solid: only the pixels nothing covers
     sky.frustumCulled = false;
     this.sky = sky;
     this.scene.add(sky);
@@ -681,6 +816,7 @@ export class World {
     const r = rng(7);
     for (let i = 0; i < N; i++) {
       const y = 0.03 + r() * 0.97, a = r() * Math.PI * 2, k = Math.sqrt(1 - y * y);
+      if (Math.cos(a) * k * planet.x + y * planet.y + Math.sin(a) * k * planet.z > 0.965) continue;   // (none before the planet)
       pos.set([Math.cos(a) * k * 900, y * 900, Math.sin(a) * k * 900], i * 3);
       ph[i] = r() * 100;
     }
@@ -703,7 +839,9 @@ export class World {
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uHor: { value: new THREE.Color() }, uNeon: { value: new THREE.Color() } }]),
       vertexShader: GROUND_VS, fragmentShader: GROUND_FS, fog: true,
     }));
+    neon(this.groundMat);
     const floor = new THREE.Mesh(radialDisc(1500, 56, 96), this.groundMat);
+    floor.renderOrder = 40;      // (after the houses that stand on it)
     this.scene.add(floor);
   }
 
@@ -737,6 +875,8 @@ export class World {
         }
       }
     }
+    // machines and masts on the roofs one looks down on
+    towers.push(...roofUnits(towers, rng(99), (t) => t.h + (t.base || 0) < 90 && Math.hypot(t.x, t.z) < 260));
     // a far ring of tall silhouettes against the glowing horizon
     for (let i = 0; i < 260; i++) {
       const a = r() * Math.PI * 2, rad = 470 + r() * 280;
@@ -753,10 +893,12 @@ export class World {
     this.farMat.fog = false;
     this.farMat.uniforms.uHor.value = this.cityMat.uniforms.uHor.value;
     this.farMat.uniforms.uFogC.value = this.cityMat.uniforms.uFogC.value;
+    neon(this.cityMat); neon(this.farMat);
     this.timed.push(this.farMat);
     const beacons = [], boards = [];
     for (const far of [0, 1]) {
-      const list = towers.filter((t) => t.far === far);
+      // (from the middle outwards: those in front are drawn first and hide the rest)
+      const list = towers.filter((t) => t.far === far).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
       const N = list.length;
       const geo = new THREE.BoxGeometry(1, 1, 1, 1, 8, 1);
       const aB = new Float32Array(N * 4);
@@ -899,9 +1041,18 @@ export class World {
       }]),
       vertexShader: SPIRE_VS, fragmentShader: SPIRE_FS, fog: true,
     }));
+    neon(this.spireMat);
     const geo = new THREE.CylinderGeometry(3.2, 3.2, SPIRE_H, 64, Math.ceil(SPIRE_H / 3), false);
     geo.translate(0, SPIRE_H / 2, 0);
-    this.scene.add(new THREE.Mesh(geo, this.spireMat));
+    const spire = new THREE.Mesh(geo, this.spireMat);
+    spire.renderOrder = -4;
+    this.scene.add(spire);
+    // hoops of metal round it, over and under each ring of light
+    const hoop = new THREE.InstancedMesh(new THREE.TorusGeometry(3.24, 0.13, 6, 40).rotateX(Math.PI / 2), this.spireMat, Math.max(1, (Math.ceil(SPIRE_H / 20) - 1) * 2));
+    let hi = 0;
+    for (let h = 20; h < SPIRE_H; h += 20) for (const k of [-0.42, 0.42]) if (hi < hoop.count) hoop.setMatrixAt(hi++, this._m.makeTranslation(0, h + k, 0));
+    hoop.count = hi; hoop.frustumCulled = false;
+    this.scene.add(hoop);
     // a glowing collar at the foot and a crown at the top
     const collar = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.12, 8, 64), new THREE.MeshBasicMaterial({ color: 0x29f6ff, fog: true }));
     collar.rotation.x = Math.PI / 2; collar.position.y = 0.15;
@@ -974,6 +1125,7 @@ export class World {
           y0 = Math.min(y0, lo - c.hy); y1 = Math.max(y1, hi + c.hy);
         });
         mesh.instanceMatrix.needsUpdate = true;
+        mesh.renderOrder = -5;          // (nearest to the eye: before the city)
         if (dyn) {
           mesh.frustumCulled = false;   // they move: only the height test below
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1121,6 +1273,7 @@ export class World {
     const k = b === a ? 0 : smooth(b.y - 6, b.y + 6, y);
     for (const key of ['fog', 'zen', 'mid', 'hor', 'neon']) A[key].copy(a[key]).lerp(b[key], k);
     this.fog.color.copy(A.fog);
+    neonAir(A);
     this.fog.density = 0.0058 - smooth(0, TY(200), y) * 0.0018;
     const su = this.skyMat.uniforms;
     su.uZen.value.copy(A.zen); su.uMid.value.copy(A.mid); su.uHor.value.copy(A.hor); su.uFog.value.copy(A.fog);
