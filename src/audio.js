@@ -1,5 +1,5 @@
 // All sound is synthesised with WebAudio: no audio files, nothing to download.
-// Music lives in music.js (one piece per zone); here are the effects, the wind
+// Music lives in music.js (one piece per map, built up by the climb); here are the effects, the wind
 // that grows with falling speed and a quiet ambience.
 import { Music } from './music.js';
 
@@ -12,6 +12,7 @@ export class Sound {
     this.musicOn = true;
     this.ambOn = true;
     this.piece = 'menu';
+    this.nextPiece = null;   // the piece likely to be wanted next: its instruments are made ready in the menu
   }
 
   init() {
@@ -130,9 +131,11 @@ export class Sound {
   boost() { this.tone('sawtooth', 140, 1100, 0.45, 0.07); this.tone('sine', 220, 1500, 0.4, 0.2); this.noiseHit(2600, 0.6, 0.5, 0.12, 0.03); }
   lift() { this.tone('sine', 160, 640, 0.9, 0.16); this.tone('triangle', 320, 1280, 0.8, 0.04, 0.1); }
   crumble() { this.noiseHit(900, 3, 0.35, 0.25); this.noiseHit(400, 2, 0.5, 0.2, 0.1); }
-  checkpoint() { [72, 76, 79, 84].forEach((n, i) => { this.tone('sine', NOTE(n), NOTE(n), 0.7, 0.13, i * 0.08); this.tone('sine', NOTE(n + 12), NOTE(n + 12), 0.4, 0.03, i * 0.08); }); }
+  // a note of a jingle, written in C: moved into the key the music is in just now
+  k(n) { return NOTE(n + (this.mus && this.musicOn ? this.mus.key : 0)); }
+  checkpoint() { [72, 76, 79, 84].forEach((n, i) => { this.tone('sine', this.k(n), this.k(n), 0.7, 0.13, i * 0.08); this.tone('sine', this.k(n + 12), this.k(n + 12), 0.4, 0.03, i * 0.08); }); }
   fall() { this.tone('triangle', 420, 90, 0.7, 0.12); }
-  powerUp() { [76, 79, 83, 88].forEach((n, i) => { this.tone('triangle', NOTE(n), NOTE(n + 12), 0.18, 0.09, i * 0.05); this.tone('sine', NOTE(n + 24), NOTE(n + 24), 0.25, 0.03, i * 0.05 + 0.02); }); this.noiseHit(5200, 1.5, 0.3, 0.05, 0.05); }
+  powerUp() { [76, 79, 83, 88].forEach((n, i) => { this.tone('triangle', this.k(n), this.k(n + 12), 0.18, 0.09, i * 0.05); this.tone('sine', this.k(n + 24), this.k(n + 24), 0.25, 0.03, i * 0.05 + 0.02); }); this.noiseHit(5200, 1.5, 0.3, 0.05, 0.05); }
   powerEnd() { this.tone('sine', 880, 330, 0.3, 0.08); this.tone('sine', 660, 250, 0.3, 0.05, 0.08); }
   grab() { this.noiseHit(700, 1.4, 0.07, 0.3); this.tone('triangle', 200, 150, 0.08, 0.1); }
   climb() { this.noiseHit(900, 1.1, 0.12, 0.18); this.tone('triangle', 260, 420, 0.16, 0.08, 0.05); }
@@ -141,16 +144,16 @@ export class Sound {
   click() { this.tone('sine', 1200, 900, 0.05, 0.07); }
   // points: the series' multiplier up, the series over, a comeback, a new level
   // (a clean landing has no sound: it comes on nearly every step)
-  tier(k) { const b = 70 + k * 2; [0, 4, 7, 12].forEach((d, i) => { this.tone('triangle', NOTE(b + d), NOTE(b + d), 0.22, 0.07, i * 0.055); this.tone('sine', NOTE(b + d + 12), NOTE(b + d + 12), 0.2, 0.02, i * 0.055); }); }
-  seriesEnd() { this.tone('sine', NOTE(76), NOTE(69), 0.32, 0.045); this.tone('sine', NOTE(72), NOTE(64), 0.36, 0.03, 0.08); }
-  trick(n) { [74, 79, 83, 86].slice(0, 2 + Math.min(2, n)).forEach((m, i) => this.tone('triangle', NOTE(m), NOTE(m + 2), 0.18, 0.06, i * 0.05)); }
-  comeback() { [67, 71, 74, 79, 83].forEach((n, i) => this.tone('triangle', NOTE(n), NOTE(n), 0.3, 0.07, i * 0.06)); this.tone('sine', NOTE(91), NOTE(91), 0.5, 0.03, 0.3); }
+  tier(k) { const b = 70 + k * 2; [0, 4, 7, 12].forEach((d, i) => { this.tone('triangle', this.k(b + d), this.k(b + d), 0.22, 0.07, i * 0.055); this.tone('sine', this.k(b + d + 12), this.k(b + d + 12), 0.2, 0.02, i * 0.055); }); }
+  seriesEnd() { this.tone('sine', this.k(76), this.k(69), 0.32, 0.045); this.tone('sine', this.k(72), this.k(64), 0.36, 0.03, 0.08); }
+  trick(n) { [74, 79, 83, 86].slice(0, 2 + Math.min(2, n)).forEach((m, i) => this.tone('triangle', this.k(m), this.k(m + 2), 0.18, 0.06, i * 0.05)); }
+  comeback() { [67, 71, 74, 79, 83].forEach((n, i) => this.tone('triangle', this.k(n), this.k(n), 0.3, 0.07, i * 0.06)); this.tone('sine', this.k(91), this.k(91), 0.5, 0.03, 0.3); }
   levelUp() {
-    [72, 76, 79, 84, 88, 91].forEach((n, i) => { this.tone('triangle', NOTE(n), NOTE(n), 0.32, 0.09, i * 0.075); this.tone('sine', NOTE(n + 12), NOTE(n + 12), 0.3, 0.03, i * 0.075); });
-    [84, 88, 91, 96].forEach((n) => this.tone('sine', NOTE(n), NOTE(n), 1.1, 0.05, 0.5));
+    [72, 76, 79, 84, 88, 91].forEach((n, i) => { this.tone('triangle', this.k(n), this.k(n), 0.32, 0.09, i * 0.075); this.tone('sine', this.k(n + 12), this.k(n + 12), 0.3, 0.03, i * 0.075); });
+    [84, 88, 91, 96].forEach((n) => this.tone('sine', this.k(n), this.k(n), 1.1, 0.05, 0.5));
     this.noiseHit(6000, 1.5, 0.5, 0.04, 0.48);
   }
-  zone() { [67, 72, 76, 79].forEach((n, i) => this.tone('sine', NOTE(n), NOTE(n), 0.9, 0.08, i * 0.09)); }
+  zone() { if (this.mus) this.mus.zoneUp(); [67, 72, 76, 79].forEach((n, i) => this.tone('sine', this.k(n), this.k(n), 0.9, 0.08, i * 0.09)); }
   // fireworks: the whoosh of a rocket, the thump of a burst and its crackle
   fwLaunch() {
     this.noiseHit(1500, 0.7, 0.7, 0.035);
@@ -166,12 +169,14 @@ export class Sound {
 
   win() {
     const seq = [72, 76, 79, 84, 79, 84, 88, 91];
-    seq.forEach((n, i) => this.tone('triangle', NOTE(n), NOTE(n), 0.3, 0.13, i * 0.12));
-    this.tone('triangle', NOTE(60), NOTE(60), 1.6, 0.2, 0.96);
+    seq.forEach((n, i) => this.tone('triangle', this.k(n), this.k(n), 0.3, 0.13, i * 0.12));
+    this.tone('triangle', this.k(60), this.k(60), 1.6, 0.2, 0.96);
   }
 
   // --- music -------------------------------------------------------------
   setPiece(id) { this.piece = id; if (this.mus) this.mus.setPiece(id); }
+  /** how far up the climb the hero is (0..1): the music builds with it */
+  setLevel(x) { this.level = x; if (this.mus) this.mus.setLevel(x); }
   // Keep the music on the beat of the city's tiles: T is the clock of the
   // moving platforms (null: let the music run free). The time the platforms'
   // beat 0 was heard is smoothed, so frame jitter does not nudge the music.
@@ -186,7 +191,7 @@ export class Sound {
   }
   startMusic() {
     if (!this.ctx || !this.musicOn) return;
-    if (!this.mus) { this.mus = new Music(this.ctx, this.music); this.mus.setPiece(this.piece || 'menu'); }
+    if (!this.mus) { this.mus = new Music(this.ctx, this.music); this.mus.setLevel(this.level || 0); this.mus.setPiece(this.piece || 'menu'); if (this.nextPiece) this.mus.need(this.nextPiece); }
     this.mus.start();
   }
   stopMusic() { if (this.mus) this.mus.stop(); }

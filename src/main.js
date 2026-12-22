@@ -645,8 +645,8 @@ function weatherEvents(live) {
   }
   weather.events.length = 0;
 }
-// the music of a zone: the city has its own, beat-locked pieces
-const pieceFor = (z) => (CITY ? 'c' : WORLD[0]) + z;
+// the music of this map (music/pieces.js); how far up the hero is builds it up
+const PIECE = `${MAP}:${WORLD}`;
 
 // ---------------------------------------------------------------- map helpers
 // How far the hero has come, on every map: the distance along the path of the
@@ -884,7 +884,8 @@ function startPlaying() {
   stopCele();
   G.state = 'playing';
   G.moveYaw = rig.yaw;
-  sound.setPiece(pieceFor(zoneNow()));
+  sound.setLevel(progNow() / SUMMIT);
+  sound.setPiece(PIECE);
   showScreen(null);
   $('hud').classList.remove('hidden');
   const touchUI = isTouch || input.usedTouch;
@@ -1591,9 +1592,9 @@ function physicsStep(dt) {
       }
     }
     if (RIVER && player.ground && player.ground.behindFalls && G.mode !== 'practice') ach.unlock('rv_falls');
-    sound.setPiece(pieceFor(z));
   }
   const pg = progNow();
+  sound.setLevel(pg / SUMMIT);
   if (pg > G.runBest) {
     // (the way climbed: new ground only; a jump of the count, a flight to a flag, not)
     if (G.mode !== 'practice' && pg - G.runBest < 20) pst.d += pg - G.runBest;
@@ -3309,6 +3310,7 @@ function boot() {
   sound.setSfx(settings.sfx);
   sound.musicOn = settings.music;
   sound.setPiece('menu');
+  sound.nextPiece = PIECE;
   resize();
   buildProgressTicks();
   bindUI();

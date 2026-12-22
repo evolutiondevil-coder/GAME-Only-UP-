@@ -1,186 +1,162 @@
-// Generative soundtrack. Every zone has its own piece (tempo, harmony,
-// instruments, groove); when you climb into a new zone the music changes at
-// the next bar with a soft swell. Instruments are synthesised: a Rhodes-like
-// FM electric piano, warm detuned pads, a round bass, plucked arps, bells and a
-// soft lo-fi drum kit, all through a stereo hall reverb and a tempo delay.
-// Melodies are built from short motifs that repeat and vary (A A' B A), so
-// they are memorable instead of random.
+// The soundtrack's player. The score is written in music/pieces.js, the
+// instruments are worked out once, in a worker, by music/kernel.js; here the
+// notes are set going a little ahead of time.
+//
+// The music builds with the climb: setLevel(0..1) says how far up the hero is.
+// Each line of a piece comes in at its own height and its pattern gets richer;
+// near the top the key lifts and the theme of the menu returns, played by the
+// instruments of the map. The tune also keeps away for whole sections, so that
+// it does not wear out in a long climb.
 import { mulberry32 } from './rng.js';
-
-const F = (n) => 440 * Math.pow(2, (n - 69) / 12);
+import { synthKernel, INST, notesOf } from './music/kernel.js';
+import { PIECES, readPiece, instrumentsOf } from './music/pieces.js';
 
 // The scheduler runs on the page's main thread, which on a phone can be busy
 // for a few hundred milliseconds (a heavy frame, garbage collection); notes are
 // therefore queued well ahead, and notes that are already late are dropped
 // rather than all played at once.
 const LOOKAHEAD = 0.8, TICK_MS = 60, LATE = 0.06;
-// filter sweeps computed once per 128 samples instead of every sample: the ear
-// cannot tell, the audio thread can
-const kRate = (param) => { try { param.automationRate = 'k-rate'; } catch (e) { /* older WebViews */ } };
+const LIFT = 0.6, FINALE = 0.86;      // where the key lifts, where the menu's theme returns
+// a round of a piece: i a short opening, A and B its parts, a and b the same
+// chords without the tune
+const FORM = 'iABaABb';
 
-// chord = [root midi, intervals]
-const MAJ7 = [0, 4, 7, 11], MIN7 = [0, 3, 7, 10], MIN9 = [0, 3, 7, 10, 14], MAJ9 = [0, 4, 7, 11, 14];
-const ADD9 = [0, 4, 7, 14], SUS2 = [0, 2, 7, 12], DOM9 = [0, 4, 10, 14], SIX9 = [0, 4, 9, 14];
-
-// ---- the pieces -----------------------------------------------------------
-// style: 'real' (acoustic-ish, warm) or 'neon' (synthwave)
-const PIECES = {
-  // menu: slow and calm
-  menu: { bpm: 72, swing: 0, prog: [[53, MAJ9], [57, MIN7], [50, MIN9], [55, SUS2]],
-    scale: [0, 2, 4, 7, 9], key: 60, keys: 'ep', pad: 0.8, bass: 'long', drums: null, arp: null, lead: 'ep', bells: 0.4, density: 0.35 },
-  // zone 1: lo-fi chill hop, sunny streets
-  r0: { bpm: 84, swing: 0.14, prog: [[53, MAJ9], [52, MIN7], [50, MIN9], [55, DOM9]],
-    scale: [0, 2, 4, 7, 9], key: 60, keys: 'ep', pad: 0.45, bass: 'groove', drums: 'lofi', arp: null, lead: 'ep', bells: 0, density: 0.55 },
-  // zone 2: construction, a bit more drive, plucked guitar-ish arps
-  r1: { bpm: 92, swing: 0.1, prog: [[57, MIN9], [53, MAJ7], [48, ADD9], [55, SIX9]],
-    scale: [0, 2, 3, 7, 9], key: 57, keys: 'ep', pad: 0.4, bass: 'groove', drums: 'lofi', arp: 'pluck8', lead: 'pluck', bells: 0, density: 0.5 },
-  // zone 3: cranes, wide and hopeful, steady 16th arp
-  r2: { bpm: 100, swing: 0.04, prog: [[50, MIN9], [46, MAJ7], [53, ADD9], [48, SUS2]],
-    scale: [0, 2, 4, 7, 9], key: 62, keys: 'ep', pad: 0.6, bass: 'pulse', drums: 'soft', arp: 'pluck16', lead: 'bell', bells: 0.2, density: 0.45 },
-  // zone 4: above the clouds, ambient and airy
-  r3: { bpm: 76, swing: 0, prog: [[51, MAJ9], [46, SUS2], [48, MIN9], [44, MAJ9]],
-    scale: [0, 2, 4, 7, 9], key: 63, keys: 'ep', pad: 1.0, bass: 'long', drums: 'shaker', arp: 'bell8', lead: 'bell', bells: 0.5, density: 0.35 },
-  // zone 5: ice and summit, glassy and majestic
-  r4: { bpm: 70, swing: 0, prog: [[52, MAJ9], [49, MIN9], [45, MAJ9], [47, SUS2]],
-    scale: [0, 2, 4, 7, 11], key: 64, keys: 'glass', pad: 1.0, bass: 'long', drums: null, arp: 'bell8', lead: 'glass', bells: 0.7, density: 0.3 },
-
-  // neon world: synthwave per zone
-  n0: { bpm: 96, swing: 0, prog: [[57, MIN7], [53, MAJ7], [48, ADD9], [55, SIX9]],
-    scale: [0, 2, 3, 7, 9], key: 57, keys: 'saw', pad: 0.6, bass: 'octave', drums: 'synth', arp: 'saw16', lead: 'saw', bells: 0, density: 0.45 },
-  n1: { bpm: 104, swing: 0, prog: [[50, MIN9], [46, MAJ7], [53, ADD9], [48, SIX9]],
-    scale: [0, 2, 3, 7, 10], key: 62, keys: 'saw', pad: 0.5, bass: 'octave', drums: 'synth', arp: 'saw16', lead: 'saw', bells: 0, density: 0.5 },
-  n2: { bpm: 110, swing: 0, prog: [[52, MIN7], [48, MAJ9], [55, ADD9], [50, SIX9]],
-    scale: [0, 3, 5, 7, 10], key: 64, keys: 'saw', pad: 0.5, bass: 'octave', drums: 'synth', arp: 'saw16', lead: 'saw', bells: 0.1, density: 0.5 },
-  n3: { bpm: 90, swing: 0, prog: [[51, MAJ9], [46, SUS2], [48, MIN9], [44, MAJ9]],
-    scale: [0, 2, 4, 7, 9], key: 63, keys: 'saw', pad: 0.9, bass: 'long', drums: 'synthsoft', arp: 'saw8', lead: 'bell', bells: 0.4, density: 0.35 },
-  n4: { bpm: 80, swing: 0, prog: [[52, MAJ9], [49, MIN9], [45, MAJ9], [47, SUS2]],
-    scale: [0, 2, 4, 7, 11], key: 64, keys: 'glass', pad: 1.0, bass: 'long', drums: 'synthsoft', arp: 'bell8', lead: 'glass', bells: 0.6, density: 0.3 },
-
-  // the neon city: all at 112 bpm and locked to the beat of the tiles
-  c0: { bpm: 112, swing: 0, lock: true, prog: [[57, MIN9], [53, MAJ7], [50, MIN7], [52, SUS2]],
-    scale: [0, 2, 3, 7, 9], key: 57, keys: 'saw', pad: 0.7, bass: 'long', drums: 'synthsoft', arp: 'saw8', lead: 'saw', bells: 0.2, density: 0.35 },
-  c1: { bpm: 112, swing: 0, lock: true, prog: [[50, MIN9], [46, MAJ7], [53, ADD9], [48, SIX9]],
-    scale: [0, 2, 3, 7, 10], key: 62, keys: 'saw', pad: 0.5, bass: 'octave', drums: 'synth', arp: 'saw16', lead: 'saw', bells: 0, density: 0.5 },
-  c2: { bpm: 112, swing: 0, lock: true, prog: [[52, MIN7], [48, MAJ9], [55, ADD9], [50, SIX9]],
-    scale: [0, 3, 5, 7, 10], key: 64, keys: 'saw', pad: 0.5, bass: 'pulse', drums: 'synth', arp: 'pluck16', lead: 'saw', bells: 0.1, density: 0.5 },
-  c3: { bpm: 112, swing: 0, lock: true, prog: [[53, MIN9], [49, MAJ7], [51, DOM9], [48, MIN7]],
-    scale: [0, 2, 3, 7, 10], key: 65, keys: 'saw', pad: 0.4, bass: 'octave', drums: 'club', arp: 'saw16', lead: 'saw', bells: 0, density: 0.55 },
-  c4: { bpm: 112, swing: 0, lock: true, prog: [[52, MAJ9], [49, MIN9], [45, MAJ9], [47, SUS2]],
-    scale: [0, 2, 4, 7, 11], key: 64, keys: 'glass', pad: 1.0, bass: 'long', drums: 'synthsoft', arp: 'bell8', lead: 'glass', bells: 0.6, density: 0.3 },
+// where an instrument sounds best (the tune is put into the octave that fits)
+const REG = {
+  felt: [62, 88], ep: [60, 86], flute: [66, 91], pan: [62, 86], clar: [58, 82], duduk: [55, 79], lead: [57, 81], strings: [62, 87],
+  horns: [53, 77], nylon: [57, 83], harp: [62, 90], pizz: [60, 86], marimba: [58, 86], vibes: [60, 88], kalimba: [62, 88], mbox: [74, 98], celesta: [69, 95],
 };
+// how loud each plays a tune, so that they come out even
+const TUNE = { felt: 1.05, ep: 0.95, flute: 0.82, pan: 0.9, clar: 0.8, duduk: 0.8, lead: 0.78, strings: 0.95, horns: 0.95, nylon: 1.1, pizz: 1.3, marimba: 1.15, vibes: 0.95, kalimba: 1.1, mbox: 0.8, celesta: 0.85 };
+const HELD = new Set(['strings', 'horns', 'flute', 'pan', 'clar', 'duduk', 'lead', 'choir', 'oohs', 'warm', 'saws', 'glass']);
 
-// ---- motif-based melody ----------------------------------------------------
-function makeMelody(piece, seed) {
-  const rnd = mulberry32(seed);
-  const pick = (a) => a[Math.floor(rnd() * a.length)];
-  const rhythms = [
-    [0, 3, 6, 8, 10], [0, 2, 4, 7, 10, 12], [0, 4, 6, 8], [0, 3, 4, 8, 11], [2, 4, 6, 10], [0, 6, 8, 12, 14],
-  ];
-  // a motif is a list of {step, deg, len} over 16 steps; degrees are scale steps
-  const motif = () => {
-    const r = pick(rhythms).filter(() => rnd() < 0.5 + piece.density);
-    if (!r.length) r.push(0);
-    let deg = Math.floor(rnd() * 3) + 2;
-    return r.map((s, i) => {
-      deg += pick([-1, -1, 0, 1, 1, 2, -2]);
-      deg = Math.max(0, Math.min(8, deg));
-      const next = r[i + 1] ?? 16;
-      return { s, deg, len: Math.max(1, Math.min(6, next - s)) };
-    });
-  };
-  const A = motif(), B = motif(), C = motif();
-  const vary = (m, shift) => m.map((n) => ({ ...n, deg: Math.max(0, Math.min(9, n.deg + shift)) }));
-  // 8-bar phrase: A, A', B, rest, A, A', C, long note
-  return [A, vary(A, 1), B, null, A, vary(A, -1), C, [{ s: 0, deg: 0, len: 12 }]];
-}
-
-function degreeToMidi(piece, chordRoot, deg) {
-  const sc = piece.scale;
-  const oct = Math.floor(deg / sc.length);
-  let n = piece.key + sc[deg % sc.length] + oct * 12;
-  // pull the note towards a chord tone if it clashes by a semitone
-  const rel = ((n - chordRoot) % 12 + 12) % 12;
-  if (rel === 1 || rel === 6) n -= 1;
-  return n;
-}
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const patOf = (list, lv) => { let p = null; for (const [at, s] of list) if (lv >= at) p = s; return p; };
 
 export class Music {
-  constructor(ctx, out) {
+  constructor(ctx, out, { sync = false } = {}) {
     this.ctx = ctx;
-    this.out = out;
-    this.bus = ctx.createGain(); this.bus.gain.value = 1;
+    this.bus = ctx.createGain(); this.bus.gain.value = 0.54;
 
-    // hall reverb: one mono convolution (a stereo one costs twice as much), made
+    // the hall: one mono convolution (a stereo one costs twice as much), made
     // wide again by a short delay on the right channel
     this.verb = ctx.createConvolver();
     this.verb.channelCount = 1; this.verb.channelCountMode = 'explicit';
-    this.verb.buffer = this.impulse(2.6, 2.4);
-    this.verbIn = ctx.createGain(); this.verbIn.gain.value = 1;
-    this.verbIn.channelCount = 1; this.verbIn.channelCountMode = 'explicit';
-    const verbOut = ctx.createGain(); verbOut.gain.value = 0.55 * 1.25;
-    const verbHp = ctx.createBiquadFilter(); verbHp.type = 'highpass'; verbHp.frequency.value = 180;
+    this.verb.buffer = this.impulse(2.8, 2.6);
+    this.verbIn = ctx.createGain(); this.verbIn.channelCount = 1; this.verbIn.channelCountMode = 'explicit';
+    const verbOut = ctx.createGain(); verbOut.gain.value = 0.62;
+    const verbHp = ctx.createBiquadFilter(); verbHp.type = 'highpass'; verbHp.frequency.value = 190;
     verbHp.channelCount = 1; verbHp.channelCountMode = 'explicit';
     this.verbIn.connect(verbHp).connect(this.verb).connect(verbOut);
     const wide = ctx.createChannelMerger(2), late = ctx.createDelay(0.1); late.delayTime.value = 0.019;
     verbOut.connect(wide, 0, 0); verbOut.connect(late).connect(wide, 0, 1);
     wide.connect(this.bus);
 
-    // tempo delay (dotted eighth), filtered
+    // an echo in time with the music (a dotted eighth), darker each time
     this.dly = ctx.createDelay(2);
-    const fb = ctx.createGain(); fb.gain.value = 0.36;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
-    this.dlyIn = ctx.createGain(); this.dlyIn.gain.value = 1;
-    this.dlyIn.connect(this.dly);
-    this.dly.connect(lp).connect(fb).connect(this.dly);
-    const dOut = ctx.createGain(); dOut.gain.value = 0.5;
+    const fb = ctx.createGain(); fb.gain.value = 0.32;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+    this.dlyIn = ctx.createGain();
+    this.dlyIn.connect(this.dly).connect(lp).connect(fb).connect(this.dly);
+    const dOut = ctx.createGain(); dOut.gain.value = 0.45;
     lp.connect(dOut); dOut.connect(this.bus); dOut.connect(this.verbIn);
 
-    // gentle glue: low shelf warmth + soft compression
-    const shelf = ctx.createBiquadFilter(); shelf.type = 'lowshelf'; shelf.frequency.value = 160; shelf.gain.value = 2;
-    const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 9000; air.gain.value = -3;
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 2.5; comp.attack.value = 0.02; comp.release.value = 0.3;
-    this.bus.connect(shelf).connect(air).connect(comp).connect(out);
+    // gentle glue
+    const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 3200; air.gain.value = 3;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -22; comp.ratio.value = 2.2; comp.attack.value = 0.03; comp.release.value = 0.35;
+    this.bus.connect(air).connect(comp).connect(out);
 
-    const len = ctx.sampleRate;
-    this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
-    const nd = this.noise.getChannelData(0);
-    for (let i = 0; i < len; i++) nd[i] = Math.random() * 2 - 1;
-
-    // every instrument plays into a few shared buses that own the panning, the
-    // filters and the reverb/delay sends, so one note is just its oscillators
-    // and an envelope (it used to carry its own panner, filters and sends)
-    this.buses = {};
+    this.bank = {};                 // instrument -> [{ note, buf, loop }]
+    this.asked = new Set();
+    this.queue = [];
+    this.sync = sync;
+    this.rnd = mulberry32(20 + Math.floor(Math.random() * 1e6));
 
     this.timer = null;
+    this.next = 0;                  // when the next sixteenth is due
     this.step = 0;
-    this.bar = 0;
-    this.next = 0;
     this.pieceId = null;
     this.wanted = 'menu';
-    this.melodies = {};
-    this.lockT0 = null;      // audio time of the beat-0 of the city's tiles (see Sound.beatLock)
+    this.level = 0; this.target = 0;
+    this.lockT0 = null;             // audio time of the beat-0 of the city's tiles (see Sound.beatLock)
+    this.key = 0;                   // the major key the music is in, in semitones from C (-5..6): the jingles follow it
   }
 
   impulse(sec, decay) {
     const ctx = this.ctx, rate = ctx.sampleRate, len = Math.floor(rate * sec);
-    const buf = ctx.createBuffer(1, len, rate);
-    for (let ch = 0; ch < 1; ch++) {
-      const d = buf.getChannelData(ch);
-      let lp = 0;
-      for (let i = 0; i < len; i++) {
-        const t = i / len;
-        // early reflections + smooth tail, darker towards the end
-        const n = Math.random() * 2 - 1;
-        lp += (n - lp) * (0.55 - 0.4 * t);
-        d[i] = lp * Math.pow(1 - t, decay) * (i < rate * 0.012 ? i / (rate * 0.012) : 1);
-      }
+    const buf = ctx.createBuffer(1, len, rate), d = buf.getChannelData(0), rnd = mulberry32(5);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / len;
+      lp += (rnd() * 2 - 1 - lp) * (0.5 - 0.38 * t);       // (darker towards the end)
+      d[i] = lp * Math.pow(1 - t, decay) * (i < rate * 0.014 ? i / (rate * 0.014) : 1);
     }
     return buf;
   }
 
-  setPiece(id) { this.wanted = id; }
+  // ---- the instruments ---------------------------------------------------------
+  /** have the instruments of a piece made (in the worker, the main ones first) */
+  need(id) {
+    for (const i of instrumentsOf(id)) {
+      if (this.asked.has(i)) continue;
+      this.asked.add(i);
+      this.bank[i] = [];
+      const ns = notesOf(INST[i]);
+      // (from the middle out: the notes most played first)
+      const mid = ns[ns.length >> 1];
+      for (const n of [...ns].sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))) this.queue.push([i, n]);
+    }
+    if (this.sync) { const r = synthKernel(); for (const [i, n] of this.queue) this.store(i, n, r(INST[i], n)); this.queue.length = 0; return; }
+    this.pump();
+  }
+  store(i, note, s) {
+    const buf = this.ctx.createBuffer(s.ch.length, s.ch[0].length, s.sr);
+    s.ch.forEach((c, k) => buf.copyToChannel(c, k));
+    this.bank[i].push({ note, buf, loop: s.loop });
+  }
+  pump() {
+    if (this.busy || !this.queue.length) return;
+    if (this.worker === undefined) {
+      this.worker = null;
+      try {
+        const src = `const r=(${synthKernel.toString()})();onmessage=(e)=>{const s=r(e.data[0],e.data[1]);postMessage(s,s.ch.map((c)=>c.buffer));};`;
+        const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+        const w = new Worker(url);
+        const lost = () => { this.worker = null; this.busy = false; if (this.job) { this.queue.unshift(this.job); this.job = null; } this.pump(); };
+        w.onmessage = (e) => { const [i, n] = this.job; this.job = null; this.busy = false; try { this.store(i, n, e.data); } catch (err) { /* without this note */ } this.pump(); };
+        w.onerror = (e) => { if (e.preventDefault) e.preventDefault(); lost(); };
+        this.worker = w;
+      } catch (e) { /* no workers here: a note at a time between the frames */ }
+    }
+    const job = this.queue.shift();
+    this.busy = true;
+    if (this.worker) { this.job = job; this.worker.postMessage([INST[job[0]], job[1]]); return; }
+    setTimeout(() => {
+      this.kernel = this.kernel || synthKernel();
+      try { this.store(job[0], job[1], this.kernel(INST[job[0]], job[1])); } catch (e) { /* without this note */ }
+      this.busy = false; this.pump();
+    }, 40);
+  }
+  // enough of a piece's instruments to begin it
+  ready(id) {
+    const p = PIECES[id];
+    return [p.pad.i, p.keys.i, p.leads[0]].every((i) => (this.bank[i] || []).length >= 3);
+  }
+
+  // ---- from outside --------------------------------------------------------------
+  setPiece(id) {
+    if (!PIECES[id]) return;
+    if (id !== this.wanted) this.swellDue = false;
+    this.wanted = id;
+    this.need(id);
+  }
+  /** how far up the climb is (0..1) */
+  setLevel(x) { this.target = clamp(x || 0, 0, 1); }
+  /** a new part of the map: the music swells into its next bar */
+  zoneUp() { this.swellDue = true; }
 
   start() {
+    this.need(this.wanted);
     if (this.timer) return;
     // carry on from where the music was; only if its queue ran dry start afresh
     const now = this.ctx.currentTime;
@@ -192,335 +168,299 @@ export class Music {
 
   tick() {
     const now = this.ctx.currentTime;
+    // (its instruments are not ready yet: wait, at most a few seconds)
+    if (this.pieceId === null && !this.ready(this.wanted)) {
+      this.waitT = this.waitT || now;
+      if (now - this.waitT < 6) { this.next = now + 0.1; return; }
+    }
     let n = 0;
     while (this.next < now + LOOKAHEAD && n++ < 600) this.advance(this.next < now - LATE);
   }
 
-  // one 16th step: switch the piece on a bar line, play the step's notes
-  // (unless it is already too late for them) and move on
+  // ---- the flow ------------------------------------------------------------------
+  // one sixteenth: change the piece or the bar where due, play what falls on it
+  // (unless it is already too late for it) and move on
   advance(late) {
-    // locked to the city's beat: snap the next step onto the nearest 16th of
-    // the tiles' grid (a shift of at most half a 16th) and to its place in the bar
-    const lp = this.piece;
-    if (lp && lp.lock && this.lockT0 != null && !late) {
-      const q = 60 / lp.bpm / 4;
-      const pos = (this.next - this.lockT0) / q, k = Math.round(pos), err = (pos - k) * q;
+    if (this.pieceId === null) this.open(this.wanted);
+    // another piece: at the next beat, the old one fading under the new
+    else if (this.wanted !== this.pieceId && this.step % 4 === 0 && this.ready(this.wanted)) this.open(this.wanted);
+    const p = this.piece, s16 = 60 / p.bpm / 4;
+    // locked to the city's beat: snap the next step onto the nearest sixteenth of
+    // the tiles' grid (a shift of at most half of one) and to its place in the bar
+    if (p.lock && this.lockT0 != null && !late) {
+      const pos = (this.next - this.lockT0) / s16, k = Math.round(pos), err = (pos - k) * s16;
       if (Math.abs(err) > 0.015 && this.next - err > this.ctx.currentTime + 0.01) this.next -= err;
       const want = ((k % 16) + 16) % 16;
-      if (this.step % 16 !== want) this.step += ((want - this.step % 16) + 16) % 16 || 16;
+      if (this.step !== want) { if (want < this.step && this.step !== 0) this.nextBar(); this.step = want; }
     }
-    if (this.step % 16 === 0) {
-      // change piece only on a 2-bar boundary for a smooth musical switch
-      const want = PIECES[this.wanted] ? this.wanted : (this.pieceId || 'menu');
-      if (want !== this.pieceId && (this.pieceId === null || this.bar % 2 === 0)) {
-        const first = this.pieceId === null;
-        this.pieceId = want;
-        this.piece = PIECES[this.pieceId];
-        this.bar = 0;
-        if (!this.melodies[this.pieceId]) this.melodies[this.pieceId] = makeMelody(this.piece, this.pieceId.charCodeAt(0) * 97 + this.pieceId.charCodeAt(1) * 13 + 7);
-        this.dly.delayTime.setValueAtTime(0.75 * 60 / this.piece.bpm, Math.max(this.next, this.ctx.currentTime));
-        if (!first && !late) { try { this.swell(this.next); } catch (e) { /* only an effect */ } }
-      }
-    }
-    const p = this.piece;
-    const s16 = 60 / p.bpm / 4;
-    const sw = (this.step % 2 === 1) ? p.swing * s16 : 0;
-    // a note that cannot be scheduled must never stall the music: the step
-    // always moves on
-    if (!late) { try { this.play(this.step % 16, this.next + sw, s16); } catch (e) { /* skip the step */ } }
+    if (!late) { try { this.play(this.step, this.next + (this.step % 2 ? (p.swing || 0) * s16 : 0), s16); } catch (e) { /* skip the step */ } }
     this.next += s16;
-    this.step++;
-    if (this.step % 16 === 0) this.bar++;
+    if (++this.step >= p.steps) { this.step = 0; this.nextBar(); }
+  }
+
+  open(id) {
+    const c = this.ctx, t = Math.max(this.next, c.currentTime);
+    // the old piece's lines fade together and are let go
+    const old = this.group;
+    if (old) {
+      for (const g of [old.dry, old.verb, old.dly]) { g.gain.setValueAtTime(1, t); g.gain.linearRampToValueAtTime(0, t + 1.1); }
+      const gone = () => { for (const g of [old.dry, old.verb, old.dly]) g.disconnect(); };
+      if (!this.sync) setTimeout(gone, (t - c.currentTime + 1.4) * 1000);
+    }
+    const mk = (to) => { const g = c.createGain(); g.connect(to); return g; };
+    this.group = { dry: mk(this.bus), verb: mk(this.verbIn), dly: mk(this.dlyIn) };
+    this.chans = {};
+    this.pieceId = id;
+    this.piece = readPiece(id);
+    this.dly.delayTime.setValueAtTime(clamp(0.75 * 60 / this.piece.bpm, 0.1, 1.9), t);
+    this.step = 0;
+    this.form = 0; this.barIn = 0; this.tunes = 0; this.round = 0;
+    this.level = id === 'menu' ? 0 : this.target;
+    this.menuBars = 0;
+    this.prevPad = this.prevCtr = null;
+    this.section(FORM[0]);
+    this.bar();
+  }
+  // the next eight bars (or the opening four): what is played in them and by whom
+  section(k) {
+    const p = this.piece, lv = this.level;
+    this.sec = k;
+    this.fin = !p.menu && lv >= FINALE;
+    this.shift = lv >= LIFT && !p.menu ? p.lift || 0 : 0;
+    const part = k === 'B' || k === 'b' ? 'B' : 'A';
+    this.bars = p.parts[(this.fin ? 't' : '') + part];
+    if (this.fin) this.shift += p.fin;
+    this.len = k === 'i' ? 4 : 8;
+    this.tune = k === 'A' || k === 'B';
+    this.rest = !this.tune; this.low = false;
+    const tonic = this.fin ? 2 + this.shift : p.tonic + this.shift;
+    this.key = ((tonic % 12) + 12 + 5) % 12 - 5;
+    if (this.tune) {
+      const L = this.fin && p.leads.length > 2 ? p.leads.slice(-3) : p.leads;
+      this.who = L[this.tunes++ % L.length];
+      // the octave that suits the player
+      let lo = 200, hi = 0;
+      for (const b of this.bars) for (const n of b.mel) { lo = Math.min(lo, n.n); hi = Math.max(hi, n.n); }
+      const reg = REG[this.who] || [60, 86];
+      let best = 0, bc = 1e9;
+      for (const o of [-24, -12, 0, 12, 24]) {
+        const a = lo + this.shift + o, b = hi + this.shift + o, cost = Math.max(0, reg[0] - a) * 1.4 + Math.max(0, b - reg[1]) + Math.abs((a + b) / 2 - (reg[0] + reg[1]) / 2) * 0.1;
+        if (cost < bc) { bc = cost; best = o; }
+      }
+      this.oct = best;
+      this.low = (lo + hi) / 2 + this.shift + best < 73;
+      this.both = lv >= 0.66 && this.round + (k === 'B' ? 1 : 0) > 0;
+    }
+  }
+  nextBar() {
+    // the level follows the climb without a jump: up a little each bar, down sooner
+    const p = this.piece;
+    if (p.menu) this.level = Math.min(0.6, ++this.menuBars / 75);
+    else this.level += clamp(this.target - this.level, -0.12, 0.05);
+    if (++this.barIn >= this.len) {
+      this.barIn = 0;
+      if (++this.form >= FORM.length) { this.form = 1; this.round++; }
+      this.section(FORM[this.form]);
+    }
+    this.bar();
+  }
+  // a new bar: its tune with small liberties, its chords laid out
+  bar() {
+    const b = this.bars[this.barIn];
+    this.cur = b;
+    this.mel = this.tune ? this.vary(b.mel) : [];
+    this.due = 0;                    // the next chord of the bar to lay
+  }
+  // the second time round the tune is not played quite the same
+  vary(mel) {
+    if (this.round === 0 && this.form < 4) return mel;
+    const out = mel.map((n) => ({ ...n })), r = this.rnd;
+    if (out.length > 3 && r() < 0.3) {                    // a short weak note left out, the one before it held
+      const i = 1 + Math.floor(r() * (out.length - 1));
+      if (out[i].len <= 2 && out[i].s % 4 !== 0) { out[i - 1].len += out[i].len; out.splice(i, 1); }
+    }
+    return out;
+  }
+
+  // The chord under the tune. A long note of the tune takes away its close
+  // neighbours: one a semitone below it (heard as a rub even octaves apart), and
+  // for the lines in its own register also the one a semitone above.
+  under(ch, from, to) {
+    const long = this.mel.filter((n) => n.len >= 3 && n.s < to && n.s + n.len > from).map((n) => n.n % 12);
+    const cut = (d) => (x) => !long.includes((x + d + 12) % 12);
+    const keep = (a, b) => (b.length >= 2 ? b : a);
+    const pcs = keep(ch.pcs, ch.pcs.filter(cut(1))), near = keep(pcs, pcs.filter(cut(-1)));
+    return [{ ...ch, pcs }, { ...ch, pcs: near }];
+  }
+
+  // the notes of a chord from lo up, close together, moving as little as can be from the last ones
+  voice(ch, lo, prev, count = 4) {
+    let pcs = ch.pcs.map((x) => (x + this.shift + 120) % 12);
+    if (pcs.length > count) pcs = pcs.filter((_, i) => i !== 0 || ch.bass !== ch.root).filter((_, i, a) => a.length <= count || i !== (a.length === pcs.length ? 2 : 1)).slice(0, count);
+    let best = null, bc = 1e9;
+    for (let base = lo - 4; base < lo + 9; base++) {
+      if (!pcs.includes(((base % 12) + 12) % 12)) continue;
+      const v = pcs.map((x) => base + ((x - base) % 12 + 12) % 12).sort((a, b) => a - b);
+      for (const k = v.length; v.length < count;) v.push(v[v.length - k] + 12);
+      let cost = Math.abs(base - lo) * 0.4;
+      for (let i = 1; i < v.length; i++) if (v[i] - v[i - 1] === 1) cost += 5;     // (no two notes side by side)
+      if (prev) for (let i = 0; i < v.length; i++) cost += Math.abs(v[i] - (prev[i] ?? v[i])) * 0.8;
+      if (cost < bc) { bc = cost; best = v; }
+    }
+    return best;
+  }
+  // the notes of a chord going up from lo, as many as a pattern asks for
+  ladder(ch, lo) {
+    const out = [], pcs = ch.pcs.slice(0, 4).map((x) => (x + this.shift + 120) % 12);
+    for (let n = lo; out.length < 10 && n < lo + 40; n++) if (pcs.includes(n % 12)) out.push(n);
+    return out;
   }
 
   play(s, t, s16) {
-    const p = this.piece;
-    const ci = this.bar % p.prog.length;
-    const [root, iv] = p.prog[ci];
-    const chord = iv.map((x) => root + x);
-    const beat = s16 * 4;
-    const sectionB = Math.floor(this.bar / 8) % 2 === 1;  // every other 8 bars: fuller
+    const p = this.piece, lv = this.level, b = this.cur;
+    // a chord begins
+    while (this.due < b.ch.length && b.ch[this.due].at <= s) {
+      const c = b.ch[this.due++];
+      [this.ch, this.chN] = this.under(c.chord, c.at, c.at + c.len);
+      this.chord(t, (c.at + c.len - s) * s16, lv);
+    }
+    const rest = this.rest, hum = p.lock ? 0 : 0.006;
 
-    // chords
-    if (p.keys === 'ep') {
-      if (s === 0) this.voicing(chord, (n, k) => this.ep(F(n), t + k * 0.012, beat * 3.6, 0.07));
-      if (s === 10 && p.drums === 'lofi') this.voicing(chord, (n, k) => this.ep(F(n), t + k * 0.01, beat * 1.4, 0.045));
-    } else if (p.keys === 'glass') {
-      if (s === 0 || s === 8) this.voicing(chord, (n, k) => this.bell(F(n + 12), t + k * 0.03, beat * 3, 0.03, 3));
-    } else if (p.keys === 'saw') {
-      if (s === 0) { const v = []; this.voicing(chord, (n) => v.push(n)); this.padChord(v, t, beat * 4, 0.022, 1800, 'sawtooth'); }
+    // chords on the keys, and the figure over them
+    const kp = patOf(p.keys.p, lv), kc = kp && kp[s];
+    if (kc && kc !== '.') {
+      const v = p.keys.v * (s === 0 ? 0.5 : 0.4) * (rest ? 1.1 : 1);
+      if (kc === 'c' || kc === 's') this.keyN.forEach((n, i) => this.note('keys', p.keys.i, n, t + (kc === 'c' ? i * 0.014 : 0), kc === 'c' ? s16 * 7 : s16 * 1.6, v * (kc === 'c' ? 0.62 : 0.5)));
+      else this.note('keys', p.keys.i, this.keyL[+kc] ?? this.keyL[0], t + this.rnd() * hum, s16 * 5, v * (0.9 + this.rnd() * 0.2));
     }
-    // pad
-    if (s === 0 && p.pad > 0) {
-      const lvl = 0.03 * p.pad * (sectionB ? 1.15 : 1);
-      const notes = [chord[0] + 12, chord[1] + 12, chord[2] + 12, chord[3] !== undefined ? chord[3] + 12 : chord[0] + 24];
-      this.padChord(notes, t, beat * 4 + 0.6, lvl, p.keys === 'saw' ? 1400 : 900, p.keys === 'saw' ? 'sawtooth' : 'triangle');
+    const ap = patOf(p.arp.p, lv), ac = ap && ap[s];
+    if (ac && ac !== '.') this.note('arp', p.arp.i, this.arpL[+ac] ?? this.arpL[0], t + this.rnd() * hum, s16 * 3, p.arp.v * (s % 4 === 0 ? 0.42 : 0.33) * (rest ? 1.25 : 1) * (0.9 + this.rnd() * 0.2));
+    // the bass
+    const bp = patOf(p.bass.p, lv), bc = bp && bp[s];
+    if (bc && bc !== '.') {
+      let e = s + 1; while (e < p.steps && bp[e] === '.') e++;
+      const r = this.bassN, n = bc === '8' ? r + 12 : bc === '5' ? this.fifth : r;
+      this.note('bass', p.bass.i, n, t, (e - s) * s16 * 0.95, p.bass.v * (bc === 'R' ? 0.4 : 0.32));
     }
-    // bass
-    const b = root - 24 + (root - 24 < 33 ? 12 : 0);
-    if (p.bass === 'groove') {
-      if (s === 0) this.bass(F(b), t, s16 * 5, 0.2);
-      if (s === 6) this.bass(F(b), t, s16 * 2, 0.13);
-      if (s === 10) this.bass(F(b + (sectionB ? 7 : 12)), t, s16 * 3, 0.14);
-    } else if (p.bass === 'pulse') {
-      if (s % 2 === 0) this.bass(F(b), t, s16 * 1.6, s % 8 === 0 ? 0.17 : 0.11);
-    } else if (p.bass === 'octave') {
-      if (s % 2 === 0) this.bass(F(b + (s % 4 === 2 ? 12 : 0)), t, s16 * 1.7, 0.14, 'sawtooth');
-    } else if (p.bass === 'long') {
-      if (s === 0) this.bass(F(b), t, beat * 3.8, 0.15);
-    }
-    // arps
-    const arpNotes = [chord[0] + 12, chord[1] + 12, chord[2] + 12, (chord[3] ?? chord[0] + 12) + 12];
-    const order = [0, 1, 2, 3, 2, 1, 3, 1];
-    if (p.arp === 'pluck8' && s % 2 === 0) this.pluck(F(arpNotes[order[(s / 2) % 8]]), t, 0.045);
-    if (p.arp === 'pluck16') this.pluck(F(arpNotes[order[s % 8]] + (s >= 8 && sectionB ? 12 : 0)), t, s % 4 === 0 ? 0.05 : 0.032);
-    if (p.arp === 'bell8' && s % 2 === 0 && (sectionB || s % 4 === 0)) this.bell(F(arpNotes[order[(s / 2) % 8]] + 12), t, 1.4, 0.02, 3);
-    if (p.arp === 'saw16') this.pluck(F(arpNotes[order[s % 8]] + 12), t, 0.03, 'sawtooth', 3000);
-    if (p.arp === 'saw8' && s % 2 === 0) this.pluck(F(arpNotes[order[(s / 2) % 8]] + 12), t, 0.03, 'sawtooth', 2200);
 
-    // melody (only in the second and later 8-bar sections so the intro breathes)
-    if (this.bar >= 4) {
-      const mel = this.melodies[this.pieceId];
-      const m = mel[this.bar % 8];
-      if (m) for (const n of m) {
-        if (n.s !== s) continue;
-        const note = degreeToMidi(p, root, n.deg);
-        const dur = n.len * s16 * 1.1;
-        if (p.lead === 'ep') this.ep(F(note + 12), t, dur + 0.6, 0.06, true);
-        else if (p.lead === 'pluck') this.pluck(F(note + 12), t, 0.07, 'triangle', 3200, dur + 0.3);
-        else if (p.lead === 'bell') this.bell(F(note + 12), t, 2.2, 0.045);
-        else if (p.lead === 'glass') { this.bell(F(note + 12), t, 2.8, 0.04); this.bell(F(note + 24), t + 0.004, 1.6, 0.012); }
-        else if (p.lead === 'saw') this.lead(F(note + 12), t, dur, 0.04);
+    // the tune, and from some height on a second voice under it
+    for (const n of this.mel) {
+      if (n.s !== s) continue;
+      const m = n.n + this.shift + this.oct, dur = n.len * s16, held = HELD.has(this.who);
+      const v = TUNE[this.who] * (0.44 + 0.1 * lv + (s % 8 === 0 ? 0.03 : 0)) * (0.95 + this.rnd() * 0.1);
+      this.note('lead', this.who, m, t + this.rnd() * hum, held ? dur * 0.98 : dur + 0.5, v);
+      if (this.both && n.len >= 3) {
+        const u = this.second(m);
+        if (u) this.note('harm', p.harm, u, t, HELD.has(p.harm) ? dur : dur + 0.4, (TUNE[p.harm] || 0.8) * 0.24);
       }
+      if (this.fin && held && n.len >= 2) this.note('harm', 'strings', m - 12, t, dur, 0.22);
     }
-    // occasional bell sparkles
-    if (p.bells > 0 && s === 14 && this.bar % 2 === 1) {
-      const n = arpNotes[(this.bar >> 1) % 4] + 24;
-      this.bell(F(n), t, 2.5, 0.02 * p.bells);
+    // without the tune: now and then a few high notes of the chord
+    if (rest && this.sec !== 'i' && lv >= p.bells.at && s === 8 && this.barIn % 2 === 1) {
+      const up = this.rnd() < 0.6, k = Math.floor(this.rnd() * 3);
+      for (let i = 0; i < 3; i++) this.note('bells', p.bells.i, this.bellL[k + (up ? i : 2 - i)], t + i * s16 * 2, 1.6, p.bells.v * (0.5 - i * 0.08));
     }
 
-    // drums
-    const d = p.drums;
-    if (d === 'lofi' || d === 'soft') {
-      const soft = d === 'soft';
-      if (s === 0 || s === 10 || (s === 7 && sectionB)) this.kick(t, soft ? 0.5 : 0.65);
-      if (s === 4 || s === 12) this.snare(t, soft ? 0.12 : 0.18);
-      if (s % 2 === 0) this.hat(t, s % 4 === 2 ? 0.05 : 0.03);
-      if (soft && s % 2 === 1 && sectionB) this.hat(t, 0.015);
-    } else if (d === 'shaker') {
-      if (s % 2 === 0) this.shaker(t, s % 4 === 2 ? 0.035 : 0.02);
-      if (s === 0 && this.bar % 2 === 0) this.kick(t, 0.35);
-    } else if (d === 'synth') {
-      if (s % 4 === 0) this.kick(t, 0.7);
-      if (s === 4 || s === 12) this.clap(t, 0.16);
-      if (s % 4 === 2) this.hat(t, 0.06);
-    } else if (d === 'club') {
-      // four on the floor, offbeat hats, claps on two and four
-      if (s % 4 === 0) this.kick(t, 0.8);
-      if (s === 4 || s === 12) this.clap(t, 0.17);
-      if (s % 4 === 2) this.hat(t, 0.08);
-      if (s % 2 === 1 && sectionB) this.hat(t, 0.022);
-    } else if (d === 'synthsoft') {
-      if (s === 0 || s === 8) this.kick(t, 0.45);
-      if (s % 4 === 2) this.hat(t, 0.03);
+    // the drums: fewer where the tune is away
+    const thin = this.sec === 'i' ? 0.55 : rest ? 0.7 : 1;
+    for (const [i, v, list] of p.kit) {
+      const dp = patOf(list, this.sec === 'i' ? lv - 0.1 : rest ? Math.min(lv, 0.5) : lv), d = dp && dp[s];
+      if (d && d !== '.') this.note(i === 'shaker' || i === 'hat' || i === 'open' || i === 'tamb' ? 'high' : 'drum', i, 60, t, 3, v * thin * (+d / 9) * (0.92 + this.rnd() * 0.16));
     }
+    // the last bar of a section leads into the next; a cymbal swells into a new
+    // part of the map and into the bigger sections
+    const last = this.barIn === this.len - 1;
+    if (p.kit.length && last) {
+      if (s === 0 && ((lv > 0.34 && rest) || lv >= FINALE || this.swellDue)) { this.swellDue = false; this.note('drum', 'swell', 60, t + p.steps * s16 - 2.2, 4, 0.16 + 0.1 * lv); }
+      const left = p.steps - s;
+      if (lv > 0.44 && (left === 4 || left === 2 || (left === 1 && lv > 0.7))) this.note('drum', 'tom', left === 4 ? 64 : left === 2 ? 61 : 59, t, 1, 0.3);
+    } else if (this.swellDue && s === 0 && p.kit.length) { this.swellDue = false; this.note('drum', 'swell', 60, Math.max(t, t + p.steps * s16 - 2.2), 4, 0.2); }
+    if (p.kit.length && s === 0 && this.barIn === 0 && this.tune && lv > 0.6) this.note('high', 'crash', 60, t, 3, 0.14);
   }
 
-  voicing(chord, fn) {
-    // open voicing: root low, rest spread
-    const v = [chord[0], chord[2], chord[1] + 12, (chord[3] ?? chord[0] + 12) + 0, chord[4] !== undefined ? chord[4] : null].filter((x) => x !== null);
-    v.forEach((n, k) => fn(n, k));
-  }
-
-  // ---- shared buses ----------------------------------------------------------
-  // A bus: gain -> (optional insert, e.g. a filter) -> (optional pan) -> dry,
-  // reverb and delay sends. Made once, on first use, and kept.
-  busFor(name, pan, dry, verb, delay, insert) {
-    const key = name + '|' + pan;
-    let b = this.buses[key];
-    if (b) return b;
-    const c = this.ctx;
-    b = c.createGain(); b.gain.value = 1;
-    let out = insert ? insert(b) : b;
-    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; out.connect(p); out = p; }
-    this.sendTo(out, dry, verb, delay);
-    this.buses[key] = b;
-    return b;
-  }
-  filterInsert(type, freq, q) {
-    return (g) => { const f = this.ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; g.connect(f); return f; };
-  }
-  // the electric piano's gentle tremolo, once for the whole bus
-  tremolo(depth) {
-    return (g) => {
-      const c = this.ctx, lfo = c.createOscillator(), lg = c.createGain();
-      lfo.frequency.value = 4.2; lg.gain.value = depth;
-      lfo.connect(lg).connect(g.gain); lfo.start();
-      return g;
-    };
-  }
-  // a pan position from a small fixed set, so a handful of buses serve all notes
-  static spread(v, w) { return Math.round(Math.max(-1, Math.min(1, v)) * 2) / 2 * w; }
-
-  // ---- instruments ---------------------------------------------------------
-  env(g, t, a, peak, dur) {
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(peak, t + a);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  }
-  sendTo(node, dry, verb, delay = 0) {
-    const a = this.ctx.createGain(); a.gain.value = dry; node.connect(a); a.connect(this.bus);
-    const b = this.ctx.createGain(); b.gain.value = verb; node.connect(b); b.connect(this.verbIn);
-    if (delay > 0) { const c = this.ctx.createGain(); c.gain.value = delay; node.connect(c); c.connect(this.dlyIn); }
-  }
-
-  // FM electric piano (Rhodes-like): bell-ish attack fading into a sine body
-  ep(f, t, dur, vol, lead = false) {
-    const c = this.ctx;
-    const car = c.createOscillator(); car.frequency.value = f;
-    const mod = c.createOscillator(); mod.frequency.value = f;
-    const mg = c.createGain();
-    mg.gain.setValueAtTime(f * 1.6, t);
-    mg.gain.exponentialRampToValueAtTime(f * 0.08, t + 0.6);
-    mod.connect(mg).connect(car.frequency);
-    const g = c.createGain(); this.env(g, t, 0.006, vol, dur);
-    car.connect(g);
-    // short metallic tine: it only sounds for 80 ms, so it stops then too
-    if (f * 14 < 15000) {
-      const tine = c.createOscillator(); tine.frequency.value = f * 14;
-      const tg = c.createGain(); this.env(tg, t, 0.002, vol * 0.12, 0.08);
-      tine.connect(tg).connect(g);
-      tine.start(t); tine.stop(t + 0.1);
-    }
-    g.connect(lead
-      ? this.busFor('epLead', Music.spread(Math.random() * 2 - 1, 0.25), 0.9, 0.35, 0.25, this.tremolo(0.15))
-      : this.busFor('ep', Music.spread(Math.random() * 2 - 1, 0.25), 0.9, 0.35, 0.06, this.tremolo(0.15)));
-    for (const o of [car, mod]) { o.start(t); o.stop(t + dur + 0.05); }
-  }
-
-  // warm pad: the whole chord shares one filter and one envelope per side; the
-  // left side is detuned down and the right side up, which gives the width the
-  // old per-note panners gave
-  padChord(notes, t, dur, vol, cutoff, type = 'triangle') {
-    const c = this.ctx;
-    const lvl = vol * 1.2;  // two voices per note instead of three
-    for (const side of [-1, 1]) {
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(lvl, t + Math.min(1.2, dur * 0.3));
-      g.gain.setValueAtTime(lvl, t + dur - 0.6);
-      g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.6);
-      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.4;
-      kRate(lp.frequency);
-      lp.frequency.setValueAtTime(cutoff * 0.6, t);
-      lp.frequency.linearRampToValueAtTime(cutoff, t + dur * 0.5);
-      lp.connect(g).connect(this.busFor('pad', side * 0.4, 0.7, 0.6, 0));
-      for (const n of notes) {
-        const o = c.createOscillator(); o.type = type; o.frequency.value = F(n); o.detune.value = side * 8.5;
-        o.connect(lp); o.start(t); o.stop(t + dur + 0.7);
-      }
+  // what sounds through a chord: the pad, the voices over it, a line in the strings
+  chord(t, dur, lv) {
+    const p = this.piece, ch = this.low ? this.chN : this.ch;     // (a tune in the middle: the chords make room above it too)
+    const lo = p.pad.lo || 55;
+    const v = this.voice(ch, lo, this.prevPad);
+    this.prevPad = v;
+    const grow = 0.72 + 0.4 * lv;
+    for (const n of v) this.note('pad', p.pad.i, n, t, dur, p.pad.v * 0.22 * grow);
+    if (lv >= p.pad2.at) { const k = clamp((lv - p.pad2.at) / 0.12, 0.35, 1); const near = this.chN.pcs.map((x) => (x + this.shift + 120) % 12); for (const n of v.slice(1)) if (near.includes(n % 12)) this.note('pad2', p.pad2.i, n + 12, t, dur, p.pad2.v * 0.15 * k * grow); }
+    // the bass between C1 and B2, never too low for a phone to say
+    this.bassN = 36 + (ch.bass + this.shift + 120) % 12; if (this.bassN < 38) this.bassN += 12;
+    const five = (ch.root + 7 + this.shift + 120) % 12, x = 36 + five; this.fifth = ch.pcs.includes((ch.root + 7) % 12) ? (Math.abs(x + 12 - this.bassN) < Math.abs(x - this.bassN) ? x + 12 : x) : this.bassN;
+    this.keyL = this.ladder(ch, p.keys.lo); this.keyN = this.voice(ch, p.keys.lo + 2, this.keyN && this.keyN.length === 4 ? this.keyN : null);
+    this.arpL = this.ladder(this.chN, p.arp.lo);
+    this.bellL = this.ladder(this.chN, 78);
+    // the strings' own line: a note of the chord a step or so from the last one
+    if (lv >= p.ctr.at && !(this.tune && this.who === 'strings')) {
+      const c = this.ladder(this.chN, 64).filter((n) => n < 80), from = this.prevCtr || 69;
+      let best = c[0], bc = 1e9;
+      for (const n of c) { const d = Math.abs(n - from), cost = (d === 0 ? 1.6 : d) + Math.abs(n - 71) * 0.25; if (cost < bc) { bc = cost; best = n; } }
+      this.prevCtr = best;
+      const k = clamp((lv - p.ctr.at) / 0.15, 0.4, 1);
+      this.note('ctr', p.ctr.i, best, t, dur, p.ctr.v * 0.24 * k);
+      if (lv > 0.74) this.note('ctr', p.ctr.i, best + 12, t, dur, p.ctr.v * 0.13 * k);
     }
   }
-
-  bass(f, t, dur, vol, type = 'sine') {
-    const c = this.ctx;
-    const g = c.createGain(); this.env(g, t, 0.012, vol, dur);
-    const o = c.createOscillator(); o.type = type; o.frequency.value = f; o.connect(g);
-    const o2 = c.createOscillator(); o2.type = 'triangle'; o2.frequency.value = f * 2;
-    const g2 = c.createGain(); g2.gain.value = 0.18; o2.connect(g2).connect(g);
-    const saw = type === 'sawtooth';
-    g.connect(this.busFor(saw ? 'bassSaw' : 'bass', 0, 1, 0.04, 0, this.filterInsert('lowpass', saw ? 520 : 900, 0.7)));
-    o.start(t); o.stop(t + dur + 0.05); o2.start(t); o2.stop(t + dur + 0.05);
+  // the second voice: the nearest note of the chord a third to a sixth below
+  second(m) {
+    const pcs = this.chN.pcs.map((x) => (x + this.shift + 120) % 12);
+    for (let d = 3; d <= 9; d++) if (pcs.includes((m - d + 120) % 12) && !pcs.includes((m - d + 119) % 12)) return m - d;
+    return 0;
   }
 
-  pluck(f, t, vol, type = 'triangle', cutoff = 2400, dur = 0.5) {
-    const c = this.ctx;
-    const o = c.createOscillator(); o.type = type; o.frequency.value = f;
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass';
-    kRate(lp.frequency);
-    lp.frequency.setValueAtTime(cutoff, t);
-    lp.frequency.exponentialRampToValueAtTime(Math.max(200, cutoff * 0.18), t + 0.25);
-    const g = c.createGain(); this.env(g, t, 0.004, vol, dur);
-    o.connect(lp).connect(g).connect(this.busFor('pluck', Music.spread(Math.sin(t * 2.1), 0.5), 0.8, 0.3, 0.35));
-    o.start(t); o.stop(t + dur + 0.05);
+  // ---- sound ------------------------------------------------------------------------
+  // a channel: its place left to right, how bright it is, how much of it goes to
+  // the hall and the echo; made on first use, one set for each piece
+  chan(name) {
+    let g = this.chans[name];
+    if (g) return g;
+    const C = CHANNELS[name], c = this.ctx;
+    g = c.createGain();
+    let out = g;
+    if (C.lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = C.lp[0] + (C.lp[1] - C.lp[0]) * this.level; f.Q.value = 0.4; try { f.frequency.automationRate = 'k-rate'; } catch (e) { /* older WebViews */ } out.connect(f); out = f; }
+    if (C.pan && c.createStereoPanner) { const q = c.createStereoPanner(); q.pan.value = C.pan; out.connect(q); out = q; }
+    for (const [k, v] of [['dry', C.dry], ['verb', C.verb], ['dly', C.dly]]) if (v) { const s = c.createGain(); s.gain.value = v; out.connect(s).connect(this.group[k]); }
+    return (this.chans[name] = g);
   }
-
-  // bell partials: each stops when it has faded (they used to ring on silently
-  // for the whole note)
-  bell(f, t, dur, vol, parts = 4) {
-    const c = this.ctx;
-    const g = c.createGain(); this.env(g, t, 0.003, vol, dur);
-    const P = [[1, 1], [2.76, 0.35], [5.4, 0.14], [8.93, 0.05]];
-    for (let i = 0; i < parts; i++) {
-      const [ratio, amp] = P[i];
-      if (f * ratio > 16000) break;
-      const end = t + dur / ratio;
-      const o = c.createOscillator(); o.frequency.value = f * ratio;
-      const og = c.createGain(); og.gain.setValueAtTime(amp, t); og.gain.exponentialRampToValueAtTime(0.001, end);
-      o.connect(og).connect(g);
-      o.start(t); o.stop(end + 0.03);
-    }
-    g.connect(this.busFor('bell', Music.spread(Math.random() * 2 - 1, 0.45), 0.6, 0.7, 0.3));
-  }
-
-  lead(f, t, dur, vol) {
-    const c = this.ctx;
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.03);
-    g.gain.setTargetAtTime(0.0001, t + dur, 0.12);
-    const oscs = [];
-    for (const det of [-6, 6]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det; o.connect(g); oscs.push(o); }
-    const vib = c.createOscillator(); vib.frequency.value = 5.2;
-    const vg = c.createGain(); vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(6, t + 0.4);
-    vib.connect(vg); for (const o of oscs) vg.connect(o.detune);
-    g.connect(this.busFor('lead', 0, 0.8, 0.4, 0.4, this.filterInsert('lowpass', 2400, 0.7)));
-    for (const o of [...oscs, vib]) { o.start(t); o.stop(t + dur + 0.8); }
-  }
-
-  kick(t, vol) {
-    const c = this.ctx;
-    const o = c.createOscillator();
-    o.frequency.setValueAtTime(120, t);
-    o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
-    const g = c.createGain(); this.env(g, t, 0.003, vol, 0.32);
-    o.connect(g).connect(this.busFor('kick', 0, 0.9, 0.02, 0, this.filterInsert('lowpass', 600, 0.7)));
-    o.start(t); o.stop(t + 0.36);
-  }
-  // noise drums: the filter lives on the drum's bus, a hit is a buffer and an envelope
-  noiseShot(t, name, type, freq, q, vol, dur, verb) {
-    const c = this.ctx;
-    const s = c.createBufferSource(); s.buffer = this.noise;
-    const g = c.createGain(); this.env(g, t, 0.002, vol, dur);
-    s.connect(g).connect(this.busFor(name, 0, 1, verb, 0, this.filterInsert(type, freq, q)));
-    s.start(t, Math.random() * 0.7); s.stop(t + dur + 0.02);
-  }
-  snare(t, vol) {
-    this.noiseShot(t, 'snare', 'bandpass', 1800, 0.8, vol, 0.18, 0.3);
-    const c = this.ctx;
-    const o = c.createOscillator(); o.type = 'triangle';
-    o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(160, t + 0.08);
-    const g = c.createGain(); this.env(g, t, 0.002, vol * 0.5, 0.1);
-    o.connect(g).connect(this.busFor('snareTone', 0, 1, 0.1, 0));
-    o.start(t); o.stop(t + 0.12);
-  }
-  hat(t, vol) { this.noiseShot(t, 'hat', 'highpass', 7500, 0.7, vol, 0.045, 0.05); }
-  shaker(t, vol) { this.noiseShot(t, 'shaker', 'bandpass', 6000, 1.2, vol, 0.09, 0.2); }
-  clap(t, vol) { for (let i = 0; i < 3; i++) this.noiseShot(t + i * 0.011, 'clap', 'bandpass', 1300, 1.1, vol, 0.12 + i * 0.03, 0.4); }
-
-  // soft rising swell when the music changes zone
-  swell(t) {
-    const c = this.ctx;
-    const s = c.createBufferSource(); s.buffer = this.noise; s.loop = true;
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4;
-    const t0 = Math.max(0, t - 1.6);
-    kRate(f.frequency);
-    f.frequency.setValueAtTime(400, t0); f.frequency.exponentialRampToValueAtTime(5000, t);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.06, t - 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
-    s.connect(f).connect(g).connect(this.busFor('swell', 0, 0.6, 0.8, 0));
-    const st = Math.max(c.currentTime, t0);
-    s.start(st); s.stop(t + 0.5);
-    this.bell(F(84), t, 3, 0.03);
+  note(name, inst, midi, t, dur, vol) {
+    const set = this.bank[inst];
+    if (!set || !set.length || !(vol > 0.002) || midi == null) return;
+    let b = set[0];
+    for (const x of set) if (Math.abs(x.note - midi) < Math.abs(b.note - midi)) b = x;
+    if (Math.abs(b.note - midi) > 16) return;              // (its sample is still being made)
+    const c = this.ctx, now = c.currentTime;
+    let from = 0;
+    if (t < now) { from = Math.min(0.5, now - t); t = now; }
+    const s = c.createBufferSource(), g = c.createGain(), e = CHANNELS[name], held = HELD.has(inst);
+    s.buffer = b.buf;
+    const rate = Math.pow(2, (midi - b.note) / 12);
+    if (rate !== 1) s.playbackRate.value = rate;
+    s.connect(g).connect(this.chan(name));
+    const a = b.loop ? Math.min(e.a, dur * 0.4) : 0, r = held ? e.r : 0.16;
+    let end = t + dur;
+    if (b.loop) { s.loop = true; from = this.rnd() * b.buf.duration; } else end = Math.min(end, t + b.buf.duration / rate - from);
+    if (a) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + a); } else g.gain.setValueAtTime(vol, t);
+    if (b.loop || t + dur < end + 0.01) {
+      g.gain.setValueAtTime(vol, Math.max(t + a, end)); g.gain.linearRampToValueAtTime(0, Math.max(t + a, end) + r);
+      s.start(t, from); s.stop(Math.max(t + a, end) + r + 0.02);
+    } else s.start(t, from);
   }
 }
+
+// a, r: how a held sound comes and goes; lp: its brightness at the start and at the top
+const CHANNELS = {
+  pad: { dry: 0.8, verb: 0.55, a: 0.7, r: 0.9, lp: [2000, 7500] },
+  pad2: { dry: 0.7, verb: 0.75, a: 0.8, r: 1.0, lp: [3000, 8000] },
+  keys: { dry: 0.9, verb: 0.34, dly: 0.05, a: 0.02, r: 0.2, pan: -0.14 },
+  arp: { dry: 0.75, verb: 0.42, dly: 0.24, a: 0.02, r: 0.2, pan: 0.24, lp: [3500, 11000] },
+  bass: { dry: 1, verb: 0.03, a: 0.01, r: 0.12 },
+  lead: { dry: 0.95, verb: 0.5, dly: 0.16, a: 0.09, r: 0.22 },
+  harm: { dry: 0.7, verb: 0.55, dly: 0.08, a: 0.16, r: 0.3, pan: 0.18 },
+  ctr: { dry: 0.75, verb: 0.65, a: 0.5, r: 0.7, pan: -0.2 },
+  bells: { dry: 0.55, verb: 0.85, dly: 0.34, a: 0.02, r: 0.3, pan: 0.3 },
+  drum: { dry: 0.9, verb: 0.14, a: 0, r: 0.05 },
+  high: { dry: 1.9, verb: 0.24, a: 0, r: 0.05, pan: -0.16 },
+};
