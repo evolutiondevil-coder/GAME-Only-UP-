@@ -35,7 +35,16 @@ export function registerTownMaterials(lib) {
   reg('glass', new THREE.MeshStandardMaterial({ color: 0x1a2026, roughness: 0.08, metalness: 0.6 }));
   reg('window', new THREE.MeshStandardMaterial({ color: 0x14181c, roughness: 0.1, metalness: 0.5 }));
   // a lit window: warm light behind old curtains (someone is home)
-  reg('windowLit', new THREE.MeshStandardMaterial({ color: 0x3a2a14, emissive: 0xffb45a, emissiveIntensity: 1.25, roughness: 0.5 }));
+  const lit = new THREE.MeshStandardMaterial({ color: 0x3a2a14, emissive: 0xff8c30, emissiveIntensity: 1.15, roughness: 0.5 });
+  lit.onBeforeCompile = (sh) => {
+    // (folds of the curtains, a lamp somewhere behind them: brighter in the middle, each house its own)
+    sh.vertexShader = 'varying vec3 vWin;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvWin = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vWin;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `
+      float wu = vWin.x + vWin.z, wf = 0.5 + 0.5 * sin(wu * 21.0 + sin(vWin.y * 2.3) * 0.8), wl = 0.5 + 0.5 * sin(wu * 1.9 + floor(vWin.y * 0.38) * 2.1);
+      totalEmissiveRadiance *= (0.55 + 0.3 * wf) * (0.6 + 0.75 * wl) * mix(vec3(1.0), vec3(1.0, 1.35, 1.9), wl * wl * 0.6);`);
+  };
+  lit.customProgramCacheKey = () => 'townWindow';
+  reg('windowLit', lit);
   reg('headlamp', new THREE.MeshStandardMaterial({ color: 0xc8c8b8, roughness: 0.2, metalness: 0.3 }));
   reg('headlampOn', new THREE.MeshStandardMaterial({ color: 0xfff0c8, emissive: 0xffe6a8, emissiveIntensity: 2.2, roughness: 0.3 }));
   reg('taillamp', new THREE.MeshStandardMaterial({ color: 0x5a0a0a, roughness: 0.3 }));
@@ -135,7 +144,7 @@ export function townParts() {
         P(box(w - 0.2, wh, d - 0.2, 0.02, lib.tile('wood')).translate(0, bottom + wh / 2, 0), 'wood::' + BOARDS[tint % BOARDS.length]);
         P(box(w, 0.2, d, 0.02, [1, 1]).translate(0, top - 0.1, 0), 'concrete::4a4846');
         P(box(w + 0.1, 0.12, d + 0.1, 0.01, [1, 1]).translate(0, top - 0.26, 0), 'wood::d8d2c4');
-        const lit = hash(c.id, 3) < 0.3;
+        const lit = hash(c.id, 3) < 0.6;
         for (let y = bottom + 1.6; y < top - 0.8; y += 2.6) for (const sz of [-1, 1]) {
           P(box(0.9, 1.1, 0.06, 0.01, [1, 1]).translate(sz * (c.hx - 0.9) * 0.6, y, sz * (c.hz - 0.08)), lit && sz > 0 ? 'windowLit' : 'window');
         }
@@ -163,7 +172,7 @@ export function townParts() {
             g.translate(0, eave, sz * c.hz);
             P(g, 'wood::' + BOARDS[tint % BOARDS.length]);
           }
-          const lit = hash(c.id, 5) < 0.3;
+          const lit = hash(c.id, 5) < 0.6;
           for (let y = bottom + 1.6; y < eave - 0.7; y += 2.6) for (const sx of [-1, 1]) {
             P(box(0.06, 1.1, 0.9, 0.01, [1, 1]).translate(sx * (run - 0.18), y, (hash(c.id, y) - 0.5) * c.hz), lit && sx > 0 ? 'windowLit' : 'window');
           }
@@ -312,10 +321,21 @@ export function townParts() {
         // a big wooden cable spool on a concrete pier (the cemetery: a round stone plinth)
         const sh = Math.min(1.2, H);
         if (zone === 3) {
-          P(cylinder(c.r, H, 0.06, lib.tile('stone'), 18, hash(c.id, 1), hash(c.id, 2)), 'stone::8e8c84');
-          P(cylinder(c.r + 0.08, 0.2, 0.03, [1, 1], 18).translate(0, top - 0.1, 0), 'stone::b4b2a8');
+          P(cylinder(c.r - 0.06, H - 0.1, 0.02, lib.tile('stone'), 30, hash(c.id, 1), hash(c.id, 2)).translate(0, -0.05, 0), 'stone::8e8c84');
+          P(cylinder(c.r + 0.02, 0.22, 0.04, lib.tile('stone'), 40, hash(c.id, 2), hash(c.id, 1)).translate(0, top - 0.11, 0), 'stone::b4b2a8');
+          P(new THREE.RingGeometry(c.r * 0.78, c.r * 0.82, 48, 1).rotateX(-Math.PI / 2).translate(0, top + 0.008, 0), 'iron');
         } else {
-          model(parts, 'spool', [c.r, sh, c.r], [0, top - sh, 0]);
+          // two round boards with an iron hoop, bolted to a core of staves
+          const w = lib.tile('wood'), h1 = hash(c.id, 1), h2 = hash(c.id, 2);
+          P(cylinder(c.r, 0.15, 0.025, w, 40, h1, h2).translate(0, top - 0.075, 0), 'wood::9a6a46');
+          P(cylinder(c.r + 0.03, 0.075, 0.015, [1, 1], 40).translate(0, top - 0.085, 0), 'iron');
+          P(cylinder(c.r * 0.97, 0.13, 0.02, w, 36, h2, h1).translate(0, top - sh + 0.065, 0), 'wood::7a5238');
+          P(cylinder(c.r * 0.52, sh - 0.28, 0.01, w, 20).translate(0, top - sh / 2, 0), 'wood::6a4630');
+          for (let k = 0; k < 10; k++) {
+            const a = k * TAU / 10 + h1, x = Math.cos(a) * c.r * 0.52, z = Math.sin(a) * c.r * 0.52;
+            P(place(cylinder(0.05, 0.035, 0.012, [1, 1], 8), x, top + 0.005, z), 'iron');
+          }
+          P(new THREE.RingGeometry(c.r * 0.84, c.r * 0.875, 48, 1).rotateX(-Math.PI / 2).translate(0, top + 0.008, 0), 'painted:c8b46a');
           if (H > sh + 0.05) P(cylinder(c.r * 0.55, H - sh + 0.05, 0.03, lib.tile('concrete'), 14).translate(0, bottom + (H - sh) / 2, 0), zone === 6 ? 'painted:6a6a64' : 'concrete::7a7a76');
         }
         break;

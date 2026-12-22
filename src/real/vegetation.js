@@ -227,8 +227,10 @@ function pineParts(tiers, per, seg) {
         n: norm([c * 0.75, 0.85, s * 0.75]), k: [kb * 0.62, kb * 0.62, kb, kb], warm: (k % 3 - 1) * 0.04 });
     }
   }
-  // the tip
-  for (const a of [0.4, 2.0]) list.push({ c: [0, 4.95, 0], u: [Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3], v: [0, 0.48, 0], n: [0, 1, 0], k: 1.05 });
+  // the tip: a slender leader (a card here would show its square end against the sky)
+  const tip = new THREE.ConeGeometry(0.16, 1.15, 5, 1, true).translate(0, 5.0, 0);
+  tip.computeVertexNormals();
+  parts.push(paint(tip, 1, (h) => 0.75 + 0.35 * h));
   parts.push(cards(list, TILE.needles));
   return parts;
 }
@@ -260,15 +262,65 @@ export function fronds(n, len, rise, droop, wid, tile, { y0 = 0, seg = 3, k0 = 0
   return g;
 }
 
+// Leaves lie over one another many deep, so what each pixel of them costs counts most: the light on them is worked
+// out at the corners of the cards (their normals are the crown's, smooth: it looks the same); a pixel only reads the
+// leaf's picture and whether it stands in a shadow.
+const LEAF_LIGHT_PARS = /* glsl */`
+varying vec3 vSunL, vAmbL;
+uniform vec3 ambientLightColor;
+#if NUM_DIR_LIGHTS > 0
+struct DirectionalLight { vec3 direction; vec3 color; };
+uniform DirectionalLight directionalLights[ NUM_DIR_LIGHTS ];
+#endif
+#if NUM_HEMI_LIGHTS > 0
+struct HemisphereLight { vec3 direction; vec3 skyColor; vec3 groundColor; };
+uniform HemisphereLight hemisphereLights[ NUM_HEMI_LIGHTS ];
+#endif
+#if NUM_POINT_LIGHTS > 0
+struct PointLight { vec3 position; vec3 color; float distance; float decay; };
+uniform PointLight pointLights[ NUM_POINT_LIGHTS ];
+#endif
+#ifdef USE_ENVMAP
+uniform samplerCube envMap;
+uniform float envMapIntensity;
+uniform mat3 envMapRotation;
+#endif
+`;
+const LEAF_LIGHT = /* glsl */`
+{
+  vec3 N = normalize(transformedNormal), V = normalize(-mvPosition.xyz);
+  vSunL = vec3(0.0); vAmbL = ambientLightColor * RECIPROCAL_PI;
+  #if NUM_DIR_LIGHTS > 0
+  { vec3 L = directionalLights[0].direction; float nl = dot(N, L);
+    // (the sun through the leaves, and round the shaded side a little)
+    vSunL = directionalLights[0].color * (max(nl, 0.0) * RECIPROCAL_PI + vec3(1.15, 1.1, 0.5) * aLeaf * (0.05 * clamp(1.0 - nl, 0.0, 1.0) + 0.2 * pow(clamp(-dot(V, L), 0.0, 1.0), 3.0))); }
+  #endif
+  #if NUM_HEMI_LIGHTS > 0
+  vAmbL += mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, 0.5 * dot(N, hemisphereLights[0].direction) + 0.5) * RECIPROCAL_PI;
+  #endif
+  #if NUM_POINT_LIGHTS > 0
+  for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+    vec3 d = pointLights[i].position - mvPosition.xyz; float D = length(d), k = 1.0 / max(pow(D, pointLights[i].decay), 0.01);
+    if (pointLights[i].distance > 0.0) { float q = clamp(1.0 - pow(D / pointLights[i].distance, 4.0), 0.0, 1.0); k *= q * q; }
+    vAmbL += pointLights[i].color * k * (0.35 + 0.65 * max(0.0, dot(N, d / max(D, 0.001)))) * RECIPROCAL_PI;
+  }
+  #endif
+  #ifdef USE_ENVMAP
+  vAmbL += textureLod(envMap, envMapRotation * (transpose(mat3(viewMatrix)) * N), 12.0).rgb * envMapIntensity;
+  #endif
+}
+`;
+
 export function foliageMaterial() {
   // (lit without a shine: cheaper than the full material, and leaves have little of it)
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide });
   const uTime = { value: 0 };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uTime;
-    sh.vertexShader = 'attribute float aLeaf;\nuniform float uTime;\nvarying float vLeaf;\n' + sh.vertexShader
+    sh.vertexShader = 'attribute float aLeaf;\nuniform float uTime;\n' + sh.vertexShader
+      .replace('#include <common>', '#include <common>' + LEAF_LIGHT_PARS)
+      .replace('#include <project_vertex>', '#include <project_vertex>' + LEAF_LIGHT)
       .replace('#include <color_vertex>', `
-        vLeaf = aLeaf;
         vColor = vec4(1.0);
         vColor.rgb *= color.rgb;
         #ifdef USE_INSTANCING_COLOR
@@ -284,24 +336,28 @@ export function foliageMaterial() {
         float sw = aLeaf * max(0.0, position.y - 0.3) * 0.022;
         transformed.x += sin(uTime * 1.3 + ip.x * 0.21 + position.y * 0.6) * sw + aLeaf * 0.012 * sin(uTime * 3.1 + position.x * 9.0 + position.z * 7.0);
         transformed.z += cos(uTime * 1.05 + ip.y * 0.17 + position.x * 0.6) * sw;`);
-    sh.fragmentShader = 'varying float vLeaf;\n' + sh.fragmentShader
+    sh.fragmentShader = 'varying vec3 vSunL, vAmbL;\n' + sh.fragmentShader
       // (smaller in the distance: the cut-out kept as full as near by)
       .replace('#include <map_fragment>', `
         vec4 sampledDiffuseColor = texture2D(map, vMapUv);
         { vec2 dx = dFdx(vMapUv) * vec2(1024.0, 512.0), dy = dFdy(vMapUv) * vec2(1024.0, 512.0);
           sampledDiffuseColor.a *= 1.0 + 0.22 * max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)))); }
         diffuseColor *= sampledDiffuseColor;`)
-      // (a card is lit as the crown it lies on, whichever side is seen)
-      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;')
-      // the sun through the leaves, and round the shaded side a little
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        #if NUM_DIR_LIGHTS > 0
-        { vec3 L = directionalLights[0].direction;
-          float nl = dot(normal, L), through = pow(clamp(-dot(normalize(vViewPosition), L), 0.0, 1.0), 3.0);
-          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.15, 1.1, 0.5) * directionalLights[0].color * vLeaf * (0.05 * clamp(1.0 - nl, 0.0, 1.0) + 0.2 * through); }
-        #endif`);
+      .replace('#include <normal_fragment_begin>', '')
+      .replace('#include <normal_fragment_maps>', '')
+      .replace('#include <lights_lambert_fragment>', '')
+      .replace('#include <lights_fragment_begin>', `
+        float leafSh = 1.0;
+        #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+        if (receiveShadow) { DirectionalLightShadow q = directionalLightShadows[0]; leafSh = getShadow(directionalShadowMap[0], q.shadowMapSize, q.shadowIntensity, q.shadowBias, q.shadowRadius, vDirectionalShadowCoord[0]); }
+        #endif
+        reflectedLight.directDiffuse = diffuseColor.rgb * vSunL * leafSh;
+        reflectedLight.indirectDiffuse = diffuseColor.rgb * vAmbL;`)
+      .replace('#include <lights_fragment_maps>', '')
+      .replace('#include <lights_fragment_end>', '')
+      .replace('#include <envmap_fragment>', '');
   };
-  m.customProgramCacheKey = () => 'foliage2';
+  m.customProgramCacheKey = () => 'foliage3';
   return { material: m, uTime };
 }
 

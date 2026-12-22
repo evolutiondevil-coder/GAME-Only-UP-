@@ -275,8 +275,10 @@ export class Terrain {
 
   // The land: grass, rock and earth laid over one another by the height of each
   // (a stone stands out of the grass, earth shows between the blades), lit
-  // without a shine but for the wet edge of the water. A texture is only read
-  // where its part of the ground is seen, so most of it costs a few reads.
+  // without a shine but for the wet edge of the water. It fills most of the
+  // screen, so it reads as little as it can: a texture only where its part of
+  // the ground is seen; near by the fine picture and its relief, far off one
+  // look at a wide one; the large patches are worked out at the vertices.
   material(sets, tint = {}) {
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const u = {
@@ -287,53 +289,63 @@ export class Terrain {
     };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
-      sh.vertexShader = 'attribute vec4 aMix;\nvarying vec4 vMix;\nvarying vec3 vWPos;\nvarying vec3 vWN;\n' + sh.vertexShader
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vMix = aMix; vWPos = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * normal);');
+      sh.vertexShader = 'attribute vec4 aMix;\nuniform sampler2D tDirt;\nvarying vec4 vMix;\nvarying vec3 vWPos;\nvarying vec3 vWN;\nvarying float vBig;\n' + sh.vertexShader
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+ vMix = aMix; vWPos = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * normal);
+ vBig = clamp(textureLod(tDirt, vWPos.xz * 0.0061, 3.0).r * 2.6 - 0.1, 0.0, 1.3);`);
       sh.fragmentShader = `uniform sampler2D tGrass, tGrassN, tRock, tRockN, tDirt, tDirtN;
 uniform vec3 uGrassC, uRockC, uDirtC;
 varying vec4 vMix;
 varying vec3 vWPos;
 varying vec3 vWN;
+varying float vBig;
 ` + sh.fragmentShader
         .replace('#include <map_fragment>', `
   vec3 wn = normalize(vWN), an = abs(wn);
   vec2 uvTop = vWPos.xz;
-  vec2 dTx = dFdx(uvTop), dTy = dFdy(uvTop);
-  float far = smoothstep(22.0, 90.0, length(vViewPosition));
-  // large patches of light and shade, of lush and dry: they break up the tiling
-  vec3 mac = texture2D(tDirt, uvTop * 0.0061).rgb, mac2 = texture2D(tDirt, uvTop.yx * 0.031 + 0.4).rgb;
-  float big = clamp(mac.r * 2.6 - 0.1, 0.0, 1.3), mid = clamp(mac2.r * 2.6 - 0.1, 0.0, 1.3);
+  float dist = length(vViewPosition), far = smoothstep(14.0, 38.0, dist);
+  // patches of light and shade, of lush and dry: they break up the tiling
+  float big = vBig, mid = clamp(texture2D(tDirt, uvTop.yx * 0.031 + 0.4).r * 2.6 - 0.1, 0.0, 1.3);
   vec4 w = vMix;
   w.xyz /= max(0.001, w.x + w.y + w.z);
   vec4 gT = vec4(0.0), rT = vec4(0.0), dT = vec4(0.0);
   vec3 pert = vec3(0.0);
-  if (w.x > 0.01) {
-    vec4 g1 = textureGrad(tGrass, uvTop * 0.42, dTx * 0.42, dTy * 0.42), g2 = textureGrad(tGrass, uvTop.yx * 0.113 + 0.37, dTx.yx * 0.113, dTy.yx * 0.113);
-    gT = mix(g1, g2, 0.3 + 0.4 * far);
+  // (the looks inside the branches: at a branch's edge that part weighs nothing, so a wrong mip there is not seen)
+  if (w.x > 0.02) {
+    if (far < 0.99) {
+      gT = texture2D(tGrass, uvTop * 0.42);
+      vec2 q = texture2D(tGrassN, uvTop * 0.42).xy * 2.0 - 1.0;
+      pert += vec3(q.x, 0.0, q.y) * w.x * 0.55 * (1.0 - far);
+    }
+    if (far > 0.01) gT = mix(gT, texture2D(tGrass, uvTop.yx * 0.113 + 0.37), far);
     gT.rgb *= uGrassC * mix(vec3(0.72, 0.86, 0.72), vec3(1.42, 1.2, 0.95), clamp(0.55 * big + 0.55 * mid - 0.1, 0.0, 1.0));
-    vec2 q = textureGrad(tGrassN, uvTop * 0.42, dTx * 0.42, dTy * 0.42).xy * 2.0 - 1.0;
-    pert += vec3(q.x, 0.0, q.y) * w.x * 0.55 * (1.0 - far);
   }
-  if (w.y > 0.01) {
-    vec2 uvSide = an.x > an.z ? vWPos.zy : vWPos.xy;
-    float sideK = smoothstep(0.4, 0.62, 1.0 - an.y);
-    vec2 uvR = (sideK > 0.5 ? uvSide : uvTop) * 0.27, dRx = (sideK > 0.5 ? dFdx(uvSide) : dTx) * 0.27, dRy = (sideK > 0.5 ? dFdy(uvSide) : dTy) * 0.27;
-    rT = textureGrad(tRock, uvR, dRx, dRy);
-    vec4 r2 = textureGrad(tRock, uvR * 0.23 + 0.3, dRx * 0.23, dRy * 0.23);
-    rT = vec4(rT.rgb * (0.45 + 1.9 * r2.g), mix(rT.a, r2.a, 0.4)) * vec4(uRockC * (0.85 + 0.3 * mid), 1.0);
-    vec2 q = (textureGrad(tRockN, uvR, dRx, dRy).xy * 2.0 - 1.0) + (textureGrad(tRockN, uvR * 0.23 + 0.3, dRx * 0.23, dRy * 0.23).xy * 2.0 - 1.0) * 1.2;
-    pert += (sideK > 0.5 ? (an.x > an.z ? vec3(0.0, q.y, q.x) : vec3(q.x, q.y, 0.0)) : vec3(q.x, 0.0, q.y)) * w.y;
+  if (w.y > 0.02) {
+    bool side = an.y < 0.49;
+    vec2 uvR = (side ? (an.x > an.z ? vWPos.zy : vWPos.xy) : uvTop) * 0.27, q = vec2(0.0);
+    if (far < 0.99) {
+      rT = texture2D(tRock, uvR);
+      q = (texture2D(tRockN, uvR).xy * 2.0 - 1.0) * (1.0 - far);
+    }
+    if (far > 0.01) {
+      rT = mix(rT, texture2D(tRock, uvR * 0.23 + 0.3), far);
+      q += (texture2D(tRockN, uvR * 0.23 + 0.3).xy * 2.0 - 1.0) * 1.4 * far;
+    }
+    rT.rgb *= uRockC * (0.55 + 0.55 * mid + 0.25 * big);
+    pert += (side ? (an.x > an.z ? vec3(0.0, q.y, q.x) : vec3(q.x, q.y, 0.0)) : vec3(q.x, 0.0, q.y)) * w.y * 1.4;
   }
-  if (w.z > 0.01) {
-    dT = textureGrad(tDirt, uvTop * 0.38, dTx * 0.38, dTy * 0.38);
+  if (w.z > 0.02) {
+    dT = texture2D(tDirt, uvTop * 0.38);
     dT.rgb *= uDirtC * (0.72 + 0.5 * mid);
-    vec2 q = textureGrad(tDirtN, uvTop * 0.38, dTx * 0.38, dTy * 0.38).xy * 2.0 - 1.0;
-    pert += vec3(q.x, 0.0, q.y) * w.z * 0.9;
+    if (far < 0.99) {
+      vec2 q = texture2D(tDirtN, uvTop * 0.38).xy * 2.0 - 1.0;
+      pert += vec3(q.x, 0.0, q.y) * w.z * 0.9 * (1.0 - far);
+    }
   }
   // whichever stands highest is seen
-  vec3 hb = w.xyz + vec3(gT.a * 0.55, rT.a * 0.6 + 0.05, dT.a * 0.5) * step(0.01, w.xyz);
+  vec3 hb = w.xyz + vec3(gT.a * 0.55, rT.a * 0.6 + 0.05, dT.a * 0.5) * step(0.02, w.xyz);
   float hm = max(hb.x, max(hb.y, hb.z)) - 0.16;
-  hb = max(hb - hm, 0.0) * step(0.01, w.xyz);
+  hb = max(hb - hm, 0.0) * step(0.02, w.xyz);
   hb /= max(1e-4, hb.x + hb.y + hb.z);
   vec3 alb = gT.rgb * hb.x + rT.rgb * hb.y + dT.rgb * hb.z;
   alb *= (0.8 + 0.3 * big) * (1.0 - 0.5 * w.w);
@@ -349,7 +361,7 @@ varying vec3 vWN;
   }
   #endif`);
     };
-    m.customProgramCacheKey = () => 'land2';
+    m.customProgramCacheKey = () => 'land3';
     return m;
   }
 }

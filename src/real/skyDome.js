@@ -51,6 +51,9 @@ export const CLOUD_GLSL = /* glsl */`
 uniform sampler2D uClouds;
 uniform vec3 uSunDir, uCloudLit, uCloudShade;
 uniform float time, uCover;
+#ifndef CLOUD_L
+#define CLOUD_L uSunDir                       // (what lights them)
+#endif
 // on a layer of cloud that curves away with the world (units: its height)
 vec2 cloudAt(vec3 d, float R){ float b = R * d.y; return d.xz * (sqrt(b * b + 2.0 * R + 1.0) - b); }
 vec3 skyClouds(vec3 col, vec3 d, float cs){
@@ -70,7 +73,7 @@ vec3 skyClouds(vec3 col, vec3 d, float cs){
     float dens = t.r + (fine - 0.5) * 0.2 - th;
     if (dens > 0.0) {
       // the light: from the sun's side, less where there is more cloud on the way to it
-      vec2 to = normalize(uSunDir.xz + 1e-4) * mix(0.022, 0.008, clamp(uSunDir.y, 0.0, 1.0));
+      vec2 to = normalize(CLOUD_L.xz + 1e-4) * mix(0.022, 0.008, clamp(CLOUD_L.y, 0.0, 1.0));
       float block = max(0.0, texture2D(uClouds, p + to).r - th);
       float a = 1.0 - exp(-dens * 15.0);
       float lit = exp(-block * 5.5) * (0.62 + 0.38 * smoothstep(0.0, 0.16, dens)) + 0.12 * fine;
@@ -88,7 +91,43 @@ uniform sampler2D uLut;
 uniform vec3 uFogColor, uFogSun, uSunC;
 uniform float uFogMix, uDisc, uAsh, uGrey;
 varying vec3 vDir;
+#ifdef NIGHT
+uniform vec3 uMoonDir, uNight, uNightH, uMoonC;
+uniform float uNightK;
+vec3 cloudL;
+#define CLOUD_L cloudL
+#endif
 ${CLOUD_GLSL}
+#ifdef NIGHT
+// the night: deep blue, lighter towards the horizon; the stars, the Milky Way; a big moon with its seas
+vec3 nightSky(vec3 d, float mc){
+  float y = max(d.y, 0.0);
+  vec3 n = mix(uNightH, uNight, pow(y, 0.5));
+  float band = dot(d, vec3(0.62, 0.36, -0.697));
+  band = exp(-band * band * 14.0) * smoothstep(0.05, 0.5, d.y);
+  vec4 t = texture2D(uClouds, d.xz * 0.34 + d.y * 0.2);
+  n += vec3(0.030, 0.034, 0.052) * band * (0.25 + 1.5 * t.g * t.r);
+  vec3 p = d * 120.0, ip = floor(p), fp = fract(p) - 0.5;
+  float h = fract(sin(dot(ip, vec3(12.9898, 78.233, 37.719))) * 43758.5453), th = 0.984 - 0.02 * band;
+  if (h > th) {
+    float b = fract(h * 917.31), tw = 0.75 + 0.25 * sin(time * (1.5 + 3.0 * b) + h * 900.0);
+    n += mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.88, 0.7), step(0.8, fract(h * 377.7))) * (0.25 + 1.5 * b * b * b) * tw * smoothstep(0.3, 0.05, length(fp)) * smoothstep(0.03, 0.3, d.y) * (1.0 - smoothstep(0.97, 0.99, mc));
+  }
+  n += uMoonC * (pow(mc, 8.0) * 0.035 + pow(mc, 90.0) * 0.12 + pow(mc, 700.0) * 0.5);
+  if (mc > 0.998) {
+    vec3 r = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0))), u = cross(r, uMoonDir);
+    vec2 m = vec2(dot(d, r), dot(d, u)) / 0.052;
+    float q = dot(m, m);
+    if (q < 1.0) {
+      vec2 g = m * (1.0 + 0.25 * q);                                  // (round, like a ball)
+      float sea = smoothstep(0.42, 0.62, texture2D(uClouds, g * 0.13 + vec2(0.31, 0.62)).r), cr = texture2D(uClouds, g * 0.55 + 0.17).g;
+      vec3 c = mix(vec3(1.0, 0.965, 0.88), vec3(0.60, 0.63, 0.70), sea * 0.72) * (0.78 + 0.44 * cr) * (0.72 + 0.28 * sqrt(1.0 - q));
+      n = mix(n, c * 1.25, smoothstep(1.0, 0.94, q));
+    }
+  }
+  return n;
+}
+#endif
 void main(){
   vec3 d = normalize(vDir);
   float cs = clamp(dot(d, uSunDir), 0.0, 1.0);
@@ -98,6 +137,12 @@ void main(){
   // the sun: its disc, a tight halo and a wide glow
   col += uSunC * uDisc * (pow(cs, 1800.0) * 6.0 + pow(cs, 220.0) * 0.55 + pow(cs, 24.0) * 0.08);
   col += uSunC * uDisc * 30.0 * smoothstep(0.99985, 0.99993, cs);
+#ifdef NIGHT
+  float mc = max(dot(d, uMoonDir), 0.0);
+  cloudL = uNightK > 0.5 ? uMoonDir : uSunDir;
+  if (uNightK > 0.002) col += nightSky(d, mc) * uNightK;
+  cs = mix(cs, mc, step(0.5, uNightK));
+#endif
   col = skyClouds(col, d, cs);
   col = mix(col, vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), uGrey);   // (as a light: less blue than it looks)
   gl_FragColor = vec4(col, 1.0);
@@ -113,7 +158,7 @@ void main(){
 const vsQuad = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
 export class SkyDome {
-  constructor(renderer) {
+  constructor(renderer, { night = false } = {}) {
     this.renderer = renderer;
     const hf = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
     this.lut = new THREE.WebGLRenderTarget(128, 64, { type: hf ? THREE.HalfFloatType : THREE.UnsignedByteType, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
@@ -130,7 +175,9 @@ export class SkyDome {
         uCloudLit: { value: new THREE.Color(1, 1, 1) }, uCloudShade: { value: new THREE.Color(0.6, 0.66, 0.75) },
         uFogColor: { value: new THREE.Color() }, uFogSun: { value: new THREE.Color() }, uFogMix: { value: 1 },
         uDisc: { value: 1 }, uAsh: { value: 0 }, uGrey: { value: 0 }, uCover: { value: 0.3 }, time: { value: 0 },
+        ...(night ? { uMoonDir: { value: new THREE.Vector3(0, 1, 0) }, uNight: { value: new THREE.Color() }, uNightH: { value: new THREE.Color() }, uMoonC: { value: new THREE.Color(1, 1, 1) }, uNightK: { value: 1 } } : {}),
       },
+      defines: night ? { NIGHT: 1 } : {},
     });
     const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.material);
     m.scale.setScalar(1000);

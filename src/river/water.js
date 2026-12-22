@@ -58,7 +58,14 @@ varying vec2 vWxz;
   vec2 fallUv = vec2(vRiver.x * 0.22, vRiver.y * 0.09 - uTime * 0.42);
   float fall = pour > 0.0 ? texture2D(tWater, fallUv).w * 0.6 + texture2D(tWater, fallUv * vec2(2.7, 1.9) + 0.3).w * 0.55 : 0.0;
   float foam = pour * smoothstep(0.4, 0.72, fall);
-  foam = max(foam, smoothstep(0.35, 0.95, web + fast * 0.55 + (soft - 0.5) * 0.9 - 0.35) * smoothstep(0.9, 2.2, sp) * 0.85);
+  if (sp > 0.9) {
+    // white water: long patches drawn out along the current, torn at their edges
+    vec4 st = texture2D(tWater, vec2(vRiver.x * 0.085, vRiver.y * 0.026 + uTime * sp * 0.021)), s2 = texture2D(tWater, vec2(vRiver.x * 0.21 + 0.4, vRiver.y * 0.07 + uTime * sp * 0.052));
+    float body = st.w * 0.62 + s2.w * 0.42 + (ww.w - 0.5) * 0.35;
+    float wh = smoothstep(0.52, 0.8, body + web * 0.16);
+    wh = max(wh, smoothstep(0.42, 0.62, body) * web * 0.55);   // (the lace round them)
+    foam = max(foam, wh * smoothstep(0.9, 2.2, sp) * 0.9);
+  }
   float lap = 0.1 + 0.05 * sin(uTime * 0.9 + soft * 14.0);
   foam = max(foam, smoothstep(lap + 0.12, lap - 0.04, depth) * smoothstep(0.15, 0.6, web + rip.z * 0.4) * 0.75);
   // colour by the depth; the light plays on the bed where it is shallow
@@ -78,7 +85,7 @@ varying vec2 vWxz;
       .replace('#include <opaque_fragment>', `{ float fr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0); diffuseColor.a = mix(diffuseColor.a, 1.0, fr * 0.8 * smoothstep(-0.02, 0.07, depth)); }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'river-water2';
+  m.customProgramCacheKey = () => 'river-water3';
   return m;
 }
 

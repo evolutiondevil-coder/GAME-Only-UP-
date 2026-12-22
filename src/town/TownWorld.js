@@ -19,6 +19,7 @@
 import * as THREE from 'three';
 import { JungleWorld } from '../jungle/JungleWorld.js';
 import { prepareKeys } from '../real/RealWorld.js';
+import { fxTexture } from '../real/fxTextures.js';
 import { buildPlatforms, DrawCull, rod } from '../real/platforms.js';
 import { Forest, foliageMaterial } from '../real/vegetation.js';
 import { merge, place, box, cylinder } from '../real/geometry.js';
@@ -36,24 +37,27 @@ import { pathChecker } from '../real/limbs.js';
 const TAU = Math.PI * 2;
 const T = TOWN, BED = T.GROUND, FOG_TOP = T.WATER;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const tmpNight = new THREE.Color();
 const hash = (a, b) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
 
 // the night by distance along the way (s): the sun far under the horizon until
 // the towers, where the sky pales and the dawn comes up at the end
 const KEYS = prepareKeys([
-  { y: -60, elev: -16, azim: 250, turb: 2, ray: 0.5, mie: 0.003, mieG: 0.8, sun: '#9db2dc', sunI: 0.55, env: 0.32, fog: '#161b24', fogD: 0.019, exp: 1.0, cov: 0 },
-  { y: PLAN.MAIN, elev: -16, azim: 250, turb: 2, ray: 0.5, mie: 0.003, mieG: 0.8, sun: '#a2b4d8', sunI: 0.55, env: 0.32, fog: '#181c25', fogD: 0.017, exp: 1.0, cov: 0 },
-  { y: PLAN.HOUSES, elev: -16, azim: 250, turb: 2, ray: 0.5, mie: 0.003, mieG: 0.8, sun: '#9cb0d6', sunI: 0.5, env: 0.3, fog: '#171b22', fogD: 0.019, exp: 1.0, cov: 0 },
-  { y: PLAN.CEMETERY, elev: -16, azim: 250, turb: 2, ray: 0.5, mie: 0.003, mieG: 0.8, sun: '#a8b8d0', sunI: 0.5, env: 0.28, fog: '#1b1e24', fogD: 0.024, exp: 1.02, cov: 0 },
-  { y: PLAN.FOREST, elev: -16, azim: 250, turb: 2, ray: 0.5, mie: 0.003, mieG: 0.8, sun: '#8ea6c8', sunI: 0.42, env: 0.24, fog: '#11160f', fogD: 0.027, exp: 1.05, cov: 0 },
-  { y: PLAN.MILL, elev: -15, azim: 250, turb: 2, ray: 0.5, mie: 0.003, mieG: 0.8, sun: '#9cb0d0', sunI: 0.48, env: 0.28, fog: '#191a1d', fogD: 0.021, exp: 1.02, cov: 0 },
-  { y: PLAN.TOWERS, elev: -12, azim: 250, turb: 2.4, ray: 0.8, mie: 0.004, mieG: 0.82, sun: '#a6b2d4', sunI: 0.5, env: 0.3, fog: '#1c1e28', fogD: 0.016, exp: 1.0, cov: 0 },
-  { y: T.BIGZIP.TO, elev: -7, azim: 250, turb: 3, ray: 1.2, mie: 0.005, mieG: 0.84, sun: '#b4a8c4', sunI: 0.55, env: 0.32, fog: '#2a2832', fogD: 0.014, exp: 0.95, cov: 0 },
-  { y: PLAN.END - 260, elev: -3, azim: 250, turb: 4, ray: 2.0, mie: 0.006, mieG: 0.86, sun: '#d8a49a', sunI: 0.8, env: 0.38, fog: '#4a3a46', fogD: 0.011, exp: 0.85, cov: 0 },
-  { y: PLAN.END + 60, elev: 2, azim: 250, turb: 5, ray: 2.6, mie: 0.008, mieG: 0.9, sun: '#ffaa78', sunI: 1.5, env: 0.5, fog: '#8a6a68', fogD: 0.0075, exp: 0.72, cov: 0 },
+  { y: -60, elev: -16, azim: 250, turb: 2, ray: 0.5, mie: 0.003, mieG: 0.8, sun: '#a9c2f4', sunI: 1.5, env: 0.95, fog: '#27364c', fogD: 0.0145, exp: 1.0, cov: 0.4 },
+  { y: PLAN.MAIN, elev: -16, azim: 250, turb: 2, ray: 0.5, mie: 0.003, mieG: 0.8, sun: '#aec4f0', sunI: 1.5, env: 0.95, fog: '#293850', fogD: 0.0135, exp: 1.0, cov: 0.36 },
+  { y: PLAN.HOUSES, elev: -16, azim: 250, turb: 2, ray: 0.5, mie: 0.003, mieG: 0.8, sun: '#a8c0f0', sunI: 1.45, env: 0.9, fog: '#263549', fogD: 0.0145, exp: 1.0, cov: 0.42 },
+  { y: PLAN.CEMETERY, elev: -16, azim: 250, turb: 2, ray: 0.5, mie: 0.003, mieG: 0.8, sun: '#aecbe8', sunI: 1.5, env: 0.9, fog: '#2a3b45', fogD: 0.017, exp: 1.02, cov: 0.48 },
+  { y: PLAN.FOREST, elev: -16, azim: 250, turb: 2, ray: 0.5, mie: 0.003, mieG: 0.8, sun: '#9fc4e6', sunI: 1.35, env: 0.8, fog: '#1f3036', fogD: 0.019, exp: 1.05, cov: 0.44 },
+  { y: PLAN.MILL, elev: -15, azim: 250, turb: 2, ray: 0.5, mie: 0.003, mieG: 0.8, sun: '#acc2ee', sunI: 1.45, env: 0.9, fog: '#2a3444', fogD: 0.016, exp: 1.02, cov: 0.4 },
+  { y: PLAN.TOWERS, elev: -12, azim: 250, turb: 2.4, ray: 0.8, mie: 0.004, mieG: 0.82, sun: '#b4c2ee', sunI: 1.45, env: 0.9, fog: '#303a52', fogD: 0.0125, exp: 1.0, cov: 0.36 },
+  { y: T.BIGZIP.TO, elev: -7, azim: 250, turb: 3, ray: 1.2, mie: 0.005, mieG: 0.84, sun: '#c0b6dc', sunI: 1.3, env: 0.85, fog: '#453f56', fogD: 0.0115, exp: 0.98, cov: 0.36 },
+  { y: PLAN.END - 260, elev: -3, azim: 250, turb: 4, ray: 2.0, mie: 0.006, mieG: 0.86, sun: '#e0aaa4', sunI: 1.25, env: 0.7, fog: '#7c5c66', fogD: 0.0098, exp: 0.95, cov: 0.36 },
+  { y: PLAN.END + 60, elev: 2, azim: 250, turb: 5, ray: 2.6, mie: 0.008, mieG: 0.9, sun: '#ffaa78', sunI: 1.7, env: 0.55, fog: '#c4927c', fogD: 0.0066, exp: 0.86, cov: 0.34 },
 ]);
 // where the moon is (its light is the night's sun)
 const MOON = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 34), THREE.MathUtils.degToRad(150));
+// the night sky: overhead, at the horizon, the moon's own light
+const NIGHT = { top: new THREE.Color(0.010, 0.020, 0.052), low: new THREE.Color(0.050, 0.088, 0.150), moon: new THREE.Color(0.80, 0.90, 1.0) };
 
 // the land: grass, rock on slopes, dirt and gravel on the way
 function mixAt(x, z, h, ny, onWay) {
@@ -89,7 +93,13 @@ class Batch {
 }
 
 export class TownWorld extends JungleWorld {
-  skyKeys() { return KEYS; }
+  skyKeys() {
+    // (the sun comes up beside the end of the way)
+    const m = this.moonAt(), az = THREE.MathUtils.radToDeg(Math.atan2(m.x, m.z)) + 24;
+    for (const k of KEYS) k.azim = az;
+    return KEYS;
+  }
+  isNight() { return true; }
   textureNames() { return ['wood', 'painted', 'corrugated', 'diamond', 'brick', 'stone', 'concrete', 'asphalt', 'rubber', 'grass', 'rock', 'bark', 'rings', 'dirt']; }
   drawDist() { return T.DRAW[this.quality] || T.DRAW.medium; }
 
@@ -127,7 +137,6 @@ export class TownWorld extends JungleWorld {
     this.buildIdols();
     this.buildTown();
     this.buildForest();
-    this.buildNight();
     this.buildEyes();
     this.buildSplashes();
     this.buildBirds();
@@ -151,6 +160,25 @@ export class TownWorld extends JungleWorld {
     const k = smooth(-4, 3, s.elev);
     this.sunDir.lerpVectors(MOON, this.sunDir.clone(), k).normalize();
     if (this.sunDir.y < 0.15) { this.sunDir.y = 0.15; this.sunDir.normalize(); }
+    // the moon you see hangs low over the end of the way, where you are going
+    u.uMoonDir.value.copy(this.moonAt());
+    u.uNight.value.copy(NIGHT.top); u.uNightH.value.copy(NIGHT.low); u.uMoonC.value.copy(NIGHT.moon);
+    u.uNightK.value = 1 - 0.8 * smooth(-6, 3, s.elev);
+    u.uNightH.value.lerp(tmpNight.setRGB(0.34, 0.17, 0.15), smooth(-9, -2, s.elev));   // (the first red at the horizon)
+  }
+  moonAt() {
+    if (!this.moonDir) {
+      const C = this.level.course, a = C.frame(C.S0), b = C.frame(C.S1), x = b.x - a.x, z = b.z - a.z, l = Math.hypot(x, z) || 1, t = Math.tan(THREE.MathUtils.degToRad(13));
+      this.moonDir = new THREE.Vector3(x / l, t, z / l).normalize();
+    }
+    return this.moonDir;
+  }
+  // clouds in the moonlight: silver edges, blue-grey hearts
+  cloudLight(u, s) {
+    super.cloudLight(u, s);
+    const k = 1 - smooth(-8, 0, s.elev);
+    u.uCloudLit.value.lerp(tmpNight.setRGB(0.30, 0.37, 0.50), k);
+    u.uCloudShade.value.lerp(tmpNight.setRGB(0.030, 0.046, 0.082), k);
   }
 
   // ------------------------------------------------------------------ the land
@@ -226,18 +254,18 @@ export class TownWorld extends JungleWorld {
     this.mistU = fogU;
     layers.forEach(([y, a], i) => {
       const mat = new THREE.ShaderMaterial({
-        uniforms: { ...fogU, uA: { value: a }, uSeed: { value: i * 7.31 } },
+        uniforms: { ...fogU, uA: { value: a }, uSeed: { value: i * 7.31 }, uMistT: { value: fxTexture(this.renderer, 'clouds') } },
         vertexShader: `varying vec3 vW;
           void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
         fragmentShader: `uniform vec3 uFogC; uniform float uFogD; uniform vec3 uCol; uniform float uTime; uniform vec3 uCam; uniform float uR; uniform float uA; uniform float uSeed;
           varying vec3 vW;
-          float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-          float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-            return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
-          float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int k = 0; k < 4; k++) { v += a * n2(p); p = p * 2.03 + 11.7; a *= 0.5; } return v; }
+          uniform sampler2D uMistT;
           void main() {
-            vec2 p = vW.xz * 0.045 + vec2(uTime * 0.018 + uSeed, uTime * 0.011 - uSeed);
-            float n = fbm(p + 0.6 * fbm(p * 0.7 - uTime * 0.01));
+            // (the noise comes from the shared cloud picture: two looks a layer, not thirty)
+            vec2 p = vW.xz * 0.0085 + vec2(uTime * 0.0032 + uSeed * 0.37, uTime * 0.002 - uSeed * 0.61);
+            vec4 w = texture2D(uMistT, p * 0.61 - uTime * 0.0012);
+            vec4 q = texture2D(uMistT, p + (w.rg - 0.5) * 0.14);
+            float n = clamp(0.47 + (q.r - 0.5) * 0.85 + (q.g - 0.5) * 0.3 + (w.a - 0.5) * 0.3, 0.0, 1.0);
             float dist = length(vW.xz - uCam.xz);
             float edge = 1.0 - smoothstep(uR * 0.6, uR, dist);
             // thinner right round the camera (it is not a wall in your face)
@@ -488,7 +516,7 @@ export class TownWorld extends JungleWorld {
         for (const sg of [-1, 1]) {
           if (rnd() < 0.18) continue;
           const d = sg * (hwAt(s) + 9 + rnd() * 6);
-          const lit = rnd() < 0.35;
+          const lit = rnd() < 0.62;
           putModel('house', s, d, { r: 6.5, tint: BOARDS[Math.floor(rnd() * BOARDS.length)], swap: lit ? { window: 'windowLit' } : null, solid: [5.5, 8.5] });
           // a mailbox at the front
           if (rnd() < 0.6) putModel('mailbox', s + 3, sg * (hwAt(s) + 2.2), { r: 0.4, tint: PAINT[Math.floor(rnd() * PAINT.length)] });
@@ -559,28 +587,79 @@ export class TownWorld extends JungleWorld {
       for (const s2 of [PLAN.TOWERS + 160, PLAN.TOWERS + 640, PLAN.END - 200]) putModel('watertower', s2, -(hwAt(s2) + 22), { r: 6, scale: 0.9 });
     }
     batch.build(this);
-    // the street lights' glow (sprites; the real lights are a few, moved to the nearest)
-    this.lampGlows = lamps.map((l) => {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: 0xffc27a, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
-      sp.position.set(l.x, l.y - 0.2, l.z);
-      sp.scale.setScalar(3.2);
-      this.scene.add(sp);
-      this.farList.push({ o: sp, x: l.x, y: l.y, z: l.z, r: 2, small: true });
-      return { ...l, sp, on: 1 };
-    });
-    // the lamps on the platforms and the lit windows of the shops glow too
+    // the lamps: the street's, and the lanterns on the platforms (the real lights are a few, moved to the nearest)
+    this.lampGlows = lamps.map((l) => ({ ...l, beam: 1, size: 1, on: 1 }));
     for (const c of cols) {
       if (c.type !== 'lamp') continue;
       // (the lantern hangs at +y in the modeller: -z here, the pillar not turned)
-      const x = c.x, z = c.z - 1.5 * c.r;
-      const y = c.y - c.hy + (c.hy * 2) * (1.78 / 3);
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: 0xffb860, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
-      sp.position.set(x, y, z);
-      sp.scale.setScalar(2.2);
-      this.scene.add(sp);
-      this.farList.push({ o: sp, x, y, z, r: 2, small: true });
-      this.lampGlows.push({ x, y, z, s: c.s, flick: hash(c.id, 3) < 0.25, sp, on: 1 });
+      this.lampGlows.push({ x: c.x, y: c.y - c.hy + (c.hy * 2) * (1.78 / 3), z: c.z - 1.5 * c.r, s: c.s, flick: hash(c.id, 3) < 0.25, beam: 0, size: 0.7, on: 1 });
     }
+    this.buildLampGlow();
+  }
+
+  // what you see of a lamp's light: its halo, the cone it cuts in the mist, the pool on the ground. All the lamps in one draw.
+  buildLampGlow() {
+    const L = this.lampGlows, n = L.length;
+    if (!n) return;
+    // part: 0 the halo (turned to you), 1 the cone, 2 the pool; pos: on a unit cone / quad
+    const pos = [], part = [], idx = [];
+    const quad = (p) => { const b = pos.length / 3; for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(x, y, 0); part.push(p); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+    quad(0); quad(2);
+    const SEG = 14, b0 = pos.length / 3;
+    for (let i = 0; i <= SEG; i++) { const a = i / SEG * TAU; for (const y of [0, 1]) { pos.push(Math.cos(a), y, Math.sin(a)); part.push(1); } }
+    for (let i = 0; i < SEG; i++) { const a = b0 + i * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1));
+    g.setIndex(idx);
+    const at = new Float32Array(n * 4), k = new Float32Array(n * 3);
+    L.forEach((l, i) => { at.set([l.x, l.y, l.z, l.y - this.groundAt(l.x, l.z)], i * 4); k.set([1, l.beam, l.size], i * 3); });
+    g.setAttribute('aAt', new THREE.InstancedBufferAttribute(at, 4));
+    g.setAttribute('aK', new THREE.InstancedBufferAttribute(k, 3));
+    g.instanceCount = n;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uFogD: this.mistU.uFogD, uDawn: { value: 0 } },
+      vertexShader: `attribute float aPart; attribute vec4 aAt; attribute vec3 aK;
+        varying vec3 vQ; varying float vPart, vA, vRim;
+        uniform float uFogD, uDawn;
+        void main() {
+          vec3 p; vQ = position; vPart = aPart; vRim = 1.0;
+          float D = distance(cameraPosition, aAt.xyz), on = aK.x * (1.0 - uDawn);
+          vA = on * exp(-uFogD * uFogD * D * D * 0.55);
+          if (aPart < 0.5) {
+            vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+            p = aAt.xyz + (r * position.x + u * position.y) * 2.1 * aK.z;
+          } else if (aPart < 1.5) {
+            // the cone: from the lamp's glass to the ground
+            float R = mix(0.22, 0.52 * aAt.w, position.y);
+            p = aAt.xyz + vec3(position.x * R, -0.12 - position.y * (aAt.w - 0.1), position.z * R);
+            vec3 V = normalize(cameraPosition - p), N = normalize(vec3(position.x, 0.45, position.z));
+            vRim = pow(abs(dot(V, N)), 1.6);
+            vA *= aK.y;
+          } else {
+            float R = mix(1.6, 0.85 * aAt.w, aK.y);
+            p = vec3(aAt.x + position.x * R, aAt.y - aAt.w + 0.14, aAt.z + position.y * R);
+            vA *= step(aAt.w, 14.0) * mix(0.0, 1.0, aK.y);
+          }
+          gl_Position = vA > 0.004 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+        }`,
+      fragmentShader: `varying vec3 vQ; varying float vPart, vA, vRim;
+        void main() {
+          float a; vec3 c = vec3(1.0, 0.62, 0.28);
+          if (vPart < 0.5) { float d = length(vQ.xy); a = pow(max(0.0, 1.0 - d), 2.6) * 0.8 + smoothstep(0.16, 0.05, d) * 0.9; c = mix(c, vec3(1.0, 0.88, 0.66), smoothstep(0.35, 0.0, d)); }
+          else if (vPart < 1.5) a = vRim * pow(1.0 - vQ.y, 1.5) * 0.34;
+          else { float d = length(vQ.xy); a = pow(max(0.0, 1.0 - d), 1.7) * 0.42; }
+          gl_FragColor = vec4(c * a * vA, 1.0);
+        }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    });
+    const m = new THREE.Mesh(g, mat);
+    m.frustumCulled = false;
+    m.renderOrder = 9;                          // (over the mist)
+    this.scene.add(m);
+    this.lampMesh = m;
+    this.lampOn = g.attributes.aK;
+    this.lampOn.setUsage(THREE.DynamicDrawUsage);
   }
 
   // ------------------------------------------------------------------ the forest: dark firs everywhere off the way, thick in the deep forest
@@ -627,44 +706,6 @@ export class TownWorld extends JungleWorld {
     forest.setupLod(this.low ? { far: 110, hide: ['bush'], hideAt: 80 } : { far: 140, hide: ['bush'], hideAt: 110 });
     this.forest = forest;
     for (const m of this.plants) this.farOf(m, true);
-  }
-
-  // ------------------------------------------------------------------ the night sky: the moon and the stars
-  buildNight() {
-    // stars: a few hundred points on a dome round the camera (the sky box is 500 m)
-    const N = this.low ? 500 : 900;
-    const rnd = mulberry32(31);
-    const pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
-    for (let i = 0; i < N; i++) {
-      const u = rnd(), v = 0.06 + rnd() * 0.94;
-      const a = u * TAU, y = v, r = Math.sqrt(1 - y * y);
-      pos.set([Math.cos(a) * r * 440, y * 440, Math.sin(a) * r * 440], i * 3);
-      const b = 0.35 + rnd() * 0.65, w = rnd();
-      col.set([b * (0.85 + 0.15 * w), b * 0.92, b * (1.0 - 0.1 * w)], i * 3);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    this.stars = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
-    this.stars.frustumCulled = false;
-    this.stars.renderOrder = -1;
-    this.scene.add(this.stars);
-    // the moon: a pale disc with its seas, a soft halo round it
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 128;
-    const c2 = cv.getContext('2d');
-    const halo = c2.createRadialGradient(64, 64, 20, 64, 64, 64);
-    halo.addColorStop(0, 'rgba(220,228,255,0.5)'); halo.addColorStop(1, 'rgba(220,228,255,0)');
-    c2.fillStyle = halo; c2.fillRect(0, 0, 128, 128);
-    c2.fillStyle = '#e8ecf4'; c2.beginPath(); c2.arc(64, 64, 22, 0, TAU); c2.fill();
-    c2.fillStyle = 'rgba(150,160,180,0.55)';
-    for (const [x, y, r] of [[58, 58, 6], [70, 66, 5], [62, 72, 4], [72, 55, 3], [55, 68, 2.5]]) { c2.beginPath(); c2.arc(x, y, r, 0, TAU); c2.fill(); }
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    this.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, fog: false, toneMapped: false, transparent: true }));
-    this.moon.scale.setScalar(90);
-    this.moon.renderOrder = -1;
-    this.scene.add(this.moon);
   }
 
   // ------------------------------------------------------------------ eyes in the dark between the trees: they open, watch you, and close
@@ -745,13 +786,13 @@ export class TownWorld extends JungleWorld {
     // the mist takes the moonlight's colour, warmer at the dawn
     if (this.mistU) {
       const dawn = smooth(PLAN.TOWERS + 400, PLAN.END + 40, this.hs);
-      this.mistU.uCol.value.setRGB(0.21, 0.23, 0.27).lerp(new THREE.Color(0.85, 0.66, 0.62), dawn);
+      this.mistU.uCol.value.setRGB(0.27, 0.34, 0.44).lerp(new THREE.Color(0.85, 0.66, 0.62), dawn);
       this.mistU.uFogC.value.copy(this.fog.color);
       this.mistU.uFogD.value = this.fog.density;
     }
-    this.hemi.intensity = 0.32;
-    this.hemi.color.setHex(0x8a9ac8);
-    this.hemi.groundColor.setHex(0x1a1a20);
+    this.hemi.intensity = 0.75;
+    this.hemi.color.setHex(0x86a0d8);
+    this.hemi.groundColor.setHex(0x20242c);
   }
   updateExtras(dt, camera, focus) {
     const f = focus || camera.position;
@@ -762,10 +803,6 @@ export class TownWorld extends JungleWorld {
     this.forest.updateLod(cam);
     // the sky things go with the camera
     const dawn = smooth(PLAN.END - 500, PLAN.END + 40, this.hs);
-    this.stars.position.copy(cam);
-    this.stars.material.opacity = 1 - dawn * 0.9;
-    this.moon.position.set(cam.x + MOON.x * 430, cam.y + MOON.y * 430, cam.z + MOON.z * 430);
-    this.moon.material.opacity = 1 - dawn * 0.6;
     for (const m of this.mist) m.position.set(Math.round(cam.x / 4) * 4, m.position.y, Math.round(cam.z / 4) * 4);
     this.mistU.uCam.value.copy(cam);
     // the hero's lantern
@@ -777,12 +814,15 @@ export class TownWorld extends JungleWorld {
     this.heroLight.intensity = 9 * (1 - dawn * 0.7);
     // the nearest street lights get the real lights; some of them flicker
     const t = this.time;
-    for (const L of this.lampGlows) {
-      if (!L.flick) continue;
+    let blink = false;
+    this.lampGlows.forEach((L, i) => {
+      if (!L.flick || (L.x - f.x) ** 2 + (L.z - f.z) ** 2 > 150 * 150) return;
       const k = Math.sin(t * 13 + L.x) * Math.sin(t * 7.3 + L.z);
-      L.on = k > 0.55 || (Math.sin(t * 0.7 + L.s) > 0.6 && Math.random() < 0.3) ? 0.15 : 1;
-      L.sp.material.opacity = 0.9 * L.on;
-    }
+      const on = k > 0.55 || (Math.sin(t * 0.7 + L.s) > 0.6 && Math.random() < 0.3) ? 0.15 : 1;
+      if (on !== L.on) { L.on = on; this.lampOn.array[i * 3] = on; blink = true; }
+    });
+    if (blink) this.lampOn.needsUpdate = true;
+    if (this.lampMesh) this.lampMesh.material.uniforms.uDawn.value = dawn * 0.85;
     this.lampT -= dt;
     if (this.lampT <= 0 && this.lampLights.length) {
       this.lampT = 0.4;

@@ -153,7 +153,7 @@ export class RealWorld {
   // ------------------------------------------------------------------ sky
   buildSky() {
     this.renderer.fxSmall = this.quality === 'low';
-    this.dome = new SkyDome(this.renderer);
+    this.dome = new SkyDome(this.renderer, { night: this.isNight() });
     this.sky = this.dome.mesh;
     this.scene.add(this.sky);
     this.sunDir = new THREE.Vector3();
@@ -176,6 +176,9 @@ export class RealWorld {
     this.hemi = new THREE.HemisphereLight(0xbcd4ff, 0x5a5048, 0.25);
     this.scene.add(this.hemi);
   }
+
+  // (a map at night: its own sky, skyDome.js)
+  isNight() { return false; }
 
   bakeEnvironments() {
     // one environment map per altitude key, rendered from the sky itself
