@@ -79,10 +79,8 @@ class Batch {
   }
   build(world, { shadow = true } = {}) {
     const out = [];
-    for (const b of this.bands.values()) for (const [mat, list] of b) {
-      const g = merge(list);
-      if (!g) continue;
-      const m = new THREE.Mesh(g, world.lib.get(mat));
+    for (const b of this.bands.values()) for (const { geo, mat } of world.lib.batch(b)) {
+      const m = new THREE.Mesh(geo, mat);
       m.castShadow = shadow; m.receiveShadow = true;
       world.scene.add(m);
       world.farOf(m);

@@ -89,6 +89,17 @@ export function iBeam(w, h, len, t, tile) {
   return projectUV(clean(g), tile);
 }
 
+/** the same, each piece with its own two colours at its corners ([r, g, b, a] in 0..255; see MaterialLib.shared) */
+export function mergeTinted(list) {
+  return mergeGeometries(list.map(({ geo, tint, mul }) => {
+    const g = clean(geo), n = g.attributes.position.count, a = new Uint8Array(n * 4), b = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) { a.set(tint, i * 4); b.set(mul, i * 4); }
+    g.setAttribute('aTint', new THREE.BufferAttribute(a, 4, true));
+    g.setAttribute('aMul', new THREE.BufferAttribute(b, 4, true));
+    return g;
+  }));
+}
+
 export function merge(list) {
   if (!list.length) return null;
   return mergeGeometries(list.map(clean));

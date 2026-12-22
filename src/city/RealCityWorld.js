@@ -214,17 +214,20 @@ export class RealCityWorld extends RealWorld {
   add(mat, geo, shadow = false, small = false) {
     const p = geo.attributes.position;
     const cell = Math.floor(p.getX(0) / 320) + ',' + Math.floor(p.getZ(0) / 320);
-    const k = mat + (shadow ? '|s' : '') + (small ? '|c' : '') + '@' + cell;
-    if (!this.statics.has(k)) this.statics.set(k, { mat, shadow, small, geos: [] });
-    this.statics.get(k).geos.push(geo);
+    const k = (shadow ? '|s' : '') + (small ? '|c' : '') + '@' + cell;
+    if (!this.statics.has(k)) this.statics.set(k, { byKey: new Map(), shadow, small });
+    const b = this.statics.get(k).byKey;
+    if (!b.has(mat)) b.set(mat, []);
+    b.get(mat).push(geo);
   }
   flushStatics() {
-    for (const { mat, shadow, small, geos } of this.statics.values()) {
-      // in pieces of a few thousand: one huge buffer is slow to build and never culled
-      for (let i = 0; i < geos.length; i += 400) {
-        const m = new THREE.Mesh(merge(geos.slice(i, i + 400)), this.lib.get(mat));
+    for (const { byKey, shadow, small } of this.statics.values()) {
+      // (materials that differ only in colour go together, platforms.js: shared)
+      for (const { geo, mat } of this.lib.batch(byKey)) {
+        const m = new THREE.Mesh(geo, mat);
         m.receiveShadow = true;
         m.castShadow = shadow;
+        this.freeze([m]);
         this.scene.add(m);
         if (this.cull && small) {
           const g = m.geometry;
@@ -246,7 +249,7 @@ export class RealCityWorld extends RealWorld {
     reg('lampO', new THREE.MeshBasicMaterial({ color: 0xffa040 }));
     reg('glassDark', new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.08, metalness: 0.9 }));
     reg('chrome', new THREE.MeshStandardMaterial({ color: 0xc8ccd2, roughness: 0.25, metalness: 1 }));
-    reg('rotor', new THREE.MeshBasicMaterial({ color: 0x2a2d31, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }));
+    reg('rotor', new THREE.MeshBasicMaterial({ color: 0x2a2d31, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
     reg('liftCore', new THREE.MeshBasicMaterial({ color: 0x8ff5ff }));
     this.adMats = ADS.map((ad, i) => { const m = adMaterial(adTexture(ad)); reg('ad' + i, m); return m; });
     this.bladeMats = BLADES.map((b, i) => { const m = adMaterial(bladeTexture(b)); reg('blade' + i, m); return m; });
@@ -491,6 +494,7 @@ export class RealCityWorld extends RealWorld {
       place(g, T.x, 0, T.z, T.yaw);
       const m = new THREE.Mesh(g, mat === 'zglass' ? zm : lib.get(mat));
       m.castShadow = true; m.receiveShadow = true;
+      this.freeze([m]);
       this.scene.add(m);
     }
     // the name near the top, lit

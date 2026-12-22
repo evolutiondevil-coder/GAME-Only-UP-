@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { PHYS, RESPAWN_DROP, FALL_MSG_DROP, LEVEL_VERSION as TOWER_VERSION } from './config.js';
 import { generateLevel, updateDynamics, resetDynamics, ZONES, zoneIndexAt } from './level.js';
 import { createPlayer, placePlayer, stepPlayer, groundBelow, setBounds, setFields, setWind, setHolds } from './physics.js';
+import { Near } from './near.js';
 import { measureClimb } from './measure.js';
 import { RealWorld } from './real/RealWorld.js';
 import { installLook } from './real/look.js';
@@ -493,9 +494,13 @@ const G = {
 const scoreOn = () => G.mode !== 'practice' && !(G.mp && G.mp.run && G.mp.run.mode === 'tag');
 // moving platforms: the sky road adds its own (baskets under balloons, the
 // swing), set after the common ones in the same step
-function stepDyn(T, stable = 0) {
-  updateDynamics(level.dynamic, T, stable);
-  if (SKY || INDOOR || VOLCANO) updateSkyDynamics(level.dynamic, T);   // (the house's pendulums swing the same way)
+const nearby = new Near(level);   // the platforms round the hero: all that a step of the physics looks at
+function moveDyn(list, T, stable) {
+  updateDynamics(list, T, stable);
+  if (SKY || INDOOR || VOLCANO) updateSkyDynamics(list, T);   // (the house's pendulums swing the same way)
+}
+function stepDyn(T, stable = 0, list = level.dynamic) {
+  moveDyn(list, T, stable);
   if (VOLCANO) updateVolcanoDynamics(level, T);            // geysers, pools, falls and bombs of lava
   if (JUNGLE) updateJungleDynamics(level, T);              // the turtles dive
 }
@@ -1472,7 +1477,8 @@ function handleEvent(e) {
 
 function physicsStep(dt) {
   G.T += dt * worldRate(G.fx);
-  stepDyn(G.T, G.fx.t.stable || 0);
+  nearby.at(player.x, player.y, player.z);
+  stepDyn(G.T, G.fx.t.stable || 0, nearby.dyn);   // (the rest once a frame, below)
   if (SKY && G.state === 'playing') stepWeather(G.T, dt, player);
   applyMods(G.fx, player.mods, PHYS.AIR_JUMPS);
   const hd = HEROES[heroIndex(settings.hero)];
@@ -1492,7 +1498,7 @@ function physicsStep(dt) {
   inp.jumpHeld = input.jumpHeld;
   if (input.jumpPressed) { inp.jumpPressed = true; input.jumpPressed = false; }
   if (G.mp) G.mp.preStep(dt, inp);   // the rope's pull
-  stepPlayer(player, inp, cols, dt);
+  stepPlayer(player, inp, nearby.at(player.x, player.y, player.z), dt);
   if (SKY && G.respawnT < 0) { weather.hazards(player, G.T); weatherEvents(true); }
   for (let i = 0; i < player.events.length; i++) handleEvent(player.events[i]);
   if (G.state !== 'playing') return;
@@ -1821,18 +1827,29 @@ function pwToast(id) {
   pwToastTimer = setTimeout(() => el.classList.remove('show'), first ? 3000 : 1600);
 }
 
+// What the screen shows during a run is written only when it changes: the same
+// text set again still makes the browser lay the page out anew.
+const setText = (el, v) => { v = String(v); if (el.textContent !== v) el.textContent = v; };
+const hudCss = new Map();
+function setCss(id, prop, v) {
+  const k = id + prop;
+  if (hudCss.get(k) === v) return;
+  hudCss.set(k, v);
+  $(id).style[prop] = v;
+}
 function updateHud() {
   const h = progNow();
-  $('h-val').textContent = Math.floor(h);
+  setText($('h-val'), Math.floor(h));
   const recH = isRecMode(G.mode) ? records.height[G.mode] : 0;
   const best = Math.max(recH, G.runBest);
   if (isRecMode(G.mode) && G.runBest > recH) { records.height[G.mode] = G.runBest; recDirty = true; }
-  $('best-val').textContent = Math.floor(best);
-  $('zone-name').textContent = t(zoneKey(zoneNow()));
-  $('timer').textContent = fmtTime(G.time);
-  $('prog-fill').style.height = Math.min(100, h / SUMMIT * 100) + '%';
-  $('prog-marker').style.top = (100 - Math.min(100, h / SUMMIT * 100)) + '%';
-  $('prog-best').style.bottom = Math.min(100, best / SUMMIT * 100) + '%';
+  setText($('best-val'), Math.floor(best));
+  setText($('zone-name'), t(zoneKey(zoneNow())));
+  setText($('timer'), fmtTime(G.time));
+  const at = Math.min(100, h / SUMMIT * 100);
+  setCss('prog-fill', 'height', at.toFixed(1) + '%');
+  setCss('prog-marker', 'top', (100 - at).toFixed(1) + '%');
+  setCss('prog-best', 'bottom', Math.min(100, best / SUMMIT * 100).toFixed(1) + '%');
   document.querySelectorAll('#progress .tick').forEach((el) => el.classList.toggle('on', hasCP() && +el.dataset.i <= G.cp));
   // double-jump pips: first = ground jump available, second = air jump available
   $('pip1').classList.toggle('on', player.grounded || player.coyote > 0);
@@ -1873,8 +1890,8 @@ function scoreHud(force = false) {
     el.textContent = fmtMult(m);
     el.className = 'tier' + SCORE.TIERS.findIndex(([, k]) => k === m);
   }
-  $('sc-bar').style.width = score.series > 0 ? (100 * Math.max(0, score.win) / SCORE.WINDOW).toFixed(1) + '%' : '0%';
-  $('sc-n').textContent = score.series + score.team > 0 ? `${t('scSeries')} ${score.series + score.team}` : '';
+  setCss('sc-bar', 'width', score.series > 0 ? (100 * Math.max(0, score.win) / SCORE.WINDOW).toFixed(1) + '%' : '0%');
+  setText($('sc-n'), score.series + score.team > 0 ? `${t('scSeries')} ${score.series + score.team}` : '');
 }
 // a few words beside the points: what they were for
 function scPop(html, cls = '') {
@@ -2149,6 +2166,7 @@ function frame(now) {
       steps++;
       if (G.state !== 'playing') break;
     }
+    if (steps) nearby.frame((list) => moveDyn(list, G.T, G.fx.t.stable || 0));
     if (steps >= 12) G.acc = 0;
     if (G.mp) {
       // multiplayer: the run's clock is the room's; the moving platforms follow it
@@ -2271,7 +2289,7 @@ function frame(now) {
     rig.lookH = view.rig.lookH || 1.45;
     if (G.cele) celeCamera(dt);
     if (RIVER) world.camSolid.hint = camHint;
-    rig.update(dt, rx, ry, rz, player.vy, cols);
+    rig.update(dt, rx, ry, rz, player.vy, nearby.at(rx, ry, rz));
     // a light shake (hard landings on the sky road): the camera only moves, it does not turn
     if (shakeK > 0.001) {
       const w = world.time;
@@ -2374,7 +2392,8 @@ function frame(now) {
   };
   // a liana or a zip line in the hands: where the hands hold (from where the hero is drawn)
   if (JLIKE && player.hold && G.state !== 'menu') heldPose(vs, player.hold);
-  let gb = groundBelow(cols, rx, ry + 0.05, rz);
+  nearby.at(rx, ry, rz);
+  let gb = groundBelow(nearby.under, rx, ry + 0.05, rz);
   if (RIVER) gb = Math.max(gb, course.W(course.project(rx, rz, course.hint).s));
   else if (JLIKE) gb = Math.max(gb, jungleFloor(rx, rz).y);
   // (on the hero screen, while the paraglider is shown, a person holds its lines)

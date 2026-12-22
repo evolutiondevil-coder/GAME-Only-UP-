@@ -2,7 +2,8 @@
 // Static platforms are merged per (zone, material) into a handful of meshes;
 // moving ones get their own group that follows the collider every frame.
 import * as THREE from 'three';
-import { box, cylinder, iBeam, merge, place } from './geometry.js';
+import { castAsOne } from './sunShadow.js';
+import { box, cylinder, iBeam, merge, mergeTinted, place } from './geometry.js';
 
 export const PAINT = {
   yellow: 'd29a00', red: '7a2414', blue: '2b5a86', white: 'd6d6d0', grey: '5e656c', dark: '2a2d31', orange: 'c4561a',
@@ -65,11 +66,26 @@ float rh(vec2 p) { p = fract(p * vec2(0.3183, 0.3678) + 0.1); p += dot(p, p.yx +
   }`);
 }
 
+// a faint light round the edges of what can be stood on
+function rimGlow(sh, fs) {
+  sh.uniforms.uRimColor = RIM.color;
+  sh.uniforms.uRim = RIM.strength;
+  return 'uniform vec3 uRimColor;\nuniform float uRim;\n' + fs.replace('#include <opaque_fragment>',
+    'float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);\n' +
+    'outgoingLight += uRimColor * uRim * rimF * rimF * rimF * (0.35 + 0.65 * diffuseColor.rgb / max(0.05, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))));\n' +
+    '#include <opaque_fragment>');
+}
+
 // Material keys: "base", "base:paint" (tint through the paint mask) and
 // "base:paint:mul" / "base::mul" (whole albedo multiplied by a colour).
 // "gold" is a polished brass trim.
 export class MaterialLib {
-  constructor(sets) { this.sets = sets; this.cache = new Map(); }
+  constructor(sets) {
+    this.sets = sets; this.cache = new Map();
+    this.own = new Set();            // the materials made here (the others are registered by the maps)
+    this.keep = new Set(['rope', 'ropeOld', 'vine', 'chain', 'liana', 'asphalt']);   // never shared: found by their material, or changed by a map
+    this.trimOn = { value: 0 };      // glowing edges (setContrast)
+  }
   tile(key) { const b = key.split(':')[0]; return (this.sets[b] || this.sets.painted).tile; }
   get(key, rim = false) {
     const ck = key + (rim ? '#rim' : '');
@@ -95,22 +111,84 @@ export class MaterialLib {
         fs = (paint ? 'uniform vec3 uPaint;\n' : '') + fs.replace('#include <map_fragment>',
           '#include <map_fragment>\n' + (paint ? 'diffuseColor.rgb *= mix(vec3(1.0), uPaint, sampledDiffuseColor.a);\n' : '') + 'diffuseColor.a = 1.0;');
       }
-      if (rim) {
-        sh.uniforms.uRimColor = RIM.color;
-        sh.uniforms.uRim = RIM.strength;
-        fs = 'uniform vec3 uRimColor;\nuniform float uRim;\n' + fs.replace('#include <opaque_fragment>',
-          'float rimF = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);\n' +
-          'outgoingLight += uRimColor * uRim * rimF * rimF * rimF * (0.35 + 0.65 * diffuseColor.rgb / max(0.05, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))));\n' +
-          '#include <opaque_fragment>');
-      }
+      if (rim) fs = rimGlow(sh, fs);
       sh.fragmentShader = fs;
       if (BAYS[base]) facadeRooms(sh, base);
     };
     m.customProgramCacheKey = () => (base === 'gold' ? 'gold' : paint ? 'real-paint' : 'real-plain') + (rim ? '-rim' : '') + (BAYS[base] ? '-' + base : '');
     this.cache.set(ck, m);
+    this.own.add(m);
     return m;
   }
+
+  // Fewer draw calls. Materials that differ only in their colours can be drawn
+  // together, with the colours kept at the corners of each piece: all painted
+  // things in one go whatever their paint, all bare metals and glass, all lamps.
+  // null: this one stays on its own. Otherwise the common material and what is
+  // written at the corners: tint (the paint; its a: how much) and mul (what the
+  // texture is multiplied by; its a: an edge that can glow).
+  shared(key, rim = false) {
+    if (this.keep.has(key)) return null;
+    const m = this.cache.get(key + (rim ? '#rim' : '')), [base, tint, mul, rough] = key.split(':');
+    const hex = (h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+    if (m && !this.own.has(m)) {
+      if (m.transparent || m.map || m.side !== THREE.FrontSide || m.alphaTest || m.vertexColors || m.polygonOffset || !m.toneMapped || !m.fog || m.wireframe || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return null;
+      const c = hex(m.color.getHexString());
+      if (m.isMeshBasicMaterial) return { id: 'flat', mat: this.common('flat', rim), tint: [...c, 255], mul: [255, 255, 255, 0] };
+      if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.emissive.getHex() || m.normalMap || m.roughnessMap || m.metalnessMap || m.envMapIntensity !== 1) return null;
+      return { id: 'bare', mat: this.common('bare', false), tint: [...c, 255], mul: [Math.round(m.roughness * 255), Math.round(m.metalness * 255), 0, 0] };
+    }
+    if (base === 'gold' || !this.sets[base]) return null;
+    const id = base + '::' + (rough ? ':' + rough : '') + (rim ? '#rim' : '');
+    const trim = rim && TRIMS.has(key);
+    return { id, mat: this.common(id, rim, base, rough), tint: tint ? [...hex(tint), 255] : trim ? [255, 180, 0, 0] : [0, 0, 0, 0], mul: [...(mul ? hex(mul) : [255, 255, 255]), trim ? 255 : 0] };
+  }
+  common(id, rim, base, rough) {
+    const ck = 'common|' + id;
+    if (this.cache.has(ck)) return this.cache.get(ck);
+    const flat = id === 'flat', bare = id === 'bare', set = this.sets[base];
+    const m = flat ? new THREE.MeshBasicMaterial() : bare ? new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 })
+      : new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normalMap, roughnessMap: set.ormMap, metalnessMap: set.ormMap, roughness: rough ? +rough : 1, metalness: 1 });
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = `attribute vec4 aTint, aMul;
+varying vec4 vTint, vMul;
+vec3 toLin(vec3 c) { return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045))); }
+` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  vTint = vec4(toLin(aTint.rgb), aTint.a); vMul = ${bare ? 'aMul' : 'vec4(toLin(aMul.rgb), aMul.a)'};`);
+      let fs = 'varying vec4 vTint, vMul;\n' + sh.fragmentShader;
+      if (flat || bare) fs = fs.replace('#include <map_fragment>', 'diffuseColor.rgb = vTint.rgb;');
+      if (bare) fs = fs.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMul.r;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMul.g;');
+      if (set) {
+        sh.uniforms.uTrimOn = this.trimOn;
+        fs = 'uniform float uTrimOn;\n' + fs.replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb *= vMul.rgb * mix(vec3(1.0), vTint.rgb, sampledDiffuseColor.a * vTint.a);
+  diffuseColor.a = 1.0;`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance += vTint.rgb * sampledDiffuseColor.rgb * (vMul.a * uTrimOn);`);
+      }
+      if (rim && set) fs = rimGlow(sh, fs);
+      sh.fragmentShader = fs;
+      if (BAYS[base]) facadeRooms(sh, base);
+    };
+    m.customProgramCacheKey = () => (flat || bare ? 'common-' + id : 'common' + (rim ? '-rim' : '') + (BAYS[base] ? '-' + base : ''));
+    this.cache.set(ck, m);
+    return m;
+  }
+  /** pieces by material key (Map: key -> geometries) as the fewest meshes: [{ geo, mat }] */
+  batch(byKey, rim = false) {
+    const groups = new Map(), out = [];
+    for (const [key, geos] of byKey) {
+      const s = this.shared(key, rim), id = s ? s.id : key;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push({ key, geos, s });
+    }
+    for (const list of groups.values()) {
+      if (list.length === 1) { const geo = merge(list[0].geos); if (geo) out.push({ geo, mat: this.get(list[0].key, rim) }); }
+      else out.push({ geo: mergeTinted(list.flatMap(({ geos, s }) => geos.map((geo) => ({ geo, tint: s.tint, mul: s.mul })))), mat: list[0].s.mat });
+    }
+    return out;
+  }
 }
+const TRIMS = new Set(['hazard', 'painted:' + PAINT.yellow, 'painted:' + PAINT.orange, 'painted:b8321c']);
 
 // thin cylinder between two points
 const UP = new THREE.Vector3(0, 1, 0);
@@ -361,9 +439,11 @@ export function buildPlatforms(scene, level, lib, opts = {}) {
   // static parts are merged per height band and material: few draw calls, and
   // bands outside the view (or the shadow box) are culled as a whole
   const addStatic = (c, p) => {
-    const key = bandOf(c) + '|' + p.mat;
-    if (!buckets.has(key)) buckets.set(key, { mat: p.mat, geos: [], shadow: p.shadow !== false });
-    buckets.get(key).geos.push(p.geo);
+    const shadow = p.shadow !== false, key = bandOf(c) + (shadow ? '|s' : '');
+    if (!buckets.has(key)) buckets.set(key, { byKey: new Map(), shadow });
+    const b = buckets.get(key).byKey;
+    if (!b.has(p.mat)) b.set(p.mat, []);
+    b.get(p.mat).push(p.geo);
   };
   for (const c of level.colliders) {
     if (!c.render || (opts.skip && opts.skip(c))) continue;
@@ -395,21 +475,21 @@ export function buildPlatforms(scene, level, lib, opts = {}) {
     }
     const byMat = new Map();
     for (const p of parts) { if (!byMat.has(p.mat)) byMat.set(p.mat, []); byMat.get(p.mat).push(p.geo); }
-    for (const [mat, geos] of byMat) {
-      const m = new THREE.Mesh(merge(geos), lib.get(mat, true));
+    for (const { geo, mat } of lib.batch(byMat, true)) {
+      const m = new THREE.Mesh(geo, mat);
       m.castShadow = true; m.receiveShadow = true;
       m.matrixAutoUpdate = false;   // (it never moves in its group: the group moves it)
       holder.add(m);
     }
+    castAsOne(holder);
     group.position.set(c.x, c.y, c.z);
     group.rotation.y = c.yaw;
     scene.add(group);
     dyn.push({ c, group, flip: 0, tumble: 0 });
   }
   const statics = [];
-  for (const { mat, geos, shadow } of buckets.values()) {
-    const g = merge(geos);
-    const m = new THREE.Mesh(g, lib.get(mat, true));
+  for (const { byKey, shadow } of buckets.values()) for (const { geo, mat } of lib.batch(byKey, true)) {
+    const m = new THREE.Mesh(geo, mat);
     m.castShadow = shadow; m.receiveShadow = true;
     // (never moves: its matrices are not worked out again every frame; on
     // the long maps there are thousands of these)

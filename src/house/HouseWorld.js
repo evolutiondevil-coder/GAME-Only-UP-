@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { DrawCull, RIM } from '../real/platforms.js';
+import { SunShadow, castAsOne } from '../real/sunShadow.js';
 import { cylinder, box } from '../real/geometry.js';
 import { glowTexture } from '../real/RealWorld.js';
 import { poleSpot, poleSolid } from '../flagPole.js';
@@ -133,9 +134,9 @@ export class HouseWorld {
     Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 160 });
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.035;
-    this.shadowSpan = S * 2;
     this.scene.add(sun, sun.target);
     this.sun = sun;
+    this.sunShadow = new SunShadow(this.renderer, this.scene, sun, S * 2);
     // the light comes in high, from the side of the windows
     this.sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 66), THREE.MathUtils.degToRad(155));
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x806040, 0.9);
@@ -281,6 +282,7 @@ export class HouseWorld {
         }
         pb.add(brass ? 'metal:brass' : 'metal:iron', new THREE.TorusGeometry(0.2, 0.06, 5, 10).rotateY(Math.atan2(wx, wz)).translate(0, hook.y + 0.12, 0));
         pb.build(pan, { cast: true });
+        castAsOne(pan);
         const cb = this.pb();
         cb.add(mat, new THREE.CylinderGeometry(rr * 1.6, rr * 1.6, 1, 6).translate(0, 0.5, 0));   // a unit rod, stretched to fit
         cb.build(cable, { cast: true });
@@ -292,6 +294,7 @@ export class HouseWorld {
         const b = this.pb();
         for (const p of parts) b.add(p.mat, p.geo);
         const meshes = b.build(holder, { cast: true });
+        if (c.kind !== 'blink') castAsOne(holder);
         group.add(holder);
         if (c.kind === 'blink') d.glow = meshes;
         if (c.pulley) {
@@ -568,17 +571,7 @@ export class HouseWorld {
     this.garden.userData.uTime.value = t * 0.35;   // (giant leaves: a slow sway)
 
     // the light and its shadow box follow the hero, moved in whole shadow texels
-    const texel = this.shadowSpan / this.sun.shadow.mapSize.x;
-    const L = this.sunDir;
-    const hl = Math.hypot(L.x, L.z) || 1;
-    const ax = L.z / hl, az = -L.x / hl;
-    const bx = L.y * az, by = L.z * ax - L.x * az, bz = -L.y * ax;
-    const u = Math.round((f.x * ax + f.z * az) / texel) * texel;
-    const v = Math.round((f.x * bx + f.y * by + f.z * bz) / texel) * texel;
-    const w = f.x * L.x + f.y * L.y + f.z * L.z;
-    const sx = ax * u + bx * v + L.x * w, sy = by * v + L.y * w, sz = az * u + bz * v + L.z * w;
-    this.sun.target.position.set(sx, sy, sz);
-    this.sun.position.set(sx + L.x * 80, sy + L.y * 80, sz + L.z * 80);
+    this.sunShadow.place(f, this.sunDir, camera);
 
     // the rooms near the camera; the outside of the house from the attic up (or from outside)
     const cp = camera.position;

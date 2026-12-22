@@ -1541,7 +1541,7 @@ export class MP {
     // tag: the time left on the clock; the round ends for everyone at once
     if (this.tag) {
       const left = Math.max(0, (this.run.at + this.tag.dur - this.now()) / 1000);
-      if (this.now() > this.run.at) $('timer').textContent = this.api.fmtTime(left);
+      if (this.now() > this.run.at) { const s = this.api.fmtTime(left), el = $('timer'); if (el.textContent !== s) el.textContent = s; }
       if (!this.tag.done && left <= 0 && this.myFin == null && G.state === 'playing') this.tagEnd();
       if (this.itShown !== `${this.tag.it}:${this.tag.done}`) { this.itShown = `${this.tag.it}:${this.tag.done}`; this.renderIt(); }
     }

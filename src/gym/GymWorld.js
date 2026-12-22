@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { DrawCull, RIM } from '../real/platforms.js';
+import { SunShadow, castAsOne } from '../real/sunShadow.js';
 import { cylinder, box } from '../real/geometry.js';
 import { glowTexture } from '../real/RealWorld.js';
 import { poleSpot, poleSolid } from '../flagPole.js';
@@ -133,9 +134,9 @@ export class GymWorld {
     Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 160 });
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.035;
-    this.shadowSpan = S * 2;
     this.scene.add(sun, sun.target);
     this.sun = sun;
+    this.sunShadow = new SunShadow(this.renderer, this.scene, sun, S * 2);
     // the light comes from high up, like the strips under the ceiling
     this.sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 70), THREE.MathUtils.degToRad(140));
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x806040, 0.9);
@@ -228,8 +229,10 @@ export class GymWorld {
         const ends = hangPoints(c).map(([x, z]) => new THREE.Vector3(x, top, z));
         for (const e of ends) pb.add('metal:#30333a', new THREE.BoxGeometry(0.2, 0.24, 0.2).translate(e.x, top - 0.04, e.z));   // a clamp on the rim
         pb.build(pan, { cast: true });
+        castAsOne(pan);
         const chains = new THREE.InstancedMesh(new THREE.CylinderGeometry(rr, rr, 1, 6, 1, true).translate(0, 0.5, 0), this.platMat(strap ? 'fabric:#f2c414' : 'metal:#8a9098'), ends.length);
-        chains.frustumCulled = false;
+        // (all that they sweep, so that they are left out when out of sight)
+        chains.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.ox, c.oy - c.len / 2, c.oz), c.len * 0.8 + Math.max(c.hx, c.hz) * 1.5 + 1);
         chains.castShadow = true;
         group.add(chains, pan);   // (the pivot block stands still: buildGuides)
         d.chains = chains; d.pan = pan; d.ends = ends;
@@ -239,6 +242,7 @@ export class GymWorld {
         const b = this.pb();
         for (const p of parts) b.add(p.mat, p.geo);
         const meshes = b.build(holder, { cast: true });
+        if (c.kind !== 'blink') castAsOne(holder);
         group.add(holder);
         if (c.kind === 'blink') d.glow = meshes.filter((m) => m.material === this.mats.glows[0]);
         if (c.type === 'cable') {
@@ -483,17 +487,7 @@ export class GymWorld {
     this.mats.get('gs:water').userData.uT.value = t;
 
     // the light and its shadow box follow the hero, moved in whole shadow texels
-    const texel = this.shadowSpan / this.sun.shadow.mapSize.x;
-    const L = this.sunDir;
-    const hl = Math.hypot(L.x, L.z) || 1;
-    const ax = L.z / hl, az = -L.x / hl;
-    const bx = L.y * az, by = L.z * ax - L.x * az, bz = -L.y * ax;
-    const u = Math.round((f.x * ax + f.z * az) / texel) * texel;
-    const v = Math.round((f.x * bx + f.y * by + f.z * bz) / texel) * texel;
-    const w = f.x * L.x + f.y * L.y + f.z * L.z;
-    const sx = ax * u + bx * v + L.x * w, sy = by * v + L.y * w, sz = az * u + bz * v + L.z * w;
-    this.sun.target.position.set(sx, sy, sz);
-    this.sun.position.set(sx + L.x * 80, sy + L.y * 80, sz + L.z * 80);
+    this.sunShadow.place(f, this.sunDir, camera);
 
     // the halls near the camera; the outside of the gym from the roof (or from outside)
     const cp = camera.position;

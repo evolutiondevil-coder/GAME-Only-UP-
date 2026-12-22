@@ -410,6 +410,7 @@ export class Forest {
       if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
       inst.computeBoundingSphere();
       inst.receiveShadow = true;
+      inst.matrixAutoUpdate = false;   // (it stands where its plants stand)
       inst.castShadow = (g.area === 'plaza' || g.area.startsWith('near')) && !['tuft', 'flowers', 'reed', 'fern'].includes(g.kind);
       scene.add(inst);
       meshes.push(inst);

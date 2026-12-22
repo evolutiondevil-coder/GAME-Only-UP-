@@ -13,6 +13,7 @@ import { addSolid, collider, extentAlong, SPIRE_H, TY } from '../level.js';
 import { poleSpot, poleSolid, POLE_OUT } from '../flagPole.js';
 import { makeCloth, poleGeometry, poleMaterial } from './flag.js';
 import { radialDisc } from '../disc.js';
+import { SunShadow } from './sunShadow.js';
 import { mulberry32 } from '../rng.js';
 
 const C = (hex) => new THREE.Color(hex);
@@ -31,6 +32,8 @@ const KEYS = [
   { y: TY(225), elev: 5, azim: 224, turb: 6.0, ray: 2.6, mie: 0.008, mieG: 0.9, sun: '#ff9a5c', sunI: 2.2, env: 0.55, fog: '#d9a38f', fogD: 0.0011, exp: 0.55, cov: 0.18 },
 ];
 prepareKeys(KEYS);
+
+const birdM = new THREE.Matrix4(), birdS = new THREE.Vector3();
 
 export function prepareKeys(keys) {
   for (const k of keys) { k.sunC = C(k.sun); k.fogC = C(k.fog); }
@@ -169,9 +172,9 @@ export class RealWorld {
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.035;
     sun.shadow.radius = 3;
-    this.shadowSpan = S * 2;
     this.scene.add(sun, sun.target);
     this.sun = sun;
+    this.sunShadow = new SunShadow(this.renderer, this.scene, sun, S * 2);
     // a faint fill from the sky for areas the environment map misses
     this.hemi = new THREE.HemisphereLight(0xbcd4ff, 0x5a5048, 0.25);
     this.scene.add(this.hemi);
@@ -408,6 +411,7 @@ export class RealWorld {
       const m = new THREE.Mesh(merge(geos), lib.get(mat));
       m.receiveShadow = true;
       m.castShadow = ['wood', 'stone', 'pavers', 'painted:' + PAINT.dark].includes(key);
+      this.freeze([m]);
       this.scene.add(m);
     }
   }
@@ -472,6 +476,7 @@ export class RealWorld {
     for (const [mat, geos] of parts) {
       const m = new THREE.Mesh(merge(geos), lib.get(mat));
       m.castShadow = true; m.receiveShadow = true;
+      this.freeze([m]);
       this.scene.add(m);
     }
     // aviation warning lights
@@ -631,6 +636,7 @@ export class RealWorld {
   // accessibility: brighter outlines and glowing edge trims
   setContrast(on) {
     RIM.strength.value = on ? 1.25 : 0.45;
+    this.lib.trimOn.value = on ? 1.3 : 0;
     const trims = { hazard: '#ffb400', gold: '#ffc54a' };
     for (const key of ['hazard', 'painted:' + PAINT.yellow, 'painted:' + PAINT.orange, 'gold', 'painted:b8321c']) {
       const m = this.lib.cache.get(key + '#rim');
@@ -864,17 +870,15 @@ export class RealWorld {
     { r: 60, y: 62, w: 0.06, a0: 0, cx: 0, cz: 0 },
     { r: 85, y: 104, w: -0.045, a0: 2, cx: 0, cz: 0 },
   ]) {
-    const t = this.time, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    const t = this.time;
     this.birdData.forEach((b, i) => {
       const f = flocks[b.flock];
       const a = f.a0 + t * f.w + b.ox * 0.004;
       const x = f.cx + Math.cos(a) * (f.r + b.ox), z = f.cz + Math.sin(a) * (f.r + b.oz);
       const y = f.y + b.oy + Math.sin(t * 0.7 + i) * 0.6;
       const yaw = Math.atan2(-Math.sin(a) * Math.sign(f.w), Math.cos(a) * Math.sign(f.w));
-      e.set(0, yaw, 0);
-      q.setFromEuler(e);
-      m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(b.s, b.s, b.s));
-      this.birds.setMatrixAt(i, m4);
+      birdM.makeRotationY(yaw).scale(birdS.setScalar(b.s)).setPosition(x, y, z);
+      this.birds.setMatrixAt(i, birdM);
     });
     this.birds.instanceMatrix.needsUpdate = true;
     this.birdShader.t.value = t;
@@ -953,21 +957,9 @@ export class RealWorld {
     this.sky.material.uniforms.time.value = this.time;
     this.sky.position.copy(camera.position);
 
-    // sun + shadow box follow the player. The box is moved only in whole shadow
-    // texels measured in the light's own frame (the axes the shadow camera
-    // uses), so shadow edges stay put instead of crawling as you move.
+    // the sun and its shadow box follow the player
     const f = focus || camera.position;
-    const texel = this.shadowSpan / this.sun.shadow.mapSize.x;
-    const L = this.sunDir;
-    const hl = Math.hypot(L.x, L.z) || 1;
-    const ax = L.z / hl, az = -L.x / hl;                                // light x axis = up × dir
-    const bx = L.y * az, by = L.z * ax - L.x * az, bz = -L.y * ax;      // light y axis = dir × x
-    const u = Math.round((f.x * ax + f.z * az) / texel) * texel;
-    const v = Math.round((f.x * bx + f.y * by + f.z * bz) / texel) * texel;
-    const w = f.x * L.x + f.y * L.y + f.z * L.z;
-    const sx = ax * u + bx * v + L.x * w, sy = by * v + L.y * w, sz = az * u + bz * v + L.z * w;
-    this.sun.target.position.set(sx, sy, sz);
-    this.sun.position.set(sx + L.x * 80, sy + L.y * 80, sz + L.z * 80);
+    this.sunShadow.place(f, this.sunDir, camera);
 
     if (this.cull && this.cull.update) this.cull.update(camera.position, this.drawDist());
     updatePlatforms(this.dyn, dt, this.time);

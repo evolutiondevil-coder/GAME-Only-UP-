@@ -282,12 +282,14 @@ export class SkyWorld extends RealWorld {
     for (const p of parts) {
       const pos = p.geo.attributes.position;
       const y = pos.getY(0);
-      const key = Math.floor((y + 40) / 30) + '|' + p.mat;
-      if (!buckets.has(key)) buckets.set(key, { mat: p.mat, geos: [] });
-      buckets.get(key).geos.push(p.geo);
+      const key = Math.floor((y + 40) / 30);
+      if (!buckets.has(key)) buckets.set(key, new Map());
+      const b = buckets.get(key);
+      if (!b.has(p.mat)) b.set(p.mat, []);
+      b.get(p.mat).push(p.geo);
     }
-    for (const { mat, geos } of buckets.values()) {
-      const m = new THREE.Mesh(merge(geos), this.lib.get(mat, true));
+    for (const b of buckets.values()) for (const { geo, mat } of this.lib.batch(b, true)) {
+      const m = new THREE.Mesh(geo, mat);
       this.scene.add(m);
       m.geometry.computeBoundingSphere();
       const b = m.geometry.boundingSphere;
@@ -526,7 +528,7 @@ export class SkyWorld extends RealWorld {
       byMat.get(p.mat).push(p.geo);
     }
     const g = new THREE.Group();
-    for (const [mat, geos] of byMat) g.add(new THREE.Mesh(merge(geos), lib.get(mat, true)));
+    for (const { geo, mat } of lib.batch(byMat, true)) g.add(new THREE.Mesh(geo, mat));
     g.position.set(c.x, c.y, c.z);
     g.rotation.y = c.yaw || 0;
     this.scene.add(g);
