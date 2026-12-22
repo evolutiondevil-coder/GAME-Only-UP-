@@ -14,7 +14,7 @@ import { Forest, foliageMaterial } from '../real/vegetation.js';
 import { radialDisc } from '../disc.js';
 import { mulberry32 } from '../rng.js';
 import { rng } from '../world.js';
-import { cityLayout } from './layout.js';
+import { cityLayout, followGround } from './layout.js';
 import { cityZoneAt } from './cityLevel.js';
 import { CPLAN, CS } from './course.js';
 
@@ -170,6 +170,7 @@ export class RealCityWorld extends RealWorld {
     this.registerMaterials();
     const lay = cityLayout(level, rng(9173));
     this.center = lay.center;
+    this.reach = lay.reach;
     this.statics = new Map();
     this.farList = [];
     this.forest = new Forest(mulberry32(4243));
@@ -260,8 +261,10 @@ export class RealCityWorld extends RealWorld {
     const asphalt = this.lib.get('asphalt');
     asphalt.polygonOffset = true; asphalt.polygonOffsetFactor = 2; asphalt.polygonOffsetUnits = 6;
     const gm = new THREE.Mesh(radialDisc(1700, 56, 96, 6), asphalt);
-    gm.position.set(this.center.x, -0.04, this.center.z);
+    gm.position.y = -0.04;
     gm.receiveShadow = true;
+    gm.frustumCulled = false;
+    this.ground = gm;   // (goes with the camera: updateExtras)
     this.scene.add(gm);
   }
 
@@ -430,12 +433,13 @@ export class RealCityWorld extends RealWorld {
 
   // low hills round the city
   buildHills() {
-    const seg = 200, rings = 7, cx = this.center.x, cz = this.center.z;
+    // (behind the last blocks: the ring lies round the whole route, not across it)
+    const seg = 320, rings = 7, cx = this.center.x, cz = this.center.z, R0 = this.reach + 700;
     const pos = [], col = [], idx = [];
     const green = new THREE.Color('#4a5a3c'), far = new THREE.Color('#6a7270');
     const n = (a, s) => Math.sin(a * 3 + s) * 0.5 + Math.sin(a * 7 + s * 2) * 0.3 + Math.sin(a * 17 + s * 3) * 0.15;
     for (let j = 0; j <= rings; j++) {
-      const t = j / rings, R = 1250 + t * 380;
+      const t = j / rings, R = R0 + t * 380;
       for (let i = 0; i <= seg; i++) {
         const a = (i / seg) * TAU;
         const prof = Math.sin(t * Math.PI);
@@ -977,6 +981,7 @@ export class RealCityWorld extends RealWorld {
   // ------------------------------------------------------------------ per frame
   updateExtras(dt, camera) {
     this.fogCull(camera.position);
+    followGround(this.ground, camera.position);
     this.zRooms.value.y = ROOMS.value.y;
     this.zRooms.value.x = 0.16 + 0.42 * Math.min(1, Math.max(0, (this.hs - CS(560)) / CS(300)));
     this.avMat.opacity = this.avPtsMat.opacity = (this.time % 1.5) < 0.5 ? 1 : 0.08;

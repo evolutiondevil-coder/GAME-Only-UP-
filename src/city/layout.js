@@ -15,6 +15,20 @@ export function cityCenter(course) {
   return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
 }
 
+// how far from that middle the route goes (m)
+export function cityReach(course, c = cityCenter(course)) {
+  let reach = 0;
+  for (let i = 0; i < course.n; i += 8) reach = Math.max(reach, Math.hypot(course.px[i] - c.x, course.pz[i] - c.z));
+  return reach;
+}
+
+// The ground is a disc far smaller than the long city: it goes with the camera.
+// (By whole steps of 60 m, ten of the texture's tiles, so nothing on it moves.)
+export function followGround(mesh, cam) {
+  mesh.position.x = Math.round(cam.x / 60) * 60;
+  mesh.position.z = Math.round(cam.z / 60) * 60;
+}
+
 // towers: { x, z, w (along the street), d (across), h, base, yaw, style (0 windows,
 // 1 light strips, 2 office floors, 3 club), lit, tint, far (the horizon ring),
 // walk (a roof of the route) }
@@ -124,8 +138,7 @@ export function cityLayout(level, r) {
   // the blocks of the city round it, on a 34 m grid (as far past the route
   // as round the first, shorter one)
   const cx = center.x, cz = center.z;
-  let reach = 0;
-  for (let i = 0; i < C.n; i += 8) reach = Math.max(reach, Math.hypot(C.px[i] - cx, C.pz[i] - cz));
+  const reach = cityReach(C, center);
   const extra = Math.max(0, reach - 302), RB = 560 + extra, NG = Math.ceil(RB / 34);
   for (let gx = -NG; gx <= NG; gx++) {
     for (let gz = -NG; gz <= NG; gz++) {
@@ -171,5 +184,5 @@ export function cityLayout(level, r) {
     towers.push({ x: c.x, z: c.z, w: c.hz * 2, d: c.hx * 2, h: top, yaw: c.yaw, style: r() < 0.6 ? 0 : 2, lit: 0.3 + r() * 0.3, tint: evenNeon(col.setHex(CITY_ZONES[c.zone].color)).getHex(), far: 0, walk: 1 });
   }
 
-  return { center, towers, boards, blades, beacons };
+  return { center, reach, towers, boards, blades, beacons };
 }

@@ -13,7 +13,7 @@ import { GLSL_ENV, GLSL_ROOM, neon, neonAir, neonSetup, planetDir, roofUnits } f
 import { radialDisc } from '../disc.js';
 import { CITY_ZONES } from './cityLevel.js';
 import { CPLAN, CS, smooth } from './course.js';
-import { cityLayout, cityCenter } from './layout.js';
+import { cityLayout, cityCenter, followGround } from './layout.js';
 
 const TAU = Math.PI * 2;
 const C = (r, g, b) => new THREE.Color(r, g, b);
@@ -428,13 +428,11 @@ export class CityWorld {
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uHor: { value: new THREE.Color() } }]),
       vertexShader: GROUND_VS, fragmentShader: GROUND_FS, fog: true,
     })));
-    // centred on the route
-    const C = this.course;
-    const a = C.frame(0), b = C.frame(CPLAN.TOWER_S);
     const floor = new THREE.Mesh(radialDisc(1600, 56, 96), this.groundMat);
-    floor.position.set((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
     floor.renderOrder = 41;      // (after the houses that stand on it)
-    this.center = { x: floor.position.x, z: floor.position.z };
+    floor.frustumCulled = false;
+    this.ground = floor;         // (goes with the camera: update)
+    this.center = cityCenter(this.course);
     this.scene.add(floor);
   }
 
@@ -1044,6 +1042,7 @@ export class CityWorld {
     for (const m of [this.dustMat, this.trafficMat, this.beaconMat, this.starMat, this.arcMat, this.lampMat]) if (m) m.uniforms.uScale.value = pixelRatio;
     for (const m of [this.trafficMat, this.beaconMat]) if (m) m.uniforms.uFogD.value = this.fog.density;
     this.sky.position.copy(camera.position);
+    followGround(this.ground, camera.position);
     this.stars.position.copy(camera.position);
 
     // the air follows the place along the route (of the hero, or the camera in the menu)
