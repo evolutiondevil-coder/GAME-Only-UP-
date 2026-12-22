@@ -700,12 +700,12 @@ export class RealWorld {
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: {
         uTime: { value: 0 }, uLayer: { value: layer }, uLit: { value: new THREE.Color(1, 1, 1) },
-        uShade: { value: new THREE.Color(0.6, 0.64, 0.7) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.002 }, uAlpha: { value: 0.78 },
+        uShade: { value: new THREE.Color(0.6, 0.64, 0.7) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.002 }, uAlpha: { value: 0.78 }, uStack: { value: 1 },
         uClouds: { value: fxTexture(this.renderer, 'clouds') }, uSun: { value: this.sunDir },
       },
       vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `
-        uniform float uTime, uLayer, uFogD, uAlpha; uniform vec3 uLit, uShade, uFog, uSun; varying vec3 vW;
+        uniform float uTime, uLayer, uFogD, uAlpha, uStack; uniform vec3 uLit, uShade, uFog, uSun; varying vec3 vW;
         uniform sampler2D uClouds;
         void main(){
           vec2 p = vW.xz * 0.0017 + vec2(uTime * 0.0016, uTime * 0.0006) + uLayer * 0.37;
@@ -722,7 +722,9 @@ export class RealWorld {
           float dist = length(vW - cameraPosition);
           float fd = uFogD * dist; float f = 1.0 - exp(-fd * fd);
           float near = smoothstep(2.0, 14.0, dist);
-          gl_FragColor = vec4(col, d * uAlpha * near * (1.0 - f * 0.6));
+          // (thinner towards its edge, so the deck never ends in a line; one layer may stand for several)
+          float a = 1.0 - pow(1.0 - d * uAlpha, uStack);
+          gl_FragColor = vec4(col, a * near * (1.0 - f * 0.6) * (1.0 - smoothstep(700.0, 2100.0, r)));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           gl_FragColor.rgb = mix(gl_FragColor.rgb, uFog, f * 0.85);
@@ -737,22 +739,24 @@ export class RealWorld {
       this.cloudLayers.push(m);
     }
 
-    // big billboard cumulus around the tower
+    // heaped clouds at every height round the tower (the shared pictures of single
+    // clouds, already lit from above): something to climb past, and to measure the height by
     const rnd = mulberry32(31);
-    const count = 70;
+    const count = this.quality === 'low' ? 70 : 110;
     const geo = new THREE.PlaneGeometry(1, 1);
-    const tex = cloudTexture();
+    const tex = fxTexture(this.renderer, 'cumulus');
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       uniforms: { uMap: { value: tex }, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.7, 0.74, 0.8) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.002 } },
       vertexShader: `
         varying vec2 vUv; varying vec3 vW;
         void main(){
-          vUv = uv;
+          float tl = mod(float(gl_InstanceID), 4.0), flip = mod(float(gl_InstanceID), 3.0) < 1.0 ? 1.0 - uv.x : uv.x;
+          vUv = vec2(mod(tl, 2.0), floor(tl / 2.0)) * 0.5 + vec2(flip, uv.y) * 0.5;
           vec4 c = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
           float s = length(instanceMatrix[0].xyz);
           vec4 mv = viewMatrix * c;
-          mv.xy += position.xy * vec2(s, s * 0.6);
+          mv.xy += position.xy * vec2(s, s * 0.62);
           vW = c.xyz;
           gl_Position = projectionMatrix * mv;
         }`,
@@ -760,11 +764,13 @@ export class RealWorld {
         uniform sampler2D uMap; uniform vec3 uLit, uShade, uFog; uniform float uFogD; varying vec2 vUv; varying vec3 vW;
         void main(){
           vec4 t = texture2D(uMap, vUv);
-          vec3 col = mix(uShade, uLit, smoothstep(0.25, 0.8, vUv.y));
+          vec3 col = mix(uShade, uLit, t.r);
           float dist = length(vW - cameraPosition);
           float fd = uFogD * dist; float f = 1.0 - exp(-fd * fd);
           float near = smoothstep(8.0, 40.0, dist);
-          gl_FragColor = vec4(col, t.a * near * (1.0 - f * 0.5));
+          float a = t.a * near * (1.0 - f * 0.55);
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(col, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           gl_FragColor.rgb = mix(gl_FragColor.rgb, uFog, f);
@@ -772,13 +778,13 @@ export class RealWorld {
     });
     const inst = new THREE.InstancedMesh(geo, mat, count);
     const m4 = new THREE.Matrix4();
+    const puffs = [];
     for (let i = 0; i < count; i++) {
-      const a = rnd() * Math.PI * 2, r = 70 + rnd() * 600;
-      const y = i < 45 ? CLOUD_Y - 10 + rnd() * 26 : TY(40) + rnd() * TY(200);
-      const s = 40 + rnd() * 90;
-      m4.makeScale(s, s, s).setPosition(Math.cos(a) * r, y, Math.sin(a) * r);
-      inst.setMatrixAt(i, m4);
+      const a = rnd() * Math.PI * 2, r = 80 + rnd() * 560;
+      puffs.push([a, r, i % 5 < 2 ? CLOUD_Y - 10 + rnd() * 26 : TY(14) + ((i + rnd()) / count) * TY(236), 46 + rnd() * 70 + r * 0.14]);
     }
+    puffs.sort((p, q) => q[1] - p[1]);          // (the far ones first)
+    puffs.forEach(([a, r, y, s], i) => inst.setMatrixAt(i, m4.makeScale(s, s, s).setPosition(Math.cos(a) * r, y, Math.sin(a) * r)));
     inst.frustumCulled = false;
     inst.renderOrder = -2;
     this.scene.add(inst);
@@ -913,8 +919,14 @@ export class RealWorld {
     // clouds take the sun's colour
     const lit = tmpA.copy(s.sunC).lerp(WHITE, 0.55);
     const shade = tmpB.copy(s.fogC).multiplyScalar(0.82);
-    for (const l of this.cloudLayers || []) {
-      const cu = l.material.uniforms;
+    // far from the deck its layers cannot be told apart: the nearest one stands
+    // for all four (each of them covers half the screen)
+    const above = camera ? camera.position.y - CLOUD_Y : 0, far = smooth(35, 75, Math.abs(above)), main = above > 0 ? 3 : 0;
+    for (let i = 0; i < (this.cloudLayers || []).length; i++) {
+      const l = this.cloudLayers[i], cu = l.material.uniforms;
+      l.visible = i === main || far < 1;
+      cu.uAlpha.value = i === main ? 0.78 : 0.78 * (1 - far);
+      cu.uStack.value = i === main ? 1 + 3 * far : 1;
       cu.uLit.value.copy(lit).multiplyScalar(1.6);
       cu.uShade.value.copy(shade).multiplyScalar(1.25);
       cu.uFog.value.copy(fogOut);
@@ -924,7 +936,7 @@ export class RealWorld {
     if (this.puffs) {
       const pu = this.puffs.material.uniforms;
       pu.uLit.value.copy(lit).multiplyScalar(1.7);
-      pu.uShade.value.copy(shade).multiplyScalar(1.3);
+      pu.uShade.value.copy(shade).multiplyScalar(1.65);
       pu.uFog.value.copy(fogOut);
       pu.uFogD.value = s.fogD * 0.7;
     }

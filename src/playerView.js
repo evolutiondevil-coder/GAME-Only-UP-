@@ -39,10 +39,15 @@ export class PlayerView {
     if (ghostMat) return;
 
     if (lights) {
-      const hemi = new THREE.HemisphereLight(0x9aa8ff, 0x2a0636, 1.6);
-      const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-      sun.position.set(0.4, 1, 0.3);
-      scene.add(hemi, sun);
+      // the neon world lights nothing itself (its shaders glow): the hero has a
+      // small studio of their own, which turns with the camera (lightFrom): a warm
+      // light over its shoulder, the city's cyan and pink on the edges from behind
+      this.hemi = new THREE.HemisphereLight(0xe6e4ff, 0x5b2f86, 1.55);
+      this.key = new THREE.DirectionalLight(0xfff0e2, 1.75);
+      this.rimA = new THREE.DirectionalLight(0x38dcff, 1.5);
+      this.rimB = new THREE.DirectionalLight(0xff4fc4, 1.3);
+      scene.add(this.hemi, this.key, this.rimA, this.rimB);
+      this.lightFrom(0);
     }
 
     this.useBlob = blob;
@@ -85,6 +90,14 @@ export class PlayerView {
     this.air = 0;         // time in the air
     this.showGuide = true;
     this.turntable = false;
+  }
+
+  // yaw: where the camera stands, seen from the hero (0: at +z)
+  lightFrom(yaw) {
+    if (!this.key || Math.abs(yaw - this.lightYaw) < 0.01) return;
+    this.lightYaw = yaw;
+    const at = (l, a, y) => l.position.set(Math.sin(yaw + a), y, Math.cos(yaw + a));
+    at(this.key, 0.6, 1.0); at(this.rimA, 2.45, 0.5); at(this.rimB, -2.3, 0.35);
   }
 
   setHero(id) {

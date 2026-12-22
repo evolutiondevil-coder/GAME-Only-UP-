@@ -49,6 +49,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
 
       # (Android SDK е инсталиран на машините на GitHub: ANDROID_HOME;
       # липсващите части Gradle изтегля сам)
@@ -153,7 +154,13 @@ jobs:
           VERSION_CODE: ${{ steps.ver.outputs.code }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          # (Maven Central понякога отказва с "429 Too Many Requests": до три опита с почивка)
+          ok=
+          for i in 1 2 3; do
+            if ./gradlew assembleRelease --no-daemon; then ok=1; break; fi
+            [ "$i" = 3 ] || sleep $((i * 60))
+          done
+          [ -n "$ok" ]
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/TheClimbway-$VERSION_NAME.apk"
 
       - name: Publish the release

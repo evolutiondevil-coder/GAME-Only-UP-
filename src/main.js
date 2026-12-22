@@ -904,6 +904,8 @@ function startPlaying() {
   goFullscreen();
 }
 
+// small figures side by side: a word over a number (the main one in the accent)
+const figs = (list) => list.filter(Boolean).map(([k, v, hi]) => `<span${hi ? ' class="hi"' : ''}><small>${t(k)}</small><b>${v}</b></span>`).join('');
 function pause() {
   if (G.state !== 'playing') return;
   G.state = 'paused';
@@ -920,10 +922,10 @@ function pause() {
   $('btn-restart').classList.toggle('hidden', inMp);
   $('pause-tiles').classList.toggle('two', inMp);
   $('menu-label').textContent = t(inMp ? 'mpLobbyT' : 'menuT');
-  $('pause-stats').innerHTML = `${t('time')} <b>${fmtTime(G.time)}</b> · ${t('jumps')} <b>${G.jumps}</b> · ${t('falls')} <b>${G.falls}</b>`
-    + (SKY ? ` · ${t('probes')} <b>${probesFound.size}/${level.probes.length}</b>` : '')
-    + (VOLCANO ? ` · ${t('crystals')} <b>${crystalsFound.size}/${level.crystals.length}</b>` : '')
-    + (JLIKE ? ` · ${t(TOWN ? 'keys' : 'idols')} <b>${idolsFound.size}/${level.idols.length}</b>` : '');
+  $('pause-stats').innerHTML = figs([['time', fmtTime(G.time), 1], ['jumps', G.jumps], ['falls', G.falls],
+    SKY && ['probes', `${probesFound.size}/${level.probes.length}`],
+    VOLCANO && ['crystals', `${crystalsFound.size}/${level.crystals.length}`],
+    JLIKE && [TOWN ? 'keys' : 'idols', `${idolsFound.size}/${level.idols.length}`]]);
   // the sky road is built zone by zone: only the zones there are can be jumped to
   document.querySelectorAll('#zone-seg button').forEach((b) => b.classList.toggle('hidden', SKY && +b.dataset.z >= SKY_CFG.BUILT_ZONES));
   showScreen('scr-pause');
@@ -1105,7 +1107,7 @@ function win() {
   ghost.hide();
   $('win-newbest').classList.toggle('on', isBest);
   $('win-ghost').classList.toggle('on', !!beatGhost);
-  $('win-stats').innerHTML = `${t('time')}: <b>${fmtTime(G.time)}</b><br>${t('jumps')}: <b>${G.jumps}</b> · ${t('falls')}: <b>${G.falls}</b><br>${t('mode')}: <b>${t(G.mode)}</b>`;
+  $('win-stats').innerHTML = figs([['time', fmtTime(G.time), 1], ['jumps', G.jumps], ['falls', G.falls], ['mode', t(G.mode)]]);
   winScore(rec);
   profile.save();
   // split table: zone by zone against the best run before this one
@@ -2439,6 +2441,7 @@ function frame(now) {
 
   mp.update(realDt, camera);
 
+  if (view.key) { const h = view.holder.position; view.lightFrom(Math.atan2(camera.position.x - h.x, camera.position.z - h.z)); }
   if (composer) composer.render(dt);
   else renderer.render(scene, camera);
 }
@@ -2625,7 +2628,7 @@ function openAbout() {
   $('ab-maps').innerHTML = ABOUT_MAPS.map((m) => {
     const path = `img/maps/${m === 'tower' || m === 'city' ? m + '-' + WORLD : m}.webp`;
     const img = (window.__ASSETS && window.__ASSETS[path]) || path;   // (the one-file game: the picture is in the page)
-    return `<div class="ab-map"><img src="${img}" alt="" width="560" height="280" loading="lazy"><b>${t(MAP_KEY[m])}</b><small>${t(MAP_KEY[m] + 'Sub')}</small></div>`;
+    return `<div class="ab-map"><img src="${img}" alt="" width="600" height="400" loading="lazy"><b>${t(MAP_KEY[m])}</b><small>${t(MAP_KEY[m] + 'Sub')}</small></div>`;
   }).join('');
   const items = [
     ['flag', 'abModesT', t('abModesD')],
@@ -2745,18 +2748,20 @@ function showValues() {
   $('v-sens').textContent = '×' + (+settings.sens).toFixed(2);
   $('v-dist').textContent = (+settings.camDist).toFixed(1) + ' m';
   $('v-vib').textContent = settings.vib > 0 ? Math.round(settings.vib * 100) + '%' : t('off');
+  // (how far each slider is filled)
+  for (const id of ['set-sens', 'set-dist', 'set-vib']) { const e = $(id); e.style.setProperty('--p', (100 * (e.value - e.min) / (e.max - e.min)).toFixed(1) + '%'); }
 }
 function syncSettingsUI() {
   $('set-acc-row').classList.toggle('hidden', settingsReturn !== 'scr-title'); // (not in the middle of a run)
   $('set-sens').value = settings.sens;
   $('set-dist').value = settings.camDist;
+  $('set-vib').value = settings.vib;
   showValues();
   $('set-invert').checked = settings.invertY;
   $('set-autocam').checked = settings.autoCam;
   $('set-guide').checked = settings.guide;
   $('set-sfx').checked = settings.sfx;
   $('set-music').checked = settings.music;
-  $('set-vib').value = settings.vib;
   $('set-ghost').checked = settings.ghost;
   $('set-powerups').checked = settings.powerups !== false;
   $('set-splits').checked = settings.splits;
@@ -3022,12 +3027,28 @@ function hatTop(ry) {
 function shadowHero() {
   if (realShadows) view.holder.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 }
+// a row of faces under the hero's name (pictures of the heroes themselves)
+function heroFaces() {
+  const box = $('hero-faces'), L = getLang();
+  if (!box.children.length) {
+    box.innerHTML = HEROES.map((h, k) => {
+      const path = `img/heroes/${h.id}.webp`;
+      return `<button class="hface" data-i="${k}"><img src="${(window.__ASSETS && window.__ASSETS[path]) || path}" alt="" width="96" height="96" draggable="false"></button>`;
+    }).join('');
+    box.addEventListener('click', (e) => { const b = e.target.closest('.hface'); if (!b) return; sound.resume(); sound.click(); showHero(+b.dataset.i); });
+  }
+  [...box.children].forEach((b, k) => {
+    b.classList.toggle('on', k === G.heroIdx);
+    b.classList.toggle('mine', HEROES[k].id === settings.hero);
+    b.setAttribute('aria-label', HEROES[k].name[L]);
+  });
+}
 function showHero(i) {
   G.heroIdx = (i + HEROES.length) % HEROES.length;
   const h = HEROES[G.heroIdx];
   dressHero(h.id); // (each hero in their own looks)
   const L = getLang();
-  $('hero-count').textContent = `${G.heroIdx + 1} / ${HEROES.length}`;
+  heroFaces();
   $('hero-title').textContent = h.name[L];
   $('hero-desc').textContent = h.desc[L];
   const sk = $('hero-skill');

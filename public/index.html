@@ -18,6 +18,8 @@
   <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M8 5.6v12.8a1 1 0 0 0 1.53.85l10.2-6.4a1 1 0 0 0 0-1.7L9.53 4.75A1 1 0 0 0 8 5.6z"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4.5h11l-2.2 4 2.2 4h-11"/></symbol>
   <symbol id="i-skull" viewBox="0 0 24 24"><path d="M12 3a8 8 0 0 0-8 8c0 2.5 1.2 4.3 3 5.4V20h10v-3.6c1.8-1.1 3-2.9 3-5.4a8 8 0 0 0-8-8z"/><circle cx="9" cy="11.5" r="1.7"/><circle cx="15" cy="11.5" r="1.7"/><path d="M10.5 20v-2.2M13.5 20v-2.2"/></symbol>
@@ -58,8 +60,8 @@
 
 <div id="hud" class="hidden">
   <div class="hud-tl">
-    <div class="height"><span id="h-val">0</span><small>m</small></div>
-    <div class="sub"><span id="zone-name"></span> · <span data-i18n="best"></span> <span id="best-val">0</span> m</div>
+    <div class="hud-alt"><div class="height"><span id="h-val">0</span><small>m</small></div>
+    <div class="sub"><span id="zone-name"></span> · <span data-i18n="best"></span> <span id="best-val">0</span> m</div></div>
     <div id="pw-bar"></div>
     <!-- the notices while playing (a message, a new zone, a new level, an achievement): at the side, one under another -->
     <div id="notes"><div id="toast"></div><div id="zone-banner"><div class="zb-small"></div><div class="zb-big"></div><div class="zb-split"></div></div></div>
@@ -127,39 +129,39 @@
     </header>
     <div class="map-cards" id="world-seg">
       <div class="mcard" data-v="tower">
-        <button class="mc-pick" data-v="tower"><img class="mc-img" alt="" width="560" height="280"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapTower"></b><small class="mc-sub"></small></span></button>
+        <button class="mc-pick" data-v="tower"><img class="mc-img" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapTower"></b><small class="mc-sub"></small></span></button>
         <div class="mc-style" role="group"><button data-v="neon"><svg class="ic"><use href="#i-bolt"/></svg><span data-i18n="styleNeon"></span></button><button data-v="real"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="styleReal"></span></button></div>
       </div>
       <div class="mcard" data-v="city">
-        <button class="mc-pick" data-v="city"><img class="mc-img" alt="" width="560" height="280"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapCity"></b><small class="mc-sub"></small></span></button>
+        <button class="mc-pick" data-v="city"><img class="mc-img" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapCity"></b><small class="mc-sub"></small></span></button>
         <div class="mc-style" role="group"><button data-v="neon"><svg class="ic"><use href="#i-bolt"/></svg><span data-i18n="styleNeon"></span></button><button data-v="real"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="styleReal"></span></button></div>
       </div>
       <div class="mcard" data-v="river">
-        <button class="mc-pick" data-v="river"><img class="mc-img" src="img/maps/river.webp" alt="" width="560" height="280"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapRiver"></b><small class="mc-sub"></small></span></button>
+        <button class="mc-pick" data-v="river"><img class="mc-img" src="img/maps/river.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapRiver"></b><small class="mc-sub"></small></span></button>
         <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
       </div>
       <div class="mcard" data-v="sky">
-        <button class="mc-pick" data-v="sky"><img class="mc-img" src="img/maps/sky.webp" alt="" width="560" height="280"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapSky"></b><small class="mc-sub"></small></span></button>
+        <button class="mc-pick" data-v="sky"><img class="mc-img" src="img/maps/sky.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapSky"></b><small class="mc-sub"></small></span></button>
         <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
       </div>
       <div class="mcard" data-v="house">
-        <button class="mc-pick" data-v="house"><img class="mc-img" src="img/maps/house.webp" alt="" width="560" height="280"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapHouse"></b><small class="mc-sub"></small></span></button>
+        <button class="mc-pick" data-v="house"><img class="mc-img" src="img/maps/house.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapHouse"></b><small class="mc-sub"></small></span></button>
         <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
       </div>
       <div class="mcard" data-v="volcano">
-        <button class="mc-pick" data-v="volcano"><img class="mc-img" src="img/maps/volcano.webp" alt="" width="560" height="280"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapVolcano"></b><small class="mc-sub"></small></span></button>
+        <button class="mc-pick" data-v="volcano"><img class="mc-img" src="img/maps/volcano.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapVolcano"></b><small class="mc-sub"></small></span></button>
         <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
       </div>
       <div class="mcard" data-v="jungle">
-        <button class="mc-pick" data-v="jungle"><img class="mc-img" src="img/maps/jungle.webp" alt="" width="560" height="280"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapJungle"></b><small class="mc-sub"></small></span></button>
+        <button class="mc-pick" data-v="jungle"><img class="mc-img" src="img/maps/jungle.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapJungle"></b><small class="mc-sub"></small></span></button>
         <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
       </div>
       <div class="mcard" data-v="town">
-        <button class="mc-pick" data-v="town"><img class="mc-img" src="img/maps/town.webp" alt="" width="560" height="280"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapTown"></b><small class="mc-sub"></small></span></button>
+        <button class="mc-pick" data-v="town"><img class="mc-img" src="img/maps/town.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapTown"></b><small class="mc-sub"></small></span></button>
         <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
       </div>
       <div class="mcard" data-v="gym">
-        <button class="mc-pick" data-v="gym"><img class="mc-img" src="img/maps/gym.webp" alt="" width="560" height="280"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapGym"></b><small class="mc-sub"></small></span></button>
+        <button class="mc-pick" data-v="gym"><img class="mc-img" src="img/maps/gym.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapGym"></b><small class="mc-sub"></small></span></button>
         <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
       </div>
     </div>
@@ -259,16 +261,22 @@
   </section>
 
   <section id="scr-win" class="screen">
-    <div class="panel fit">
-      <h2 class="win" data-i18n="win"></h2>
-      <div class="newbest" id="win-newbest" data-i18n="newBest"></div>
-      <div class="stats big" id="win-stats"></div>
-      <div class="ghost-beat" id="win-ghost" data-i18n="ghostBeat"></div>
-      <div class="win-score" id="win-score"></div>
-      <div class="win-lv" id="win-lv"></div>
-      <button class="win-rank" id="win-rank"><svg class="ic gold"><use href="#i-podium"/></svg><span id="win-rank-t"></span><b data-i18n="topOpen"></b></button>
-      <div class="win-ach" id="win-ach"></div>
-      <div class="split-table" id="win-splits"></div>
+    <div class="panel fit win-panel">
+      <div class="win-head"><h2 class="win" data-i18n="win"></h2><div class="newbest" id="win-newbest" data-i18n="newBest"></div></div>
+      <!-- (how it went on the left, what it brought on the right) -->
+      <div class="win-cols">
+        <div>
+          <div class="stats big" id="win-stats"></div>
+          <div class="ghost-beat" id="win-ghost" data-i18n="ghostBeat"></div>
+          <div class="win-score" id="win-score"></div>
+        </div>
+        <div>
+          <div class="win-lv" id="win-lv"></div>
+          <div class="win-ach" id="win-ach"></div>
+          <div class="split-table" id="win-splits"></div>
+          <button class="win-rank" id="win-rank"><svg class="ic gold"><use href="#i-podium"/></svg><span id="win-rank-t"></span><b data-i18n="topOpen"></b></button>
+        </div>
+      </div>
       <div class="row2"><button class="btn primary" id="btn-again"><svg class="ic"><use href="#i-restart"/></svg><span data-i18n="again"></span></button>
       <button class="btn ghost" id="btn-wmenu"><svg class="ic"><use href="#i-home"/></svg><span data-i18n="menu"></span></button></div>
     </div>
@@ -278,7 +286,7 @@
     <div class="panel fit">
       <h2 id="slots-title"></h2>
       <div class="slots" id="slots"></div>
-      <button class="btn primary" id="btn-slots-back" data-i18n="back"></button>
+      <button class="btn back" id="btn-slots-back" data-i18n="back"></button>
     </div>
   </section>
 
@@ -294,15 +302,16 @@
       </div>
       <div class="hero-bar" id="hero-bar">
         <div class="hero-nav">
-          <button class="btn arrow" id="hero-prev" aria-label="Previous">◀</button>
-          <div class="hero-count" id="hero-count"></div>
-          <button class="btn arrow" id="hero-next" aria-label="Next">▶</button>
+          <button class="btn arrow" id="hero-prev" aria-label="Previous"><svg class="ic"><use href="#i-prev"/></svg></button>
+          <div class="hero-title" id="hero-title"></div>
+          <button class="btn arrow" id="hero-next" aria-label="Next"><svg class="ic"><use href="#i-next"/></svg></button>
         </div>
         <div class="hero-info">
-          <div class="hero-title" id="hero-title"></div>
           <div class="hero-desc" id="hero-desc"></div>
           <div class="hero-skill hidden" id="hero-skill"><img alt=""><span></span></div>
         </div>
+        <!-- every hero at once: a tap on a face shows it -->
+        <div class="hero-faces" id="hero-faces"></div>
       </div>
       <div class="hero-actions">
         <button class="btn ghost" id="hero-back" data-i18n="back"></button>
@@ -327,7 +336,7 @@
     <div class="panel wide ach-panel">
       <h2><span data-i18n="achievements"></span> <small id="ach-total"></small></h2>
       <div class="ach-list" id="ach-list"></div>
-      <button class="btn primary" id="btn-ach-back" data-i18n="back"></button>
+      <button class="btn back" id="btn-ach-back" data-i18n="back"></button>
     </div>
   </section>
 
@@ -387,7 +396,7 @@
       <div class="help-foot ab-foot">
         <div class="creator"><img src="img/creator.svg" alt="" width="40" height="40"><span><small>A GAME BY</small><b>BORISLAV VARTIGOROV</b><em id="ab-ver"></em></span></div>
         <button class="btn ab-heart hidden" id="btn-support"><svg class="ic"><use href="#i-heart"/></svg><span data-i18n="supBtn"></span></button>
-        <button class="btn primary" id="btn-about-back" data-i18n="back"></button>
+        <button class="btn back" id="btn-about-back" data-i18n="back"></button>
       </div>
     </div>
   </section>
@@ -525,7 +534,7 @@
         <button class="btn ghost" data-priv data-i18n="privT"></button>
         <button class="btn ghost acc-del" id="btn-acc-del"></button>
       </div>
-      <button class="btn primary" id="btn-acc-back" data-i18n="back"></button>
+      <button class="btn back" id="btn-acc-back" data-i18n="back"></button>
     </div>
   </section>
 
@@ -557,7 +566,7 @@
         <p class="lvi-p" id="lvi-rule"></p>
         <div class="lvi-table" id="lvi-table"></div>
       </div>
-      <button class="btn primary" id="btn-lv-back" data-i18n="back"></button>
+      <button class="btn back" id="btn-lv-back" data-i18n="back"></button>
     </div>
   </section>
 
@@ -571,7 +580,7 @@
       <div class="top-list" id="top-list"></div>
       <div class="top-me" id="top-me"></div>
       <p class="top-note" id="top-note"></p>
-      <button class="btn primary" id="btn-top-back" data-i18n="back"></button>
+      <button class="btn back" id="btn-top-back" data-i18n="back"></button>
       <!-- a player's card: opened from a row of the list -->
       <div class="top-prof" id="top-prof" hidden><div class="tp-card" id="tp-card"></div></div>
     </div>
@@ -583,7 +592,7 @@
       <div class="acc-head"><svg class="ic"><use href="#i-shield"/></svg><h2 id="adm-title"></h2><span class="tm-sp"></span><button class="chip sq" id="adm-reload"><svg class="ic"><use href="#i-restart"/></svg></button></div>
       <div class="seg adm-tabs" id="adm-tabs"></div>
       <div class="adm-body" id="adm-body"></div>
-      <button class="btn primary" id="btn-adm-back" data-i18n="back"></button>
+      <button class="btn back" id="btn-adm-back" data-i18n="back"></button>
     </div>
   </section>
 
@@ -591,7 +600,7 @@
     <div class="panel wide acc-panel priv-panel">
       <div class="acc-head"><svg class="ic"><use href="#i-user"/></svg><h2 data-i18n="privT"></h2></div>
       <div class="priv" id="priv-body"><div id="priv-text"></div></div>
-      <button class="btn primary" id="btn-priv-back" data-i18n="back"></button>
+      <button class="btn back" id="btn-priv-back" data-i18n="back"></button>
     </div>
   </section>
 
