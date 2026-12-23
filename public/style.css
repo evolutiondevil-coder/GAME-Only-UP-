@@ -928,14 +928,18 @@ body.big-text #sc-pops { zoom: 1.22; }
 .hp-txt { display: flex; flex-direction: column; min-width: 130px; line-height: 1.15; }
 .hp-txt b { font-size: 14px; } .hp-txt small { font-size: 11px; opacity: 0.8; }
 .hp-txt .hp-bar { margin-top: 3px; height: 5px; }
-.btn.hp-looks { min-height: 40px; padding: 4px 14px; gap: 6px; position: relative; }
-.btn.hp-looks i { font-style: normal; font-size: 18px; }
-.btn.hp-looks.dot::after { content: ""; position: absolute; top: 4px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 8px var(--pink); animation: pulse 1.6s infinite; }
+/* (the account: a small button at the end of the level's row) */
+.btn.hp-acc { flex: none; flex-direction: column; gap: 1px; min-height: 46px; padding: 4px 11px; font-size: 10.5px; letter-spacing: 0.4px; line-height: 1.1; }
+/* the looks: under the hero */
+.btn.hero-looks { position: relative; min-height: 46px; padding: 6px 26px 6px 20px; gap: 9px; border-radius: 999px; letter-spacing: 1px; white-space: nowrap; }
+body.big-text .btn.hero-looks { min-height: 52px; font-size: 17px; }
+.btn.hero-looks i { font-style: normal; font-size: 21px; line-height: 1; }
+.btn.hero-looks.dot::after { content: ""; position: absolute; top: 3px; right: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 8px var(--pink); animation: pulse 1.6s infinite; }
 .looks { position: absolute; top: calc(10px + var(--sat)); right: calc(10px + var(--sar)); bottom: calc(10px + var(--sab)); width: min(380px, 46vw);
   display: none; flex-direction: column; gap: 8px; padding: 12px; border-radius: 18px; background: rgba(10, 6, 24, 0.88); border: 1px solid var(--line);
   cursor: default; touch-action: pan-y; }
 #scr-heroes.looks-on .looks { display: flex; }
-#scr-heroes.looks-on .hero-bar, #scr-heroes.looks-on .hero-actions, #scr-heroes.looks-on .hero-hint, #scr-heroes.looks-on .hero-prof { display: none; }
+#scr-heroes.looks-on .hero-bar, #scr-heroes.looks-on .hero-actions, #scr-heroes.looks-on .hero-hint, #scr-heroes.looks-on .hero-looks, #scr-heroes.looks-on .hero-prof { display: none; }
 .lk-head { display: flex; align-items: center; justify-content: space-between; }
 .lk-head b { font-size: 17px; letter-spacing: 2px; text-transform: uppercase; }
 .lk-head .icon-btn { width: 38px; height: 38px; font-size: 16px; color: #fff; }
@@ -1112,13 +1116,6 @@ body .btn.g-btn.off { background: rgba(255, 255, 255, 0.07); color: #fff; border
 .priv p, .priv ul { margin: 0 0 6px; }
 .priv ul { padding-left: 18px; }
 .priv small { opacity: 0.65; }
-/* narrow phones (upright): the looks and the account as icons, beside the level */
-@media (max-width: 520px) {
-  .hero-prof { gap: 7px; }
-  .hp-txt { min-width: 112px; }
-  .btn.hp-looks { padding: 4px 11px; }
-  .btn.hp-looks > span { display: none; }
-}
 
 /* ---------- the hero screen, landscape: a column on the left, the hero in the rest ----------
    (src/main.js frames the hero into the free part of the screen: heroFrame) */
@@ -1130,10 +1127,9 @@ body .btn.g-btn.off { background: rgba(255, 255, 255, 0.07); color: #fff; border
   #scr-heroes { background: linear-gradient(to right, rgba(4, 2, 12, 0.72), rgba(4, 2, 12, 0.45) 28%, rgba(4, 2, 12, 0) 46%); }
   .hero-side { position: absolute; left: calc(14px + var(--sal)); top: calc(12px + var(--sat)); bottom: calc(12px + var(--sab));
     width: clamp(270px, 34vw, 380px); display: flex; flex-direction: column; gap: 10px; cursor: default; }
-  .hero-side .hero-prof { position: static; transform: none; flex-wrap: wrap; border-radius: 18px; padding: 8px; gap: 8px; }
-  .hero-side .hp-txt { flex: 1 1 calc(100% - 60px); min-width: 0; }   /* (the level on its own row, the two buttons under it) */
+  .hero-side .hero-prof { position: static; transform: none; border-radius: 18px; padding: 8px; gap: 8px; }
+  .hero-side .hp-txt { flex: 1; min-width: 0; }
   .hero-side .hp-txt b, .hero-side .hp-txt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hero-side .btn.hp-looks { flex: 1 1 40%; min-height: 38px; padding: 4px 10px; letter-spacing: 1px; font-size: 13.5px; }
   .hero-side .hero-bar { flex: 1; min-height: 0; width: auto; flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; }
   .hero-side .hero-info { text-align: left; }
   .hero-side .hero-title { line-height: 1.05; }
@@ -1141,14 +1137,17 @@ body .btn.g-btn.off { background: rgba(255, 255, 255, 0.07); color: #fff; border
   .hero-side .hero-skill { margin-top: 8px; }
   .hero-side .btn.arrow { width: 50px; min-width: 50px; min-height: 42px; }
   .hero-side .hero-actions { width: auto; }
-  /* the hint: under the hero, in the middle of its part of the screen */
-  .hero-hint { top: auto; bottom: calc(14px + var(--sab)); left: calc((100% + clamp(270px, 34vw, 380px) + 28px) / 2); }
+  /* the looks and the hint: under the hero, in the middle of its part of the screen */
+  .btn.hero-looks, .hero-hint { left: calc((100% + var(--sal) + clamp(270px, 34vw, 380px) + 14px) / 2); }
+  .btn.hero-looks { position: absolute; bottom: calc(12px + var(--sab)); translate: -50% 0; }
+  .hero-hint { top: auto; bottom: calc(68px + var(--sab)); }
 }
 @media (orientation: landscape) and (max-height: 460px) {
   .hero-side { gap: 7px; top: calc(8px + var(--sat)); bottom: calc(8px + var(--sab)); }
   .hero-side .hero-prof { padding: 6px; gap: 6px; }
   .hero-side .lv-badge { width: 40px; height: 40px; }
-  .hero-side .btn.hp-looks { min-height: 34px; font-size: 12.5px; }
+  .hero-side .btn.hp-acc { min-height: 40px; }
+  .btn.hero-looks { min-height: 40px; }
   .hero-side .hero-title { font-size: 22px; letter-spacing: 3px; }
   .hero-side .hero-desc { font-size: 12.5px; }
   .hero-side .hero-skill { font-size: 11.5px; }
@@ -1159,7 +1158,12 @@ body .btn.g-btn.off { background: rgba(255, 255, 255, 0.07); color: #fff; border
 @media (orientation: portrait) {
   .hero-bar { flex-direction: column; align-items: stretch; gap: 4px; }
   .hero-nav { width: 100%; }
+  /* (bigger letters: still inside the screen) */
+  body.big-text .hero-bar { width: min(620px, 83vw); }
+  body.big-text .hero-actions { width: min(420px, 80vw); }
 }
+/* a small one: the hero needs the room more than the description */
+@media (orientation: portrait) and (max-height: 620px) { .hero-desc { display: none; } }
 
 /* the levels screen (from the level on the hero screen) */
 .hp-lvbtn { display: contents; font: inherit; color: inherit; text-align: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
@@ -1546,6 +1550,8 @@ input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 
 .hero-title { font-size: 34px; font-weight: 900; letter-spacing: 1.4px; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); }
 .hero-desc { font-weight: 500; }
 .hero-hint { background: rgba(13, 17, 38, 0.7); border: 1px solid var(--hair); }
+.btn.hero-looks { background: linear-gradient(180deg, rgba(44, 52, 98, 0.94), rgba(17, 21, 46, 0.94)); border: 1.5px solid rgba(var(--acc-rgb), 0.75);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px rgba(0, 0, 0, 0.35); }
 .hero-hint .ic { color: var(--acc); }
 .hero-nav .ic { width: 20px; height: 20px; stroke-width: 3; }
 .hero-skill { color: #fff; background: rgba(var(--acc-rgb), 0.17); border-color: rgba(var(--acc-rgb), 0.55); font-weight: 700; }

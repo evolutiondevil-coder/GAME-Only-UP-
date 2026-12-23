@@ -1,6 +1,6 @@
 # A backpack (back frame: x across, y away from the back, z up, metres): an
 # orange body with rounded edges, a grey top flap and front pocket, a carry
-# loop, straps over the shoulders and silver buckles.
+# loop and silver buckles. (The shoulder straps are bent to each hero: looks/back.js.)
 units("m")
 body = box(0.3, 0.15, 0.38, at=(0, 0.1, -0.06))
   | bevel(all, 0.045, segs=3)
@@ -9,10 +9,8 @@ flap = box(0.31, 0.17, 0.09, at=(0, 0.1, 0.13))
   | bevel(all, 0.035, segs=2)
   | add(box(0.22, 0.06, 0.17, at=(0, 0.19, -0.13)) | bevel(all, 0.025, segs=2))
   | mat("cloth::2f3540")
-straps = [tube([(s * 0.09, 0.04, 0.12), (s * 0.1, -0.02, 0.2), (s * 0.1, -0.1, 0.17)], r=0.018, segs=6) for s in [-1, 1]]
-  | add([tube([(s * 0.13, 0.04, -0.22), (s * 0.16, -0.02, -0.2), (s * 0.17, -0.08, -0.12)], r=0.016, segs=6) for s in [-1, 1]])
-  | add(arc_tube(center=(0, 0.1, 0.18), rx=0.05, rz=0.04, start=0, end=180, r=0.012, segs=6))
+loop = arc_tube(center=(0, 0.1, 0.18), rx=0.05, rz=0.04, start=0, end=180, r=0.012, segs=6)
   | mat("strap::1d2026")
-buckles = [box(0.05, 0.02, 0.04, at=(s * 0.07, 0.23, 0.07)) for s in [-1, 1]]
+buckles = [box(0.05, 0.02, 0.04, at=(s * 0.07, 0.179, 0.07)) for s in [-1, 1]]
   | add(tube([(-0.1, 0.222, -0.05), (0.1, 0.222, -0.05)], r=0.005, segs=6))
   | mat("metal::c0c6cc")

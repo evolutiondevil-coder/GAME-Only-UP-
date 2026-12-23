@@ -1,6 +1,7 @@
 # A quiver of arrows on the back (back frame: x across, y away from the back,
 # z up, metres), slanted with the arrows up over the right shoulder: a leather
-# tube with gold rims, five arrows with red and white fletching.
+# tube with gold rims, five arrows with red and white fletching. (Its strap is
+# bent to each hero: looks/back.js.)
 units("m")
 quiver = cyl(0.075, 0.5, segs=16, at=(0, 0, 0))
   | add(sphere(0.075, segs=12, rings=5, at=(0, 0, -0.25)) | scale(1, 1, 0.5))
@@ -18,5 +19,3 @@ red = [vane(dx, dy, 0) for (dx, dy) in [(0, 0), (0.035, 0.02), (-0.035, 0.02), (
 white = [vane(dx, dy, 1) for (dx, dy) in [(0, 0), (0.035, 0.02), (-0.035, 0.02), (0.02, -0.035), (-0.02, -0.035)]]
   | add([vane(dx, dy, 2) for (dx, dy) in [(0, 0), (0.035, 0.02), (-0.035, 0.02), (0.02, -0.035), (-0.02, -0.035)]])
   | mat("cloth::f4f4f0")
-strap = tube([(0.16, 0.06, 0.12), (0.12, -0.03, 0.22), (-0.05, -0.05, 0.1), (-0.2, 0.0, -0.18)], r=0.015, segs=6)
-  | mat("strap::3a2414")

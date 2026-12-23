@@ -1,9 +1,6 @@
-# Bunny ears on a unit head (hat line z 0, radius 1, front -y): a headband
-# over the top and two tall soft ears, pink inside.
+# Bunny ears on a unit head (hat line z 0, radius 1, front -y): two tall
+# soft ears, pink inside. (Their headband is bent to each hero: looks/hats.js.)
 units("m")
-band = arc_tube(center=(0, 0, 0), rx=1.06, rz=1.0, start=6, end=174, r=0.06, segs=6)
-  | rot(0, 0, 0)
-  | mat("plastic::f4f0f4")
 def w(t) = 0.1 + 0.12 * sin(pi * t) - 0.08 * pow(t, 3)
 def ear(s) = loft([(0.82 + 1.45 * i / 12, [(s * (0.36 + 0.3 * i / 12) + w(i / 12) * cos(k * pi / 8), 0.075 * sin(k * pi / 8)) for k in range(16)]) for i in range(13)])
 def inner(s) = loft([(0.95 + 1.15 * i / 10, [(s * (0.36 + 0.3 * (0.09 + 0.8 * i / 10)) + 0.62 * w(0.09 + 0.8 * i / 10) * cos(k * pi / 8), -0.07 + 0.02 * sin(k * pi / 8)) for k in range(16)]) for i in range(11)])

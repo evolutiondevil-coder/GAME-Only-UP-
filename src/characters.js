@@ -389,6 +389,8 @@ function buildOrbit() {
   const r = skeleton(false);
   r.head.scale.setScalar(1.12);
   const W = 0xdfe1e4, P = 0xe9ebee, GREY = 0xa9adb3, FLEX = 0x3d4148, BLUE = 0x3fd0ff, ORANGE = 0xff8a2a;
+  // (his pack rides on a bone of its own, r.ownBack: put away while something else is worn on the back)
+  const pack = new THREE.Group(); r.spine.add(pack); r.more = { pack }; r.ownBack = [pack];
   const A = 'zArm(p, vec2(0.19, 1.405))', TX = 'ax - 0.092';
   // the suit: padded cloth, dark ribbed joints, grey quilted sides, orange bands on one arm and leg
   wear(r, ORBIT.top, sewn(fabric(W, 0.78, 0.3), [
@@ -428,7 +430,7 @@ function buildOrbit() {
     { c: ORANGE, m: 'zGt(ax, 0.098) * zLt(abs(abs(p.y - 1.245) - 0.085), 0.0052) * zLt(p.z, -0.205)' }, { c: GREY, m: 'zGt(ax, 0.0985) * zLt(p.z, -0.205) * zLt(abs(p.y - 1.245), 0.17)', k: 0.0 },
     { c: 0x4a4e56, m: 'zLt(p.y, 1.062)', r: 0.35, mt: 0.8 }, { c: ORANGE, m: 'zLt(p.y, 1.043) * zLt(length(vec2(ax - 0.078, p.z + 0.2)), 0.026)', e: 1.8 },
     { c: ORANGE, m: 'zGt(p.y, 1.622)', e: 2.2 }, { c: 0x4a4e56, m: 'zIn(p.y, 1.49, 1.62)', r: 0.35, mt: 0.8, k: 0.8 }, { c: BLUE, m: 'zLt(p.z, -0.255) * zIn(p.y, 1.402, 1.41) * zLt(ax, 0.06)', e: 2.0 },
-  ]));
+  ]), { on: 'pack' });
   pair(r, ORBIT.should, zoned(gloss(P, 0.3, 0, 0.7), [{ c: GREY, m: 'zLt(abs(p.y + 0.058), 0.0065)', r: 0.4, mt: 0.4 }, { c: 0x9aa0a8, m: 'zLt(abs(p.z), 0.0009) * zGt(p.y, -0.05)', k: 0.7 }]), 'sh');
   pair(r, ORBIT.fore, zoned(gloss(P, 0.3, 0, 0.7), [{ c: GREY, m: 'zLt(p.y, -0.21)', r: 0.35, mt: 0.6 }, { g: 'float s = zGt(ax, 0.0655) * zLt(max(abs(p.y + 0.142) - 0.027, abs(p.z - 0.012) - 0.0175), 0.0); col = mix(col, vec3(0.008, 0.018, 0.026), s); hR = mix(hR, 0.08, s); vec2 g = vec2((p.z + 0.0055) / 0.035, (p.y + 0.169) / 0.054); zEm += uZ0 * s * (0.03 + 1.3 * step(0.45, fract(g.y * 6.0)) * step(g.x, 0.25 + 0.65 * zH(vec2(floor(g.y * 6.0), 1.0))) * step(0.12, g.x)); float e = zLt(abs(p.y + 0.142) - 0.034, 0.0) * zGt(ax, 0.055) * (1.0 - s); col = mix(col, uZ1, e * 0.9);', cs: [BLUE, FLEX] }]), 'el');
   pair(r, ORBIT.knee, zoned(gloss(GREY, 0.4, 0.1, 0.4), [{ c: FLEX, m: 'zLt(abs(abs(p.y + 0.004) - 0.024), 0.0022)' }]), 'kn');
@@ -446,6 +448,8 @@ function buildShade() {
   const kat = new THREE.Group(); kat.position.set(-0.02, 0.24, -0.15); kat.rotation.z = 0.62; r.spine.add(kat);
   r.scarf = links(r, r.neck, 's', 6, 0.11, 0.045, 0, -0.098);
   r.more.kat = kat;
+  // (the sword and its strap: put away while something else is worn on the back; so is the scarf's flying end, but for wings)
+  const belt = new THREE.Group(); r.spine.add(belt); r.ownBack = [kat, belt]; r.overBack = [r.scarf[0]];
   wear(r, SHADE.head, faceSkin(SHADE_I, { skin: 0xd2a07e, brow: 0x18110d, browH: 0.006, browArch: 0.004, browY: 0.021, browIn: 0.0025, noLips: true }));
   eyes(r, SHADE_I, 0x5a4630, { iris: 0.58, open: 0.75 });
   const cloth = (z) => sewn(fabric(SUIT, 0.9, 0.14), z || []);
@@ -481,7 +485,7 @@ function buildShade() {
   wear(r, SHADE.saya, zoned(gloss(0x141519, 0.22, 0.1, 0.9), [{ c: CRIM, m: 'zLt(min(abs(p.y - 0.155), abs(p.y - 0.1)), 0.004)', r: 0.7 }, { c: 0x8d8570, m: 'zLt(p.y, -0.405)', mt: 0.9, r: 0.35 }]), { on: 'kat', local: true });
   wear(r, SHADE.tsuba, zoned(sm3, [{ c: 0xa58b4c, m: 'zGt(length(p.xz), 0.0295)' }]), { on: 'kat', local: true });
   wear(r, SHADE.grip, zoned(fabric(CRIM, 0.7, 0.4), [{ c: 0x15151a, m: 'zGt(max(sin(atan(p.z, p.x * 1.3) * 2.0 + p.y * 175.0), sin(-atan(p.z, p.x * 1.3) * 2.0 + p.y * 175.0)), 0.25) * zIn(p.y, 0.226, 0.432)' }, { c: 0x8d8570, m: 'zGt(p.y, 0.434) + zLt(p.y, 0.224)', r: 0.35, mt: 0.9 }]), { on: 'kat', local: true });
-  add(r.spine, strap([[-0.08, 0.4, -0.115], [-0.12, 0.415, 0.02], [-0.05, 0.33, 0.128], [0.06, 0.2, 0.135], [0.13, 0.11, 0.115]], 0.02, 0.006, outOfBody(0.012)), leather(0x2b2019, 0.6, 0.2));
+  add(belt, strap([[-0.08, 0.4, -0.115], [-0.12, 0.415, 0.02], [-0.05, 0.33, 0.128], [0.06, 0.2, 0.135], [0.13, 0.11, 0.115]], 0.02, 0.006, outOfBody(0.012)), leather(0x2b2019, 0.6, 0.2));
   // armoured forearm guards and shin guards with steel edges, dark gloves, split-toed shoes
   const plate = (y0, y1, n) => zoned(gloss(0x3f434c, 0.38, 0.65, 0.3), [
     { g: `float u = (${y0.toFixed(3)} - p.y) * ${(n / (y0 - y1)).toFixed(3)}, f = fract(u), in1 = zIn(p.y, ${y1.toFixed(3)}, ${y0.toFixed(3)}); float ed = (zGt(f, 0.9) + zLt(min(${y0.toFixed(3)} - p.y, p.y - ${y1.toFixed(3)}), 0.0055)) * in1; col = mix(col, uZ0, clamp(ed, 0.0, 1.0)); hR = mix(hR, 0.24, clamp(ed, 0.0, 1.0)); hM = mix(hM, 1.0, clamp(ed, 0.0, 1.0)); col *= 1.0 - 0.3 * in1 * smoothstep(0.35, 0.0, f);`, cs: [0xb9bec7] }]);

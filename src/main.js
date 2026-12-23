@@ -3106,15 +3106,17 @@ function bindHeroDrag() {
 // the free part of the screen on the hero screen (CSS pixels): beside the
 // column on the left (landscape), between the level and the name (upright),
 // or beside the looks panel
-let heroFrameT = 0, heroFrameLast = null;
+let heroFrameT = 0, heroFrameLast = null, hintT = 0;
 function heroFrame() {
   const W = window.innerWidth, H = window.innerHeight, m = 10;
   let l = 0, r = W, t = 0, b = H;
+  // (the looks button is right under the hero; the hint over it only until the first drag)
+  const hint = $('hero-hint'), under = (W < H || hint.classList.contains('gone') ? $('hero-looks') : hint).getBoundingClientRect().top;
   if (looksOpen) r = $('looks').getBoundingClientRect().left;
-  else if (W >= H) { l = $('hero-side').getBoundingClientRect().right; b = $('hero-hint').getBoundingClientRect().top; }
-  else { t = $('hero-prof').getBoundingClientRect().bottom; b = $('hero-bar').getBoundingClientRect().top; }
+  else if (W >= H) { l = $('hero-side').getBoundingClientRect().right; b = under; }
+  else { t = $('hero-prof').getBoundingClientRect().bottom; b = under; }
   if (r - l < W * 0.3) { l = 0; r = W; }   // (no room: the whole screen)
-  if (b - t < H * 0.3) { t = 0; b = H; }
+  if (b - t < H * 0.24) { t = 0; b = H; }
   return { cx: (l + r) / 2, cy: (t + b) / 2, w: Math.max(50, r - l - 2 * m), h: Math.max(50, b - t - 2 * m) };
 }
 /** (measured again a few times a second, not every frame) */
@@ -3140,6 +3142,7 @@ function openHeroes() {
   view.turnYaw = heroSpin.yaw;
   $('hero-hint').querySelector('span').textContent = t(isTouch ? 'heroDrag' : 'heroDragDesk');
   $('hero-hint').classList.remove('gone');
+  clearTimeout(hintT); hintT = setTimeout(() => $('hero-hint').classList.add('gone'), 6000);   // (then its room is the hero's)
   showHero(heroIndex(settings.hero));
   openLooks(false);
   heroProfile();
