@@ -207,8 +207,10 @@ function species() {
     reeds.push(paint(head, 0));
   }
   S.reed = join(reeds);
+  S.reedLo = join([tufts(2, 0.95, 1.5, TILE.grass, 0.24)]);
   // fern: fronds arching out of the ground
   S.fern = join([fronds(8, 0.95, 0.42, 0.42, 0.3, TILE.frond)]);
+  S.fernLo = join([fronds(5, 0.95, 0.42, 0.42, 0.4, TILE.frond, { seg: 2 })]);
   return S;
 }
 // boughs of needles in tiers round the trunk, drooping; a dark heart
@@ -311,12 +313,30 @@ const LEAF_LIGHT = /* glsl */`
 }
 `;
 
-export function foliageMaterial() {
+// A plant as a picture (plantLod.js): one card, turned to the camera round the
+// plant's own axis, lit as the round crown it shows. Within the reach of the
+// models it folds up to nothing.
+const asPicture = (vs, [k, a, b]) => 'attribute vec4 aPic;\nuniform vec3 uLod;\n' + vs
+  .replace('#include <uv_vertex>', `#include <uv_vertex>
+  float pH = aPic.w - aPic.z;
+  { float h = max(aPic.y, pH * 0.5) * 1.04; vec2 t = 0.5 + vec2(position.x * aPic.y, (position.y - 0.5) * pH) / (2.0 * h);
+    vMapUv = (vec2(mod(aPic.x, 4.0), floor(aPic.x / 4.0 + 0.01)) + t) / vec2(4.0, 2.0); }`)
+  .replace('#include <beginnormal_vertex>', `
+  vec3 pAt = instanceMatrix[3].xyz; float pS = instanceMatrix[1].y;
+  vec2 pC = normalize(cameraPosition.xz - pAt.xz + 1e-4); vec3 pR = vec3(pC.y, 0.0, -pC.x);
+  vec3 objectNormal = normalize(pR * position.x * 0.8 + vec3(pC.x, 0.0, pC.y) * 0.75 + vec3(0.0, position.y * 1.15 - 0.05, 0.0));`)
+  .replace('#include <begin_vertex>', `
+  vec3 transformed = pR * position.x * aPic.y + vec3(0.0, aPic.z + position.y * pH, 0.0);
+  if (distance(uLod, pAt + vec3(0.0, (aPic.z + aPic.w) * 0.5 * pS, 0.0)) < clamp(${k.toFixed(2)} * pH * pS, ${a.toFixed(2)}, ${b.toFixed(2)})) transformed = vec3(0.0);`);
+
+/** picture: the pictures of plants to draw in place of the leaves (plantLod.js), with the reach of the models */
+export function foliageMaterial({ picture = null, uLod = null, reach = null } = {}) {
   // (lit without a shine: cheaper than the full material, and leaves have little of it)
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafAtlas(), alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide });
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: picture || leafAtlas(), alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide });
   const uTime = { value: 0 };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uTime;
+    if (picture) { sh.uniforms.uLod = uLod; sh.vertexShader = asPicture(sh.vertexShader, reach); }
     sh.vertexShader = 'attribute float aLeaf;\nuniform float uTime;\n' + sh.vertexShader
       .replace('#include <common>', '#include <common>' + LEAF_LIGHT_PARS)
       .replace('#include <project_vertex>', '#include <project_vertex>' + LEAF_LIGHT)
@@ -357,7 +377,7 @@ export function foliageMaterial() {
       .replace('#include <lights_fragment_end>', '')
       .replace('#include <envmap_fragment>', '');
   };
-  m.customProgramCacheKey = () => 'foliage3';
+  m.customProgramCacheKey = () => (picture ? 'foliage3-picture' + reach.join() : 'foliage3');
   return { material: m, uTime };
 }
 

@@ -3,7 +3,10 @@
 // the banks, reeds at the water's edge, ferns, water lilies, boulders.
 import * as THREE from 'three';
 import { Forest, foliageMaterial } from '../real/vegetation.js';
+import { PlantLod } from '../real/plantLod.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { merge } from '../real/geometry.js';
+import { MeshLod } from '../real/terrainLod.js';
 import { boulder } from './props.js';
 import { PLAN, RS, smooth } from './course.js';
 import { mulberry32 } from '../rng.js';
@@ -70,16 +73,17 @@ export function buildFlora(scene, world) {
   const forest = new Forest(rnd);
   const sOf = (x, z) => C.project(x, z).s;
   const band = (s) => Math.floor(s / 150);
-  // the bark, merged per band of the river; and a coarse copy of each band
-  // for far away (fewer sides, every other ring)
-  const trunks = new Map();   // band -> { hi: [geometries], lo: [geometries] }
-  const addTrunk = (s, path, radius, seg, seed) => {
-    const k = band(s);
-    if (!trunks.has(k)) trunks.set(k, { hi: [], lo: [] });
+  // the bark, merged per 90 m of the river, in three levels: whole; fewer sides
+  // and every other ring; and far away bare trunks of three sides
+  const trunks = new Map();
+  const addTrunk = (s, path, radius, seg, seed, bough = false) => {
+    const k = Math.floor(s / 90);
+    if (!trunks.has(k)) trunks.set(k, [[], [], []]);
     const t = trunks.get(k);
-    t.hi.push(tube(path, radius, seg, seed));
+    t[0].push(tube(path, radius, seg, seed));
     const half = path.filter((p, i) => i % 2 === 0 || i === path.length - 1);
-    t.lo.push(tube(half.length > 1 ? half : path, radius, Math.max(4, Math.ceil(seg / 3)), seed));
+    t[1].push(tube(half.length > 1 ? half : path, radius, Math.max(4, Math.ceil(seg / 3)), seed));
+    if (!bough) t[2].push(tube([path[0], path[path.length - 1]], radius, 3, seed));
   };
 
   // the route: no plant may stand in the way of a platform or a bridge
@@ -120,12 +124,12 @@ export function buildFlora(scene, world) {
         const p0 = V(t.x + Math.cos(a) * t.r * 0.7, W + 1.8, t.z + Math.sin(a) * t.r * 0.7);
         const p1 = V(t.x + Math.cos(a) * (t.r + 1.6), W - 0.2, t.z + Math.sin(a) * (t.r + 1.6));
         const p2 = V(t.x + Math.cos(a) * (t.r + 2.6), W - 1.5, t.z + Math.sin(a) * (t.r + 2.6));
-        addTrunk(s, [p0, p1, p2], (u) => 0.75 - 0.4 * u, 8, seed + k);
+        addTrunk(s, [p0, p1, p2], (u) => 0.75 - 0.4 * u, 8, seed + k, true);
       }
       for (let k = 0; k < 5; k++) {
         const a = k * TAU / 5 + seed * 2;
         const y = t.y1 - 1.5 + (k % 2) * 1.2;
-        addTrunk(s, branch(t.x + Math.cos(a) * t.r * 0.6, y, t.z + Math.sin(a) * t.r * 0.6, a, 7.5, 3.2, 5), (u) => 0.75 - 0.45 * u, 9, seed + k * 3);
+        addTrunk(s, branch(t.x + Math.cos(a) * t.r * 0.6, y, t.z + Math.sin(a) * t.r * 0.6, a, 7.5, 3.2, 5), (u) => 0.75 - 0.45 * u, 9, seed + k * 3, true);
       }
       forest.add('crown', t.x, t.y1 + 5.2, t.z, 5.6, 'near' + band(s), 1, 1);
       forest.add('crown', t.x + 3, t.y1 + 3.6, t.z - 2, 3.4, 'near' + band(s), 1, 1);
@@ -143,7 +147,7 @@ export function buildFlora(scene, world) {
     // a couple of branches near the top
     for (let k = 0; k < (dead ? 3 : 2); k++) {
       const a = seed * 3 + k * 2.4, y = t.y1 - 1.5 - k * (dead ? 1.6 : 1.1);
-      addTrunk(s, branch(t.x, y, t.z, a, dead ? 2.2 : 1.8, dead ? 1.0 : 1.2, 3), (u) => t.r * (0.42 - 0.3 * u), 6, seed + k);
+      addTrunk(s, branch(t.x, y, t.z, a, dead ? 2.2 : 1.8, dead ? 1.0 : 1.2, 3), (u) => t.r * (0.42 - 0.3 * u), 6, seed + k, true);
     }
     if (!dead) {
       const sc = 1.5 + t.r * 1.6;
@@ -248,11 +252,15 @@ export function buildFlora(scene, world) {
     if (!clear(p.x, p.z, 0.5)) continue;
     lily.push({ x: p.x, z: p.z, y: C.Wd(s) + 0.03, r: 0.22 + rnd() * 0.3, a: rnd() * TAU });
   }
-  if (lily.length) {
-    const g = new THREE.CircleGeometry(1, 14, 0.25, TAU - 0.5).rotateX(-Math.PI / 2);
-    const inst = new THREE.InstancedMesh(g, lib.get('lily'), lily.length);
+  // (in pieces of 160 m, left out far away: RiverWorld.cull)
+  world.lilies = [];
+  const lilyAt = new Map();
+  for (const l of lily) { const k = Math.floor(l.x / 160) + ',' + Math.floor(l.z / 160); if (!lilyAt.has(k)) lilyAt.set(k, []); lilyAt.get(k).push(l); }
+  const lilyGeo = new THREE.CircleGeometry(1, 12, 0.25, TAU - 0.5).rotateX(-Math.PI / 2);
+  for (const list of lilyAt.values()) {
+    const inst = new THREE.InstancedMesh(lilyGeo, lib.get('lily'), list.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
-    lily.forEach((l, i) => {
+    list.forEach((l, i) => {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), l.a);
       m4.compose(new THREE.Vector3(l.x, l.y, l.z), q, new THREE.Vector3(l.r, 1, l.r));
       inst.setMatrixAt(i, m4);
@@ -260,35 +268,34 @@ export function buildFlora(scene, world) {
     inst.computeBoundingSphere();
     inst.receiveShadow = true;
     scene.add(inst);
+    world.lilies.push(inst);
   }
 
   // ---------------------------------------------------------------- bark: merged per stretch
   const bark = lib.get('bark');
-  world.barkLod = [];
-  for (const { hi, lo } of trunks.values()) {
-    const m = new THREE.Mesh(merge(hi), bark);
+  world.barkLod = new MeshLod([55, 170]);
+  for (const levels of trunks.values()) {
+    const geos = levels.map((l) => mergeGeometries(l));      // (indexed: a corner is worked out once, not for each of its triangles)
+    const m = new THREE.Mesh(geos[0], bark);
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
-    const g = m.geometry;
-    g.computeBoundingBox();
-    const b = g.boundingBox;
-    world.barkLod.push({ m, hi: g, lo: merge(lo), cx: (b.min.x + b.max.x) / 2, cz: (b.min.z + b.max.z) / 2, hx: (b.max.x - b.min.x) / 2, hz: (b.max.z - b.min.z) / 2, far: false });
+    world.barkLod.add(m, geos);
   }
-  if (decoRocks.length) {
-    const geos = decoRocks.map((r, i) => {
-      const g = boulder(r.r, r.top, r.bottom, i * 3.1 + 7, { rough: 0.16, bulge: 0.1 });
-      return g.translate(r.x, 0, r.z);
-    });
+  const rocksAt = new Map();
+  decoRocks.forEach((r, i) => {
+    const k = Math.floor(r.x / 160) + ',' + Math.floor(r.z / 160);
+    if (!rocksAt.has(k)) rocksAt.set(k, []);
+    rocksAt.get(k).push(boulder(r.r, r.top, r.bottom, i * 3.1 + 7, { rough: 0.16, bulge: 0.1 }).translate(r.x, 0, r.z));
+  });
+  for (const geos of rocksAt.values()) {
     const m = new THREE.Mesh(merge(geos), lib.get('rock::9a948a'));
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
+    world.meshLod.add(m);
   }
   world.decoRocks = decoRocks;   // (the camera keeps out of them)
   const fol = foliageMaterial();
   world.foliage = fol;
-  // small plants are left out of the picture far away (see RiverWorld.cull)
-  world.smallPlants = forest.build(scene, fol.material).filter((m, i) => [...forest.groups.values()][i].area[0] === 'b');
-  // far groups of trees: the coarse model of each kind (Forest.updateLod)
-  forest.setupLod({ far: world.quality === 'low' ? 130 : 170 });
-  world.forest = forest;
+  // each plant in the detail its distance asks for: full, coarse, or a picture of it
+  world.plants = new PlantLod(scene, world.renderer, forest, fol, { quality, as: { treeLo: 'street', pineLo: 'pine' }, small: ['tuft', 'fern', 'reed'] });
 }

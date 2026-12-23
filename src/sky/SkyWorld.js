@@ -56,6 +56,13 @@ function nearFade(mat) {
   return mat;
 }
 
+// само първите n записа на буфера отиват в графичната памет
+function sendFirst(a, n) {
+  if (!n) return;
+  a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize);
+  a.needsUpdate = true;
+}
+
 export class SkyWorld extends RealWorld {
   constructor(scene, level, renderer, opts = {}) {
     // (настройките за качество трябват още по време на строенето)
@@ -183,7 +190,6 @@ export class SkyWorld extends RealWorld {
     this.hs = 0;
     this.csT = { value: 0 };            // време за сенките от облаците
     this.registerMaterials();
-    this.resolveHangs();
 
     // (товарът на финала е отделно: излита с балона)
     const { dyn, statics } = buildPlatforms(scene, level, lib, { parts: skyParts(), extras: null, band: (c) => 's' + Math.floor((c.y + 40) / 30), skip: (c) => c.kind === 'goal' });
@@ -226,42 +232,11 @@ export class SkyWorld extends RealWorld {
     this.extraMats = [];
   }
 
-  // въжетата на сандъчетата и мрежите: към най-близкия неподвижен балон над тях;
-  // ако няма такъв — малък пилотен балон точно отгоре
-  resolveHangs() {
-    const level = this.level;
-    for (const c of level.colliders) {
-      const h = c.hang;
-      if (!h || !h.auto) continue;
-      const top = c.y + c.hy;
-      let best = null, bs = Infinity;
-      for (const b of level.balloons) {
-        if (b.follow >= 0 || b.pilot) continue;
-        const dy = b.y - top;
-        if (dy < 4) continue;
-        const dh = Math.hypot(b.x - c.x, b.z - c.z);
-        if (dh > 12) continue;
-        const sc = dh + dy * 0.35;
-        if (sc < bs) { bs = sc; best = b; }
-      }
-      if (!best) {
-        best = { type: 'gas', x: c.x, y: top + 6.5, z: c.z, s: 0.3, pal: 0, follow: -1, pilot: true, phase: c.id * 1.3 };
-        level.balloons.push(best);
-      }
-      c.hang = { x: best.x, y: best.y, z: best.z, single: !h.two, two: !!h.two };
-    }
-  }
-
   // неподвижни части: мостове, въжени линии, горелки на неподвижните балони, мрежи на газовите
   buildDecor() {
     const level = this.level;
     const parts = [...bridgeParts(level)];
-    const loadNear = (x, z, R = 9) => {
-      let best = null, bd = R;
-      for (const b of level.balloons) { if (b.follow >= 0) continue; const d = Math.hypot(b.x - x, b.z - z); if (d < bd) { bd = d; best = b; } }
-      return best;
-    };
-    parts.push(...lineParts(level, loadNear), ...this.airships.fanParts, ...this.storm.parts);
+    parts.push(...lineParts(level), ...this.airships.fanParts, ...this.storm.parts);
     for (const b of level.balloons) {
       if (b.follow >= 0) continue;
       if (b.type === 'hot') burnerParts(parts, V(b.x, b.y, b.z));
@@ -350,23 +325,26 @@ export class SkyWorld extends RealWorld {
     hgFar.setAttribute('aPal', this.hotFarPal);
     const gasFar = far(new THREE.SphereGeometry(4.2, 11, 7), gm, gas.length);
     gasFar.setColorAt(0, new THREE.Color(1, 1, 1));
+    // (и съвсем малките на екрана: повечето от балончетата, на които висят въжетата)
+    const gasTiny = far(new THREE.SphereGeometry(4.2, 8, 5), gm, gas.length);
+    gasTiny.setColorAt(0, new THREE.Color(1, 1, 1));
     const gasCol = [0xffffff, 0xf3ecdc, 0xe6e8ea];
     this.balloonSets = [
       { mesh: this.hotMesh, far: far(hgFar, hm, hot.length), list: hot, lift: 1.3, up: 0, pal: (b) => b.pal % ENVELOPE_PALETTES },
-      { mesh: this.gasMesh, far: gasFar, list: gas, lift: 1.0, up: 4.2, col: gas.map((b, i) => new THREE.Color(b.pilot ? 0xf0e6c8 : b.storm ? 0xb4b8bc : gasCol[i % 3])) },
+      { mesh: this.gasMesh, far: gasFar, tiny: gasTiny, list: gas, lift: 1.0, up: 4.2, col: gas.map((b, i) => new THREE.Color(b.pilot ? 0xf0e6c8 : b.storm ? 0xb4b8bc : gasCol[i % 3])) },
       { mesh: this.latMesh, far: far(new THREE.SphereGeometry(5.0, 11, 7).scale(1, 1.08, 1), lm, lat.length), list: lat, lift: 1.2, up: 5.0 },
     ];
     this.updateBalloons(new THREE.Vector3(0, 0, 0), 1e9);
   }
 
-  updateBalloons(cam, D) {
+  updateBalloons(cam, D, view = null) {
     const t = this.time, C = this.level.colliders;
     const NEAR = SKY.BALLOON_LOD[this.quality] || 70, N2 = NEAR * NEAR;
     const m4 = this.m4 || (this.m4 = new THREE.Matrix4()), q = this.q4 || (this.q4 = new THREE.Quaternion()), e = this.e4 || (this.e4 = new THREE.Euler());
     const pos = this.p4 || (this.p4 = new THREE.Vector3()), sc = this.s4 || (this.s4 = new THREE.Vector3());
     for (const S of this.balloonSets) {
       const { list } = S;
-      let n = 0, nf = 0;
+      let n = 0, nf = 0, nt = 0;
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
         let x = b.x, y = b.y, z = b.z;
@@ -376,7 +354,10 @@ export class SkyWorld extends RealWorld {
         const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z, lim = D + 8 * s;
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > lim * lim) continue;
-        const isFar = d2 > N2 * s * s, mesh = isFar ? S.far : S.mesh, k = isFar ? nf : n;
+        // зад гърба на камерата не се рисува (view: посоката ѝ)
+        if (view && dx * view.x + dy * view.y + dz * view.z < -14 * s - 4) continue;
+        const isFar = d2 > N2 * s * s, tiny = S.tiny && d2 > N2 * s * s * 5;
+        const mesh = tiny ? S.tiny : isFar ? S.far : S.mesh, k = tiny ? nt : isFar ? nf : n;
         // балоните с горещ въздух се поклащат леко около отвора си
         const sw = b.type === 'hot' ? 0.022 : 0.012;
         e.set(Math.sin(t * 0.37 + b.phase) * sw, b.phase, Math.cos(t * 0.31 + b.phase * 1.7) * sw);
@@ -387,15 +368,17 @@ export class SkyWorld extends RealWorld {
         mesh.setMatrixAt(k, m4);
         if (S.pal) (isFar ? this.hotFarPal : this.hotPal).array[k] = S.pal(b);
         if (S.col) mesh.setColorAt(k, S.col[i]);
-        if (isFar) nf++; else n++;
+        if (tiny) nt++; else if (isFar) nf++; else n++;
       }
-      for (const [mesh, c] of [[S.mesh, n], [S.far, nf]]) {
+      for (const [mesh, c] of [[S.mesh, n], [S.far, nf], [S.tiny, nt]]) {
+        if (!mesh) continue;
         mesh.count = c;
         mesh.visible = c > 0;
-        mesh.instanceMatrix.needsUpdate = true;
-        if (S.col && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        // (към картата се пращат само балоните, които се виждат, не всичките 850)
+        sendFirst(mesh.instanceMatrix, c);
+        if (S.col && mesh.instanceColor) sendFirst(mesh.instanceColor, c);
       }
-      if (S.pal) { this.hotPal.needsUpdate = true; this.hotFarPal.needsUpdate = true; }
+      if (S.pal) { sendFirst(this.hotPal, n); sendFirst(this.hotFarPal, nf); }
     }
   }
 
@@ -865,7 +848,7 @@ export class SkyWorld extends RealWorld {
     const T = this.T !== undefined ? this.T : t;
     this.csT.value = t;
     const D = this.fogDist();
-    this.updateBalloons(cam, D);
+    this.updateBalloons(cam, D, camera.getWorldDirection(this.viewDir || (this.viewDir = new THREE.Vector3())));
     this.updateThermals(cam);
     this.updateClouds(cam);
     // меките облаци бавно „дишат“

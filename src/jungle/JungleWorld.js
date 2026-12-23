@@ -10,13 +10,15 @@
 //   the lianas swing with the hero; the zip lines' handles ride with him;
 //   the monkeys that throw you, the golden idols to find, the temple.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RealWorld, prepareKeys, glowTexture } from '../real/RealWorld.js';
 import { buildPlatforms, DrawCull, rod, setShown } from '../real/platforms.js';
 import { Forest, foliageMaterial } from '../real/vegetation.js';
 import { jungleSpecies, jungleColor } from './jungleFlora.js';
 import { cylinder, merge, box, place } from '../real/geometry.js';
 import { Terrain, vnoise } from '../river/terrain.js';
-import { chunkLevels, TerrainLod, swapLod } from '../real/terrainLod.js';
+import { chunkLevels, TerrainLod, MeshLod, LAND_ORDER } from '../real/terrainLod.js';
+import { PlantLod } from '../real/plantLod.js';
 import { waterMaterial } from '../river/water.js';
 import { registerRiverMaterials, rockBlock } from '../river/props.js';
 import { JUNGLE } from './jungleConfig.js';
@@ -29,6 +31,8 @@ import { pathChecker } from '../real/limbs.js';
 const TAU = Math.PI * 2;
 const J = JUNGLE, W = J.WATER;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+// (used again every frame: nothing for the garbage collector to pick up)
+const tV = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
 
 // the sky by distance along the way (s)
 const KEYS = prepareKeys([
@@ -89,6 +93,8 @@ export class JungleWorld extends RealWorld {
     this.dyn = dyn;
     this.dives = dyn.filter((d) => d.c.kind === 'dive');
     this.cull = new DrawCull(dyn, statics);
+    this.meshLod = new MeshLod([90], [0.3]);   // (past 220 m they are not drawn at all)
+    for (const m of statics) this.meshLod.add(m);
     this.buildCheckpoints();
     for (const f of this.flags) this.cull.items.push({ o: f.g, x: f.g.position.x, y: f.g.position.y + 1.8, z: f.g.position.z, r: 2.5, d: null, small: true });
     this.buildGoal();
@@ -147,6 +153,7 @@ export class JungleWorld extends RealWorld {
       const levels = this.chunk(i * CH, j * CH, CH, r, res[2]);
       const m = new THREE.Mesh(levels[0], mat);
       m.receiveShadow = true;
+      m.renderOrder = LAND_ORDER;
       this.scene.add(m);
       this.farList.push({ o: m, x: cx, y: 0, z: cz, r: CH * 0.75 });
       this.terrainLod.add(m, levels, cx, cz, CH / 2);
@@ -370,7 +377,7 @@ export class JungleWorld extends RealWorld {
       const m = new THREE.Mesh(merge(list), mat);
       m.castShadow = true; m.receiveShadow = true;
       this.scene.add(m);
-      m.geometry.computeBoundingSphere();
+      this.meshLod.add(m);
       const b = m.geometry.boundingSphere;
       this.farList.push({ o: m, x: b.center.x, y: b.center.y, z: b.center.z, r: b.radius });
       void k;
@@ -412,18 +419,17 @@ export class JungleWorld extends RealWorld {
       m.castShadow = true;
       m.position.set(r.x, r.y, r.z);
       this.scene.add(m);
-      this.ropes.push({ r, m, tx: 0, tz: 0, vx: 0, vz: 0, held: false });
+      this.ropes.push({ r, m, o: m, tx: 0, tz: 0, vx: 0, vz: 0, held: false });
     }
   }
   updateRopes(dt) {
     const h = this.holdState, t = this.time;
-    const q = new THREE.Quaternion(), down = V(0, -1, 0), d = V(0, 0, 0);
     // (a rope out in the fog is neither drawn nor swung)
     const c = this.cullCam, D2 = (this.drawDist() * 1.2) ** 2;
     for (const R of this.ropes) {
       const r = R.r;
       const show = !c || (r.x - c.x) ** 2 + (r.z - c.z) ** 2 < D2 + r.L * r.L;
-      R.m.visible = show;
+      if (show !== R.m.visible) setShown(R, show);
       if (!show) continue;
       if (h && h.kind === 'swing' && h.o === r && this.heroPos) {
         // the rope runs from where it hangs to the hero's hands
@@ -442,9 +448,8 @@ export class JungleWorld extends RealWorld {
         const m = Math.hypot(R.tx, R.tz);
         if (m > 0.95) { R.tx *= 0.95 / m; R.tz *= 0.95 / m; }
       }
-      d.set(R.tx, -Math.sqrt(Math.max(0.02, 1 - R.tx * R.tx - R.tz * R.tz)), R.tz).normalize();
-      q.setFromUnitVectors(down, d);
-      R.m.quaternion.copy(q);
+      tV.set(R.tx, -Math.sqrt(Math.max(0.02, 1 - R.tx * R.tx - R.tz * R.tz)), R.tz).normalize();
+      R.m.quaternion.setFromUnitVectors(DOWN, tV);
     }
   }
 
@@ -477,7 +482,7 @@ export class JungleWorld extends RealWorld {
       g.add(new THREE.Mesh(cylinder(0.022, 0.56, 0.01, [1, 1], 8).rotateZ(Math.PI / 2).translate(0, -B, 0), lib.get('bark::8c7a66')));
       g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       this.scene.add(g);
-      const H = { z, g, t: 0, back: 0 };
+      const H = { z, g, o: g, t: 0, back: 0 };
       this.zipHandles.push(H);
       this.placeHandle(H, 0);
     }
@@ -498,7 +503,8 @@ export class JungleWorld extends RealWorld {
     for (const H of this.zipHandles) {
       // (a handle out in the fog is not drawn)
       const p = H.g.position;
-      H.g.visible = !c || (p.x - c.x) ** 2 + (p.z - c.z) ** 2 < D * D;
+      const show = !c || (p.x - c.x) ** 2 + (p.z - c.z) ** 2 < D * D;
+      if (show !== H.g.visible) setShown(H, show);
       if (h && h.kind === 'zip' && h.o === H.z) {
         // (where the hero is drawn, not the physics' step: the hands and the bar move as one)
         const hp = this.heroPos, z = H.z;
@@ -515,45 +521,53 @@ export class JungleWorld extends RealWorld {
 
   // ------------------------------------------------------------------ the monkeys
   buildMonkeys() {
-    const lib = this.lib;
-    const fur = new THREE.MeshStandardMaterial({ color: 0x6a4428, roughness: 0.85 });
-    const face = new THREE.MeshStandardMaterial({ color: 0xe0b890, roughness: 0.7 });
-    const eye = lib.get('eye');
+    const lib = this.lib, vineMat = lib.get('vine'), eye = lib.get('eye');
     this.monkeys = [];
-    const vineMat = lib.get('vine');
+    if (!this.monkeySpots.length) return;
+    // (the fur and the bare skin are one material, coloured at the corners, and
+    // what moves together is one mesh: five things to draw for each, not seventeen)
+    const coat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+    const FUR = new THREE.Color(0x6a4428), SKIN = new THREE.Color(0xe0b890);
+    const one = (list) => mergeGeometries(list.map(([g, c]) => {
+      const n = g.attributes.position.count, col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) c.toArray(col, i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      return g;
+    }));
+    const ball = (r, a, b) => new THREE.SphereGeometry(r, a, b);
+    const tailPts = [];   // a curly tail
+    for (let k = 0; k <= 12; k++) { const a = k / 12; tailPts.push(V(Math.sin(a * 4) * 0.25 * a, 0.25 - a * 0.6, -0.25 - a * 0.35)); }
+    const G = {
+      // it hangs from a liana by one arm: the left holds it, the right reaches out to the bough
+      vine: new THREE.CylinderGeometry(0.035, 0.04, 3.6, 5).translate(0, 1.8 + 0.9, 0),
+      body: one([
+        [ball(0.3, 14, 10).scale(1, 1.25, 0.9).translate(0, 0.45, 0), FUR],
+        [ball(0.2, 12, 8).scale(1, 1.2, 0.6).translate(0, 0.42, 0.16), SKIN],
+        [new THREE.CylinderGeometry(0.06, 0.06, 0.95, 6).translate(-0.24, 0.72 + 0.47, 0), FUR],
+        ...[-1, 1].map((sx) => [new THREE.CylinderGeometry(0.07, 0.06, 0.55, 6).translate(sx * 0.13, 0.0, 0), FUR]),
+        [new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tailPts), 16, 0.035, 5), FUR],
+      ]),
+      head: one([
+        [ball(0.22, 14, 10), FUR],
+        [ball(0.16, 12, 8).scale(1, 0.85, 0.6).translate(0, -0.03, 0.14), SKIN],
+        ...[-1, 1].map((sx) => [ball(0.08, 10, 8).scale(0.5, 1, 1).translate(sx * 0.22, 0.03, 0), SKIN]),
+      ]),
+      eyes: mergeGeometries([-1, 1].map((sx) => ball(0.035, 8, 6).translate(sx * 0.07, 0.04, 0.22))),
+      arm: one([[new THREE.CylinderGeometry(0.06, 0.06, 0.8, 6).translate(0, -0.4, 0), FUR]]),
+    };
     for (const sp of this.monkeySpots) {
       const root = new THREE.Group();
       root.position.set(sp.x, sp.y, sp.z);
       root.rotation.y = sp.face;
-      // it hangs from a liana by one arm
-      const vine = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 3.6, 5).translate(0, 1.8 + 0.9, 0), vineMat);
-      root.add(vine);
-      const body = new THREE.Group();
-      root.add(body);
-      body.add(new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10).scale(1, 1.25, 0.9).translate(0, 0.45, 0), fur));
-      body.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8).scale(1, 1.2, 0.6).translate(0, 0.42, 0.16), face));
-      const head = new THREE.Group();
+      const body = new THREE.Mesh(G.body, coat), head = new THREE.Mesh(G.head, coat), armR = new THREE.Mesh(G.arm, coat);
       head.position.set(0, 0.92, 0);
-      body.add(head);
-      head.add(new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), fur));
-      head.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8).scale(1, 0.85, 0.6).translate(0, -0.03, 0.14), face));
-      for (const sx of [-1, 1]) {
-        head.add(new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8).scale(0.5, 1, 1).translate(sx * 0.22, 0.03, 0), face));
-        head.add(new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6).translate(sx * 0.07, 0.04, 0.22), eye));
-      }
-      // arms: the left holds the liana up, the right reaches out to the bough
-      const armL = new THREE.Group(); armL.position.set(-0.24, 0.72, 0); body.add(armL);
-      armL.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.95, 6).translate(0, 0.47, 0), fur));
-      const armR = new THREE.Group(); armR.position.set(0.24, 0.72, 0); body.add(armR);
-      armR.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.8, 6).translate(0, -0.4, 0), fur));
-      for (const sx of [-1, 1]) body.add(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.55, 6).translate(sx * 0.13, 0.0, 0), fur));
-      // a curly tail
-      const tailPts = [];
-      for (let k = 0; k <= 12; k++) { const a = k / 12; tailPts.push(V(Math.sin(a * 4) * 0.25 * a, 0.25 - a * 0.6, -0.25 - a * 0.35)); }
-      body.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tailPts), 16, 0.035, 5), fur));
+      armR.position.set(0.24, 0.72, 0);
+      head.add(new THREE.Mesh(G.eyes, eye));
+      body.add(head, armR);
+      root.add(new THREE.Mesh(G.vine, vineMat), body);
       root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       this.scene.add(root);
-      this.monkeys.push({ id: sp.m.id, root, body, head, armL, armR, throwT: 9, ph: sp.m.id * 0.7 });
+      this.monkeys.push({ id: sp.m.id, root, o: root, body, head, armR, throwT: 9, ph: sp.m.id * 0.7 });
     }
   }
   monkeyThrow(id) {
@@ -565,8 +579,9 @@ export class JungleWorld extends RealWorld {
     for (const m of this.monkeys) {
       const p = m.root.position;
       const near = f ? Math.hypot(f.x - p.x, f.z - p.z) < 9 && Math.abs(f.y - p.y) < 6 : false;
-      m.root.visible = !f || Math.hypot(f.x - p.x, f.z - p.z) < 160;
-      if (!m.root.visible) continue;
+      const show = !f || Math.hypot(f.x - p.x, f.z - p.z) < 160;
+      if (show !== m.root.visible) setShown(m, show);
+      if (!show) continue;
       m.throwT += dt;
       const sw = Math.sin(t * (near ? 3.2 : 1.4) + m.ph);
       m.body.rotation.z = sw * 0.12;
@@ -601,14 +616,14 @@ export class JungleWorld extends RealWorld {
       halo.position.y = 0.35; halo.scale.setScalar(2.1);
       g.add(halo);
       this.scene.add(g);
-      return { g, halo, y: d.y - 0.35, ph: i * 1.3, taken: false };
+      return { g, o: g, halo, y: d.y - 0.35, ph: i * 1.3, taken: false };
     });
   }
   setIdolTaken(i, taken) {
     const it = this.idols[i];
     if (!it) return;
     it.taken = taken;
-    it.g.visible = !taken;
+    setShown(it, !taken);
   }
   idolBurst(i) {
     const it = this.idols[i];
@@ -620,7 +635,7 @@ export class JungleWorld extends RealWorld {
       if (it.taken) continue;
       const p = it.g.position;
       const far = f && (p.x - f.x) ** 2 + (p.z - f.z) ** 2 > 140 * 140;
-      it.g.visible = !far;
+      if (far === it.g.visible) setShown(it, !far);
       if (far) continue;
       it.g.rotation.y = t * 1.4 + it.ph;
       p.y = it.y + Math.sin(t * 2 + it.ph) * 0.12;
@@ -671,6 +686,8 @@ export class JungleWorld extends RealWorld {
     // the face of the temple looks back down the way
     T.rotation.y = yaw + Math.PI;
     this.scene.add(T);
+    // (hidden while the fog covers it: from the first step it was drawn, four kilometres away)
+    this.farList.push({ o: T, x: f.x, y: 25, z: f.z, r: 60 });
     this.temple = T;
     // a light on top that you see from far away
     const beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: 0xffd070, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }));
@@ -705,11 +722,17 @@ export class JungleWorld extends RealWorld {
         this.deco.push({ x: p.x, z: p.z, r: w * 0.7, bottom: g - 1, top: g + hh });
       }
     }
+    // (a mesh for every 160 m, so the fog can hide them)
     const add = (list, mat) => {
-      if (!list.length) return;
-      const m = new THREE.Mesh(merge(list.map((g) => (g.index ? g.toNonIndexed() : g))), this.lib.get(mat, true));
-      m.castShadow = true; m.receiveShadow = true;
-      this.scene.add(m);
+      const at = new Map();
+      for (const g of list) { g.computeBoundingBox(); const k = Math.floor(g.boundingBox.min.x / 160) + ',' + Math.floor(g.boundingBox.min.z / 160); if (!at.has(k)) at.set(k, []); at.get(k).push(g); }
+      for (const l of at.values()) {
+        const m = new THREE.Mesh(merge(l), this.lib.get(mat, true));
+        m.castShadow = true; m.receiveShadow = true;
+        this.scene.add(m);
+        this.meshLod.add(m);
+        this.farOf(m, true);
+      }
     };
     add(parts, 'stone::a8ab94');
     add(mossy, 'rock::7d8a68');
@@ -722,7 +745,6 @@ export class JungleWorld extends RealWorld {
     const forest = new Forest(rnd);
     Object.assign(forest.S, jungleSpecies());
     const add = (kind, x, y, z, sc, ar) => forest.add(kind, x, y, z, sc, ar, 1, 1, jungleColor(kind, rnd));
-    const palms = [];
     const cols = level.colliders;
     // what the plants keep clear of (the platforms and the trunks)
     const G = 10, grid = new Map(), key = (i, j) => i * 100003 + j;
@@ -784,7 +806,7 @@ export class JungleWorld extends RealWorld {
       if (Math.abs(d) < cw + 3 && big > 2.6) continue;
       if (!clear(p.x, p.z, big * 0.9, y, y + big * 7)) continue;
       const r2 = rnd();
-      if (r2 < 0.2 && !canopy) palms.push({ x: p.x, y, z: p.z, s: 0.9 + rnd() * 0.6, yaw: rnd() * TAU });
+      if (r2 < 0.2 && !canopy) add('palm', p.x, y - 0.1, p.z, 0.9 + rnd() * 0.6, area(s));
       else {
         const kind = (giant ? 'kapok' : 'jtree') + (far ? 'Lo' : '');
         add(kind, p.x, y - 0.3, p.z, gorgeTop ? big * 0.8 : big, area(s));
@@ -801,81 +823,10 @@ export class JungleWorld extends RealWorld {
     }
     const fol = foliageMaterial();
     this.foliage = fol;
-    this.plants = forest.build(this.scene, fol.material);
-    // far groups: the coarse trees, and no small plants (a pixel or two each)
-    forest.setupLod(this.low ? { far: 130, hide: ['banana', 'fern', 'reed'], hideAt: 110 } : { far: 170, hide: ['banana', 'fern', 'reed'], hideAt: 140 });
-    this.forest = forest;
-    // (the plants too go where the fog hides them: from the menu's flight along
-    // the water three quarters of them stood past the fog and were drawn all the same)
-    for (const m of this.plants) this.farOf(m, true);
-    this.buildPalms(palms);
-  }
-  buildPalms(list) {
-    this.palmLod = [];
-    if (!list.length) return;
-    const brown = new THREE.Color('#7a6248'), green = new THREE.Color('#3f7a2c'), light = new THREE.Color('#6a9a3a');
-    const paint = (g, c, c2 = null) => {
-      g = g.index ? g.toNonIndexed() : g;
-      const n = g.attributes.position.count, col = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        const k = c2 ? Math.min(1, Math.max(0, (g.attributes.position.getY(i) - 9) * 0.25)) : 0;
-        const cc = c2 ? c.clone().lerp(c2, k) : c;
-        col[i * 3] = cc.r; col[i * 3 + 1] = cc.g; col[i * 3 + 2] = cc.b;
-      }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      g.computeVertexNormals();
-      return g;
-    };
-    // (lo: the same palm far away, with fewer sides and segments)
-    const make = (lo) => {
-      const parts = [];
-      const path = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0.6, 4, 0), V(1.6, 8, 0), V(2.6, 11, 0)]);
-      parts.push(paint(new THREE.TubeGeometry(path, lo ? 4 : 10, lo ? 0.3 : 0.28, lo ? 4 : 6), brown));
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * TAU;
-        const f = new THREE.PlaneGeometry(0.9, 4.6, 1, lo ? 2 : 6).translate(0, 2.3, 0);
-        const p = f.attributes.position;
-        for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setXYZ(i, p.getX(i) * (1 - y / 5.2), y * 0.85, -0.08 * y * y); }
-        f.rotateX(-Math.PI / 2 + 0.5).rotateY(a).translate(2.6, 11, 0);
-        parts.push(paint(f, green, light));
-      }
-      const geo = new THREE.BufferGeometry();
-      let n = 0;
-      for (const g of parts) n += g.attributes.position.count;
-      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
-      let o = 0;
-      for (const g of parts) {
-        pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); col.set(g.attributes.color.array, o * 3);
-        o += g.attributes.position.count;
-      }
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      return geo;
-    };
-    const geo = make(false), geoLo = make(true);
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
-    // in batches along the way (each is culled on its own)
-    const C = this.C;
-    const groups = new Map();
-    for (const p of list) { const k = Math.floor(C.project(p.x, p.z).s / 300); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    for (const items of groups.values()) {
-      const inst = new THREE.InstancedMesh(geo, mat, items.length);
-      items.forEach((p, i) => {
-        q.setFromEuler(e.set(0, p.yaw, 0));
-        m4.compose(V(p.x, p.y - 0.1, p.z), q, V(p.s, p.s, p.s));
-        inst.setMatrixAt(i, m4);
-      });
-      inst.instanceMatrix.needsUpdate = true;
-      inst.computeBoundingSphere();
-      inst.receiveShadow = true;
-      this.scene.add(inst);
-      this.farOf(inst, true);
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (const p of items) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
-      this.palmLod.push({ m: inst, hi: geo, lo: geoLo, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, far: false });
-    }
+    // (each plant in the detail its distance asks for: full, coarse, or a picture of it)
+    this.plants = new PlantLod(this.scene, this.renderer, forest, fol, { quality: this.quality, as: { jtreeLo: 'jtree', kapokLo: 'kapok' }, small: ['banana', 'fern', 'reed'] });
+    // (and none where the fog hides them)
+    for (const m of this.plants.chunks) this.farOf(m, true);
   }
   /** a mesh or a batch of plants to hide past the fog (small: hidden a little sooner, where the fog is nearly whole) */
   farOf(o, small = false) {
@@ -1012,8 +963,8 @@ export class JungleWorld extends RealWorld {
     this.uTime.value = this.time;
     this.fogCull(camera.position);
     this.terrainLod.update(camera.position);
-    this.forest.updateLod(camera.position);
-    swapLod(this.palmLod, camera.position, this.low ? 130 : 170);
+    this.plants.update(camera.position);
+    this.meshLod.update(camera.position);
     // the trunks near the camera (for the camera's sweep)
     if (!this.trunkT || this.time - this.trunkT > 0.5) {
       this.trunkT = this.time;

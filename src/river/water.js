@@ -46,8 +46,11 @@ varying vec2 vWxz;
   vec2 o0 = vec2(floor(t0) * 0.137, floor(t0) * 0.071), o1 = vec2(floor(t0 + 0.5) * 0.113, floor(t0 + 0.5) * 0.193) + 0.5;
   vec4 w0 = texture2D(tWater, (p - run * (a0 - 0.5)) * 0.16 + o0), w1 = texture2D(tWater, (p - run * (a1 - 0.5)) * 0.16 + o1);
   vec4 ww = mix(w0, w1, mixA);
-  // fine ripples of the breeze over it, and a long slow swell
-  vec4 rip = texture2D(tWater, p * 0.47 + vec2(uTime * 0.021, -uTime * 0.017)), swell = texture2D(tWater, p.yx * 0.031 - uTime * 0.006);
+  // fine ripples of the breeze over it (near by: further off they are smaller
+  // than a pixel), and a long slow swell
+  float ripK = 1.0 - smoothstep(34.0, 56.0, dist);
+  vec4 rip = vec4(0.5, 0.5, 0.3, 0.5), swell = texture2D(tWater, p.yx * 0.031 - uTime * 0.006);
+  if (ripK > 0.0) rip = mix(rip, texture2D(tWater, p * 0.47 + vec2(uTime * 0.021, -uTime * 0.017)), ripK);
   float fast = clamp(sp / 2.6, 0.0, 1.0), nearK = 1.0 / (1.0 + dist * 0.03);
   vec2 sl = (ww.xy - 0.5) * (0.24 + 0.7 * fast) + (rip.xy - 0.5) * 0.2 + (swell.xy - 0.5) * 0.16;
   sl *= nearK;
@@ -85,7 +88,7 @@ varying vec2 vWxz;
       .replace('#include <opaque_fragment>', `{ float fr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 4.0); diffuseColor.a = mix(diffuseColor.a, 1.0, fr * 0.8 * smoothstep(-0.02, 0.07, depth)); }
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'river-water3';
+  m.customProgramCacheKey = () => 'river-water4';
   return m;
 }
 
@@ -126,8 +129,9 @@ function ribbon(course, s0, s1, level, halfW, depthAt, speedOf, cols = 18) {
   while (s < s1 + 1e-6) {
     rows.push(s);
     let ds = 1.0;
-    // finer where the water steps down
+    // finer where the water steps down, coarser where it lies flat
     const dW = Math.abs(level(Math.min(s1, s + 1)) - level(s));
+    if (dW < 0.02 && Math.abs(level(Math.min(s1, s + 2.2)) - level(s)) < 0.04) ds = 2.0;
     if (dW > 0.12) ds = Math.max(0.12, Math.min(1, 0.12 / dW));
     s += ds;
   }

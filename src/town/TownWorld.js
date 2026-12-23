@@ -430,7 +430,7 @@ export class TownWorld extends JungleWorld {
       halo.scale.setScalar(2.2);
       g.add(halo);
       this.scene.add(g);
-      return { g, halo, y: d.y + 0.15, ph: i * 1.3, taken: false };
+      return { g, o: g, halo, y: d.y + 0.15, ph: i * 1.3, taken: false };
     });
   }
   // falling into the fog: a puff of mist, no ring on water

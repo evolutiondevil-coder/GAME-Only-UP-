@@ -5,9 +5,10 @@
 //   kapok   a giant over the rest: a pale trunk with buttress roots and an umbrella crown
 //   banana  big arching leaves on a short stem (the undergrowth)
 //   bamboo  a clump of tall thin canes with leaves at the top
+//   palm    a leaning trunk with a head of long fronds (at its true size, 11 m)
 import * as THREE from 'three';
 import { paint, trunk, join, leafy, fronds } from '../real/vegetation.js';
-import { TILE } from '../real/leafAtlas.js';
+import { TILE, tileUV } from '../real/leafAtlas.js';
 
 // a part in one fixed colour (not tinted per plant: aLeaf = 0)
 function solid(g, hex, shade = null) {
@@ -68,11 +69,15 @@ export function jungleSpecies() {
   const buttress = [];
   for (let k = 0; k < 4; k++) {
     const a = k * Math.PI / 2 + 0.4, ca = Math.cos(a), sa = Math.sin(a);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([ca * 0.12, 1.4, sa * 0.12, ca * 0.12, 0, sa * 0.12, ca * 0.85, -0.05, sa * 0.85], 3));
-    g.setIndex([0, 1, 2, 2, 1, 0]);
-    g.computeVertexNormals();
-    buttress.push(solid(g, PALE, () => 0.8));
+    // (both faces, in the bark of the trunk and lit like it: sideways and a little out)
+    const g = new THREE.BufferGeometry(), p = [ca * 0.12, 1.4, sa * 0.12, ca * 0.12, 0, sa * 0.12, ca * 0.85, -0.05, sa * 0.85];
+    const uv = [[0.3, 0.7], [0.3, 0], [0.75, 0]].flatMap(([u, v]) => tileUV(TILE.bark, u, v));
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...p, ...p], 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute([1, -1].flatMap((q) => [0, 1, 2].flatMap(() => [ca * 0.45 + sa * 0.89 * q, 0.1, sa * 0.45 - ca * 0.89 * q])), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([...uv, ...uv], 2));
+    g.setIndex([2, 1, 0, 3, 4, 5]);
+    g.userData.tiled = true;
+    buttress.push(solid(g, PALE, (h) => 0.7 + 0.2 * h));
   }
   const kc = [[0, 7.05, 0, 2.0, 0.55, 2.0], [1.75, 6.8, 0.35, 1.25, 0.5, 1.25], [-1.55, 6.9, 0.7, 1.3, 0.5, 1.3], [0.15, 6.75, -1.7, 1.25, 0.48, 1.25]];
   S.kapok = join([
@@ -88,6 +93,17 @@ export function jungleSpecies() {
   ]);
   // big arching leaves
   S.banana = join([paint(trunk(0.09, 0.07, 0.85, 6), 1, () => 0.55), fronds(7, 1.55, 0.6, 0.55, 0.2, TILE.banana, { y0: 0.75, seg: 4 })]);
+  S.bananaLo = join([fronds(5, 1.55, 0.6, 0.55, 0.24, TILE.banana, { y0: 0.75, seg: 2 })]);
+  // a leaning palm: a bare trunk, a head of long fronds
+  const palm = (lo) => {
+    const path = new THREE.CatmullRomCurve3([[0, 0], [0.6, 4], [1.6, 8], [2.6, 11]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
+    return join([
+      solid(new THREE.TubeGeometry(path, lo ? 4 : 10, lo ? 0.3 : 0.28, lo ? 4 : 7), '#7a6248', (h) => 0.75 + 0.35 * h),
+      fronds(lo ? 7 : 11, 4.5, 1.5, 2.9, lo ? 0.19 : 0.15, TILE.frond, { seg: lo ? 2 : 5, k0: 0.7, k1: 1.1 }).translate(2.6, 10.9, 0),
+    ]);
+  };
+  S.palm = palm(false);
+  S.palmLo = palm(true);
   // a clump of bamboo
   const bb = [];
   for (let k = 0; k < 9; k++) {
@@ -131,10 +147,11 @@ export function jungleSpecies() {
 // the colours of the jungle's leaves (now and then a tree in flower)
 const LEAVES = ['#2f6b2a', '#3b7a2e', '#285e26', '#4a8a34', '#356f2c', '#5a9a3a', '#447f30', '#2c5f30'];
 const UNDER = ['#3f8a34', '#4f9a3a', '#36782e', '#5aa040', '#2f6e2c'];
+const PALMS = ['#5a8f38', '#4d8434', '#6a9a3a'];
 const BLOOMS = ['#e2603a', '#f2c040', '#d65a9a', '#f08a3a'];
 export function jungleColor(kind, rnd) {
   if ((kind === 'jtree' || kind === 'jtreeLo' || kind === 'kapok') && rnd() < 0.04) return new THREE.Color(BLOOMS[Math.floor(rnd() * BLOOMS.length)]);
-  const list = kind === 'banana' || kind === 'fern' || kind === 'bush' ? UNDER : LEAVES;
+  const list = kind === 'palm' ? PALMS : kind === 'banana' || kind === 'fern' || kind === 'bush' ? UNDER : LEAVES;
   const c = new THREE.Color(list[Math.floor(rnd() * list.length)]);
   c.offsetHSL((rnd() - 0.5) * 0.03, (rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.05);
   return c;

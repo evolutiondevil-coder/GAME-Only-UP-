@@ -7,6 +7,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+// The land fills most of the picture and costs the most per pixel: it is drawn
+// after the other solid things (and before the sky), so what stands in front of
+// it is not paid for twice.
+export const LAND_ORDER = 40;
+
 /**
  * The mesh of a chunk from its height grid.
  * H: (n + 2)² heights, the chunk's n × n samples plus a ring round them
@@ -99,6 +104,7 @@ export class TerrainLod {
       if (list.length < 2) continue;
       const m = new THREE.Mesh(mergeGeometries(list.map((it) => it.levels[it.levels.length - 1])), material);
       m.receiveShadow = true;
+      m.renderOrder = LAND_ORDER;
       m.visible = false;
       scene.add(m);
       const b = { mesh: m, items: list };
@@ -145,5 +151,93 @@ export function swapLod(list, cam, far) {
     const d = Math.hypot(dx, dz);
     const f = L.far ? d > far - 10 : d > far + 10;
     if (f !== L.far) { L.far = f; L.m.geometry = f ? L.lo : L.hi; }
+  }
+}
+
+/**
+ * A coarse copy of a mesh of separate triangles for far away: corners that lie
+ * in the same small cube (cell, m) become one, and what is left without an
+ * area goes. The corners keep their own colours, light and texture.
+ */
+export function coarse(g, cell) {
+  const p = g.attributes.position.array, nv = p.length / 3, n = nv / 3, k = 1 / cell;
+  // (a table of the cubes met so far: 16 ms for a hundred thousand triangles)
+  let size = 1024;
+  while (size < nv * 1.5) size *= 2;
+  const table = new Int32Array(size).fill(-1), Q = new Int32Array(nv * 3), at = new Int32Array(nv);
+  for (let i = 0; i < nv; i++) {
+    const x = Math.round(p[i * 3] * k), y = Math.round(p[i * 3 + 1] * k), z = Math.round(p[i * 3 + 2] * k);
+    Q[i * 3] = x; Q[i * 3 + 1] = y; Q[i * 3 + 2] = z;
+    let h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (size - 1), r = table[h];
+    while (r >= 0 && (Q[r * 3] !== x || Q[r * 3 + 1] !== y || Q[r * 3 + 2] !== z)) { h = (h + 1) & (size - 1); r = table[h]; }
+    if (r < 0) table[h] = r = i;
+    at[i] = r;
+  }
+  let m = 0;
+  const ids = new Int32Array(n);
+  for (let t = 0; t < n; t++) {
+    const a = at[t * 3], b = at[t * 3 + 1], c = at[t * 3 + 2];
+    if (a !== b && b !== c && a !== c) ids[m++] = t;
+  }
+  const out = new THREE.BufferGeometry();
+  for (const name of Object.keys(g.attributes)) {
+    const s = g.attributes[name], z = s.itemSize * 3, src = s.array, arr = new src.constructor(m * z);
+    for (let i = 0; i < m; i++) for (let j = 0, a = i * z, b = ids[i] * z; j < z; j++) arr[a + j] = src[b + j];
+    out.setAttribute(name, new THREE.BufferAttribute(arr, s.itemSize, s.normalized));
+  }
+  const P = out.attributes.position.array;
+  for (let i = 0; i < m; i++) for (let j = 0; j < 3; j++) { const r = at[ids[i] * 3 + j] * 3, a = i * 9 + j * 3; P[a] = p[r]; P[a + 1] = p[r + 1]; P[a + 2] = p[r + 2]; }
+  return out;
+}
+
+/**
+ * Meshes that stand still, each in a few levels of detail by how far the
+ * nearest point of its box is from the camera (on a phone a stone at 150 m is
+ * a dozen pixels, whether of 250 triangles or of 60). The coarse copies are
+ * made when they are first needed, one a frame, and let go of again when the
+ * mesh has not been drawn for a while: all of them at once would be 50 MB.
+ */
+const KEEP = 900;   // (frames)
+export class MeshLod {
+  constructor(dists = [110, 260], cells = [0.25, 0.55]) { this.dists = dists; this.cells = cells; this.list = []; this.frame = 0; }
+  /** geos: [the mesh's own, coarser, …]; without them the coarse copies are made here */
+  add(m, geos = null) {
+    const g = m.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    if (!geos && (g.index || m.isInstancedMesh || g.attributes.position.count < 900)) return;
+    if (geos) for (const q of geos) q.boundingSphere = g.boundingSphere;   // (they are culled alike)
+    this.list.push({ m, geos: geos || [g], own: !geos, b: g.boundingBox, L: 0, seen: 0 });
+  }
+  update(cam) {
+    const D = this.dists, top = D.length;
+    let make = this.frame++ ? 1 : Infinity;   // (the first time all that is in view: the loading screen is still up)
+    for (const it of this.list) {
+      if (!it.m.visible) {
+        if (it.own && it.geos.length > 1 && this.frame - it.seen > KEEP) {
+          it.L = 0; it.m.geometry = it.geos[0];
+          while (it.geos.length > 1) it.geos.pop().dispose();
+        }
+        continue;
+      }
+      it.seen = this.frame;
+      const b = it.b, dx = Math.max(0, b.min.x - cam.x, cam.x - b.max.x), dy = Math.max(0, b.min.y - cam.y, cam.y - b.max.y), dz = Math.max(0, b.min.z - cam.z, cam.z - b.max.z);
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      let L = it.L;
+      while (L > 0 && d < D[L - 1] - 6) L--;
+      while (L < top && d > D[L] + 6) L++;
+      if (L === it.L) continue;
+      if (it.geos.length <= L) {
+        if (make <= 0) continue;
+        make--;
+        while (it.geos.length <= L) {
+          const g = coarse(it.geos[it.geos.length - 1], this.cells[it.geos.length - 1]);
+          g.boundingSphere = it.geos[0].boundingSphere;
+          it.geos.push(g);
+        }
+      }
+      if (it.own) it.geos[it.L].dispose();       // (out of the graphics memory; its data stays)
+      it.L = L; it.m.geometry = it.geos[L];
+    }
   }
 }

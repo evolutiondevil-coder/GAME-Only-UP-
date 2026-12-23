@@ -11,6 +11,7 @@ import { Course, D2R, ropeBridge, basketSpiral, boundOf, envelopeOf, walkableBri
 import { buildUpper, buildFinale, airshipObstacles } from './skyPieces.js';
 import { collider } from '../level.js';
 import { attachSkyPosts, bridgeRails, counterweights, propSolids } from './skyPosts.js';
+import { routeRopes } from './skyRopes.js';
 
 export { envelopeOf };
 
@@ -137,7 +138,7 @@ function zone1(K) {
     alt.push({ ids: [deckF.id], type: 'deck' });
     K.alts.push(alt);
     K.riskyLadder = ids;
-    K.lines.push({ type: 'mast', x: cx, z: cz, y0: topE - 26, y1: topE + per * n + 9 });
+    K.lines.push({ type: 'mast', x: cx, z: cz, y0: topE - 1.5, y1: topE + per * n + 9 });
     K.balloons.push({ type: 'gas', x: cx, y: topE + per * n + 9, z: cz, s: 0.62, pal: 3, follow: -1, phase: 2.2 });
   }
 
@@ -302,7 +303,9 @@ export function generateSky(opts = {}) {
   for (const w of counterweights({ colliders: K.cols, lines: K.lines }, (o) => collider({
     noGrab: true, noStand: true, ...o, zone: skyZoneAt(o.y),
   }))) { w.px = w.x; w.py = w.y; w.pz = w.z; w.bnd = boundOf(w); K.cols.push(w); }
+  const ropes = routeRopes({ colliders: K.cols, balloons: K.balloons, lines: K.lines, fields: K.fields, obstacles: K.obstacles, path: K.path, alts: K.alts });
   return {
+    routed: ropes,
     colliders: K.cols, dynamic: K.cols.filter((c) => c.dynamic), checkpoints: K.checkpoints, path: K.path, alts: K.alts,
     goal, summitY: goal.y + goal.hy, fields: K.fields, balloons: K.balloons, ropes: K.ropes, softClouds: K.softClouds,
     probes: K.probes, signs: K.signs, lines: K.lines, bridges: K.bridges, riskyLadder: K.riskyLadder,

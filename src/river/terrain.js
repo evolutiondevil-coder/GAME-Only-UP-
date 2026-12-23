@@ -4,7 +4,7 @@
 // by slope and by height above the water.
 import * as THREE from 'three';
 import { PLAN, smooth } from './course.js';
-import { chunkLevels, TerrainLod } from '../real/terrainLod.js';
+import { chunkLevels, TerrainLod, LAND_ORDER } from '../real/terrainLod.js';
 
 // ---------------------------------------------------------------- noise
 function hash2(i, j) {
@@ -203,6 +203,7 @@ export class Terrain {
       const levels = this.chunk(X, Z, size, r, res[2]);
       const m = new THREE.Mesh(levels[0], mat);
       m.receiveShadow = true;
+      m.renderOrder = LAND_ORDER;
       scene.add(m);
       this.meshes.push(m);
       this.lod.add(m, levels, X + size / 2, Z + size / 2, size / 2);

@@ -313,7 +313,7 @@ function riskyLadder(g, E, F, o = {}) {
         }
         alt.push({ ids: [F.id], type: F.type });
         K.alts.push(alt);
-        K.lines.push({ type: 'mast', x: cx, z: cz, y0: topE - 26, y1: topE + per * n + 9 });
+        K.lines.push({ type: 'mast', x: cx, z: cz, y0: topE - 1.5, y1: topE + per * n + 9 });
         K.balloons.push({ type: o.mastBalloon || 'gas', x: cx, y: topE + per * n + 9, z: cz, s: 0.62, pal: 3, follow: -1, phase: 2.2, ...(o.balloon || {}) });
         if (K.fits(sub)) return true;
         K.restore(sub);
@@ -742,7 +742,7 @@ function antennaMast(g) {
     last.hang = { x: cx, y: last.y, z: cz, mast: true };
     g.P('step', last);
   }
-  K.lines.push({ type: 'antenna', x: cx, z: cz, y0: top0 - 14, y1: top0 + per * n + 6 });
+  K.lines.push({ type: 'antenna', x: cx, z: cz, y0: top0 - 1.5, y1: top0 + per * n + 6 });
   K.balloons.push({ type: 'latex', x: cx, y: top0 + per * n + 6.5, z: cz, s: 0.7, pal: 0, follow: -1, phase: 1.1 });
   const ex = -Math.sin(th) * turn, ez = Math.cos(th) * turn;
   const outDir = Math.atan2(ez, ex) / D2R;

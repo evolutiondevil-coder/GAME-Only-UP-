@@ -15,10 +15,12 @@ import { modelParts } from '../real/models.js';
 import { RIVER_MODELS } from './riverModels.js';
 import { buildFlora } from './flora.js';
 import { RiverCameraSolid } from './camSolid.js';
-import { swapLod } from '../real/terrainLod.js';
+import { MeshLod } from '../real/terrainLod.js';
 import { mulberry32 } from '../rng.js';
 
 const TAU = Math.PI * 2;
+// (used again every frame: nothing for the garbage collector to pick up)
+const tM = new THREE.Matrix4(), tQ = new THREE.Quaternion(), tE = new THREE.Euler(), tV = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
 
 // the sky by distance along the river (s)
 const RIVER_KEYS = prepareKeys([
@@ -68,8 +70,10 @@ export class RiverWorld extends RealWorld {
     const treeById = new Map(level.trees.filter((t) => t.id !== undefined).map((t) => [t.id, t]));
     const ctx = { treeCores, treeOf: (id) => treeById.get(id), water: (c) => C.W(C.project(c.x, c.z).s) };
     const sOf = (c) => C.project(c.kind === 'mover' ? c.ax : c.x, c.kind === 'mover' ? c.az : c.z).s;
-    const { dyn } = buildPlatforms(scene, level, lib, { parts: riverParts(ctx), extras: null, band: (c) => 'r' + Math.floor(sOf(c) / 150) });
-    this.dyn = dyn;
+    const { dyn, statics } = buildPlatforms(scene, level, lib, { parts: riverParts(ctx), extras: null, band: (c) => 'r' + Math.floor(sOf(c) / 150) });
+    this.dyn = dyn.map((d) => ({ ...d, o: d.group }));
+    this.meshLod = new MeshLod();
+    for (const m of statics) this.meshLod.add(m);
 
     this.buildMill();
     this.buildBridgeEnds();
@@ -85,7 +89,7 @@ export class RiverWorld extends RealWorld {
     this.camSolid = new RiverCameraSolid(this);
     this.collectFar();
     // (the land, the woods, the water and the platforms' merged meshes never move)
-    this.freeze([...this.farList.map((f) => f.o), ...(this.smallPlants || []), ...this.water.ringMeshes, ...this.terrain.lod.blocks.map((b) => b.mesh)]);
+    this.freeze([...this.farList.map((f) => f.o), ...this.water.ringMeshes, ...this.terrain.lod.blocks.map((b) => b.mesh)]);
   }
 
   // Far down the valley the haze hides the land completely. The pieces that
@@ -94,7 +98,8 @@ export class RiverWorld extends RealWorld {
   // to draw than the short one did. (The mountains all round stay: they draw
   // the skyline.)
   collectFar() {
-    const skip = new Set([...(this.smallPlants || []), ...this.splashes.map((sp) => sp.ring), ...this.water.ringMeshes]);
+    const skip = new Set([...this.splashes.map((sp) => sp.ring), ...this.water.ringMeshes, ...this.lilies]);
+    const pics = new Set(this.plants.chunks);
     this.farList = [];
     for (const o of this.scene.children) {
       if (!o.isMesh || !o.frustumCulled || !o.visible || skip.has(o)) continue;
@@ -106,7 +111,7 @@ export class RiverWorld extends RealWorld {
       if (!bs || !Number.isFinite(bs.radius)) continue;
       o.updateMatrixWorld();
       const c = bs.center.clone().applyMatrix4(o.matrixWorld);
-      this.farList.push({ o, x: c.x, y: c.y, z: c.z, r: bs.radius * o.matrixWorld.getMaxScaleOnAxis() });
+      this.farList.push({ o, x: c.x, y: c.y, z: c.z, r: bs.radius * o.matrixWorld.getMaxScaleOnAxis(), small: pics.has(o) });
     }
   }
   fogCull(cam) {
@@ -117,7 +122,7 @@ export class RiverWorld extends RealWorld {
     // top the long valley below is a great deal to draw
     const Ds = (this.quality === 'low' ? 1.38 : this.quality === 'high' ? 2.1 : 1.8) / Math.max(1e-4, this.fog.density);
     for (const f of this.farList) {
-      const dx = f.x - cam.x, dy = f.y - cam.y, dz = f.z - cam.z, lim = (f.r < 150 ? Ds : D) + f.r;
+      const dx = f.x - cam.x, dy = f.y - cam.y, dz = f.z - cam.z, lim = (f.r < 150 || f.small ? Ds : D) + f.r;
       const on = dx * dx + dy * dy + dz * dz < lim * lim;
       if (on) setShown(f, true); else if (!f.home) setShown(f, false);   // (hidden: out of the scene too)
     }
@@ -445,36 +450,33 @@ export class RiverWorld extends RealWorld {
     this.scene.add(this.fish);
   }
   updateFish(dt, focus) {
-    const C = this.level.course;
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-    const fs = this.hs;
-    this.fishData.forEach((f, i) => {
+    const C = this.level.course, fs = this.hs;
+    let n = 0;   // (how many are in the air: the others are not drawn)
+    for (const f of this.fishData) {
       f.t += dt;
       if (f.t > f.dur + 0.5) {
         // a new jump somewhere ahead of the hero, on calm or open water
         const s = fs + 6 + Math.random() * 30;
-        if (s > PLAN.FALL - 4) { f.t = -2; return; }
+        if (s > PLAN.FALL - 4) { f.t = -2; continue; }
         const hw = C.halfW(s);
         const p = C.toWorld(s, (Math.random() * 2 - 1) * (hw - 2));
         const a = Math.random() * TAU;
-        Object.assign(f, { t: -Math.random() * 5, x: p.x, z: p.z, y: C.Wd(s), dx: Math.cos(a), dz: Math.sin(a), dur: 0.7 + Math.random() * 0.4, splashed: false });
+        f.t = -Math.random() * 5; f.x = p.x; f.z = p.z; f.y = C.Wd(s); f.dx = Math.cos(a); f.dz = Math.sin(a); f.dur = 0.7 + Math.random() * 0.4; f.splashed = false;
       }
-      let y = -1000, pitch = 0;
-      if (f.t >= 0 && f.t <= f.dur) {
-        const u = f.t / f.dur;
-        y = f.y - 0.1 + Math.sin(u * Math.PI) * 0.75;
-        pitch = (0.5 - u) * 2.2;
-        if (!f.splashed) { f.splashed = true; this.splash(f.x, f.y, f.z, 0.35); }
-      } else if (f.t > f.dur && !f.landed) { f.landed = true; this.splash(f.x + f.dx * 0.9, f.y, f.z + f.dz * 0.9, 0.35); }
-      if (f.t < 0) f.landed = false;
-      const u = Math.max(0, Math.min(1, f.t / f.dur));
-      e.set(pitch, Math.atan2(f.dx, f.dz), 0, 'YXZ');
-      q.setFromEuler(e);
-      v.set(f.x + f.dx * 0.9 * u, y, f.z + f.dz * 0.9 * u);
-      m4.compose(v, q, one);
-      this.fish.setMatrixAt(i, m4);
-    });
-    this.fish.instanceMatrix.needsUpdate = true;
+      if (f.t < 0) { f.landed = false; continue; }
+      if (f.t > f.dur) {
+        if (!f.landed) { f.landed = true; this.splash(f.x + f.dx * 0.9, f.y, f.z + f.dz * 0.9, 0.35); }
+        continue;
+      }
+      if (!f.splashed) { f.splashed = true; this.splash(f.x, f.y, f.z, 0.35); }
+      const u = f.t / f.dur;
+      tE.set((0.5 - u) * 2.2, Math.atan2(f.dx, f.dz), 0, 'YXZ');
+      tV.set(f.x + f.dx * 0.9 * u, f.y - 0.1 + Math.sin(u * Math.PI) * 0.75, f.z + f.dz * 0.9 * u);
+      this.fish.setMatrixAt(n++, tM.compose(tV, tQ.setFromEuler(tE), ONE));
+    }
+    this.fish.count = n;
+    this.fish.visible = n > 0;
+    if (n) this.fish.instanceMatrix.needsUpdate = true;
   }
 
   buildFireflies() {
@@ -565,13 +567,13 @@ export class RiverWorld extends RealWorld {
     const R = this.quality === 'low' ? 100 : 140;
     for (const d of this.dyn) {
       const c = d.c, x = c.kind === 'wheel' ? c.ax : c.x, z = c.kind === 'wheel' ? c.az : c.z;
-      const dx = x - f.x, dz = z - f.z;
-      d.group.visible = dx * dx + dz * dz < R * R;
+      const dx = x - f.x, dz = z - f.z, far = dx * dx + dz * dz >= R * R;
+      if (far !== !!d.far) { d.far = far; setShown(d, !far); }   // (out of the scene too, and not moved)
     }
     const RF = this.quality === 'low' ? 150 : 190;
     for (const fl of this.flags) {
-      const p = fl.g.position, dx = p.x - cam.x, dz = p.z - cam.z;
-      fl.g.visible = dx * dx + dz * dz < RF * RF;
+      const p = fl.g.position, dx = p.x - cam.x, dz = p.z - cam.z, far = dx * dx + dz * dz >= RF * RF;
+      if (far !== !!fl.far) { fl.far = far; fl.o = fl.g; setShown(fl, !far); }
     }
     const near = (list, R, c) => {
       for (const m of list) {
@@ -581,8 +583,8 @@ export class RiverWorld extends RealWorld {
         m.visible = (b.center.x - c.x) ** 2 + (b.center.z - c.z) ** 2 < r * r;
       }
     };
-    if (this.smallPlants) near(this.smallPlants, 110, f);
     near(this.water.ringMeshes, 160, cam);
+    near(this.lilies, 130, cam);
   }
 
   updateExtras(dt, camera, focus) {
@@ -590,8 +592,9 @@ export class RiverWorld extends RealWorld {
     this.cull(f, camera.position);
     this.fogCull(camera.position);
     this.terrain.lod.update(camera.position);
-    this.forest.updateLod(camera.position);
-    swapLod(this.barkLod, camera.position, this.quality === 'low' ? 130 : 170);
+    this.plants.update(camera.position);
+    this.barkLod.update(camera.position);
+    this.meshLod.update(camera.position);
     this.water.update(dt, this.time);
     // the wheel turns with its boards
     const w = this.wheel;

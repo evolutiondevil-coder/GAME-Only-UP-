@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { box, cylinder, merge, place, projectUV, clean, iBeam } from '../real/geometry.js';
 import { rod, PAINT } from '../real/platforms.js';
 import { mulberry32 } from '../rng.js';
-import { POST, hangPosts, postHeight, swingRopes } from './skyPosts.js';
+import { POST, swingRopes } from './skyPosts.js';
+import { hangLines } from './skyRopes.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 // скалата е светъл, леко топъл варовик (иначе небето я оцветява в синьо)
@@ -91,34 +92,27 @@ export function rockColumn(rTop, hTop, depth, seed, flare = 2.2) {
 // платформата (там са твърди — skyPosts) и чак над главата се събират към
 // окачването. Отгоре стълбчетата държи лека рамка по ръба (не над средата).
 // single: първо до малка разпънка над платформата, оттам едно въже.
-const RING = 0.42;
-const onRing = (A, p, R = RING) => V(A.x + Math.sign(p.x || 1) * R, A.y, A.z + Math.sign(p.z || 1) * R);
 function hangRopes(parts, c, top, r = 0.024, mat = ROPE, At = null) {
   const h = c.hang;
   if (!At && (!h || h.x === undefined)) return;
-  const P = hangPosts(c);
-  if (!P) return;
-  const A = At || toLocal(c, h.x, h.y, h.z);
-  const H = postHeight(c, A.y - top), y1 = top + H;
-  const tp = P.map(([x, z]) => V(x, y1, z));
-  postRig(parts, c, P, top, H, r, mat);
-  // рамката горе: кръг около кръглите площадки, правоъгълник около останалите
-  if (c.shape === 'cyl') parts.push({ geo: place(new THREE.TorusGeometry(c.r + POST.OUT, 0.03, 4, 28).rotateX(Math.PI / 2), 0, y1, 0), mat: STEEL });
+  // (къде отива всяко въже: skyRopes)
+  const L = hangLines(c, top, At || toLocal(c, h.x, h.y, h.z), At ? null : h);
+  if (!L) return;
+  const line = (s, rr, seg, m) => parts.push({ geo: rod(V(s[0], s[1], s[2]), V(s[3], s[4], s[5]), rr, seg), mat: m });
+  postRig(parts, c, L.P, top, L.H, r, mat);
+  // рамката горе (тънък дървен обръч, с материала на въжетата: близо до камерата
+  // изчезва като тях): кръг около кръглите площадки, правоъгълник около останалите
+  if (c.shape === 'cyl') parts.push({ geo: place(new THREE.TorusGeometry(c.r + POST.OUT, 0.026, 4, 28).rotateX(Math.PI / 2), 0, L.y1, 0), mat: ROPE });
   else {
     // (по разширения правоъгълник: стълбчетата са по него, рамката не минава над пода)
-    const X = c.hx + POST.OUT, Z = c.hz + POST.OUT, rc = [V(-X, y1, -Z), V(X, y1, -Z), V(X, y1, Z), V(-X, y1, Z)];
-    for (let i = 0; i < 4; i++) parts.push({ geo: rod(rc[i], rc[(i + 1) % 4], 0.03, 4), mat: STEEL });
+    const X = c.hx + POST.OUT, Z = c.hz + POST.OUT, rc = [V(-X, L.y1, -Z), V(X, L.y1, -Z), V(X, L.y1, Z), V(-X, L.y1, Z)];
+    for (let i = 0; i < 4; i++) parts.push({ geo: rod(rc[i], rc[(i + 1) % 4], 0.024, 4), mat: ROPE });
   }
-  if (h && h.single && !At) {
-    const hy = y1 + 0.9, hub = V(0, hy, 0);
-    const fr = tp.map((p) => onRing(hub, p, 0.3));
-    for (let i = 0; i < tp.length; i++) parts.push({ geo: rod(tp[i], fr[i], r * 0.8, 4), mat });
-    for (let i = 0; i < fr.length; i++) parts.push({ geo: rod(fr[i], fr[(i + 1) % fr.length], 0.025, 4), mat: STEEL });
-    for (const f of fr) parts.push({ geo: rod(f, V(0, hy + 0.5, 0), 0.012, 3), mat });
-    parts.push({ geo: rod(V(0, hy + 0.5, 0), A, r, 5), mat });
-  } else {
-    for (const p of tp) parts.push({ geo: rod(p, onRing(A, p), r, 5), mat });
-  }
+  for (const s of L.ropes) line(s, r, 5, mat);
+  for (const s of L.frame) line(s, 0.022, 4, ROPE);
+  for (const s of L.thin) line(s, 0.012, 3, mat);
+  // уши по дъното на горната площадка
+  if (L.under) for (const [x, y, z] of L.under) parts.push({ geo: place(cylinder(0.07, 0.08, 0.01, [1, 1], 8), x, y - 0.04, z), mat: DARK });
 }
 // отвесните въжета и конзолките, с които са закрепени за ръба
 function postRig(parts, c, P, top, H, r, mat) {
@@ -215,7 +209,7 @@ export function skyParts() {
           // (над дъската няма въжета: скачаш от една на друга около мачтата)
           for (const s of [-1, 1]) {
             const m = Math.min(c.hx, c.hz), fx = -ux * m * 0.6 - uz * s * m * 0.55, fz = -uz * m * 0.6 + ux * s * m * 0.55;
-            add(rod(V(A.x, -c.hy - 1.3, A.z), V(fx, -c.hy - 0.02, fz), 0.03, 5), STEEL);
+            add(rod(V(A.x, -c.hy - 0.9, A.z), V(fx, -c.hy - 0.02, fz), 0.03, 5), STEEL);
           }
         } else hangRopes(parts, c, top);
         break;
@@ -449,24 +443,23 @@ export function bridgeParts(level) {
 }
 
 // въжени линии, макари и мачта (неподвижните им части)
-export function lineParts(level, balloonsOf) {
+export function lineParts(level) {
   const out = [];
-  const C = level.colliders;
+  // (за кой балон се хваща всеки край: skyRopes)
+  const up = (L, i, x, y, z, r, mat = ROPE) => { const q = L.up && L.up[i]; if (q) out.push({ geo: rod(V(x, y, z), V(q[0], q[1], q[2]), r, 5), mat }); };
   for (const L of level.lines) {
     if (L.type === 'pulley') {
       out.push({ geo: rod(V(L.ax, L.y, L.az), V(L.bx, L.y, L.bz), 0.035, 6), mat: STEEL });
       // краищата на линията висят на балоните над площадките
-      for (const [x, z] of [[L.ax, L.az], [L.bx, L.bz]]) {
-        const b = balloonsOf(x, z);
-        if (b) out.push({ geo: rod(V(x, L.y, z), V(b.x, b.y, b.z), 0.03, 5), mat: ROPE });
+      [[L.ax, L.az], [L.bx, L.bz]].forEach(([x, z], i) => {
+        up(L, i, x, L.y, z, 0.03);
         out.push({ geo: place(cylinder(0.2, 0.12, 0.01, [1, 1], 12).rotateX(Math.PI / 2), x, L.y, z), mat: DARK });
-      }
+      });
     } else if (L.type === 'hoist') {
       // макарата горе: колело, рамка, въже към балона на горната площадка
-      const b = balloonsOf(L.x, L.z, 14);
       out.push({ geo: place(cylinder(0.42, 0.14, 0.02, [1, 1], 16).rotateX(Math.PI / 2), L.x, L.y1, L.z), mat: DARK });
       out.push({ geo: place(box(0.12, 0.9, 0.5, 0.02, [1, 1]), L.x, L.y1 + 0.3, L.z), mat: STEEL });
-      if (b) out.push({ geo: rod(V(L.x, L.y1 + 0.75, L.z), V(b.x, b.y, b.z), 0.04, 5), mat: ROPE });
+      up(L, 0, L.x, L.y1 + 0.75, L.z, 0.04);
       // противотежестта виси отстрани на кабината: греда до втора макара над нея
       // (въжето ѝ се мени с движението — SkyWorld)
       if (L.cx !== undefined) {
@@ -482,18 +475,18 @@ export function lineParts(level, balloonsOf) {
       const ax = L.hx - 0.05 + 0.2, az = L.hz + 0.08;   // над въжетата на люлката (skyPosts.swingRopes)
       for (const z of [-az, az]) out.push({ geo: rod(W(-ax, z), W(ax, z), L.crane ? 0.08 : 0.06, 6), mat: L.crane ? YELLOW : STEEL });
       out.push({ geo: rod(W(0, -az - 0.1), W(0, az + 0.1), L.crane ? 0.09 : 0.07, 6), mat: L.crane ? YELLOW : STEEL });
-      for (const b of [L.a, L.b]) if (b) out.push({ geo: rod(W(0, 0, L.y + 0.05), V(b.x, b.y, b.z), 0.035, 5), mat: ROPE });
+      for (let i = 0; L.up && i < L.up.length; i++) up(L, i, L.x, L.y + 0.05, L.z, 0.035);
     } else if (L.type === 'mast') {
       out.push({ geo: rod(V(L.x, L.y0, L.z), V(L.x, L.y1, L.z), 0.06, 6), mat: STEEL });
+      out.push({ geo: place(cylinder(0.22, 0.5, 0.04, [1, 1], 10), L.x, L.y0, L.z), mat: DARK });      // тежестта, която го опъва
     } else if (L.type === 'rail') {
       // релсата: стоманен профил, окачен в двата края на балоните над площадките
       out.push({ geo: rod(V(L.ax, L.ay, L.az), V(L.bx, L.by, L.bz), 0.09, 6), mat: YELLOW });
       out.push({ geo: rod(V(L.ax, L.ay + 0.16, L.az), V(L.bx, L.by + 0.16, L.bz), 0.05, 5), mat: STEEL });
-      for (const [x, y, z] of [[L.ax, L.ay, L.az], [L.bx, L.by, L.bz]]) {
-        const b = balloonsOf(x, z, 12);
-        if (b) out.push({ geo: rod(V(x, y + 0.2, z), V(b.x, b.y, b.z), 0.035, 5), mat: STEEL });
+      [[L.ax, L.ay, L.az], [L.bx, L.by, L.bz]].forEach(([x, y, z], i) => {
+        up(L, i, x, y + 0.2, z, 0.035, STEEL);
         out.push({ geo: place(box(0.5, 0.5, 0.5, 0.04, [1, 1]), x, y + 0.1, z), mat: DARK });
-      }
+      });
     } else if (L.type === 'antenna') {
       // решетъчна антенна мачта: три пръта и диагонали
       const r = 0.28;
@@ -505,6 +498,5 @@ export function lineParts(level, balloonsOf) {
       out.push({ geo: rod(V(L.x, L.y1, L.z), V(L.x, L.y1 + 2.2, L.z), 0.03, 4), mat: STEEL });
     }
   }
-  void C;
   return out;
 }
