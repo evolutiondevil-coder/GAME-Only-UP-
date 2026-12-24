@@ -34,6 +34,12 @@ export function setWind(fn) { windFn = fn; }
 // instead of the usual step while p.hold is set). null = none.
 let holdsFn = null;
 export function setHolds(h) { holdsFn = h; }
+// Ground that is no platform (the paths on the way from the sea to the summit):
+// a function (x, z) -> its height there, or -Infinity where there is none, and
+// the collider the hero then stands on (kind 'land'). null = none.
+let landFn = null, landC = null;
+export function setLand(fn, c) { landFn = fn || null; landC = c || null; }
+const LAND_SNAP = 0.3;    // walking downhill the feet stay on the ground
 // let go of a liana: its speed carries on, the stick only nudges it
 const FLING_ACC = 9;
 export const LIFT = Object.freeze({ V: 7.2, K: 2.4, EASE: 5 });
@@ -226,6 +232,10 @@ function resolveVertical(p, cols, prevY) {
       const dx = p.x - c.x, dz = p.z - c.z, br = c.br + SR;
       if (dx * dx + dz * dz <= br * br && footprintHit(c, p.x, p.z, SR)) { bonk = c; bonkBot = bot; }
     }
+  }
+  if (landFn && p.vy <= 0) {
+    const h = landFn(p.x, p.z);
+    if (h > landTop && prevY >= h - PHYS.STEP && p.y <= h + (p.grounded && p.ground === landC ? LAND_SNAP : 0)) { land = landC; landTop = h; landC.y = h; }
   }
   const wasGrounded = p.grounded;
   if (land) {

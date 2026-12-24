@@ -6,6 +6,7 @@
 //                                 `wrangler dev`): each check in its own room code
 // All must behave the same.
 import net from 'node:net';
+import { readFileSync } from 'node:fs';
 import { Room, PROTO } from '../src/mp/net/room.js';
 
 const target = process.argv[2] || 'mem';
@@ -221,6 +222,11 @@ await check('want new: only an empty room; want join: only a room with players',
 });
 
 if (!remote) {
+  await check('the Wi-Fi host (Java) speaks the same version', async () => {
+    const java = readFileSync(new URL('../android/app/src/main/java/com/neonspire/game/LanRelay.java', import.meta.url), 'utf8');
+    const v = +(/int PROTO = (\d+);/.exec(java) || [])[1];
+    if (v !== PROTO) throw new Error(`LanRelay.java has ${v}, room.js has ${PROTO}`);
+  });
   await check('a room with a connection that has not said hello yet is not empty', async () => {
     const a = await client();
     if (room.empty) throw new Error('empty with a connection open');

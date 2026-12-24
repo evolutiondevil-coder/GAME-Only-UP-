@@ -209,6 +209,24 @@ export const PIECES = {
     kit: [['tom', 0.4, [[0.3, '5...........']]], ['brush', 0.26, [[0.45, '....4...4...']]], ['shaker', 0.18, [[0.55, '3.2.3.2.3.2.']]], ['kick', 0.5, [[0.62, '6...........']]], ['tamb', 0.14, [[0.8, '....4...4...']]]],
   },
 
+  // ---- from the sea to the summit: a barcarolle that rocks like a boat, strides
+  //      through the woods and ends broad, with horns, over the clouds
+  'peak:real': {
+    bpm: 104, steps: 12, tonic: 4, fin: 2, lift: 0,
+    A: { ch: 'Eadd9 | B/D# | C#m7 | A^7 | E/G# | F#m9 | A^9 | Bsus B',
+      mel: 'B4:4 E5:2 G#5:6 | F#5:6 D#5:2 B4:4 | E5:4 G#5:2 B5:6 | C#6:6 B5:2 G#5:4 | B5:4 G#5:2 E5:6 | A5:4 G#5:2 F#5:6 | E5:4 F#5:2 G#5:6 | F#5:10 -:2' },
+    B: { ch: 'C#m7 | G#m7 | A^7 | E | F#m7 | C#m7 | A^7 | Bsus B',
+      mel: 'G#5:6 B5:2 C#6:4 | B5:6 F#5:6 | E5:4 A5:2 C#6:6 | B5:6 G#5:6 | A5:4 C#6:2 E6:6 | C#6:4 B5:2 G#5:6 | A5:4 G#5:2 E5:6 | F#5:6 B5:4 -:2' },
+    leads: ['nylon', 'flute', 'strings', 'horns'], harm: 'strings',
+    pad: { i: 'warm', v: 0.65 }, pad2: { i: 'choir', at: 0.5, v: 0.75 },
+    keys: { i: 'harp', lo: 50, v: 0.8, p: [[0, '0..2..3..2..'], [0.22, '0.12.34.32.1'], [0.6, '0.23.45.43.2']] },
+    arp: { i: 'celesta', lo: 64, v: 0.45, p: [[0.1, '0.....3.....'], [0.34, '0..2..4..3..'], [0.7, '0.24.54.23.1']] },
+    bass: { i: 'upright', v: 0.85, p: [[0.02, 'R...........'], [0.2, 'R.....5.....'], [0.5, 'R...R.5...8.']] },
+    ctr: { i: 'strings', at: 0.36, v: 0.8 }, bells: { i: 'celesta', at: 0, v: 0.5 },
+    kit: [['shaker', 0.26, [[0.06, '4.....3.....'], [0.24, '4.22..3.22..'], [0.6, '4.23.23.23.2']]], ['conga', 0.34, [[0.2, '5...3.4.....'], [0.42, '5..33.4..3.4']]], ['kick', 0.6, [[0.34, '7...........'], [0.62, '7.....5.....']]],
+      ['tamb', 0.17, [[0.46, '......4...3.']]], ['brush', 0.36, [[0.54, '......6.....']]], ['tom', 0.6, [[0.72, '6...4.5...4.']]]],
+  },
+
   // ---- the titan's gym: a steady, good-humoured groove that pushes you on
   'gym:real': {
     bpm: 104, swing: 0.08, tonic: 2, fin: 0, lift: 2,

@@ -12,13 +12,14 @@ import { generateVolcano } from '../src/volcano/volcanoLevel.js';
 import { generateJungle } from '../src/jungle/jungleLevel.js';
 import { generateTown } from '../src/town/townLevel.js';
 import { generateGym } from '../src/gym/gymLevel.js';
+import { generatePeak } from '../src/peak/peakLevel.js';
 import { updateSkyDynamics } from '../src/sky/skyDynamics.js';
-import { createPlayer, placePlayer, stepPlayer, groundBelow, raycast, setBounds, setFields, setHolds } from '../src/physics.js';
+import { createPlayer, placePlayer, stepPlayer, groundBelow, raycast, setBounds, setFields, setHolds, setLand } from '../src/physics.js';
 import { Near, reachOf } from '../src/near.js';
 import { PHYS } from '../src/config.js';
 import { mulberry32 } from '../src/rng.js';
 
-const MAPS = { tower: generateLevel, river: generateRiver, city: generateCity, sky: generateSky, house: generateHouse, volcano: generateVolcano, jungle: generateJungle, town: generateTown, gym: generateGym };
+const MAPS = { tower: generateLevel, river: generateRiver, city: generateCity, sky: generateSky, house: generateHouse, volcano: generateVolcano, jungle: generateJungle, town: generateTown, gym: generateGym, peak: generatePeak };
 const only = process.argv.slice(2);
 let bad = 0;
 const fail = (m) => { if (bad++ < 20) console.log('FAIL ' + m); };
@@ -27,7 +28,7 @@ for (const [name, gen] of Object.entries(MAPS)) {
   if (only.length && !only.includes(name)) continue;
   const level = gen(), all = level.colliders, dyn = level.dynamic, rnd = mulberry32(5);
   if (level.course) setBounds((p) => level.course.clampPlayer(p)); else setBounds(level.bounds || null);
-  setFields(level.fields || []); setHolds(null);
+  setFields(level.fields || []); setHolds(null); setLand(level.landAt || null, level.land);
   const swing = ['sky', 'house', 'gym', 'volcano'].includes(name);
   const move = (list, T) => { updateDynamics(list, T); if (swing) updateSkyDynamics(list, T); };
 

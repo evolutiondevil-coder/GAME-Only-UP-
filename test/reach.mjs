@@ -1,9 +1,10 @@
 // Simulates a simple bot on every consecutive pair of path platforms and
 // checks that each jump is possible with a SINGLE jump (double jump is spare).
-//   node test/reach.mjs [--map=river|city|sky|house|volcano|jungle|town|gym] [--double] [--run=0.88 --acc=0.75]
+//   node test/reach.mjs [--map=river|city|sky|house|volcano|jungle|town|gym|peak] [--double] [--run=0.88 --acc=0.75]
 // (sky: the side paths of a map, level.alts, are tested too)
 // (jungle: a step over lianas is flown letting go early, in the middle and late,
 //  and at least two of the three must land; a zip line is walked into and ridden)
+// (peak: on its paths the hero runs over the ground from mark to mark)
 import { generateLevel } from '../src/level.js';
 import { generateRiver } from '../src/river/riverLevel.js';
 import { generateCity } from '../src/city/cityLevel.js';
@@ -13,16 +14,21 @@ import { generateVolcano } from '../src/volcano/volcanoLevel.js';
 import { generateJungle } from '../src/jungle/jungleLevel.js';
 import { generateTown } from '../src/town/townLevel.js';
 import { generateGym } from '../src/gym/gymLevel.js';
-import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setFields, fieldAt, setHolds } from '../src/physics.js';
+import { generatePeak } from '../src/peak/peakLevel.js';
+import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setFields, fieldAt, setHolds, setLand } from '../src/physics.js';
+import { Near } from '../src/near.js';
 import { PHYS } from '../src/config.js';
 
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.split('=')[1] : d; };
 const MAP = arg('map', 'tower');
-const level = MAP === 'river' ? generateRiver() : MAP === 'city' ? generateCity() : MAP === 'sky' ? generateSky({ check: true }) : MAP === 'house' ? generateHouse({ check: true }) : MAP === 'volcano' ? generateVolcano({ check: true }) : MAP === 'jungle' ? generateJungle({ check: true }) : MAP === 'town' ? generateTown({ check: true }) : MAP === 'gym' ? generateGym({ check: true }) : generateLevel();
+const level = MAP === 'river' ? generateRiver() : MAP === 'city' ? generateCity() : MAP === 'sky' ? generateSky({ check: true }) : MAP === 'house' ? generateHouse({ check: true }) : MAP === 'volcano' ? generateVolcano({ check: true }) : MAP === 'jungle' ? generateJungle({ check: true }) : MAP === 'town' ? generateTown({ check: true }) : MAP === 'gym' ? generateGym({ check: true }) : MAP === 'peak' ? generatePeak({ check: true }) : generateLevel();
 if (level.genMs !== undefined) console.log('generated in', level.genMs, 'ms');
 if (level.problems && level.problems.length) { console.log('LAYOUT PROBLEMS:\n  ' + level.problems.join('\n  ')); process.exit(1); }
 const cols = level.colliders;
 const path = level.path;
+// (only what is round the hero, as in the game: test/near.mjs proves it is the same)
+const near = new Near(level);
+const step = (p, inp) => stepPlayer(p, inp, near.at(p.x, p.y, p.z), PHYS.DT);
 const allowDouble = process.argv.includes('--double');
 // --run=0.88 --acc=0.75: test with a hero's own movement feel (the animals)
 const RUN_K = +arg('run', 1), ACC_K = +arg('acc', 1);
@@ -30,6 +36,7 @@ if (level.course) setBounds((p) => level.course.clampPlayer(p));
 else if (level.bounds) setBounds(level.bounds);
 setFields(level.fields || []);
 setHolds(level.holds || null);
+setLand(level.landAt || null, level.land);
 
 const counts = {};
 for (const s of path) counts[s.type] = (counts[s.type] || 0) + 1;
@@ -102,7 +109,7 @@ function viaRun(from, to, via, thr) {
       if (!footprintHit(p.ground, p.x + ux * 0.25, p.z + uz * 0.25, 0)) { inp.jumpPressed = true; jumped = true; }
     }
     inp.jumpHeld = jumped;
-    stepPlayer(p, inp, cols, PHYS.DT);
+    step(p, inp);
     t += PHYS.DT;
     if (p.grounded && on && p.ground === to) return { ok: true, p };
     if (p.grounded && on && p.ground !== from) return { ok: false, p };
@@ -144,7 +151,7 @@ for (const path of runs) for (let i = 0; i + 1 < path.length; i++) {
   while (t < 9) {
     if (beam && !jumped) {
       inp.mx = 0; inp.mz = 0; inp.jumpPressed = false; inp.jumpHeld = false;
-      stepPlayer(p, inp, cols, PHYS.DT);
+      step(p, inp);
       t += PHYS.DT;
       if (p.y >= beam.fy1 - 0.4) jumped = true;
       continue;
@@ -166,9 +173,10 @@ for (const path of runs) for (let i = 0; i + 1 < path.length; i++) {
     if (allowDouble && jumped && !p.grounded && p.vy < -2 && !usedDouble && p.y < to.y + to.hy + 0.3) {
       inp.jumpPressed = true; inp.jumpHeld = true; usedDouble = true;
     }
-    stepPlayer(p, inp, cols, PHYS.DT);
+    step(p, inp);
     t += PHYS.DT;
-    if (p.grounded && p.ground && targetIds.has(p.ground.id) && jumped) { ok = true; break; }
+    if (p.grounded && p.ground && targetIds.has(p.ground.id) && (jumped || path[i + 1].walk)) { ok = true; break; }
+    if (level.land && p.grounded && p.ground === level.land && path[i + 1].walk) { jumped = false; continue; }
     if (p.grounded && p.ground && to.kind === 'bounce' && p.ground.id === to.id) { ok = true; break; }
     for (const e of p.events) {
       if ((e.t === 'bounce' || e.t === 'boost') && targetIds.has(e.c.id)) ok = true;
@@ -208,7 +216,7 @@ for (const b of level.bridges || []) {
     const d = Math.hypot(dx, dz);
     if (d < 0.35 && k < pts.length - 1) { k++; continue; }
     inp.mx = dx / (d || 1); inp.mz = dz / (d || 1);
-    stepPlayer(p, inp, cols, PHYS.DT);
+    step(p, inp);
     t += PHYS.DT;
     if (p.events.some((e) => e.t === 'jump')) break;
     if (p.grounded && p.ground === to) { ok = true; break; }
@@ -224,6 +232,7 @@ if (walked) console.log(`rope bridges walked without a jump: ${walked}`);
 setBounds(null);
 setFields([]);
 setHolds(null);
+setLand(null);
 if (flown) console.log(`flown over lianas / ridden down zip lines: ${flown}`);
 console.log(`tested ${tested}, skipped ${skipped} (rotating bars), failures ${fails}${allowDouble ? ' (double jump allowed)' : ' (single jump only)'}`);
 process.exit(fails ? 1 : 0);

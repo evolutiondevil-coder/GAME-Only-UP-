@@ -5,7 +5,7 @@
 // in the game and on the server.
 
 // the maps, by the prefix their saved data has (the tower's has none)
-export const MAP_PREFIX = { tower: '', city: 'city.', river: 'river.', sky: 'sky.', house: 'house.', volcano: 'volcano.', jungle: 'jungle.', town: 'town.', gym: 'gym.' };
+export const MAP_PREFIX = { tower: '', city: 'city.', river: 'river.', sky: 'sky.', house: 'house.', volcano: 'volcano.', jungle: 'jungle.', town: 'town.', peak: 'peak.', gym: 'gym.' };
 // what is kept for each map
 export const MAP_KEYS = ['records', 'crystals', 'idols', 'idolsV', 'probes', 'probesV'];
 export const MAX_BYTES = 96 * 1024;

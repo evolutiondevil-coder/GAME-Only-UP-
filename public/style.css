@@ -1382,6 +1382,7 @@ body.map-house { --acc: #ffc68a; --acc-rgb: 255, 198, 138; --acc2: #ff9a7a; --ac
 body.map-volcano { --acc: #ff9d4a; --acc-rgb: 255, 157, 74; --acc2: #ff5f3d; --acc2-rgb: 255, 95, 61; --acc-ink: #2d0d00; }
 body.map-jungle { --acc: #b7ea62; --acc-rgb: 183, 234, 98; --acc2: #ffd75c; --acc2-rgb: 255, 215, 92; --acc-ink: #142600; }
 body.map-town { --acc: #ffcf87; --acc-rgb: 255, 207, 135; --acc2: #9fb6ff; --acc2-rgb: 159, 182, 255; --acc-ink: #2a1800; }
+body.map-peak { --acc: #5fd8ff; --acc-rgb: 95, 216, 255; --acc2: #ffe08a; --acc2-rgb: 255, 224, 138; --acc-ink: #00222e; }
 body.map-gym { --acc: #ffdc3f; --acc-rgb: 255, 220, 63; --acc2: #ff7f50; --acc2-rgb: 255, 127, 80; --acc-ink: #2a2000; }
 
 html, body { font-family: var(--ui); }

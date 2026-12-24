@@ -204,7 +204,7 @@ function species() {
     const a = k * 2.39996, x = Math.cos(a) * 0.16, z = Math.sin(a) * 0.16, h = 1.35 + ((k * 3) % 4) * 0.12;
     const head = new THREE.CylinderGeometry(0.035, 0.035, 0.24, 5).translate(x * 1.5, h, z * 1.5);
     head.computeVertexNormals();
-    reeds.push(paint(head, 0));
+    reeds.push(paint(head, 0), paint(new THREE.CylinderGeometry(0.009, 0.012, h, 3, 1, true).translate(x * 1.5, h / 2, z * 1.5), 0));   // (its stalk)
   }
   S.reed = join(reeds);
   S.reedLo = join([tufts(2, 0.95, 1.5, TILE.grass, 0.24)]);
