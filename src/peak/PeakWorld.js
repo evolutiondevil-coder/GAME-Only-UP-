@@ -28,7 +28,7 @@ import { registerRiverMaterials, boulder, tileOf } from '../river/props.js';
 import { RIVER_MODELS } from '../river/riverModels.js';
 import { mulberry32 } from '../rng.js';
 import { PEAK } from './peakConfig.js';
-import { ZONES, S_END, smooth, peakZoneAt, SEA, BEACH, MEADOW, FOREST, GORGE, ROCKS, CLOUDS, SNOW } from './peakCourse.js';
+import { ZONES, PATHS, S_END, smooth, peakZoneAt, SEA, BEACH, MEADOW, FOREST, GORGE, ROCKS, CLOUDS, SNOW } from './peakCourse.js';
 import { LandTree, landMaterial, seaMaterial, waterlineMaterial, veilMaterial, depthPicture, mistMaterial, puffs, woodsAt } from './peakLand.js';
 import { peakParts, registerPeakMaterials, standsFor } from './peakParts.js';
 
@@ -265,11 +265,11 @@ export class PeakWorld extends JungleWorld {
       const pos = [], nor = [], flow = [], riv = [], fade = [], idx = [];
       for (let r = 0; r < rows; r++) {
         const s = s0 + ((s1 - s0) * r) / (rows - 1), f = C.frame(s), i = Math.round(C.fi(s)), w = C.wt[i], W = level(s);
-        // (beside a path the water runs round it: the ribbon follows)
-        const mid = w * C.ro[i] * 0.55, hw = (1 - w) * (C.hw[i] + 2.6) + w * (Math.abs(C.ro[i]) * 0.55 + C.hs[i] + 2.6);
+        // (round a path the water runs on both sides: the ribbon is as wide)
+        const hw = (1 - w) * (C.hw[i] + 2.6) + w * (Math.abs(C.ro[i]) + C.hs[i] + 2.6);
         const steep = Math.max(0, (level(s + 1.5) - level(s - 1.5)) / 3), sp = 0.45 + 9 * steep;
         for (let k = 0; k <= NC; k++) {
-          const u = (k / NC) * 2 - 1, d = mid + Math.sign(u) * Math.pow(Math.abs(u), 0.85) * hw, x = f.x - f.tz * d, z = f.z + f.tx * d;
+          const u = (k / NC) * 2 - 1, d = Math.sign(u) * Math.pow(Math.abs(u), 0.85) * hw, x = f.x - f.tz * d, z = f.z + f.tx * d;
           pos.push(x, W, z); nor.push(0, 1, 0);
           flow.push(-f.tx, -f.tz, Math.min(2.6, sp), Math.min(0.5, steep * 1.2));
           riv.push(d, s, W - C.near(s, d, x, z));
@@ -487,8 +487,8 @@ export class PeakWorld extends JungleWorld {
       for (let k = 0; k < 3; k++) tryAt(L.parasol, s + rnd() * 9, -(9 + rnd() * 16), 2.2, 0.9, 3.4, 3);
       if (rnd() < 0.3) tryAt(L.boat, s + rnd() * 9, -(8 + rnd() * 14), 2.6, 0.7, 3, 1.5, { sink: 0.12 });
     }
-    // rows of cabins looking at the sea
-    for (let s = Z(BEACH) + 60; s < Z(MEADOW) - 80; s += 150 + rnd() * 90) for (let k = 0; k < 6; k++) for (const d of [-24, -28, -32]) if (tryAt(L.cabin, s + k * 3.0, d, 1.45, 1.6, 6.5, 4, { yaw: Math.PI / 2 * 1, flat: 0.8, sink: 0.1 })) break;
+    // rows of cabins looking at the sea, one at the back of every cove
+    for (const p of PATHS) if (p.zone === BEACH) { const s = (p.s0 + p.s1) / 2 - 12 + rnd() * 9; for (let k = 0; k < 6; k++) for (const d of [-21, -19, -17]) if (tryAt(L.cabin, s + k * 3.0, d, 1.45, 1.2, 6.5, 4, { yaw: Math.PI / 2 * 1, flat: 0.8, sink: 0.1 })) break; }
     // white houses on the first hills
     for (let s = Z(BEACH) + 30; s < Z(FOREST) - 60; s += 17) if (rnd() < 0.55) { const beach = s < Z(MEADOW); tryAt(L.house, s, -(beach ? 48 + rnd() * 44 : (rnd() < 0.5 ? -1 : 1) * (30 + rnd() * 34)), 5.2, 3.2, 70, 7, { flat: 2.4, sink: 0.9, c: ['#ffffff', '#fbeecb', '#f7dcc8', '#dcecf2'][Math.floor(rnd() * 4)], s: 0.95 + rnd() * 0.25 }); }
     this.scatter(cabin, mat, L.cabin, 420, true); this.scatter(parasol, mat, L.parasol, 300, true); this.scatter(boat, mat, L.boat, 300, true); this.scatter(house, mat, L.house, 1000, true);

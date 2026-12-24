@@ -109,6 +109,20 @@ export function attach(c, parts) {
   for (const a of parts) c.br = Math.max(c.br, Math.hypot(a.x, a.z) + (a.r || Math.hypot(a.hx, a.hz)));
 }
 
+// A floor that goes on past its box (a boat's bow, a hippo's head): c.deck, one
+// more piece of it that carries the hero, its corners bulging outwards
+// ([x, z, ...] in the platform's own frame, see deckGap in physics.js). Laid on
+// when the level stands, so that nothing of the way is planned by it.
+export function layDeck(c, deck) {
+  if (!deck) return;
+  let r = c.br;
+  for (let k = 0; k < deck.length; k += 2) r = Math.max(r, Math.hypot(deck[k], deck[k + 1]));
+  if (c.bnd) c.bnd.r += r - c.br;
+  c.deck = deck; c.br = r;
+}
+/** an oval one, round (x, z) */
+export const ovalDeck = (a, b, x = 0, z = 0, n = 12) => Array.from({ length: n }, (_, k) => [x + a * Math.cos((k / n) * Math.PI * 2), z + b * Math.sin((k / n) * Math.PI * 2)]).flat();
+
 export function addSolid(level, o) {
   const c = collider({ kind: 'furn', type: 'solid', noGrab: true, noStand: true, render: false, pattern: PAT.NONE, ...o });
   c.id = level.colliders.length;

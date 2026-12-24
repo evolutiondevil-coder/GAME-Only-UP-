@@ -6,6 +6,10 @@
 // Along the way it is one of two kinds, in turns:
 //   the steps: over the water (the sea, the river, the mist), it is the drop;
 //   a path: firm ground to run on, the water beside it (land(x, z)).
+// And nowhere does the land lead on past the steps: on the coast every path is
+// a cove of its own between cliffs that fall into the sea, further up it is an
+// island in the river, its banks steep (`shaped`: laid over the ground once
+// the steps stand on it, so that not one of them moves).
 import { SC, POINTS } from './peakConfig.js';
 
 export const DS = 0.5;
@@ -119,6 +123,9 @@ const LIFT_LO = [0.5, 0.7, 0.6, 1.0, 1.6, 1.6, 2.8, 1.4], LIFT_HI = [2.3, 3.0, 3
 const WIDE = [10, 10, 10, 9.5, 8.5, 9.5, 9, 8.5], NARROW = [4.6, 4.6, 4.6, 4.6, 4, 4.6, 4.6, 5], BANKS = [1.7, 1.7, 1.7, 2.4, 4.5, 3.6, 3.4, 3.4];
 const RAMP = 16;       // m before a path the way comes down to it
 const LAND_UP = 0.9;   // a path lies this high over its water
+// the cliffs of the coast: how far from the middle of the way they begin at the ends of a cove, and how much further in the midst of it
+const CLIFF = 11, COVE = 15;
+const STEEP = [0, 0, 1.3, 1.5, 0, 0.8, 0, 0];      // m the banks of the river rise higher than they were laid (by zone)
 
 export class PeakCourse {
   constructor() {
@@ -132,7 +139,9 @@ export class PeakCourse {
     this.gd = G();      // the same for its ground (it ends in a short bank)
     this.gh = G();      // how high its ground is
     this.of = G();      // m past the ends of the nearest path (0 on it)
-    this.ro = G();      // the middle of the water beside that path, off the way
+    this.ro = G();      // the middle of the water beside that path, off the way (and the same on its other side)
+    this.inn = G();     // m from the nearest end of the path one is on (0 off it)
+    this.shaped = false;
     this.hw = G();      // half the width of the water under the steps
     this.hs = G();      // ...and beside a path
     this.bh = G();      // how high its banks are
@@ -182,6 +191,7 @@ export class PeakCourse {
       this.gh[i] = waterOf(Math.min(s, p.s1)) + LAND_UP;     // (past its end it does not climb on)
       this.th[i] = p.half;
       this.of[i] = Math.min(off, 60);
+      this.inn[i] = Math.max(0, Math.min(s - p.s0, p.s1 - s));
       this.hw[i] = by(WIDE);
       this.hs[i] = by(NARROW);
       this.ro[i] = p.side * (p.half + by(NARROW) + 3.6);
@@ -307,20 +317,36 @@ export class PeakCourse {
       // the shore: land to the left of the line u = 0, the sea to the right of it; under the steps the sea comes in
       const u = mix(-13, th + 5.5, Math.exp(-Math.max(0, L(this.of) - 0.3) / 4.5)) + 5 * (vnoise(s * 0.03, 7.7) - 0.5) - d;
       let h = u < 0 ? Math.max(-6.5, 0.02 + u * 0.13 - Math.max(0, -u - 18) * 0.08) : 0.02 + u * 0.075 + 2.6 * smooth(16, 46, u) + 2.2 * smooth(20, 34, u) * (vnoise(x * 0.05, z * 0.05) - 0.35);
+      if (this.shaped && d < 0) {
+        // (the sea reaches the foot of the cliffs: no strip of sand to walk along)
+        const of = L(this.of), sea = smooth(6.5, 10, -d) * smooth(5, 13, of);
+        h = Math.max(h + (Math.min(h, -1.1) - h) * sea, this.cliff(s, d, x, z, L(this.inn), of));
+      }
       const flat = wy + wave * 0.22;
       return h + (flat - h) * onPath;
     }
     // the water: under the steps it ends in a round pool at a path, and goes on beside it
     const hw = L(this.hw), hs = L(this.hs), of = L(this.of), bh = L(this.bh);
-    const e = Math.min((of >= hw ? Math.abs(d) : Math.hypot(d, hw - of)) - hw, of > 30 ? 99 : Math.hypot(d - this.ro[i], Math.max(0, of - 5)) - hs)
+    // (an island: the water runs down both sides of a path)
+    const ro = this.ro[i], beside = this.shaped ? Math.abs(d) - Math.abs(ro) : d - ro;
+    const e = Math.min((of >= hw ? Math.abs(d) : Math.hypot(d, hw - of)) - hw, of > 30 ? 99 : Math.hypot(beside, Math.max(0, of - 5)) - hs)
       + (vnoise(x * 0.09 + 9, z * 0.09) - 0.5) * 2.4 * (1 - onPath);
     const deep = zone === SNOW ? 15 : zone === GORGE ? 1.6 : 1.3;
-    const bw = zone === GORGE ? 5 : zone === SNOW ? 5 : 6;
-    const top = lv + bh + wave * 0.5;
+    const bw = zone === GORGE ? 5 : zone === SNOW ? 5 : this.shaped ? 4.6 : 6;
+    const top = lv + bh + wave * 0.5 + (this.shaped ? STEEP[zone] * smooth(5, 9, Math.abs(d)) : 0);
     const land = top + (wy + wave * 0.16 - top) * onPath;
     const low = lv - (zone === SNOW ? 3 : 0.35);
     if (e < 0) { const q = Math.max(0, 1 + e / 6); return low - deep * (1 - q * q * q * q) * (1 - onPath) + (land - low) * onPath; }
     return low + (land - low) * Math.max(onPath, smooth(0, bw, e));
+  }
+  /** the coast where it falls into the sea: rock from the foot up, grass on top (inn, of: how far into the cove, how far past its end) */
+  cliff(s, d, x, z, inn, of) {
+    const n = vnoise(x * 0.045, z * 0.045), wide = COVE * smooth(2, 36, inn), open = smooth(14, 60, of);
+    const q = -d - CLIFF - wide - 7 * open * vnoise(s * 0.028, 21.3) - 2.6 * n;
+    if (q < -1) return -99;
+    // (one wall, without a ledge: nobody walks along it)
+    const H = mix(9.5 + 6 * vnoise(s * 0.017, 4.4), 11, smooth(8, 40, inn)) + 3 * (vnoise(x * 0.11, z * 0.11) - 0.5);
+    return -2.2 + (H + 2.2) * smooth(-1, 5.8, q) * (1 - 0.35 * smooth(18, 60, q));
   }
   /** the height of the land at any point (last: what the way is like there) */
   height(x, z, hint = -1) {
@@ -344,6 +370,8 @@ export class PeakCourse {
     const shore = this.seaSide(pr.s);
     const sea = m.a === SEA ? 1 - (m.b === SEA ? 0 : m.k) : 0;
     if (shore > 0 && (pr.d > 0 || sea > 0)) far += (-9 - far) * shore * Math.max(sea, smooth(0, 40, pr.d)) * (1 - smooth(76, 128, fd));
+    // (behind the cliffs of the coast firm land, no pools of the sea in it)
+    if (this.shaped && m.a === BEACH && pr.d < 0 && far < 7) far += (7 - far) * 0.8 * smooth(20, 40, -pr.d) * (1 - smooth(95, 128, fd));
     const reach = (q) => (q === BEACH ? 34 : q === SEA ? 45 : q === CLOUDS ? 0 : mix(this.hw[i], Math.abs(this.ro[i]) + this.hs[i], this.wt[i]) + (q === SNOW ? 10 : 5));
     const wide = (q) => (q === BEACH || q === SEA ? 60 : q === SNOW ? 22 : 30);
     const e = a - mix(reach(m.a), reach(m.b), m.k);

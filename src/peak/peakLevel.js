@@ -16,10 +16,11 @@
 // with the game's own physics.
 import { mulberry32 } from '../rng.js';
 import { PAT, TAU, PHYS } from '../config.js';
-import { collider, extentAlong, boundOf, cursorOf, thinCheckpoints } from '../level.js';
+import { collider, extentAlong, boundOf, cursorOf, thinCheckpoints, layDeck } from '../level.js';
 import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setHolds, setLand } from '../physics.js';
 import { PEAK } from './peakConfig.js';
 import { PeakCourse, ZONES, PATHS, S_END, peakZoneAt, SEA, BEACH, MEADOW, FOREST, ROCKS, CLOUDS, SNOW } from './peakCourse.js';
+import { deckOf } from './boats.js';
 import { Holds, cableY } from '../jungle/jungleHolds.js';
 
 const J = PEAK, HEADROOM = 2.4, D2R = Math.PI / 180;
@@ -988,7 +989,10 @@ function buildPeak(seed, opts) {
     idols.push(...[...inAir, ...onPath, ...side].sort((a, b) => a.s - b.s));
   }
 
+  // what reaches past the box one stands on carries the hero too: a boat's bow, a whale's back
+  for (const c of cols) layDeck(c, deckOf(c));
   course.coverPlatforms(cols, air);
+  course.shaped = true;       // (the steps stand: now the cliffs and the water round the paths)
   const dynamic = cols.filter((c) => c.dynamic), routeLen = R[R.length - 1];
   // the ground of the paths, as a thing to stand on
   const land = collider({ shape: 'box', hx: 1e6, hz: 1e6, hy: 0, kind: 'land', type: 'land', render: false });

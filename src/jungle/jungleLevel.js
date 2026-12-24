@@ -8,7 +8,7 @@
 // are laid out by flying the hero along them with the game's own physics.
 import { mulberry32 } from '../rng.js';
 import { PAT, TAU, PHYS } from '../config.js';
-import { collider, extentAlong, boundOf, cursorOf, thinCheckpoints } from '../level.js';
+import { collider, extentAlong, boundOf, cursorOf, thinCheckpoints, layDeck, ovalDeck } from '../level.js';
 import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setHolds } from '../physics.js';
 import { JUNGLE, JS, jungleZoneAt, wayHeight } from './jungleConfig.js';
 import { JungleCourse, PLAN } from './jungleCourse.js';
@@ -971,6 +971,8 @@ function buildJungle(seed, opts) {
   }
 
   // where the hero may go sideways
+  // (the head of a hippo and the snout of a crocodile carry you as well)
+  for (const c of cols) if (c.type === 'hippo') layDeck(c, ovalDeck(c.hx * 0.66, 0.7, 0, c.hz + 0.42)); else if (c.type === 'croc') layDeck(c, ovalDeck(c.hx * 0.56, 0.9, 0, c.hz + 0.58));
   course.coverPlatforms(cols, air);
   const dynamic = cols.filter((c) => c.dynamic);
   const routeLen = R[R.length - 1];

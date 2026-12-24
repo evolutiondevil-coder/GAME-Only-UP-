@@ -731,8 +731,9 @@ let zoneHere = 0;
 function zoneNow() {
   if (!ROUTE) return zoneAtY(Math.max(0, player.y));
   const g = player.ground;
-  if (player.grounded && g && g.kind !== 'ground' && g.zone !== undefined) zoneHere = g.zone;
-  else if (level.land && player.grounded && g === level.land) zoneHere = peakZoneAt(course.project(player.x, player.z, course.hint).s);
+  // (the ground of the island's paths is one for them all: its zone is where the hero stands)
+  if (level.land && player.grounded && g === level.land) zoneHere = peakZoneAt(course.project(player.x, player.z, course.hint).s);
+  else if (player.grounded && g && g.kind !== 'ground' && g.zone !== undefined) zoneHere = g.zone;
   return zoneHere;
 }
 // the river's water under the hero: falling in counts as a fall
@@ -2150,7 +2151,9 @@ const chuteShown = () => looksOpen && (looksKind === 'chute' || looksKind === 'w
 function heroProfile() {
   const i = profile.info, L = getLang();
   $('hp-lv').textContent = i.lv;
-  $('hp-title').textContent = titleOf(i.lv, L);
+  const ttl = $('hp-title');
+  ttl.textContent = titleOf(i.lv, L);
+  ttl.classList.toggle('long', ttl.textContent.length > 16);
   $('hp-xp').textContent = i.need ? `${fmtPts(i.into)} / ${fmtPts(i.need)} ${t('xp')}` : t('lvMax');
   $('hp-bar').style.width = (i.need ? (100 * i.into) / i.need : 100).toFixed(1) + '%';
   $('hero-looks').classList.toggle('dot', profile.fresh);

@@ -115,6 +115,25 @@ export function placePlayer(p, x, y, z, facing) {
   if (facing !== undefined) p.facing = facing;
 }
 
+// A floor that goes on past its box: the bow of a boat (c.deck: the corners of
+// one more piece of it, bulging outwards, [x, z, ...] in the platform's own
+// frame). How far the point (x, z) is from it (0: on it); near: the closest
+// point of its edge.
+const near = { x: 0, z: 0 };
+function deckGap(D, x, z) {
+  let best = Infinity, sign = 0, inside = true;
+  for (let i = 0, j = D.length - 2; i < D.length; j = i, i += 2) {
+    const ex = D[i] - D[j], ez = D[i + 1] - D[j + 1], px = x - D[j], pz = z - D[j + 1];
+    const s = Math.sign(ex * pz - ez * px);
+    if (s && sign && s !== sign) inside = false;
+    if (s) sign = s;
+    const t = Math.max(0, Math.min(1, (px * ex + pz * ez) / (ex * ex + ez * ez || 1))), qx = D[j] + ex * t, qz = D[j + 1] + ez * t;
+    const d2 = (x - qx) * (x - qx) + (z - qz) * (z - qz);
+    if (d2 < best) { best = d2; near.x = qx; near.z = qz; }
+  }
+  return inside ? -Math.sqrt(best) : Math.sqrt(best);
+}
+
 // Does a circle at (x,z) with radius r overlap the collider footprint?
 export function footprintHit(c, x, z, r) {
   const dx = x - c.x, dz = z - c.z;
@@ -125,9 +144,8 @@ export function footprintHit(c, x, z, r) {
   const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
   const lx = cs * dx - sn * dz, lz = sn * dx + cs * dz;
   const ex = Math.abs(lx) - c.hx, ez = Math.abs(lz) - c.hz;
-  if (ex > r || ez > r) return false;
-  if (ex <= 0 || ez <= 0) return true;
-  return ex * ex + ez * ez < r * r;
+  if (ex <= r && ez <= r && (ex <= 0 || ez <= 0 || ex * ex + ez * ez < r * r)) return true;
+  return c.deck ? deckGap(c.deck, lx, lz) < r : false;
 }
 
 // Push vector (into out) that moves a circle out of the footprint. Returns false if no overlap.
@@ -148,9 +166,14 @@ export function circlePush(c, x, z, r, out) {
   const qz = Math.max(-c.hz, Math.min(c.hz, lz));
   const ex = lx - qx, ez = lz - qz;
   const d2 = ex * ex + ez * ez;
-  if (d2 >= r * r) return false;
   let px, pz;
-  if (d2 > 1e-10) {
+  if (d2 >= r * r) {
+    const d = c.deck ? deckGap(c.deck, lx, lz) : r;
+    if (d >= r) return false;
+    // (out of the bow, the short way)
+    const vx = lx - near.x, vz = lz - near.z, l = Math.hypot(vx, vz) || 1, k = (r - d) / (d < 0 ? -l : l);
+    px = vx * k; pz = vz * k;
+  } else if (d2 > 1e-10) {
     const d = Math.sqrt(d2);
     px = ex / d * (r - d); pz = ez / d * (r - d);
   } else {

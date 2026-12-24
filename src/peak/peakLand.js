@@ -41,7 +41,8 @@ function groundMix(C, x, z, h, ny, near, s, d, out) {
   if (near) {
     const i = Math.max(0, Math.min(C.n - 1, Math.round((s - C.S0) * 2))), zone = peakZoneAt(s), a = Math.abs(d), above = h - C.lv[i];
     const track = C.gd[i] * (1 - smooth(C.th[i] * 0.28, C.th[i] * 0.82, a + (n1 - 0.5) * 2.6 + (n2 - 0.5) * 1.2));
-    if (zone === BEACH || zone === SEA) { rock *= 0.25; wet = 1 - smooth(0.05, 0.75, h); }
+    // (the cliffs of the coast are bare rock down into the water)
+    if (zone === BEACH || zone === SEA) { const bare = smooth(0.1, 0.26, slope); rock = Math.max(rock * 0.25, bare); sand *= (1 - bare) * (1 - smooth(38, 56, -d)); wet = 1 - smooth(0.05, 0.75, h); }
     else {
       if (zone >= MEADOW && zone < CLOUDS) {
         const by = Math.max(C.hw[i], Math.abs(C.ro[i]) * C.wt[i] + C.hs[i]) + 4, bank = 1 - smooth(by, by + 9, a);    // (only by the water itself)

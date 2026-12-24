@@ -30,13 +30,16 @@ export function levelOf(xp) {
   return { lv, into: xp - xpAt(lv), need: lv < MAX_LV ? need(lv) : 0 };
 }
 
-// the titles that go with the levels
+// the titles that go with the levels: how far up the climber has come, a new one
+// every five levels from the 10th on (so that none stays for months)
 export const TITLES = [
   [1, 'Новак', 'Rookie'], [3, 'Катерач', 'Climber'], [6, 'Скачач', 'Jumper'], [10, 'Изследовател', 'Explorer'],
-  [15, 'Покорител', 'Conqueror'], [20, 'Майстор на скока', 'Jump master'], [25, 'Небесен бегач', 'Sky runner'],
-  [30, 'Легенда', 'Legend'], [40, 'Безсмъртен', 'Immortal'], [50, 'Върхът', 'The Summit'],
-  [60, 'Покорител на облаците', 'Cloud conqueror'], [70, 'Звезден скачач', 'Star jumper'], [80, 'Пазител на кулата', 'Keeper of the tower'],
-  [90, 'Митичен', 'Mythic'], [100, 'Безкраен', 'Infinite'],
+  [15, 'Планинар', 'Hiker'], [20, 'Майстор на скока', 'Jump master'], [25, 'Небесен бегач', 'Sky runner'], [30, 'Алпинист', 'Mountaineer'],
+  [35, 'Скален майстор', 'Rock master'], [40, 'Планински водач', 'Mountain guide'], [45, 'Покорител на върхове', 'Peak conqueror'],
+  [50, 'Планински орел', 'Mountain eagle'], [55, 'Приятел на вятъра', 'Friend of the wind'], [60, 'Покорител на облаците', 'Cloud conqueror'],
+  [65, 'Пазител на върха', 'Keeper of the summit'], [70, 'Звезден скачач', 'Star jumper'], [75, 'Ловец на рекорди', 'Record hunter'],
+  [80, 'Пазител на кулата', 'Keeper of the tower'], [85, 'Господар на височините', 'Master of heights'], [90, 'Легенда', 'Legend'],
+  [95, 'Жива легенда', 'Living legend'], [100, 'Върхът на върховете', 'Top of the tops'],
 ];
 export const titleOf = (lv, lang) => { let r = TITLES[0]; for (const x of TITLES) if (lv >= x[0]) r = x; return lang === 'en' ? r[2] : r[1]; };
 
