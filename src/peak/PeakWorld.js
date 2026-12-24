@@ -204,7 +204,7 @@ export class PeakWorld extends JungleWorld {
     for (const [z, n] of [[FOREST, 3], [ROCKS, 5]]) for (let k = 0; k < n; k++) { const a = Z(z) + 60, b = Z(z + 1) - 60; for (let q = 0; q < 20; q++) { const s = a + (b - a) * (k + rnd()) / n; if (C.lerp(C.wt, s) < 0.05) { spots.push([s, 1]); break; } } }
     this.falls = [];
     const g0 = (s, d) => { const p = C.toWorld(s, d); return { x: p.x, z: p.z, h: C.height(p.x, p.z) }; };
-    spots.forEach(([s, soft], q) => {
+    spots.forEach(([s, soft]) => {
       // the side with the higher wall
       const at = (sg) => g0(s, sg * (C.halfW(s) + 24)).h, sg = at(1) > at(-1) ? 1 : -1, W = C.W(s), wide = 1.7 + rnd() * 1.5;
       const f = C.frame(s), rows = [], hw = C.halfW(s);
@@ -222,10 +222,12 @@ export class PeakWorld extends JungleWorld {
       const pos = [], nor = [], uv = [], idx = [];
       rows.forEach(([x, y, z, l], i) => { for (const e of [-1, -0.5, 0, 0.5, 1]) { const w = half * (0.75 + 0.5 * (1 - i / rows.length)); pos.push(x + f.tx * e * w, y + 0.16 * (1 - e * e), z + f.tz * e * w); nor.push(-f.tz * -sg * 0.5, 0.8, f.tx * -sg * 0.5); uv.push(e * half, len - l); } });
       for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k < 4; k++) { const a = i * 5 + k, b = a + 1, c = a + 5, d = c + 1; idx.push(a, b, c, b, d, c); }
-      const mat = curtainMaterial(this.uTime, len, half, this.renderer);
+      const mat = curtainMaterial(this.uTime, len, half, this.renderer), ob = mat.onBeforeCompile;
+      // (white water, in the shade of the gorge too)
+      mat.onBeforeCompile = (sh, r) => { ob(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (0.16 + 0.34 * w);\n#include <emissivemap_fragment>'); };
+      mat.customProgramCacheKey = () => 'peak-falls';
       this.strip(pos, nor, { uv: [uv, 2] }, idx, mat, 62, soft ? 260 : 340);
       this.falls.push({ x: rows[1][0], y: W, z: rows[1][2], top, half, s });
-      void q;
     });
   }
 
@@ -515,15 +517,24 @@ export class PeakWorld extends JungleWorld {
   buildPuffs() {
     const C = this.C, rnd = mulberry32(77), list = [], n = this.low ? 70 : 120;
     const a = Z(CLOUDS) - 200, b = Z(SNOW) + 260;
+    // (clear of the mountain all round: the rock would cut it off along a line)
+    const free = (x, y, z, size) => {
+      if (this.groundAt(x, z) > y - 4) return false;
+      for (let k = 0; k < 10; k++) { const e = (k / 10) * TAU; for (const q of [0.24, 0.47]) if (this.groundAt(x + Math.cos(e) * size * q, z + Math.sin(e) * size * q) > y - size * (q < 0.3 ? 0.25 : 0.14)) return false; }
+      return true;
+    };
     // along the way through the clouds: on both sides, below and above it
     for (let i = 0; i < n; i++) {
       const s = a + ((b - a) * (i + rnd())) / n, sg = i % 2 ? 1 : -1, d = sg * (52 + rnd() * 95), p = C.toWorld(s, d), y = C.W(s) + (Math.abs(d) < 82 ? 14 + rnd() * 18 : -26 + rnd() * 46);
-      if (this.groundAt(p.x, p.z) > y - 4) continue;
-      const rain = this.rainAt(s) > 0.3 && rnd() < 0.8;
-      list.push({ x: p.x, y, z: p.z, s: 46 + rnd() * 60, k: Math.floor(rnd() * 4), g: rain ? 1.2 + rnd() * 0.7 : 0.05 + rnd() * 0.9 });
+      const rain = this.rainAt(s) > 0.3 && rnd() < 0.8, size = 46 + rnd() * 60;
+      if (!free(p.x, y, p.z, size)) continue;
+      list.push({ x: p.x, y, z: p.z, s: size, k: Math.floor(rnd() * 4), g: rain ? 1.2 + rnd() * 0.7 : 0.05 + rnd() * 0.9 });
     }
     // high over the rain
-    for (let i = 0; i < 14; i++) { const s = Z(CLOUDS) + 330 + (i / 14) * 430, p = C.toWorld(s, (rnd() - 0.5) * 110); list.push({ x: p.x, y: C.W(s) + 34 + rnd() * 16, z: p.z, s: 80 + rnd() * 50, k: i % 4, g: 1.3 + rnd() * 0.5 }); }
+    for (let i = 0; i < 14; i++) for (let q = 0; q < 8; q++) {
+      const s = Z(CLOUDS) + 330 + (i / 14) * 430, p = C.toWorld(s, (rnd() - 0.5) * (110 + q * 26)), y = C.W(s) + 34 + rnd() * 16, size = 80 + rnd() * 50;
+      if (free(p.x, y, p.z, size)) { list.push({ x: p.x, y, z: p.z, s: size, k: i % 4, g: 1.3 + rnd() * 0.5 }); break; }
+    }
     // over the sea and the coast, small and white
     for (let i = 0; i < 30; i++) { const an = rnd() * TAU, r = 700 + rnd() * 900; list.push({ x: Math.cos(an) * r, y: 210 + rnd() * 190, z: Math.sin(an) * r, s: 110 + rnd() * 130, k: Math.floor(rnd() * 4), g: rnd() * 0.99 }); }
     this.puffs = puffs(this.renderer, list); this.puffList = list; this.puffAt = V(1e9, 0, 0);
