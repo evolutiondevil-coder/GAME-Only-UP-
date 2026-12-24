@@ -451,6 +451,28 @@ const ach = new Achievements(showAch);
 // the time played (s; and on each map, with each hero: the favourites), the
 // tricks, the longest series. Gathered here, put in every 10 s (and on a save).
 const pst = { d: 0, w: 0, t: 0, T: 0, x: NaN, y: 0, z: 0 };
+// The goals of the day (src/daily/days.js, DAY_GOALS in this order: the way,
+// the time, the steps, the flight, the tricks, the flags): a few sums a frame,
+// looked at once a second.
+const goalAcc = new Float64Array(6), goalNow = { t: 0, idle: 0, on: null, a: null, b: null };
+const NO_STEP = new Set(['ground', 'spire']);
+function goalFrame(ft, mv) {
+  // (left alone for half a minute: nothing counts until the hero is led again)
+  const w = goalNow, g = player.ground;
+  w.idle = inp.mx || inp.mz || inp.jumpHeld ? 0 : w.idle + ft;
+  if (w.idle < 30) {
+    goalAcc[0] += mv; goalAcc[1] += ft;
+    // the paraglider, the long jumps on the moon, the rising air, a booster's flight
+    if (!player.grounded && G.respawnT < 0 && (player.gliding || player.lifting || player.boost > 0 || G.fx.t.moon > 0) && !player.hang && !player.hold) goalAcc[3] += ft;
+    // a step: another platform than the last two
+    if (g && g !== w.on) { if (g !== w.a && g !== w.b && !NO_STEP.has(g.kind)) goalAcc[2]++; w.b = w.a; w.a = w.on = g; }
+  }
+  if ((w.t += ft) >= 1) {
+    w.t = 0;
+    const ev = daily.addGoals(goalAcc);
+    if (ev && dayUI) dayUI.goalsDone(ev);
+  }
+}
 function statFlush() {
   pst.T = 0;
   if (pst.d >= 1) { const m = Math.floor(pst.d); pst.d -= m; ach.add('dist', m); }
@@ -476,7 +498,8 @@ const accParam = (k) => { const q = new RegExp('[?&]' + k + '=([^&]+)').exec(loc
 const account = new Account({
   url: accURL,
   googleClient: accParam('gcid'),
-  flush: () => { statFlush(); if (ach.dirty) ach.save(); if (profile.dirty) profile.save(); if (recDirty) saveRecords(); daily.flush(); },
+  flush: () => { statFlush(); if (ach.dirty) ach.save(); if (profile.dirty) profile.save(); if (recDirty) saveRecords(); daily.flush(true); },
+  playing: () => G.state === 'playing',
   apply: () => reloadProgress(),
   changed: () => { if (booted) accountChip(); },
 });
@@ -990,6 +1013,8 @@ function pause() {
   persistRecording();
   statFlush(); if (ach.dirty) ach.save();
   if (profile.dirty) profile.save();
+  daily.flush(true);
+  if (dayUI) dayUI.closeTray();
 }
 function resume() {
   if (G.state !== 'paused') return;
@@ -1160,7 +1185,7 @@ function win() {
     if (beatGhost) ach.unlock('ghost');
     if (G.mode === 'normal' && G.cpsHit >= level.checkpoints.length - 2) ach.unlock('allcp');
   }
-  statFlush(); ach.save();
+  statFlush(); ach.save(); daily.flush(true);
   store.remove('run');
   store.remove('ghostRec');
   G.hasRun = false;
@@ -1527,7 +1552,7 @@ function handleEvent(e) {
         world.setCheckpointState(G.cp, true);
         sound.checkpoint();
         toast(t('checkpoint'));
-        if (scoreOn()) { score.flag(); taskDone('flag', 1); }
+        if (scoreOn()) { score.flag(); taskDone('flag', 1); goalAcc[5]++; }
         vibrate([12, 40, 12]);
         saveRun();
         if (G.mp) G.mp.onCheckpoint(G.cp);
@@ -2002,7 +2027,7 @@ function scoreEvent(e) {
 // the task of the day (when it is on this map) and the double points, in a line: the pause and the finish
 function dayLine(id, x2 = false) {
   const el = $(id), a = scoreOn() && dayUI ? dayUI.taskLine() : '';
-  el.innerHTML = (a ? `<div>${a}</div>` : '') + (x2 ? `<div><i>×2</i><span><b>${t('dayX2')}</b><small>+${fmtPts(runX2)} ${t('xp')}</small></span></div>` : '');
+  el.innerHTML = (id === 'pause-task' && dayUI ? dayUI.goalsLine() : '') + (a ? `<div>${a}</div>` : '') + (x2 ? `<div><i>×2</i><span><b>${t('dayX2')}</b><small>+${fmtPts(runX2)} ${t('xp')}</small></span></div>` : '');
   el.classList.toggle('hidden', !el.innerHTML);
 }
 // a helper out of the backpack, by hand: never in Hardcore, never in a race (or tag, or battle)
@@ -2033,7 +2058,7 @@ function taskFrom() { Object.assign(taskWas, { clean: score.clean, tricks: score
 function taskFrame() {
   const w = taskWas;
   if (score.clean > w.clean) taskDone('clean', score.clean - w.clean);
-  if (score.tricks > w.tricks) taskDone('trick', score.tricks - w.tricks);
+  if (score.tricks > w.tricks) { taskDone('trick', score.tricks - w.tricks); goalAcc[4] += score.tricks - w.tricks; }
   if (score.series > w.series) taskDone('series', score.series, true);
   w.clean = score.clean; w.tricks = score.tricks; w.series = score.series;
   if (w.dist >= 5) { const m = Math.floor(w.dist); w.dist -= m; taskDone('dist', m); }
@@ -2307,7 +2332,9 @@ function frame(now) {
     pst.t += ft;
     // (the way travelled: across, and up; a fall down not; a jump to a flag, a respawn not)
     const mx = player.x - pst.x, my = player.y - pst.y, mz = player.z - pst.z, mv = Math.hypot(mx, mz) + Math.max(0, my);
-    if (mv < 5 && G.respawnT < 0 && !G.rescue) pst.w += mv;
+    const went = mv < 5 && G.respawnT < 0 && !G.rescue ? mv : 0;   // (NaN on the first frame: 0)
+    pst.w += went;
+    goalFrame(ft, went);
     pst.x = player.x; pst.y = player.y; pst.z = player.z;
     if ((pst.T += ft) >= 10) statFlush();
     G.hudT -= dt;

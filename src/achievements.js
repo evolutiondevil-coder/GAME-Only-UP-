@@ -100,6 +100,7 @@ export const ACH = [
   // the Mountain of Days (src/daily/)
   { id: 'dy_7', icon: '📅', bg: ['Една седмица', 'Изкачи 7 стъпала от Планината на дните.'], en: ['One week', 'Climb 7 steps of the Mountain of Days.'] },
   { id: 'dy_28', icon: '⛰️', bg: ['Върхът на дните', 'Стигни върха на Планината на дните.'], en: ['Top of the days', 'Reach the top of the Mountain of Days.'] },
+  { id: 'dy_full', icon: '💯', bg: ['Пълен ден', 'Изпълни шестте цели за един ден.'], en: ['A full day', 'Reach all six goals in one day.'] },
   { id: 'dy_t10', icon: '🎯', bg: ['Имам задача', 'Изпълни 10 задачи на деня.'], en: ['On a mission', 'Do 10 tasks of the day.'] },
   // multiplayer
   { id: 'mp_play', icon: '🤝', bg: ['Не си сам', 'Изиграй игра в мултиплеър с поне един приятел.'], en: ['Not alone', 'Play a multiplayer run with at least one friend.'] },

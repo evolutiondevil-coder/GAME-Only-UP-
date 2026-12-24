@@ -1728,3 +1728,30 @@ body > #day-toast.show { opacity: 1; transform: translate(-50%, 0); }
 /* (told over the mountain, not over its panel) */
 @media (orientation: landscape) { body:has(#scr-day.on) :is(#ach-toast, #lvl-toast) { left: calc((100vw - min(372px, 44vw) - 12px) / 2); } }
 @media (orientation: portrait) { body:has(#scr-day.on) #ach-toast { bottom: calc(56% + var(--sab)); } }
+
+/* the goals of the day: the second part of the mountain's panel, and a small row in the pause */
+.day-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 13px; background: var(--well); border: 1px solid var(--hair); }
+.day-tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border: 0; border-radius: 10px; background: transparent; color: var(--sub); font: 800 13.5px var(--ui); cursor: pointer; }
+.day-tabs button.on { background: #fff; color: #11152c; }
+.day-tabs i { font-style: normal; font-size: 16px; } .day-tabs u { text-decoration: none; font-size: 11.5px; padding: 1px 6px; border-radius: 8px; background: rgba(127, 140, 190, 0.28); }
+.day-side.goals .ta, .day-side:not(.goals) .tb { display: none; }
+.day-goals { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dg { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 7px; row-gap: 5px; min-width: 0; padding: 6px 9px 8px 7px; border-radius: 13px; border: 1px solid var(--hair); background: var(--well); }
+.dg > i { font-style: normal; font-size: 20px; line-height: 24px; width: 25px; text-align: center; }
+.dg span { min-width: 0; display: flex; flex-direction: column; line-height: 1.16; }
+.dg b { font-size: 12.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .dg em { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--sub); white-space: nowrap; }
+.dg strong { display: flex; align-items: center; gap: 2px; font-size: 12.5px; font-weight: 900; color: var(--gold); } .dg strong img { width: 19px; height: 19px; }
+.dg .bar, .dgs .bar { position: relative; grid-column: 1 / -1; display: block; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); text-decoration: none; }
+.dg .bar s, .dgs .bar s { display: block; height: 100%; border-radius: 3px; background: var(--acc); }
+.dg .bar q { position: absolute; top: -2px; width: 9px; height: 9px; margin-left: -5px; border-radius: 50%; background: #4a5380; border: 2px solid #1c2242; quotes: none; } .dg .bar q::before, .dg .bar q::after { content: none; } .dg .bar q.on { background: var(--gold); }
+.dg.done { border-color: rgba(93, 255, 158, 0.4); } .dg.done strong { color: #5dff9e; font-size: 16px; } .dg.done .bar s, .dgs .done .bar s { background: #5dff9e; }
+#day-chest { border-color: rgba(255, 207, 63, 0.5); } #day-chest em { display: flex; align-items: center; gap: 3px; } #day-chest em img { width: 17px; height: 17px; } #day-chest strong { font-size: 15px; font-weight: 900; color: var(--gold); }
+#day-toast b img { width: 19px; height: 19px; vertical-align: -4px; }
+.day-line > .dgs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 5px 6px 6px; }
+.day-line .dgs span { display: flex; flex-direction: column; align-items: center; gap: 1px; } .day-line .dgs i { font-size: 15px; line-height: 18px; } .day-line .dgs b { font-size: 11.5px; line-height: 1.1; white-space: nowrap; } .day-line .dgs small { font-size: 9.5px; color: var(--sub); }
+.dgs .bar { width: 82%; height: 4px; margin-top: 2px; }
+@media (orientation: landscape) and (max-height: 430px) {
+  #day-task b { font-size: 13px; } #day-task .btn.day-go { height: 34px; min-height: 34px; padding: 0 9px; font-size: 12px; } #day-task .bar { margin-top: 2px; } #day-chest { padding: 4px 9px; } #day-chest .bar { margin-top: 2px; }
+  .day-tabs button { height: 28px; } .day-goals { gap: 5px; } .dg { padding: 4px 8px 7px 6px; row-gap: 4px; }
+}
+@media (orientation: landscape) and (max-width: 800px) { .dg { column-gap: 5px; padding-right: 7px; } .dg > i { width: 20px; font-size: 16px; } .dg em { font-size: 11px; } .dg strong { font-size: 11.5px; gap: 1px; } .dg strong img { width: 16px; height: 16px; } }

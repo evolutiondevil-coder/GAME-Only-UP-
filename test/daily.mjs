@@ -2,7 +2,7 @@
 // ден не губи нищо), сливането на две копия, задачите и раницата — с истинския
 // сървър (server/accounts.mjs), без мрежа и с два телефона на един играч.
 import { DatabaseSync } from 'node:sqlite';
-import { STEPS, giftAt, stepOfLook, DAY_LOOKS, HELPERS, mergeDaily, acceptDays, dayOf, taskOf, otherTask, FIND_MAPS, TASK_PTS, DOUBLE_MAX, BACK_PTS } from '../src/daily/days.js';
+import { DAY_GOALS, GOAL_PTS, CHEST_PTS, GOALS_MAX, chestOf, STEPS, giftAt, stepOfLook, DAY_LOOKS, HELPERS, mergeDaily, acceptDays, dayOf, taskOf, otherTask, FIND_MAPS, TASK_PTS, DOUBLE_MAX, BACK_PTS } from '../src/daily/days.js';
 import { Daily, FINDS } from '../src/daily/Daily.js';
 import { AccountsCore } from '../server/accounts.mjs';
 import { mergeProgress } from '../src/account/merge.js';
@@ -46,6 +46,39 @@ for (let d = 20000; d < 22000; d++) {
 }
 const have = { peak: generatePeak().idols, jungle: generateJungle().idols, town: generateTown().idols, volcano: generateVolcano().crystals, sky: generateSky().probes };
 for (const m of FIND_MAPS) ok(have[m].length === FINDS[m][1], `${m}: в картата са ${have[m].length}, в задачите ${FINDS[m][1]}`);
+
+// ---------------------------------------------------------------- целите за деня
+for (const G of DAY_GOALS) {
+  ok(G.at.length === 3 && G.at[0] < G.at[1] && G.at[1] < G.at[2] && HELPERS.includes(G.help), `цел ${G.id}`);
+  for (const L of ['bg', 'en']) { setLang(L); ok(t('dg_' + G.id) !== 'dg_' + G.id, `текст ${L} dg_${G.id}`); }
+}
+for (let d = -3; d < 40; d++) { const [a, b] = chestOf(d); ok(a !== b && HELPERS.includes(a) && HELPERS.includes(b), `сандъкът за ден ${d}`); }
+{
+  const m = new Map(); let v = 0, writes = 0, now = 20900;
+  const mk = () => { const d = new Daily({ store: { load: (k, x) => (m.has(k) ? JSON.parse(m.get(k)) : x), save: (k, x) => { writes++; m.set(k, JSON.stringify(x)); } }, account: { url: '' }, points: (x) => { v += x; }, changed() {} }); d.today = () => now; return d; };
+  let d = mk(); await d.visit(); v = 0; writes = 0;
+  const acc = new Float64Array(6);
+  // половин час по 1/60 от секундата: нито една десета не се губи, а записите са малко
+  let ev = 0;
+  for (let s = 0; s < 1801; s++) { acc[0] += 2.8; acc[1] += 1.0001; const e = d.addGoals(acc); if (e) ev += e.length; }
+  ok(d.goals.v[0] === 5000 && d.goals.v[1] === 1800 && d.goals.got[0] === 3 && d.goals.got[1] === 3 && ev === 6, `5 km и 30 минути: ${ev} награди`);
+  ok(v === 2 * GOAL_PTS.reduce((a, b) => a + b, 0) && d.have('super') === 1 && d.have('bubble') === 1, `точките им: ${v}`);
+  ok(writes < 30, `записи за половин час: ${writes}`);
+  ok(d.goalsDone === 2 && !d.goals.all, 'две от шест');
+  // наведнъж всичко останало: и сандъкът
+  acc.set([0, 0, 1000, 120, 50, 25]); const e = d.addGoals(acc);
+  ok(e.length === 13 && e[12].all && d.goals.all === 1 && d.s.full === 1 && v === GOALS_MAX, `сандъкът: ${v} / ${GOALS_MAX}`);
+  ok(d.bag.reduce((n, x) => n + x[1], 0) === 8, 'и осем помощника');
+  acc.fill(9999); ok(d.addGoals(acc) === null && v === GOALS_MAX, 'всичко само веднъж');
+  d = mk(); ok(d.goalsDone === 6, 'записано');
+  now++; ok(d.goals.v.every((x) => x === 0) && d.goalsDone === 0, 'нов ден: отначало');
+  now -= 2; acc.set([5000, 0, 0, 0, 0, 0]); ok(d.addGoals(acc) === null && acc[0] === 0 && v === GOALS_MAX, 'часовник назад: нищо');
+  // две копия от един ден
+  const x = { goal: { day: 9, v: [900, 60, 0, 0, 0, 0], got: [0, 0, 0, 0, 0, 0], all: 0 }, full: 2 }, y = { goal: { day: 9, v: [100, 700, 5, 1e9, 'x', -4], got: [0, 1, 9, 0, 0, 0] }, full: 1 };
+  const z = mergeDaily(x, y);
+  ok(same(z, mergeDaily(y, x)) && same(z, mergeDaily(z, z)) && same(z.goal.v, [900, 700, 5, 120, 0, 0]) && same(z.goal.got, [0, 1, 3, 0, 0, 0]) && z.full === 2, 'сливане на целите');
+  ok(mergeDaily(x, { goal: { day: 10, v: [1] } }).goal.v[0] === 1 && !mergeDaily({ n: 1 }, null).goal, 'сливане: новият ден');
+}
 
 // ---------------------------------------------------------------- дните
 const T = 20800;
@@ -128,14 +161,16 @@ await one.run(async () => {
   ok(one.d.double(1000) === 0 && one.d.doubleLeft === DOUBLE_MAX - 1000, 'двойният опит чака');
   ok(!one.d.progress(k.kind, k.goal - 1, k.map) && !one.d.progress(k.kind, 5, 'друга') && one.d.progress(k.kind, 1, k.map) && one.d.task.done === 1, 'задачата е изпълнена');
   ok(!one.d.progress(k.kind, 5, k.map), 'само веднъж');
+  ok(one.d.addGoals([0, 0, 0, 120, 0, 0]).length === 3 && one.d.have('glide') === 0, 'целта е изпълнена, наградата ѝ чака');
 });
 ok(one.xp === xp, 'точките чакат');
 clock += DAY; one.net = true; await one.day();
-ok(one.d.s.n === 4 && one.xp === xp + 750 + 1000 + TASK_PTS && one.d.have('triple') === 1, `с интернет: и двата дни, задачата и двойният опит (${one.xp - xp})`);
+ok(one.d.s.n === 4 && one.xp === xp + 750 + 1000 + TASK_PTS + 1050 && one.d.have('triple') === 1 && one.d.have('glide') === 1, `с интернет: и двата дни, задачата и двойният опит (${one.xp - xp})`);
 xp = one.xp;
 await one.run(async () => {
   ok(one.d.double(2000) === 2000 && one.d.double(2000) === 1000 && one.d.double(50) === 0 && one.d.doubleLeft === 0, 'двойният опит: до границата');
   ok(one.d.spend('bubble') && !one.d.spend('bubble') && one.d.have('bubble') === 0, 'помощникът се харчи веднъж');
+  ok(one.d.addGoals([1200, 0, 0, 0, 0, 0]).length === 1, 'първата част от пътя');
   await one.account.sync();
 });
 // втори телефон на същия играч
@@ -146,6 +181,7 @@ const two = new Phone();
 }
 let had = two.xp; await two.day();
 ok(two.d.s.n === 4 && two.xp === had && two.d.have('bubble') === 0 && two.d.have('triple') === 1 && !two.d.news, 'друг телефон: същата планина, нищо втори път');
+await two.run(async () => ok(two.d.goals.v[0] === 1200 && two.d.goals.got[0] === 1 && two.d.addGoals([100, 0, 0, 0, 0, 0]) === null && two.xp === had, 'и същите цели за деня, без втора награда'));
 clock += DAY; await two.day(); await one.day();
 ok(one.d.s.n === 5 && two.d.s.n === 5 && one.xp === two.xp, `същият ден на двата телефона: един подарък (${one.xp} / ${two.xp})`);
 // след дълго отсъствие

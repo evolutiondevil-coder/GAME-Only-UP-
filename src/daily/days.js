@@ -10,6 +10,8 @@
 //   got, used   the helpers of the backpack: how many ever, how many spent
 //   task   { day, v, done }: the task of the day; tasks: how many were done
 //   dbl    { day, v }: the double points of the day's first climb given so far
+//   goal   { day, v, got, all }: the day's goals (DAY_GOALS): how far each is, how many of its
+//          three rewards were given, and the chest for all of them; full: the days with all done
 // (Every one of them only grows, or belongs to a day: two copies merge without a loss.)
 
 export const STEPS = 28;
@@ -55,6 +57,29 @@ export function giftAt(n) {
 /** the step that brings a look (0: none does) */
 export const stepOfLook = (kind, id) => (DAY_LOOKS.findIndex((l) => l[0] === kind && l[1] === id) + 1) * 7;
 
+// ------------------------------------------------------------ the goals of the day
+/**
+ * the same six every day, each in three parts with a reward: the way (m), the
+ * time in a climb (s), the steps, the flight (s: the paraglider, the moon's long
+ * jumps, the rising air), the tricks and the flags. The last part brings a
+ * helper for the backpack too, and all six the chest of the day.
+ * (About half an hour of climbing: 1000 steps are some 5 km.)
+ */
+export const DAY_GOALS = [
+  { id: 'way', icon: '🏃', at: [1000, 3000, 5000], help: 'super' },
+  { id: 'time', icon: '⏱️', at: [600, 1200, 1800], help: 'bubble' },
+  { id: 'steps', icon: '👣', at: [250, 500, 1000], help: 'triple' },
+  { id: 'fly', icon: '🪂', at: [30, 60, 120], help: 'glide' },
+  { id: 'trick', icon: '🤸', at: [10, 25, 50], help: 'moon' },
+  { id: 'flag', icon: '🚩', at: [5, 12, 25], help: 'flag' },
+];
+export const GOAL_PTS = [150, 300, 600];
+export const CHEST_PTS = 2000;
+/** the most points one day's goals can bring */
+export const GOALS_MAX = DAY_GOALS.length * GOAL_PTS.reduce((a, b) => a + b, 0) + CHEST_PTS;
+/** the two helpers in the chest: other ones every day */
+export const chestOf = (day) => { const n = HELPERS.length, i = ((day % n) + n) % n; return [HELPERS[i], HELPERS[(i + 4) % n]]; };
+
 // ------------------------------------------------------------ the state
 const num = (x, max = 1e6) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? Math.min(max, Math.floor(x)) : 0);
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
@@ -77,6 +102,14 @@ export function mergeDaily(a, b) {
   if (task) out.task = task;
   const dbl = dayed(a.dbl, b.dbl, (x, y, day) => ({ day, v: Math.max(num(x.v, DOUBLE_MAX), num(y.v, DOUBLE_MAX)) }));
   if (dbl) out.dbl = dbl;
+  const arr = (x) => (Array.isArray(x) ? x : []);
+  const goal = dayed(a.goal, b.goal, (x, y, day) => ({
+    day, v: DAY_GOALS.map((g, i) => Math.max(num(arr(x.v)[i], g.at[2]), num(arr(y.v)[i], g.at[2]))),
+    got: DAY_GOALS.map((g, i) => Math.max(num(arr(x.got)[i], 3), num(arr(y.got)[i], 3))), all: x.all || y.all ? 1 : 0,
+  }));
+  if (goal) out.goal = goal;
+  const full = most('full', 1e5);
+  if (full) out.full = full;
   return out;
 }
 

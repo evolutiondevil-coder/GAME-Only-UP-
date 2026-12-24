@@ -8,7 +8,7 @@
 
 - Името (nickname), което си избрал.
 - Прогреса ти в играта: ниво и точки, постижения, рекорди и времена по картите, намерените кристали, идоли и сонди, избраните украси.
-- За „Планината на дните“: колко дни си отварял играта, кой е последният от тях, задачата и помощниците в раницата. (Кога започва денят при теб, сървърът научава само за момента и не го пази.)
+- За „Планината на дните“: колко дни си отварял играта, кой е последният от тях, задачата и целите за деня (път, време, стъпала, летене, трикове, знамена) и помощниците в раницата. (Кога започва денят при теб, сървърът научава само за момента и не го пази.)
 - Ключа за достъп на телефона ти и кода за възстановяване – само като криптографски отпечатък (hash), не самите тях.
 - Ако свържеш акаунта с Google: само отпечатък (hash) на номера на Google профила, за да те познаем при „Влез с Google“. Имейлът и името от Google не се записват.
 - Докато играта е отворена: на коя карта и в какъв режим си, с кой герой, в менюто ли си или се катериш (и кодът на онлайн стаята). Вижда се само от администраторите на играта и се забравя до няколко минути след като спреш.
@@ -41,7 +41,7 @@ Last updated: 24 December 2026.
 
 - The name (nickname) you chose.
 - Your progress in the game: level and points, achievements, records and times on the maps, the crystals, idols and probes found, the looks you picked.
-- For the Mountain of Days: how many days you opened the game, which was the last of them, the task and the helpers in the backpack. (When the day starts where you are, the server learns only for the moment and does not keep.)
+- For the Mountain of Days: how many days you opened the game, which was the last of them, the task and the goals of the day (distance, time, steps, flying, tricks, flags) and the helpers in the backpack. (When the day starts where you are, the server learns only for the moment and does not keep.)
 - Your phone's access key and the recovery code – only as a cryptographic fingerprint (hash), never the keys themselves.
 - If you link the account with Google: only a fingerprint (hash) of the Google account's number, to know you at "Sign in with Google". The e-mail and name from Google are not stored.
 - While the game is open: which map and mode you are on, with which hero, whether you are in the menu or climbing (and the online room code). Only the game's administrators see it, and it is forgotten a few minutes after you stop.

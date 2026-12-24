@@ -3,7 +3,7 @@
 // its gift is given. Without a connection the hero has made its step and the
 // gift waits. The points of the day's task and of its first climb wait the
 // same way while the day itself is not confirmed.
-import { dayOf, acceptDays, mergeDaily, giftAt, taskOf, otherTask, HELPERS, FIND_MAPS, TASK_PTS, DOUBLE_MAX, BACK_PTS } from './days.js';
+import { dayOf, acceptDays, mergeDaily, giftAt, taskOf, otherTask, HELPERS, FIND_MAPS, TASK_PTS, DOUBLE_MAX, BACK_PTS, DAY_GOALS, GOAL_PTS, CHEST_PTS, GOALS_MAX, chestOf } from './days.js';
 
 const KEY = 'daily', PHONE = 'dailyPhone';   // (the second stays on this phone)
 /** how much there is to find on the maps, and where it is kept (checked by test/daily.mjs) */
@@ -21,16 +21,17 @@ export class Daily {
     const p = o.store.load(PHONE, null) || {};
     this.p = {
       pend: Array.isArray(p.pend) ? p.pend.filter(Number.isInteger).slice(-60) : [], off: Number.isFinite(p.off) ? p.off : 0,
-      hold: p.hold && typeof p.hold === 'object' ? p.hold : {}, seen: p.seen | 0, backSeen: p.backSeen | 0, shown: p.shown | 0,
+      hold: p.hold && typeof p.hold === 'object' ? p.hold : {}, holdH: p.holdH && typeof p.holdH === 'object' ? p.holdH : {}, seen: p.seen | 0, backSeen: p.backSeen | 0, shown: p.shown | 0,
     };
     this.busy = null;
     this.state = '';     // why a step waits: '' | 'offline' | 'nick'
+    this.rev = 0;        // (goes up when the backpack changes)
     if (!p.seen && this.s.paid) { this.p.seen = this.s.paid; this.p.backSeen = this.s.backPaid; }   // (a new phone: what was given before is not news)
   }
   save() { this.o.store.save(KEY, this.s); }
   savePhone() { this.o.store.save(PHONE, this.p); }
   /** the account brought more from the cloud */
-  reload() { this.s = mergeDaily(this.s, this.o.store.load(KEY, null)); if (this.o.changed) this.o.changed(); }
+  reload() { this.s = mergeDaily(this.s, this.o.store.load(KEY, null)); this.rev++; if (this.o.changed) this.o.changed(); }
 
   get tz() { return -new Date().getTimezoneOffset(); }
   now() { return Date.now() + this.p.off; }
@@ -91,8 +92,12 @@ export class Daily {
     // the points that waited for their day
     let v = 0;
     for (const [d, x] of Object.entries(this.p.hold)) {
-      if (+d <= this.s.last) v += Math.min(TASK_PTS + DOUBLE_MAX, +x || 0);
+      if (+d <= this.s.last) v += Math.min(TASK_PTS + DOUBLE_MAX + GOALS_MAX, +x || 0);
       if (+d <= this.s.last || +d > b.today + 1) delete this.p.hold[d];
+    }
+    for (const [d, x] of Object.entries(this.p.holdH)) {
+      if (+d <= this.s.last && Array.isArray(x)) for (const id of x.slice(0, DAY_GOALS.length + 2)) if (HELPERS.includes(id)) this.put(id);
+      if (+d <= this.s.last || +d > b.today + 1) delete this.p.holdH[d];
     }
     this.savePhone(); this.save();
     if (v > 0) this.o.points(v, 'hold');
@@ -114,12 +119,13 @@ export class Daily {
   markSeen() { this.p.seen = this.step; this.p.backSeen = this.s.backPaid; this.p.shown = this.today(); this.savePhone(); }
 
   // ------------------------------------------------------------ the backpack
-  put(id, n = 1) { this.s.got[id] = (this.s.got[id] || 0) + n; }
+  put(id, n = 1) { this.s.got[id] = (this.s.got[id] || 0) + n; this.rev++; }
   have(id) { return Math.max(0, (this.s.got[id] || 0) - (this.s.used[id] || 0)); }
   get bag() { return HELPERS.map((id) => [id, this.have(id)]).filter(([, n]) => n > 0); }
   spend(id) {
     if (!this.have(id)) return false;
     this.s.used[id] = (this.s.used[id] || 0) + 1;
+    this.rev++;
     this.save();
     return true;
   }
@@ -175,6 +181,67 @@ export class Daily {
     return 0;
   }
   get doubleLeft() { const d = this.s.dbl, day = this.today(); return !d || d.day < day ? DOUBLE_MAX : d.day > day ? 0 : DOUBLE_MAX - d.v; }
-  /** (called now and then while playing) */
-  flush() { if (this.dirty) { this.dirty = false; this.save(); this.savePhone(); } }
+
+  // ------------------------------------------------------------ the goals of the day
+  /** { day, v: [...], got: [...], all } (DAY_GOALS in order) */
+  get goals() {
+    const day = this.today();
+    let g = this.s.goal;
+    if (g && g.day > day) return { ...g, off: 1 };   // (the clock turned back)
+    if (!g || g.day < day) g = this.s.goal = { day, v: DAY_GOALS.map(() => 0), got: DAY_GOALS.map(() => 0), all: 0 };
+    return g;
+  }
+  /** how many of the goals are done to the end */
+  get goalsDone() { return this.goals.got.reduce((n, x) => n + (x >= 3 ? 1 : 0), 0); }
+  /**
+   * what was gained since the last time (acc, in the order of DAY_GOALS: the
+   * whole units are taken out of it). Asked once a second while playing.
+   * -> the rewards it brought: [{ i, k (0..2), pts, help } | { all, pts, helps }], or null
+   */
+  addGoals(acc) {
+    const g = this.goals;
+    if (g.off) { acc.fill(0); return null; }
+    let ev = null;
+    for (let i = 0; i < DAY_GOALS.length; i++) {
+      const n = Math.floor(acc[i]);
+      if (!(n > 0)) continue;
+      acc[i] -= n;
+      const G = DAY_GOALS[i];
+      if (g.v[i] >= G.at[2]) continue;
+      g.v[i] = Math.min(G.at[2], g.v[i] + n);
+      this.slow = true;
+      while (g.got[i] < 3 && g.v[i] >= G.at[g.got[i]]) {
+        const k = g.got[i]++, help = k === 2 ? G.help : '';
+        this.give(GOAL_PTS[k], g.day, 'goal');
+        if (help) this.giveHelp(help, g.day);
+        (ev || (ev = [])).push({ i, k, pts: GOAL_PTS[k], help });
+      }
+    }
+    if (!ev) return null;
+    if (!g.all && g.got.every((x) => x >= 3)) {
+      const helps = chestOf(g.day);
+      g.all = 1; this.s.full = (this.s.full || 0) + 1;
+      this.give(CHEST_PTS, g.day, 'goal');
+      for (const id of helps) this.giveHelp(id, g.day);
+      ev.push({ all: 1, pts: CHEST_PTS, helps });
+    }
+    this.flush(true);
+    return ev;
+  }
+  giveHelp(id, day) {
+    if (this.sure(day)) { this.put(id); return; }
+    (this.p.holdH[day] || (this.p.holdH[day] = [])).push(id);
+    this.savePhone();
+  }
+  /**
+   * (called now and then while playing) The task and the double points are
+   * written soon; the goals, which move all the time, only every half a minute
+   * (all: now, at a pause and at the end)
+   */
+  flush(all = false) {
+    const now = Date.now();
+    if (!this.dirty && !(this.slow && (all || !(Math.abs(now - this.wroteAt) < 30000)))) return;
+    this.dirty = this.slow = false; this.wroteAt = now;
+    this.save(); this.savePhone();
+  }
 }

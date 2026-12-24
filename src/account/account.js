@@ -11,6 +11,7 @@ import { GOOGLE_CLIENT_ID } from './google.js';
 
 const KEY = 'account';
 const SYNC_SOON = 20000;     // after something new (an achievement, a record): this long later
+const SYNC_PLAY = 120000;    // ...and in a climb, where the whole progress is put together less often
 const SYNC_EVERY = 300000;   // and while the game is open, this often
 
 // the server: the same Worker as the online rooms (wss://... -> https://...)
@@ -27,6 +28,7 @@ export class Account {
    * o.flush()  the game saves what it has in memory
    * o.apply()  the game reads its progress again (after a merge brought more)
    * o.changed() the account's state changed (for the menus)
+   * o.playing() in a climb now (the syncs are fewer then)
    */
   constructor(o) {
     this.o = o;
@@ -237,8 +239,11 @@ export class Account {
   admin(op, o = {}) { return this.req('/acc/admin', { body: { ...o, op } }); }
   /** something new to keep: a sync a little later (many at once make one) */
   soon() {
-    if (!this.url || this.timer || this.writing) return;
-    this.timer = setTimeout(() => { this.timer = 0; this.sync(); }, SYNC_SOON);
+    if (!this.url || this.writing) return;
+    const wait = this.o.playing && this.o.playing() ? SYNC_PLAY : SYNC_SOON, at = Date.now() + wait;
+    if (this.timer) { if (at >= this.due - 500) return; clearTimeout(this.timer); }   // (the climb is over: sooner)
+    this.due = at;
+    this.timer = setTimeout(() => { this.timer = 0; this.sync(); }, wait);
   }
 
   async rename(nick) {

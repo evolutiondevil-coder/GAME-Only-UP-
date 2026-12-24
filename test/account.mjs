@@ -318,6 +318,11 @@ ok(mergeProgress({ profile: { xp: 5, look: { hat: 'cap' } } }, null).profile.loo
   const A = new Account({ url: 'https://x.test', flush() {}, apply() {}, changed() {} });
   const [a, b] = await Promise.all([A.choose('Twice'), A.sync(), A.sync()]);
   ok(a === '' && b === '' && made === 1 && A.linked && !A.needsNick, 'one account from two requests at once');
+  // in a climb the cloud is asked less often, and soon again when the climb is over
+  clearTimeout(A.timer); A.timer = 0; A.o.playing = () => true; A.soon();
+  const far = A.due - Date.now(); A.soon(); A.o.playing = () => false; A.soon();
+  ok(far > 100000 && A.due - Date.now() < 25000 && A.due > Date.now(), `the syncs: ${far} ms in a climb`);
+  clearTimeout(A.timer); A.timer = 0;
   globalThis.fetch = was;
 }
 

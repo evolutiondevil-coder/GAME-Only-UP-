@@ -2,7 +2,7 @@
 // mountain itself (MountainView.js) with today's gift, the task and the
 // backpack beside it, and in a climb the backpack's button, the line of the
 // task and the double points. (The rules: days.js, what is kept: Daily.js.)
-import { STEPS, giftAt, DOUBLE_MAX, TASK_PTS, BACK_PTS } from './days.js';
+import { STEPS, giftAt, DOUBLE_MAX, TASK_PTS, BACK_PTS, DAY_GOALS, GOAL_PTS, CHEST_PTS, chestOf } from './days.js';
 import { MountainView } from './MountainView.js';
 import { itemOf } from '../cosmetics.js';
 import { iconURL, POWER } from '../powerups.js';
@@ -16,7 +16,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
  */
 export function bindDaily(d) {
   const { daily, t, fmtPts } = d;
-  let mv = null, on = false, backs = 0, said = 0, lookedAt = -1, tray = false, trayKey = '', free = null, freeT = 0;
+  let mv = null, on = false, backs = 0, said = 0, lookedAt = -1, tray = false, trayKey = '', bagRev = -2, free = null, freeT = 0;
 
   // ------------------------------------------------------------ words
   const L = () => d.getLang();
@@ -34,9 +34,9 @@ export function bindDaily(d) {
 
   // ------------------------------------------------------------ the title's card
   function card() {
-    const n = daily.step, k = stepIn(n), task = daily.task;
+    const n = daily.step, k = stepIn(n);
     $('day-card-n').textContent = k ? t('dayN').replace('{n}', k) : t('dayFirst');
-    $('day-card-s').textContent = task.done ? t('dayTaskDone') : `${taskText(task)}`;
+    $('day-card-s').textContent = t('dgLeft').replace('{n}', `${daily.goalsDone}/${DAY_GOALS.length}`);
     $('btn-day').style.setProperty('--p', (k / STEPS * 100).toFixed(1) + '%');
     $('btn-day').classList.toggle('dot', daily.news);
     $('btn-day').setAttribute('aria-label', `${t('dayT')}: ${$('day-card-n').textContent}`);
@@ -59,15 +59,16 @@ export function bindDaily(d) {
     const g = giftAt(Math.max(1, n)), W = giftWords(g), wait = daily.waits > 0;
     let sub = wait ? t(daily.state === 'nick' ? 'dayWaitNick' : daily.busy ? 'dayWaitNow' : 'dayWait') : W.sub, btn = '';
     if (g.kind === 'look' && !wait) btn = d.profile.look[g.look.kind] === g.look.id ? `<em class="day-on">✓ ${t('dayWorn')}</em>` : `<button class="btn primary" id="day-wear">${t('dayWear')}</button>`;
-    $('day-gift').className = 'day-gift ' + g.kind + (wait ? ' wait' : '');
+    $('day-gift').className = 'day-gift ta ' + g.kind + (wait ? ' wait' : '');
     $('day-gift').innerHTML = `<i>${W.ic}</i><span><small>${t('dayGift')}</small><b>${esc(W.name)}</b><em>${esc(sub)}</em></span>${btn}`;
     if ($('day-wear')) $('day-wear').onclick = () => { d.wear(g.look.kind, g.look.id); d.sound.levelUp(); mv.dress(d.hero(), d.look()); panel(); };
+    goalsPanel();
     // the task
     const k2 = daily.task, pc = Math.min(100, (100 * k2.v) / k2.goal);
     $('day-task').classList.toggle('done', !!k2.done);
     $('day-task').innerHTML = `<i>${k2.done ? '✅' : '🎯'}</i><span><small>${t('dayTask')} · ${mapName(k2.map)}</small><b>${esc(taskText(k2))}</b>`
       + `<em>${k2.done ? t('dayTaskDone') : `${fmtPts(k2.v)} / ${fmtPts(k2.goal)} · +${fmtPts(TASK_PTS)} ${t('dayPts')}`}</em><u class="bar"><s style="width:${pc.toFixed(1)}%"></s></u></span>`
-      + (k2.done ? '' : `<button class="btn" id="day-play">${t(k2.map === d.map ? 'play' : 'dayGo')}</button>`);
+      + (k2.done ? '' : `<button class="btn day-go" id="day-play">${t(k2.map === d.map ? 'play' : 'dayGo')}</button>`);
     if ($('day-play')) $('day-play').onclick = () => { d.sound.click(); close(); d.playOn(k2.map); };
     // the first climb
     const left = daily.doubleLeft;
@@ -78,6 +79,51 @@ export function bindDaily(d) {
     $('day-bag').innerHTML = `<i>🎒</i><span class="day-bagt"><b>${t('dayBag')}</b>${bag.length ? `<span class="day-items">${bag.map(([id, c]) => `<span title="${esc(helperName(id))}"><img src="${iconURL(id)}" alt="${esc(helperName(id))}"><u>${c}</u></span>`).join('')}</span><em>${t('dayBagUse')}</em>` : `<em>${t('dayBagEmpty')}</em>`}</span>`;
     $('day-note').textContent = t('dayMiss');
   }
+  // ------------------------------------------------------------ the goals of the day
+  /** how far a goal is, in its own measure */
+  function goalFig(id, v) {
+    if (id === 'way') { const s = (Math.floor(v / 100) / 10).toFixed(1).replace('.0', ''); return L() === 'bg' ? s.replace('.', ',') : s; }
+    if (id === 'time') return String(Math.floor(v / 60));
+    if (id === 'fly') return `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;
+    return fmtPts(v);
+  }
+  const goalUnit = (id) => (id === 'way' ? ' km' : id === 'time' ? ' ' + t('dgMin') : '');
+  const pic = (id) => `<img src="${iconURL(id)}" alt="${esc(helperName(id))}">`;
+  function goalsPanel() {
+    const g = daily.goals, n = daily.goalsDone, all = DAY_GOALS.length;
+    $('day-tab-n').textContent = `${n}/${all}`;
+    $('day-goals').innerHTML = DAY_GOALS.map((G, i) => {
+      const k = g.got[i], done = k >= 3, top = G.at[2], next = G.at[Math.min(2, k)];
+      return `<div class="dg${done ? ' done' : ''}"><i>${G.icon}</i><span><b>${t('dg_' + G.id)}</b><em>${done ? goalFig(G.id, top) : `${goalFig(G.id, g.v[i])} / ${goalFig(G.id, next)}`}${goalUnit(G.id)}</em></span>`
+        + `<strong>${done ? '✓' : `+${GOAL_PTS[k]}${k === 2 ? pic(G.help) : ''}`}</strong><u class="bar"><s style="width:${((100 * g.v[i]) / top).toFixed(1)}%"></s>${G.at.slice(0, 2).map((a, j) => `<q class="${k > j ? 'on' : ''}" style="left:${(100 * a) / top}%"></q>`).join('')}</u></div>`;
+    }).join('');
+    $('day-chest').classList.toggle('done', !!g.all);
+    $('day-chest').innerHTML = `<i>${g.all ? '✅' : '👑'}</i><span><b>${t(g.all ? 'dgAllDone' : 'dgAll')}</b><em>+${fmtPts(CHEST_PTS)} ${t('dayPts')} · ${chestOf(g.day).map(pic).join('')}</em><u class="bar"><s style="width:${(100 * n) / all}%"></s></u></span><strong>${n}/${all}</strong>`;
+  }
+  /** the goals in one small row (the pause) */
+  function goalsLine() {
+    const g = daily.goals;
+    return `<div class="dgs">${DAY_GOALS.map((G, i) => `<span class="${g.got[i] >= 3 ? 'done' : ''}"><i>${G.icon}</i><b>${goalFig(G.id, g.v[i])}<small>/${goalFig(G.id, G.at[2])}${G.id === 'time' ? "'" : G.id === 'way' ? ' km' : ''}</small></b><u class="bar"><s style="width:${((100 * g.v[i]) / G.at[2]).toFixed(1)}%"></s></u></span>`).join('')}</div>`;
+  }
+  /** the rewards the goals brought in a climb (Daily.addGoals) */
+  function goalsDone(ev) {
+    const wait = !daily.sure(daily.goals.day);
+    for (const e of ev) {
+      const hold = wait ? `<em>${t('dayHold')}</em>` : '';
+      if (e.all) { note(`<i>👑</i><div><small>${t('dgAllDone')}</small><b>+${fmtPts(e.pts)} ${t('dayPts')} ${e.helps.map(pic).join('')}</b>${hold}</div>`, 4200, 3); continue; }
+      const G = DAY_GOALS[e.i];
+      note(`<i>${G.icon}</i><div><small>${t('dgGoal')} · ${t('dg_' + G.id)} ${goalFig(G.id, G.at[e.k])}${goalUnit(G.id)}</small><b>+${fmtPts(e.pts)} ${t('dayPts')}${e.help ? ' ' + pic(e.help) : ''}</b>${hold}</div>`, 3000, e.k === 2 ? 2 : 1);
+    }
+    card();
+  }
+  let tab = 'a';
+  function setTab(v) {
+    tab = v;
+    $('day-side').classList.toggle('goals', v === 'b');
+    $('day-side').scrollTop = 0;
+    $('day-tabs').querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b.dataset.t === v); b.setAttribute('aria-selected', String(b.dataset.t === v)); });
+  }
+
   // a gift comes in: big, over the mountain, for a moment
   function pop(html, cls = '', ms = 2600) {
     const el = $('day-pop');
@@ -106,6 +152,8 @@ export function bindDaily(d) {
     backs = Math.max(0, daily.s.backPaid - daily.p.backSeen);
     on = true; free = null; lookedAt = -1;
     $('day-pop').classList.remove('show'); $('day-tip').classList.remove('show');
+    // (a new step: its gift; else how far today's goals are)
+    setTab(daily.news ? 'a' : 'b');
     panel();
     d.showScreen('scr-day');
     $('day-side').scrollTop = 0;
@@ -130,7 +178,7 @@ export function bindDaily(d) {
   /** what the days bring besides their gifts (asked for when it can be seen) */
   function awards() {
     const n = daily.s.n;
-    if (n >= 7) d.unlock('dy_7'); if (n >= 28) d.unlock('dy_28'); if (daily.s.tasks >= 10) d.unlock('dy_t10');
+    if (n >= 7) d.unlock('dy_7'); if (n >= 28) d.unlock('dy_28'); if (daily.s.tasks >= 10) d.unlock('dy_t10'); if (daily.s.full) d.unlock('dy_full');
   }
   /** once a day by itself, on the title screen, when the hero has a new step to make */
   function auto() { if (!on && daily.news && daily.p.shown !== daily.today() && d.isTitle()) open(); }
@@ -144,6 +192,7 @@ export function bindDaily(d) {
   pad.addEventListener('pointerup', drop); pad.addEventListener('pointercancel', drop);
   pad.addEventListener('wheel', (e) => { if (on) mv.look(-Math.sign(e.deltaY) * 0.8); }, { passive: true });
   $('day-week').addEventListener('click', (e) => { const b = e.target.closest('.dw'); if (b && on) { d.sound.click(); mv.look(+b.dataset.k - mv.focus); } });
+  $('day-tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.t !== tab) { d.sound.click(); setTab(b.dataset.t); } });
   $('btn-day').addEventListener('click', () => { d.sound.click(); open(); });
   $('btn-day-back').addEventListener('click', () => { d.sound.click(); close(); });
   window.addEventListener('keydown', (e) => { if (!on) return; if (e.code === 'Escape') { d.sound.click(); close(); } else if (e.code === 'ArrowLeft' || e.code === 'ArrowDown') mv.look(-1); else if (e.code === 'ArrowRight' || e.code === 'ArrowUp') mv.look(1); });
@@ -180,19 +229,30 @@ export function bindDaily(d) {
     const k = daily.task;
     if (done) {
       const wait = !daily.sure(k.day);
-      note(`<i>🎯</i><div><small>${t('dayTaskDone')}</small><b>+${fmtPts(TASK_PTS)} ${t('dayPts')}</b>${wait ? `<em>${t('dayHold')}</em>` : ''}</div>`, 4200);
-      d.sound.levelUp(); d.vibrate([20, 40, 20, 40, 60]);
+      note(`<i>🎯</i><div><small>${t('dayTaskDone')}</small><b>+${fmtPts(TASK_PTS)} ${t('dayPts')}</b>${wait ? `<em>${t('dayHold')}</em>` : ''}</div>`, 4200, 2);
       card();
       return;
     }
     const q = Math.floor((4 * k.v) / k.goal);
     if (q > toldK || (k.goal <= 8 && k.v > 0)) { toldK = q; note(`<i>🎯</i><div><small>${t('dayTask')}</small><b>${esc(taskText(k))}: ${fmtPts(k.v)} / ${fmtPts(k.goal)}</b></div>`, 2200); }
   }
-  function note(html, ms) {
-    const el = $('day-toast');
+  // one line at a time: a reward (loud: 1 a part, 2 a whole goal, 3 the chest) waits for the one
+  // before it, how far the task is only shows when nothing else does
+  const notes = [];
+  let noting = false;
+  function note(html, ms, loud = 0) {
+    if (!loud && noting) return;
+    notes.push([html, ms, loud]);
+    if (!noting) nextNote();
+  }
+  function nextNote() {
+    const x = notes.shift(), el = $('day-toast');
+    noting = !!x;
+    if (!x) return;
     d.noteHost(el);
-    el.innerHTML = html; el.classList.add('show');
-    clearTimeout(note.t); note.t = setTimeout(() => el.classList.remove('show'), ms);
+    el.innerHTML = x[0]; el.classList.add('show');
+    if (x[2] > 1) { d.sound.levelUp(); d.vibrate([20, 40, 20, 40, 60]); } else if (x[2]) { d.sound.powerUp(); d.vibrate(20); }
+    setTimeout(() => { el.classList.remove('show'); setTimeout(nextNote, 350); }, x[1]);
   }
   /** the task in a line for the pause and the finish ('' when it is on another map) */
   function taskLine() {
@@ -204,7 +264,11 @@ export function bindDaily(d) {
   const btn = $('bag-btn'), box = $('bag-tray');
   function bag() {
     if (mv && !on) { mv.dispose(); mv = null; }   // (a climb: the mountain's memory is free for it)
-    const show = d.bagOn(), list = show ? daily.bag : [], key = list.map((x) => x.join('')).join('|') + L();
+    // (asked ten times a second: nothing is made while nothing has changed)
+    const show = d.bagOn(), rev = show ? daily.rev : -1;
+    if (rev === bagRev && trayKey) return;
+    bagRev = rev;
+    const list = show ? daily.bag : [], key = list.map((x) => x.join('')).join('|') + L();
     btn.classList.toggle('hidden', !list.length);
     if (!list.length && tray) setTray(false);
     if (key === trayKey) return;
@@ -225,7 +289,7 @@ export function bindDaily(d) {
   }, true);
 
   return {
-    open, close, card, changed, awards, auto, frame, panel, taskMoved, taskLine, bag, taskText, mapName,
+    open, close, card, changed, awards, auto, frame, panel, taskMoved, taskLine, goalsLine, goalsDone, setTab, bag, taskText, mapName,
     get on() { return on; },
     /** something is still being shown on the mountain */
     get telling() { return on && (!mv.arrived || mv.rest < 2.4 || performance.now() < said); },
