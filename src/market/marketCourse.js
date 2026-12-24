@@ -3,7 +3,7 @@
 // between them, never back on itself; the floor under it; how far apart the
 // shelves stand. "s" along the way, "d" to the side (positive = to the left).
 import { JungleCourse, DS } from '../jungle/jungleCourse.js';
-import { ZONES, S_END, smooth, floorAt, wayOver, marketZoneAt } from './marketConfig.js';
+import { ZONES, S_END, smooth, floorAt, wayOver, marketZoneAt, ROOF, ROOF_Y, ROOF_S0, HATCH, STORE } from './marketConfig.js';
 
 export * from './marketConfig.js';
 
@@ -40,6 +40,12 @@ export class MarketCourse extends JungleCourse {
   W(s) { return this.lerp(this.fl, s); }
   Wd(s) { return this.lerp(this.fl, s); }
   waterAt(s) { return this.lerp(this.fl, s); }
+  /** the floor under a point as high as y: past the store room there are two, one over the other */
+  floorBelow(s, d, y) {
+    if (s < ROOF_S0) return this.lerp(this.fl, s);
+    const open = s > HATCH[0] && s < HATCH[1] && Math.abs(d) < HATCH[2];
+    return y > ROOF_Y - 3 && !open ? ROOF_Y : s < ZONES[ROOF].s0 + 6 ? ZONES[STORE].floor : ROOF_Y;
+  }
   /** the height the steps keep to */
   way(s) { return this.lerp(this.wy, s); }
   ceiling(s) { return this.top[Math.round(this.fi(s))]; }

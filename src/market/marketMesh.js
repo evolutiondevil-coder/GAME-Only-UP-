@@ -11,9 +11,9 @@ import { L } from './marketTex.js';
 const TAU = Math.PI * 2;
 
 // ---------------------------------------------------------------- the material
-/** o.lite: without highlights (low quality); o.rim: the soft light on the edges of the steps; tex: { value } */
+/** o.lite: without the relief of the pictures (low quality); o.rim: the soft light on the edges of the steps; tex: { value } */
 export function marketMaterial(tex, o = {}) {
-  const m = o.lite ? new THREE.MeshLambertMaterial() : new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
   if (o.double) m.side = THREE.DoubleSide;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTex = tex; sh.uniforms.uT = o.time || { value: 0 };

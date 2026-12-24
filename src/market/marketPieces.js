@@ -307,7 +307,7 @@ export function buildExtras(B, level, course, D, s0, s1) {
   }
   // what the tall boxes stand on, and what they fall onto
   for (const q of f.topples) if (on(cols[q.id].s)) { const c = cols[q.id], F0 = course.W(sAt(q.x0, q.z0)), ex = q.x0 + q.ux * q.H * 0.9, ez = q.z0 + q.uz * q.H * 0.9, F1 = course.W(sAt(ex, ez)), yaw = Math.atan2(q.ux, q.uz), y = q.y - 0.02;
-    B.base(q.x0, 0, q.z0, yaw).p([L.goodsA, L.goodsB, L.goodsC][c.tint % 3], '#ffffff', 0.5).at(0, (y - 0.2 + F0) / 2, 0.15).box(3.5, y - 0.2 - F0, 1.7, 0, { t: 5 }); B.p(0, TRIM[c.zone], 0.35).at(0, y - 0.1, 0.15).box(3.7, 0.2, 1.9, 0.04);
+    B.base(q.x0, 0, q.z0, yaw).p([L.goodsA, L.goodsB, L.goodsC][c.tint % 3], '#ffffff', 0.5).at(0, (y - 0.2 + F0) / 2, 0.92).box(3.5, y - 0.2 - F0, 1.7, 0, { t: 5 }); B.p(0, TRIM[c.zone], 0.35).at(0, y - 0.1, 0.92).box(3.7, 0.2, 1.9, 0.04);
     B.base(ex, 0, ez, yaw).p(0, '#d8dee4', 0.4, 0.4).at(0, (y - 0.2 + F1) / 2, 0).box(0.5, y - 0.2 - F1, 0.5, 0); B.p(0, TRIM[c.zone], 0.35).at(0, y - 0.1, 0).box(3.6, 0.2, 1.2, 0.04); B.at(0, F1 + 0.1, 0).box(1.6, 0.2, 1.6, 0.03); }
   // what the swings and the cables hang from
   for (const r of level.ropes) if (on(r.s)) { const y = course.ceiling(r.s); B.base(r.x, 0, r.z, Math.atan2(r.ux, r.uz)).p(0, '#5a626c', 0.45, 0.7).at(0, r.y + 0.1, 0).box(1.6, 0.18, 0.18, 0.03); if (y < 390) { B.at(); for (const s of [-1, 1]) rod(B, [s * 0.7, r.y + 0.1, 0], [s * 0.7, y, 0], 0.04, 4); } }

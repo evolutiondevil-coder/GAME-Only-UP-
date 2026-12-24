@@ -9,7 +9,7 @@
 import { hexOf } from './marketMesh.js';
 import { L, SIGN_C } from './marketTex.js';
 import { cap, cell, tag, TAU, STEEL, CHROME, BRIGHT, PASTEL, pick } from './marketParts.js';
-import { ZONES, CLIMBS, S_END, PARK, FRUIT, BAKERY, DAIRY, MEAT, LOCAL, DRINKS, SWEETS, FROZEN, TILLS, STORE, ROOF } from './marketConfig.js';
+import { ZONES, CLIMBS, ROOF_Y, ROOF_S0, ROOF_S1, HATCH, PARK, FRUIT, BAKERY, DAIRY, MEAT, LOCAL, DRINKS, SWEETS, FROZEN, TILLS, STORE, ROOF } from './marketConfig.js';
 import { mulberry32 } from '../rng.js';
 
 const W = '#ffffff';
@@ -33,6 +33,7 @@ const LV = 4.6, TOP = 27.6;          // how high a shelf is; how high they stand
 export const SHELF_FRONT = 1.2;      // their front edge: so far inside the side of the hall
 export const DOOR = 15, DOOR_H = 24; // the doorways: half as wide, how high
 export const WALL = 1.2;             // half as thick as their walls
+export { ROOF_Y, ROOF_S0, ROOF_S1, HATCH };
 
 // ------------------------------------------------------------------ the goods, close by: each fills a place w wide and h high, its front at z = 0
 const front = (B, w, h, d, layer, col, f, rough = 0.5, metal = 0) => { // a pack: only the sides one can see
@@ -145,7 +146,7 @@ function alongside(C, a, b, d, step) {
 }
 
 /** the hall of a department from a to b */
-export function buildHall(B, C, z, a, b, D, idx) {
+export function* buildHall(B, C, z, a, b, D, idx) {
   const S = STYLE[z], hw = ZONES[z].hw, top = ZONES[z].floor + ZONES[z].top, esc = CLIMBS.find((c) => c.k === 'esc' && a < c.s1 + 1 && b > c.s0 - 1);
   // ---- both rows of shelves
   for (const sg of [-1, 1]) {
@@ -163,15 +164,17 @@ export function buildHall(B, C, z, a, b, D, idx) {
       }
       B.base((p.x + q.x) / 2, F, (p.z + q.z) / 2, yaw);
       if (F - low > 0.02) { B.at().p(0, SIGN_C[z], 0.5).shade(0.8); quadZ(B, -X, X, low - F - 0.05, 0.05, 0); B.shade(1); }
-      bay(B, D, z, X, top - F, seed, Math.round(s / 11.5));
+      bay(B, D, z, X, top - F, seed, Math.round(s / 11.5)); yield;
     }
   }
   // ---- the ceiling and what hangs from it
   const O = hw + 2.2, N = Math.max(2, Math.round((b - a) / 9)), m = S.ceil, rows = [];
-  for (let k = 0; k <= N; k++) { const s = a + (b - a) * k / N; rows.push([C.toWorld(s, -O), C.toWorld(s, O), s]); }
+  const at = Array.from({ length: N + 1 }, (_, k) => a + (b - a) * k / N); if (z === STORE) for (const s of HATCH.slice(0, 2)) if (s > a && s < b) at.push(s); at.sort((p, q) => p - q);
+  for (const s of at) rows.push(s);
   B.base(0, 0, 0).at().p(m[0], m[1], m[2], m[3]);
-  const hole = z === STORE ? (s0, s1) => s1 > 6687.5 && s0 < 6712.5 : () => false;
-  for (let k = 0; k < N; k++) { const [p, q, s0] = rows[k], [r, t, s1] = rows[k + 1]; if (hole(s0, s1)) continue; const u = m[4] || 1; B.quad([p.x, top, p.z], [q.x, top, q.z], [t.x, top, t.z], [r.x, top, r.z], [0, s0 / u, O * 2 / u, s1 / u]); }
+  const hole = z === STORE ? (s0, s1) => s1 > HATCH[0] + 0.01 && s0 < HATCH[1] - 0.01 : () => false;
+  const strip = (s0, s1, d0, d1) => { const p = C.toWorld(s0, d0), q = C.toWorld(s0, d1), r = C.toWorld(s1, d0), t = C.toWorld(s1, d1), u = m[4] || 1; B.quad([p.x, top, p.z], [q.x, top, q.z], [t.x, top, t.z], [r.x, top, r.z], [d0 / u, s0 / u, d1 / u, s1 / u]); };
+  for (let k = 0; k + 1 < rows.length; k++) { const s0 = rows[k], s1 = rows[k + 1]; if (hole(s0, s1)) { strip(s0, s1, -O, -HATCH[2]); strip(s0, s1, HATCH[2], O); } else strip(s0, s1, -O, O); }
   // lines of light: a housing, the lamp under it, a gap between one and the next
   const lamp = (d, wd, len, y) => { const n = Math.max(1, Math.round((b - a) / len)); for (let k = 0; k < n; k++) { const s0 = a + (b - a) * (k + 0.12) / n, s1 = a + (b - a) * (k + 0.88) / n, sm = (s0 + s1) / 2; if (hole(s0, s1) && Math.abs(d) < 12) continue; const p = C.toWorld(s0, d), q = C.toWorld(s1, d), l = Math.hypot(q.x - p.x, q.z - p.z); void sm; B.base((p.x + q.x) / 2, y, (p.z + q.z) / 2, Math.atan2(q.x - p.x, q.z - p.z)).at(); B.p(0, S.lamp, 0.5, 0, 3.6); B.quad([-wd / 2, 0, -l / 2], [wd / 2, 0, -l / 2], [wd / 2, 0, l / 2], [-wd / 2, 0, l / 2]); B.p(0, '#e8ecef', 0.5, 0.2); B.quad([-wd / 2 - 0.1, 0.5, -l / 2], [-wd / 2, 0, -l / 2], [-wd / 2, 0, l / 2], [-wd / 2 - 0.1, 0.5, l / 2]); B.quad([wd / 2, 0, -l / 2], [wd / 2 + 0.1, 0.5, -l / 2], [wd / 2 + 0.1, 0.5, l / 2], [wd / 2, 0, l / 2]); if (D) { B.p(0, '#6a727a', 0.5, 0.6); for (const e of [-0.4, 0.4]) B.tube([[0, 0.3, l * e], [0, top - y, l * e]], 0.05, 4, { open: true }); } } };
   for (const d of S.lines) for (const sg of [-1, 1]) lamp(sg * d, 1.5, 9, top - 2.2);
@@ -182,6 +185,7 @@ export function buildHall(B, C, z, a, b, D, idx) {
     B.p(...(z === LOCAL || z === BAKERY || z === FRUIT ? [L.planks, z === BAKERY ? '#7a4e2a' : '#a87844', 0.7] : [0, dark ? '#5a626c' : '#f4f6f8', 0.45, 0.4]));
     if (z === LOCAL || z === BAKERY || z === FRUIT) B.at(0, -0.6, 0).box(O * 2, 1.2, 0.8, 0, { t: 3 }); else { B.at(0, -0.2, 0).box(O * 2, 0.24, 0.3, 0); B.at(0, -1.7, 0).box(O * 2, 0.24, 0.3, 0); if (D) { B.at(); const n = Math.round(O / 1.7); for (let j = 0; j < n; j++) { const x0 = -O + j * O * 2 / n, x1 = x0 + O * 2 / n; B.tube([[x0, -0.2, 0], [(x0 + x1) / 2, -1.7, 0], [x1, -0.2, 0]], 0.08, 4, { open: true }); } } }
   }
+  yield;
   // the ducts of the air
   if (z !== LOCAL && z !== BAKERY) for (const sg of [-1, 1]) { const d = sg * (hw - 4.6), pts = [], n = Math.max(2, Math.round((b - a) / 9)); for (let k = 0; k <= n; k++) { const p = C.toWorld(a + (b - a) * k / n, d); pts.push([p.x, top - 4, p.z]); } B.base(0, 0, 0).at().p(0, dark ? '#7f8994' : '#dfe5ea', 0.35, 0.75).tube(pts, 1.25, D ? 12 : 7, { open: true }); if (D) for (let k = 0; k < n; k++) { const p = pts[k], q = pts[k + 1]; B.base((p[0] + q[0]) / 2, p[1], (p[2] + q[2]) / 2, Math.atan2(q[0] - p[0], q[2] - p[2])).at(0, 0, 0, 0, Math.PI / 2).ring(1.27, 0.07, 14, 4); } }
   // a big board across the way now and then (over everybody's head)
@@ -283,8 +287,8 @@ export const CARS = [];
 { // where they stand: every 33 metres, a place left free here and there
   const r = mulberry32(4711); for (let s = -60; s < 455; s += 33) for (const sg of [-1, 1]) { const q = r(), v = r(), t = r(); if (q < 0.18) { if (q < 0.1) CARS.push({ s, sg, tree: true, v }); continue; } CARS.push({ s, sg, col: pick(['#d8282f', '#2f6fd6', '#f4f6f8', '#2b3038', '#f2a81c', '#2f9a6a', '#8fc0dc', '#c8ccd0'], Math.floor(v * 80)), kind: Math.floor(t * 3), v }); }
 }
-export function buildPark(B, C, a, b, D) {
-  for (const o of CARS) if (o.s >= a && o.s < b) { const p = C.toWorld(o.s, o.sg * (o.tree ? 78 : 57 + o.v * 3)), n = C.toWorld(o.s, 0); B.base(p.x, 0, p.z, Math.atan2(n.x - p.x, n.z - p.z)); if (o.tree) { B.at().p(0, '#d4d7da', 0.9).cyl(9, 9, 1.4, 0.3, D ? 24 : 10, { y: 0.7, cap: cap(L.soil, W, 0.95, 0, { t: 5 }) }); tree(B, 40 + o.v * 14, D, o.v); } else car(B, o.col, o.kind, D); }
+export function* buildPark(B, C, a, b, D) {
+  for (const o of CARS) if (o.s >= a && o.s < b) { const p = C.toWorld(o.s, o.sg * (o.tree ? 78 : 57 + o.v * 3)), n = C.toWorld(o.s, 0); B.base(p.x, 0, p.z, Math.atan2(n.x - p.x, n.z - p.z)); if (o.tree) { B.at().p(0, '#d4d7da', 0.9).cyl(9, 9, 1.4, 0.3, D ? 24 : 10, { y: 0.7, cap: cap(L.soil, W, 0.95, 0, { t: 5 }) }); tree(B, 40 + o.v * 14, D, o.v); } else car(B, o.col, o.kind, D); yield; }
   const near = (s) => s >= a && s < b;
   // lamps on tall posts, signs, a place for the trolleys
   for (let s = -30; s < 470; s += 66) if (near(s)) { const sg = Math.round(s / 66) % 2 ? 1 : -1, p = C.toWorld(s, sg * 40), n = C.toWorld(s, 0); B.base(p.x, 0, p.z, Math.atan2(n.x - p.x, n.z - p.z)).at(); B.p(0, '#c8ccd0', 0.9).cyl(1.9, 1.6, 2.4, 0.2, D ? 16 : 8, { y: 1.2 }); B.p(0, '#5a626c', 0.4, 0.7).cyl(0.7, 0.42, 52, 0, D ? 12 : 6, { y: 27 }); B.tube([[0, 52, 0], [0, 55, 3], [0, 55.6, 10]], 0.4, D ? 8 : 4); B.at(0, 55.4, 11).box(3, 0.7, 6, 0.2); B.p(0, '#fff6dc', 0.4, 0, 1.4).at(0, 55, 11).box(2.4, 0.12, 5.2, 0); B.at(); }
@@ -294,8 +298,7 @@ export function buildPark(B, C, a, b, D) {
 }
 
 // ------------------------------------------------------------------ the roof
-export const ROOF_Y = 126, ROOF_S0 = 6588, ROOF_S1 = S_END + 44, HATCH = [6687.5, 6712.5, 9.5];
-export function buildRoof(B, C, a, b, D) {
+export function* buildRoof(B, C, a, b, D) {
   const Y = ROOF_Y, O = 58;
   // the low wall round it, a line of light along its top
   for (const sg of [-1, 1]) { const P = alongside(C, a, b, sg * O, 9); for (let k = 0; k + 1 < P.length; k++) { const p = P[k], q = P[k + 1], l = Math.hypot(q.x - p.x, q.z - p.z); B.base((p.x + q.x) / 2, Y, (p.z + q.z) / 2, Math.atan2(q.x - p.x, q.z - p.z)); B.p(0, '#d4d9de', 0.7).at(0, 2.6, 0).box(1.6, 5.2, l + 0.12, 0); B.p(0, '#8f99a4', 0.45, 0.6).at(0, 5.3, 0).box(2.2, 0.3, l + 0.12, 0); B.p(0, '#ffb86a', 0.4, 0, 2.6).at(-sg * -0.86, 4.7, 0).box(0.08, 0.24, l + 0.1, 0); } }
@@ -310,6 +313,7 @@ export function buildRoof(B, C, a, b, D) {
         for (let j = 0; j < 3; j++) { B.p(0, '#1c3a78', 0.1, 0.5).at(0, 2.2, (j - 1) * 6, 0, 0.55).box(17, 0.3, 5, 0.04); if (D) { B.p(0, '#cfd6dd', 0.4, 0.7); for (let e = 0; e < 5; e++) B.at(-8.5 + e * 4.25, 2.24, (j - 1) * 6, 0, 0.55).box(0.14, 0.34, 5, 0); } B.p(0, '#8f99a4', 0.4, 0.7); for (const x of [-7, 7]) B.at(x, 1.4, (j - 1) * 6 - 1.4).box(0.3, 2.8, 0.3, 0); } } else { // vents in a row
         for (let j = 0; j < 4; j++) { const h = 5 + ((j * 7 + k) % 4) * 1.4; B.p(0, '#b8c0c9', 0.35, 0.8).at((j - 1.5) * 4.4, h / 2, 0).cyl(1.3, 1.3, h, 0, D ? 14 : 7); B.at((j - 1.5) * 4.4, h + 0.7, 0).cyl(2, 0.5, 1.4, 0.05, D ? 14 : 7); } }
     });
+    yield;
   }
   // the end of the roof: the wall right across, and a great sign that looks over the city
   if (b > ROOF_S1 - 1) { const p = C.toWorld(ROOF_S1, 0); B.base(p.x, Y, p.z, Math.atan2(p.tx, p.tz)); B.p(0, '#d4d9de', 0.7).at(0, 2.6, 0).box(O * 2 + 1.6, 5.2, 1.6, 0); B.p(0, '#8f99a4', 0.45, 0.6).at(0, 5.3, 0).box(O * 2 + 2, 0.3, 2.2, 0); B.at(); }

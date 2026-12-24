@@ -38,6 +38,8 @@ export const CLIMBS = ZONES.slice(1).map((z, i) => {
   if (h > 10) return { k: 'esc', s0: z.s0 - 14 - escLen(h), s1: z.s0 - 14, from, h, zone: i };
   return { k: 'ramp', s0: z.s0 - 84, s1: z.s0 - 10, from, h, zone: i };
 }).filter(Boolean);
+// the roof over the end of the store room, and the hole in it the goods lift comes up through: from where to where, half as wide
+export const ROOF_Y = 126, ROOF_S0 = 6588, ROOF_S1 = S_END + 44, HATCH = [6690, 6709.4, 9.5];
 /** the floor's height at s */
 export function floorAt(s) {
   let y = 0;
