@@ -19,7 +19,7 @@ import { cylinder, merge, box, place } from '../real/geometry.js';
 import { Terrain, vnoise } from '../river/terrain.js';
 import { chunkLevels, TerrainLod, MeshLod, LAND_ORDER } from '../real/terrainLod.js';
 import { PlantLod } from '../real/plantLod.js';
-import { waterMaterial } from '../river/water.js';
+import { waterMaterial, WATER_ORDER } from '../river/water.js';
 import { registerRiverMaterials, rockBlock } from '../river/props.js';
 import { JUNGLE } from './jungleConfig.js';
 import { PLAN, smooth } from './jungleCourse.js';
@@ -210,7 +210,7 @@ export class JungleWorld extends RealWorld {
       g.setIndex(idx);
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat);
-      m.renderOrder = 2;
+      m.renderOrder = WATER_ORDER + 1;
       this.scene.add(m);
       const mid = C.frame((s0 + s1) / 2);
       this.farList.push({ o: m, x: mid.x, y: 0, z: mid.z, r: SEG / 2 + 60 });

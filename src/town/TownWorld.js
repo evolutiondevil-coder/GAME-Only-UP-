@@ -26,6 +26,7 @@ import { merge, place, box, cylinder } from '../real/geometry.js';
 import { Terrain, vnoise } from '../river/terrain.js';
 import { chunkLevels, TerrainLod } from '../real/terrainLod.js';
 import { registerRiverMaterials, tileOf } from '../river/props.js';
+import { WATER_ORDER } from '../river/water.js';
 import { modelParts } from '../real/models.js';
 import { TOWN } from './townConfig.js';
 import { PLAN, smooth } from './townCourse.js';
@@ -279,7 +280,7 @@ export class TownWorld extends JungleWorld {
       });
       const m = new THREE.Mesh(new THREE.PlaneGeometry(R * 2, R * 2, 1, 1).rotateX(-Math.PI / 2), mat);
       m.position.y = y;
-      m.renderOrder = 3 + i;
+      m.renderOrder = WATER_ORDER + 2 + i;   // (before what glows in it)
       m.frustumCulled = false;
       this.scene.add(m);
       this.mist.push(m);

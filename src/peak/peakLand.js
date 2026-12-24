@@ -385,7 +385,60 @@ varying vec2 vWxz;
   return m;
 }
 
+/** foam round what stands in the water. aD: how far from it (m), how wide the band is */
+export function waterlineMaterial(uTime, renderer, airU) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...airU, uTime, tWater: { value: fxTexture(renderer, 'water') } },
+    vertexShader: `attribute vec2 aD; varying vec2 vD; varying vec3 vW;
+      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vD = aD; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform sampler2D tWater; uniform vec3 uFogC, uLit; uniform float uFogD, uTime; varying vec2 vD; varying vec3 vW;
+      void main() {
+        float dist = length(vW - cameraPosition), d = max(vD.x, 0.0), k = 1.0 - d / vD.y;
+        vec4 a = texture2D(tWater, vW.xz * 0.31 + vec2(uTime * 0.013, -uTime * 0.009)), b = texture2D(tWater, vW.zx * 0.83 - vec2(uTime * 0.021, uTime * 0.012));
+        float n = a.w * 0.5 + b.w * 0.35 + b.z * 0.3;
+        // the water that laps at it, and the rounds that run out from it
+        float lap = smoothstep(0.1 + 0.16 * n, 0.03, d) * smoothstep(0.28, 0.6, n + 0.1), run = smoothstep(0.62, 0.98, sin(d * 15.0 - uTime * 1.7 + n * 7.0)) * k * k * smoothstep(0.35, 0.7, n);
+        float white = clamp(lap * 0.85 + run * 0.4, 0.0, 0.9), dark = 0.42 * k * k * k;
+        float al = max(white, dark * (1.0 - white)) * (1.0 - smoothstep(130.0, 200.0, dist));
+        if (al < 0.01) discard;
+        gl_FragColor = vec4(mix(vec3(0.01, 0.06, 0.1), uLit * 0.95, white / max(white + dark * (1.0 - white), 0.001)), al);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogC, 1.0 - exp(-uFogD * uFogD * dist * dist));
+      }`,
+    transparent: true, depthWrite: false,
+  });
+}
+
 // ------------------------------------------------------------------ the soft white under the steps
+// how thick a sheet of mist is at a place (n: the noise there), the same for the sheet and for what climbs out of it.
+// The main sheets (uA over 0.9) are nowhere thin: what stands in them ends there
+const MIST = `
+  float mistNoise(vec2 xz, float seed) {
+    vec2 p = xz * 0.0062 + vec2(uTime * 0.0022 + seed * 0.37, uTime * 0.0013 - seed * 0.61);
+    vec4 w = texture2D(tC, p * 0.57 - uTime * 0.0009), q = texture2D(tC, p + (w.rg - 0.5) * 0.12);
+    return clamp(0.5 + (q.r - 0.5) * 1.0 + (q.g - 0.5) * 0.35 + (w.a - 0.5) * 0.3, 0.0, 1.0);
+  }
+  float mistThick(float n, float a, float u) { return a * mix(smoothstep(0.16, 0.62, n), 1.0, step(0.9, a) * 0.9) * (1.0 - smoothstep(0.55, 1.0, u + (n - 0.5) * 0.3)); }`;
+/** mist that climbs up what stands in it. aD: 0 .. 1 from its foot up, how thick the sheet is; aQ: its seed, how far out in it */
+export function veilMaterial(uTime, renderer, airU) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...airU, uTime, tC: { value: fxTexture(renderer, 'clouds') } },
+    vertexShader: `attribute vec2 aD, aQ; varying vec2 vD, vQ; varying vec3 vW;
+      void main() { vW = position; vD = aD; vQ = aQ; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform sampler2D tC; uniform vec3 uFogC, uLit, uShade; uniform float uFogD, uTime; varying vec2 vD, vQ; varying vec3 vW;${MIST}
+      void main() {
+        float dist = length(vW - cameraPosition), n = mistNoise(vW.xz, vQ.x), h = texture2D(tC, vec2((vW.x + vW.z) * 0.05 + uTime * 0.006, vW.y * 0.04 - uTime * 0.004)).r;
+        float k = clamp(1.0 - vD.x * (1.35 - 0.7 * h), 0.0, 1.0), a = mistThick(n, vD.y, vQ.y) * k * k * (3.0 - 2.0 * k) * smoothstep(1.0, 8.0, dist) * (1.0 - smoothstep(130.0, 195.0, dist));
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(mix(uShade, uLit, smoothstep(0.3, 0.85, n)), a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogC, 1.0 - exp(-uFogD * uFogD * dist * dist));
+      }`,
+    transparent: true, depthWrite: false,
+  });
+}
 /** ribbons of cloud: uv.x -1 .. 1 across, uv.y along (m); uA: how thick */
 export function mistMaterial(uTime, renderer, fogU, alpha, seed) {
   return new THREE.ShaderMaterial({
@@ -393,13 +446,9 @@ export function mistMaterial(uTime, renderer, fogU, alpha, seed) {
     vertexShader: `varying vec3 vW; varying vec2 vR;
       void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vR = uv; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `uniform vec3 uFogC, uLit, uShade; uniform float uFogD, uTime, uA, uSeed; uniform sampler2D tC;
-      varying vec3 vW; varying vec2 vR;
+      varying vec3 vW; varying vec2 vR;${MIST}
       void main() {
-        vec2 p = vW.xz * 0.0062 + vec2(uTime * 0.0022 + uSeed * 0.37, uTime * 0.0013 - uSeed * 0.61);
-        vec4 w = texture2D(tC, p * 0.57 - uTime * 0.0009), q = texture2D(tC, p + (w.rg - 0.5) * 0.12);
-        float n = clamp(0.5 + (q.r - 0.5) * 1.0 + (q.g - 0.5) * 0.35 + (w.a - 0.5) * 0.3, 0.0, 1.0);
-        float dist = length(vW - cameraPosition), edge = 1.0 - smoothstep(0.55, 1.0, abs(vR.x) + (n - 0.5) * 0.3);
-        float a = uA * smoothstep(0.16, 0.62, n) * edge * smoothstep(1.0, 8.0, dist) * vR.y;
+        float n = mistNoise(vW.xz, uSeed), dist = length(vW - cameraPosition), a = mistThick(n, uA, abs(vR.x)) * smoothstep(1.0, 8.0, dist) * smoothstep(0.0, 0.45, vR.y - (1.0 - vR.y) * n * 0.6);
         float f = 1.0 - exp(-uFogD * uFogD * dist * dist);
         gl_FragColor = vec4(mix(uShade, uLit, smoothstep(0.3, 0.85, n)), a);
         #include <tonemapping_fragment>

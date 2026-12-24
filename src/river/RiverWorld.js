@@ -9,7 +9,7 @@ import { rod } from '../real/platforms.js';
 import { PLAN, RS, smooth } from './course.js';
 import { BRIDGE_POST } from './riverLevel.js';
 import { Terrain, vnoise } from './terrain.js';
-import { RiverWater, curtainMaterial, flowSpeed } from './water.js';
+import { RiverWater, curtainMaterial, flowSpeed, WATER_ORDER } from './water.js';
 import { riverParts, registerRiverMaterials, boulder, rockBlock, tileOf } from './props.js';
 import { modelParts } from '../real/models.js';
 import { RIVER_MODELS } from './riverModels.js';
@@ -277,7 +277,7 @@ export class RiverWorld extends RealWorld {
       g.setAttribute('aRiver', new THREE.Float32BufferAttribute(ra, 3));
       g.setIndex(idx);
       const wm = new THREE.Mesh(g, this.water.material);
-      wm.renderOrder = 1;
+      wm.renderOrder = WATER_ORDER;
       scene.add(wm);
       // the pour: a narrow sheet down from the end of the flume to the river
       const drop = pEnd.y - 0.15 - (wLow - 0.1);
@@ -287,7 +287,7 @@ export class RiverWorld extends RealWorld {
       const pour = new THREE.Mesh(pg, curtainMaterial(this.water.uTime, drop, 0.38, this.renderer));
       pour.position.set(pEnd.x + dir.x * 0.35, pEnd.y - 0.15 - drop / 2, pEnd.z + dir.z * 0.35);
       pour.rotation.y = Math.atan2(nrm.x, nrm.z) + Math.PI / 2;
-      pour.renderOrder = 2;
+      pour.renderOrder = WATER_ORDER + 1;
       scene.add(pour);
     }
     this.addFixed(fixed);

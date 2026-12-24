@@ -579,6 +579,7 @@ function buildRiver(seed) {
     }
     throw new Error('no room for a flag on the core at y=' + cur.top.toFixed(1));
   }
+  const winds = [];
   function spiral(cx, cz, coreR, coreId, toTop, zi, opts = {}) {
     ignore.add(coreId);
     const dirSign = opts.dirSign || 1;
@@ -592,6 +593,7 @@ function buildRiver(seed) {
     const angNow = () => Math.atan2(cur.z - cz, cur.x - cx);
     const fwd = (from, to) => ((((to - from) * dirSign) % TAU) + TAU) % TAU;
     let lastA = angNow(), theta = 0, plan = null;
+    winds.push({ x: cx, z: cz, r: coreR, reach: 3.2, y0: cur.top - 0.8, y1: toTop, turn: dirSign });   // (the camera stands off it)
     const hEnd = toTop - 0.95 + 0.1;
     while (cur.top < toTop - 0.95) {
       const aNow = angNow();
@@ -913,6 +915,7 @@ function buildRiver(seed) {
   const dynamic = cols.filter((c) => c.dynamic);
   const routeLen = R[R.length - 1];
   const features = {
+    winds,
     mill, bridges: bridgeList, bigTree, tree2, pillar: { x: PC.x, z: PC.z, r: PR, top: pillarTop, bottom: WP - 3, id: pillar.id },
     falls: { s: P.FALL, waterTop: WT, waterPool: WP, recess: P.RECESS, halfW: 7, hollow: 13.5, back: P.FALL + P.RECESS + 0.1 },
     spring: course.toWorld(P.SPRING, 0), springS: P.SPRING,

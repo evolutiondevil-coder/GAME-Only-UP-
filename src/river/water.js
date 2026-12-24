@@ -93,6 +93,11 @@ varying vec2 vWxz;
 }
 
 // falling water: streaks running down, foam at the foot; uv = (across, depth below the lip)
+// Water, falls and mist are wide and see-through, and leave no depth: they are
+// painted before every other see-through thing (capsules, glows, trails), which
+// they would else paint over wherever it stands before them.
+export const WATER_ORDER = -20;
+
 export function curtainMaterial(uTime, drop, half, renderer) {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const uDrop = { value: drop }, uHalf = { value: half }, tWater = { value: fxTexture(renderer, 'water') };
@@ -204,7 +209,7 @@ export class RiverWater {
     const add = (g) => {
       const m = new THREE.Mesh(g, mat);
       m.receiveShadow = true;
-      m.renderOrder = 1;
+      m.renderOrder = WATER_ORDER;
       scene.add(m);
       this.meshes.push(m);
     };
@@ -251,7 +256,7 @@ export class RiverWater {
     g.computeVertexNormals();
     const mat = curtainMaterial(this.uTime, drop, half, this.renderer);
     const curtain = new THREE.Mesh(g, mat);
-    curtain.renderOrder = 2;
+    curtain.renderOrder = WATER_ORDER + 1;
     scene.add(curtain);
     this.curtain = curtain;
 
@@ -284,7 +289,7 @@ void main(){
     foam.position.set(fc.x, WP + 0.03, fc.z);
     foam.rotation.y = Math.atan2(f.tx, f.tz);
     foam.scale.set(2 * half + 6, 1, 9);
-    foam.renderOrder = 2;
+    foam.renderOrder = WATER_ORDER + 1;
     scene.add(foam);
     this.fallFoam = fmat;
 
@@ -300,7 +305,7 @@ void main(){
     const mm = new THREE.PointsMaterial({ map: glowTexture(), color: 0xe8f2f6, size: 3.2, transparent: true, opacity: 0.28, depthWrite: false, sizeAttenuation: true });
     this.mistPts = new THREE.Points(mg, mm);
     this.mistPts.frustumCulled = false;
-    this.mistPts.renderOrder = 3;
+    this.mistPts.renderOrder = WATER_ORDER + 2;
     scene.add(this.mistPts);
     this.mistFrame = { f, nx, nz, WP };
   }
@@ -320,7 +325,7 @@ void main(){
     const m = this.ringMaterial();
     for (const cell of cells.values()) {
       const mesh = new THREE.Mesh(this.ringGeometry(cell), m);
-      mesh.renderOrder = 2;
+      mesh.renderOrder = WATER_ORDER + 1;
       scene.add(mesh);
       this.ringMeshes.push(mesh);
     }

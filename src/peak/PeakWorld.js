@@ -29,7 +29,7 @@ import { RIVER_MODELS } from '../river/riverModels.js';
 import { mulberry32 } from '../rng.js';
 import { PEAK } from './peakConfig.js';
 import { ZONES, S_END, smooth, peakZoneAt, SEA, BEACH, MEADOW, FOREST, GORGE, ROCKS, CLOUDS, SNOW } from './peakCourse.js';
-import { LandTree, landMaterial, seaMaterial, depthPicture, mistMaterial, puffs, woodsAt } from './peakLand.js';
+import { LandTree, landMaterial, seaMaterial, waterlineMaterial, veilMaterial, depthPicture, mistMaterial, puffs, woodsAt } from './peakLand.js';
 import { peakParts, registerPeakMaterials, standsFor } from './peakParts.js';
 
 const TAU = Math.PI * 2;
@@ -50,6 +50,11 @@ const KEYS = prepareKeys([
 ]);
 // how far (m) the woods are drawn plant by plant; past that the land wears their colour
 const WOODS = { low: 230, medium: 380, high: 520 };
+
+// The sea, the river, the clouds: wide things one sees through come first of
+// all that is see-through. Capsules, the glow of a flag, trails, names stand in
+// front of them; drawn before the water they would be painted over by it.
+const SEA_ORDER = -20;
 
 /** pieces of one colour each, as one geometry coloured at the corners */
 const tinted = (list) => mergeGeometries(list.map(([g, hex]) => {
@@ -89,10 +94,11 @@ export class PeakWorld extends JungleWorld {
     this.buildFalls();
     this.buildMist();
     // the steps, and what stands beside the ones that move; the towers for themselves (one sees them from afar)
-    const cols = [...level.colliders, ...standsFor(level)], parts = peakParts(), band = (c) => 'p' + Math.floor((c.s || 0) / 110);
+    const cols = [...level.colliders, ...standsFor(level)], parts = this.awash(peakParts()), band = (c) => 'p' + Math.floor((c.s || 0) / 110);
     const isTower = (c) => c.type === 'gallery' || c.type === 'winder';
     const { dyn, statics } = buildPlatforms(scene, { colliders: cols }, lib, { parts, extras: null, band, skip: isTower });
     const tw = buildPlatforms(scene, { colliders: cols }, lib, { parts, extras: null, band: (c) => 't' + Math.round((c.s || 0) / 60), skip: (c) => !isTower(c) });
+    this.buildWaterline();
     this.dyn = dyn;
     this.dives = dyn.filter((d) => d.c.kind === 'dive');
     this.cull = new DrawCull(dyn, statics);
@@ -132,12 +138,113 @@ export class PeakWorld extends JungleWorld {
     this.land = new LandTree(this.scene, this.C, near, far, { quality: this.quality, receive: this.shadows });
   }
 
+  // ------------------------------------------------------------------ foam where a thing stands in the water: without it everything seems to hover
+  /** the surface as drawn at s (the river thins out into the sea at its mouth) */
+  surfaceAt(s) { return s < Z(MEADOW) - 44 ? 0 : (s < Z(MEADOW) + 4 ? this.C.W(s) * smooth(Z(MEADOW) - 44, Z(MEADOW) - 2, s) : this.C.W(s)) - 0.02; }
+  /**
+   * the parts of a step, noting where each of them cuts the water (foam goes there)
+   * and the sheets of mist (they thicken softly up to it): { x, z, W, out: [[x, z, nx, nz], ...] }
+   */
+  awash(partsOf) {
+    this.lines = []; this.veils = [];
+    const levels = this.mistLevels();
+    return (c, lib) => {
+      const s = c.s || 0, W = this.surfaceAt(s), base = c.kind === 'mover' ? c.ay : c.baseY !== undefined ? c.baseY : c.y, wet = s < Z(CLOUDS) - 6 && this.groundAt(c.x, c.z) < W - 0.12;
+      if (wet) c.aw = W - base;       // (the parts reach down to it)
+      const ps = partsOf(c, lib), own = c.dynamic && !c.still;
+      if (wet && Math.abs(this.surfaceAt(s + 1) - this.surfaceAt(s - 1)) < 0.5) {
+        const list = this.outlines(c, ps, W, W - base, own);
+        if (!own) this.lines.push(...list); else if (list.length) (this.wakes || (this.wakes = [])).push({ c, W, list });
+      }
+      if (!own && s > Z(CLOUDS) - 60) for (const m of levels) {
+        if (s < m.s0 || s > m.s1) continue;
+        const u = this.C.project(c.x, c.z).d / m.wide(s), y = this.C.W(s) + m.y + Math.sin(s * 0.05 + u * 3) * 0.35, al = m.a * smooth(m.s0, m.s0 + 40, s) * (1 - smooth(m.s1 - 40, m.s1, s));
+        if (al > 0.05 && Math.abs(u) < 1) for (const l of this.outlines(c, ps, y, y - base, false)) this.veils.push(Object.assign(l, { al, u: Math.abs(u), seed: m.seed }));
+      }
+      return ps;
+    };
+  }
+  /** where the parts of a step cut the level W (yl: in the step's own frame) */
+  outlines(c, ps, W, yl, local) {
+    const seg = [], res = [], cs = Math.cos(c.yaw || 0), sn = Math.sin(c.yaw || 0);
+    for (const { geo } of ps) {
+      const p = geo.attributes.position, a = p.array, ix = geo.index && geo.index.array, n = ix ? ix.length : p.count;
+      seg.length = 0;
+      for (let i = 0; i < n; i += 3) {
+        const A = (ix ? ix[i] : i) * 3, B = (ix ? ix[i + 1] : i + 1) * 3, D = (ix ? ix[i + 2] : i + 2) * 3, ya = a[A + 1] - yl, yb = a[B + 1] - yl, yd = a[D + 1] - yl;
+        if ((ya > 0 && yb > 0 && yd > 0) || (ya <= 0 && yb <= 0 && yd <= 0)) continue;
+        for (const [P, Q, u, v] of [[A, B, ya, yb], [B, D, yb, yd], [D, A, yd, ya]]) if ((u > 0) !== (v > 0)) { const t = u / (u - v); seg.push(a[P] + (a[Q] - a[P]) * t, a[P + 2] + (a[Q + 2] - a[P + 2]) * t); }
+      }
+      if (seg.length < 12) continue;
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (let i = 0; i < seg.length; i += 2) { x0 = Math.min(x0, seg[i]); x1 = Math.max(x1, seg[i]); z0 = Math.min(z0, seg[i + 1]); z1 = Math.max(z1, seg[i + 1]); }
+      const big = Math.max(x1 - x0, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, K = big < 0.7 ? 8 : big < 2 ? 16 : 28;
+      if (big < 0.12) continue;
+      // its outline, seen from its middle
+      const out = [];
+      for (let k = 0; k < K; k++) {
+        const e = (k / K) * TAU, ux = Math.cos(e), uz = Math.sin(e);
+        let far = 0;
+        for (let i = 0; i < seg.length; i += 4) {
+          const ax = seg[i] - cx, az = seg[i + 1] - cz, bx = seg[i + 2] - ax - cx, bz = seg[i + 3] - az - cz, det = ux * bz - uz * bx;
+          if (Math.abs(det) < 1e-9) continue;
+          const t = (ax * bz - az * bx) / det, q = (ax * uz - az * ux) / det;
+          if (t > far && q >= -1e-4 && q <= 1.0001) far = t;
+        }
+        const x = cx + ux * far, z = cz + uz * far;
+        out.push(local ? [x, z, ux, uz] : [c.x + x * cs + z * sn, c.z - x * sn + z * cs, ux * cs + uz * sn, -ux * sn + uz * cs]);
+      }
+      res.push({ x: c.x, z: c.z, W, out, big });
+    }
+    return res;
+  }
+  buildWaterline() {
+    const mat = this.waterlineMat = waterlineMaterial(this.uTime, this.renderer, this.airU);
+    const geo = (list, y) => {
+      const pos = [], d = [], idx = [];
+      for (const l of list) {
+        const K = l.out.length, o = pos.length / 3, w = 0.34 + 0.5 * Math.min(1, l.big / 2.2);
+        for (const [x, z, nx, nz] of l.out) { pos.push(x - nx * 0.1, y === undefined ? l.W + 0.02 : y, z - nz * 0.1, x + nx * w, y === undefined ? l.W + 0.02 : y, z + nz * w); d.push(-0.1, w, w, w); }
+        for (let k = 0; k < K; k++) { const a = o + k * 2, b = o + ((k + 1) % K) * 2; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+      }
+      return { pos, d, idx };
+    };
+    const inCells = (list, f) => { const cells = new Map(); for (const l of list) { const key = Math.floor(l.x / 90) + ',' + Math.floor(l.z / 90); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(l); } for (const q of cells.values()) f(q); };
+    inCells(this.lines, (list) => { const g = geo(list); this.strip(g.pos, null, { aD: [g.d, 2] }, g.idx, mat, SEA_ORDER + 2, 210); });
+    // mist that climbs a little up what stands in it: no hard line across a pillar
+    const veil = veilMaterial(this.uTime, this.renderer, this.airU);
+    inCells(this.veils, (list) => {
+      const pos = [], d = [], q = [], idx = [];
+      for (const l of list) {
+        const K = l.out.length, o = pos.length / 3;
+        for (const [x, z, nx, nz] of l.out) { q.push(l.seed, l.u, l.seed, l.u); pos.push(x + nx * 0.16, l.W, z + nz * 0.16, x + nx * 0.05, l.W + (l.seed && l.seed < 3 ? 1.1 : 1.9), z + nz * 0.05); d.push(0, l.al, 1, l.al); }
+        for (let k = 0; k < K; k++) { const a = o + k * 2, b = o + ((k + 1) % K) * 2; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+      }
+      this.strip(pos, null, { aD: [d, 2], aQ: [q, 2] }, idx, veil, SEA_ORDER + 8, 200);
+    });
+    // (what sails, dives and turns takes its own along)
+    this.wakes = (this.wakes || []).map(({ c, W, list }) => {
+      const g = geo(list, 0), b = new THREE.BufferGeometry();
+      b.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3)); b.setAttribute('aD', new THREE.Float32BufferAttribute(g.d, 2)); b.setIndex(g.idx);
+      const m = new THREE.Mesh(b, mat); m.renderOrder = SEA_ORDER + 2; m.visible = false;
+      this.scene.add(m);
+      return { m, c, W };
+    });
+    this.lines = this.veils = null;
+  }
+  updateWakes(f) {
+    for (const { m, c, W } of this.wakes) {
+      const on = m.visible = Math.abs(c.x - f.x) < 120 && Math.abs(c.z - f.z) < 120 && (c.kind !== 'dive' || c.y + c.hy > W + 0.05);
+      if (on) { m.position.set(c.x, W + 0.02, c.z); m.rotation.y = c.yaw || 0; }
+    }
+  }
+
   // ------------------------------------------------------------------ the sea
   buildSea() {
     this.depth = depthPicture(this.C, this.low);
     const mat = seaMaterial(this.uTime, this.renderer, this.depth);
     const m = this.sea = new THREE.Mesh(radialDisc(4300, this.low ? 30 : 40, this.low ? 48 : 64), mat);
-    m.renderOrder = 60; m.frustumCulled = false;
+    m.renderOrder = SEA_ORDER; m.frustumCulled = false;
     m.receiveShadow = false;
     this.scene.add(m);
   }
@@ -175,7 +282,7 @@ export class PeakWorld extends JungleWorld {
         if (riv[a * 3 + 2] < -0.4 && riv[b * 3 + 2] < -0.4 && riv[c * 3 + 2] < -0.4 && riv[d * 3 + 2] < -0.4) continue;   // (dry land)
         idx.push(a, b, c, b, d, c);
       }
-      this.strip(pos, nor, { aFlow: [flow, 4], aRiver: [riv, 3], aFade: [fade, 1] }, idx, mat, 61, 700);
+      this.strip(pos, nor, { aFlow: [flow, 4], aRiver: [riv, 3], aFade: [fade, 1] }, idx, mat, SEA_ORDER + 1, 700);
     }
   }
   // a mesh of loose arrays, hidden past `lim` m
@@ -220,18 +327,33 @@ export class PeakWorld extends JungleWorld {
       if (top - W < 5 || rows.length < 5 || top - W < rows.length * 1.25 * 0.7) return;    // (down a wall, not over a meadow)
       const half = wide + Math.min(3.4, (top - W) * 0.07);     // (the taller, the wider)
       const pos = [], nor = [], uv = [], idx = [];
-      rows.forEach(([x, y, z, l], i) => { for (const e of [-1, -0.5, 0, 0.5, 1]) { const w = half * (0.75 + 0.5 * (1 - i / rows.length)); pos.push(x + f.tx * e * w, y + 0.16 * (1 - e * e), z + f.tz * e * w); nor.push(-f.tz * -sg * 0.5, 0.8, f.tx * -sg * 0.5); uv.push(e * half, len - l); } });
-      for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k < 4; k++) { const a = i * 5 + k, b = a + 1, c = a + 5, d = c + 1; idx.push(a, b, c, b, d, c); }
+      // (over the rock across its whole width: no stone sticks out of the water)
+      const NE = 9, rock = (x, z) => Math.max(this.groundAt(x, z), this.groundAt(x + f.tx * 0.6, z + f.tz * 0.6), this.groundAt(x - f.tx * 0.6, z - f.tz * 0.6), this.groundAt(x + f.tz * 0.6, z - f.tx * 0.6), this.groundAt(x - f.tz * 0.6, z + f.tx * 0.6));
+      rows.forEach(([x, y, z, l], i) => {
+        for (let k = 0; k < NE; k++) {
+          const e = (k / (NE - 1)) * 2 - 1, w = half * (0.75 + 0.5 * (1 - i / rows.length)), px = x + f.tx * e * w, pz = z + f.tz * e * w, up = i < 1 ? 0 : Math.max(0, rock(px, pz) + 0.22 - y);
+          pos.push(px, y + Math.min(up, 3.2) + 0.16 * (1 - e * e), pz); nor.push(-f.tz * -sg * 0.5, 0.8, f.tx * -sg * 0.5); uv.push(e * half, len - l);
+        }
+      });
+      for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k + 1 < NE; k++) { const a = i * NE + k, b = a + 1, c = a + NE, d = c + 1; idx.push(a, b, c, b, d, c); }
       const mat = curtainMaterial(this.uTime, len, half, this.renderer), ob = mat.onBeforeCompile;
       // (white water, in the shade of the gorge too)
       mat.onBeforeCompile = (sh, r) => { ob(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (0.16 + 0.34 * w);\n#include <emissivemap_fragment>'); };
       mat.customProgramCacheKey = () => 'peak-falls';
-      this.strip(pos, nor, { uv: [uv, 2] }, idx, mat, 62, soft ? 260 : 340);
+      this.strip(pos, nor, { uv: [uv, 2] }, idx, mat, SEA_ORDER + 3, soft ? 260 : 340);
       this.falls.push({ x: rows[1][0], y: W, z: rows[1][2], top, half, s });
     });
   }
 
   // ------------------------------------------------------------------ the soft white: a sea of cloud under the steps of the clouds, mist in the crevasse of the snow
+  /** the sheets of mist: between which places, how high over the river's line, how thick */
+  mistLevels() {
+    const a = Z(CLOUDS) - 60, b = Z(SNOW) + 50, c = Z(SNOW) + 20, d = S_END - 10, w = (x) => () => x, deep = (s) => 12 * (1 - 0.35 * this.C.lerp(this.C.wt, s));
+    return [
+      { s0: a, s1: b, y: 0.4, a: 0.95, seed: 1, lim: 800, wide: w(40) }, ...(this.low ? [] : [{ s0: a + 10, s1: b - 10, y: 1.7, a: 0.5, seed: 2, lim: 300, wide: w(26) }]), { s0: a, s1: b, y: -7, a: 0.95, seed: 0, lim: 1200, wide: w(58) },
+      { s0: c, s1: d, y: -6.2, a: 1, seed: 0, lim: 260, wide: deep }, { s0: c, s1: d, y: -4.4, a: 0.5, seed: 3, lim: 200, wide: deep },
+    ];
+  }
   buildMist() {
     const C = this.C, band = (s0, s1, wide, yOf, alpha, seed, lim, ends = 40) => {
       const mat = mistMaterial(this.uTime, this.renderer, this.airU, alpha, seed), SEG = 170, NC = 6;
@@ -242,16 +364,10 @@ export class PeakWorld extends JungleWorld {
           for (let i = 0; i <= NC; i++) { const u = (i / NC) * 2 - 1; pos.push(f.x - f.tz * u * w, yOf(s) + Math.sin(s * 0.05 + u * 3) * 0.35, f.z + f.tx * u * w); uv.push(u, k); }
         }
         for (let r = 0; r + 1 < rows; r++) for (let i = 0; i < NC; i++) { const p = r * (NC + 1) + i, q = p + 1, t = p + NC + 1, v = t + 1; idx.push(p, q, t, q, v, t); }
-        this.strip(pos, null, { uv: [uv, 2] }, idx, mat, 64 + seed, lim);
+        this.strip(pos, null, { uv: [uv, 2] }, idx, mat, SEA_ORDER + 4 + seed, lim);
       }
     };
-    const a = Z(CLOUDS) - 60, b = Z(SNOW) + 50;
-    band(a, b, () => 40, (s) => C.W(s) + 0.4, 0.95, 1, 800);
-    if (!this.low) band(a + 10, b - 10, () => 26, (s) => C.W(s) + 1.7, 0.5, 2, 300);
-    band(a, b, () => 58, (s) => C.W(s) - 7, 0.95, 0, 1200);
-    const deep = (s) => 12 * (1 - 0.35 * C.lerp(C.wt, s));
-    band(Z(SNOW) + 20, S_END - 10, deep, (s) => C.W(s) - 6.2, 1, 0, 260);
-    band(Z(SNOW) + 20, S_END - 10, deep, (s) => C.W(s) - 4.4, 0.5, 3, 200);
+    for (const m of this.mistLevels()) band(m.s0, m.s1, m.wide, (s) => C.W(s) + m.y, m.a, m.seed, m.lim);
   }
 
   // ------------------------------------------------------------------ the mills: the wheel that carries you, the house beside it, its flume
@@ -340,17 +456,22 @@ export class PeakWorld extends JungleWorld {
     const C = this.C, rnd = mulberry32(41), { put, free } = this.roomGrid(), mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     for (const d of this.deco) put(d.x, d.z, d.r, d.bottom, d.top);
     const GAY = ['#e8483c', '#2f8fd8', '#f4b52c', '#35b39a', '#f27a3a', '#e86a9a'], W = '#f7f3ea';
+    // the wall under a pitched roof: a prism, y0 at the eaves, y1 at the ridge
+    const gable = (w, y0, y1, len) => { const z = len / 2, g = new THREE.BufferGeometry(), a = [-w, y0, z], b = [w, y0, z], c = [0, y1, z], d = [-w, y0, -z], e = [w, y0, -z], f = [0, y1, -z]; g.setAttribute('position', new THREE.Float32BufferAttribute([a, b, c, e, d, f, b, e, f, b, f, c, d, a, c, d, c, f].flat(), 3)); g.computeVertexNormals(); return g; };
     const cabin = tinted([
       ...[0, 1, 2, 3, 4, 5].map((k) => [new THREE.BoxGeometry(0.34, 2.2, 2).translate(-0.85 + k * 0.34, 1.35, 0), k % 2 ? W : '#ffffff']),
       [new THREE.BoxGeometry(2.3, 0.24, 2.3).translate(0, 0.14, 0), '#cdb48a'],
       [place(new THREE.BoxGeometry(1.45, 0.1, 2.5), -0.6, 2.78, 0, 0, 0, 0.6), '#b8b0a0'], [place(new THREE.BoxGeometry(1.45, 0.1, 2.5), 0.6, 2.78, 0, 0, 0, -0.6), '#c8c0b0'],
-      [place(new THREE.CylinderGeometry(1.0, 1.0, 1.98, 3), 0, 2.72, 0, Math.PI / 2 * 0, Math.PI / 2, 0).scale(1, 0.62, 1).translate(0, 1.0, 0), W],
+      [gable(1.0, 2.38, 3.1, 1.98), W],
       [new THREE.BoxGeometry(0.8, 1.7, 0.08).translate(0, 1.15, 1.02), '#6a5236'], [new THREE.BoxGeometry(0.34, 0.34, 0.1).translate(0, 1.6, 1.04), '#dceef6'],
     ]);
     const gore = (n, r, y, dip, a, b) => Array.from({ length: n }, (_, k) => { const g = new THREE.ConeGeometry(r, dip, 2, 1, true, (k * TAU) / n, TAU / n).translate(0, y, 0); return [g, k % 2 ? a : b]; });
     const parasol = tinted([...gore(10, 1.5, 2.25, 0.55, W, '#ffffff'), [new THREE.CylinderGeometry(0.035, 0.035, 2.4, 6).translate(0, 1.1, 0), '#e8e0d0'], [new THREE.BoxGeometry(0.75, 0.03, 1.8).translate(1.1, 0.05, 0.1), '#ffffff'], [new THREE.BoxGeometry(0.75, 0.034, 0.35).translate(1.1, 0.05, -0.55), W]]);
-    const boat = tinted([[new THREE.SphereGeometry(1, 14, 7, 0, TAU, Math.PI / 2, Math.PI / 2).scale(0.8, 0.7, 2.2).translate(0, 0.72, 0), '#ffffff'], [new THREE.TorusGeometry(1, 0.06, 5, 18).rotateX(Math.PI / 2).scale(0.8, 1, 2.2).translate(0, 0.72, 0), W], [new THREE.BoxGeometry(1.35, 0.06, 0.3).translate(0, 0.6, 0.5), '#a87f50'], [new THREE.BoxGeometry(1.35, 0.06, 0.3).translate(0, 0.6, -0.6), '#a87f50'], [new THREE.CircleGeometry(0.75, 14).rotateX(-Math.PI / 2).scale(0.95, 1, 2.6).translate(0, 0.42, 0), '#8a6a44']]);
-    const house = tinted([[new THREE.BoxGeometry(5, 3.6, 6).translate(0, 1.4, 0), '#ffffff'], [place(new THREE.BoxGeometry(3.5, 0.24, 6.8), -1.5, 4.05, 0, 0, 0, 0.62), '#c8543a'], [place(new THREE.BoxGeometry(3.5, 0.24, 6.8), 1.5, 4.05, 0, 0, 0, -0.62), '#d8623f'], [new THREE.CylinderGeometry(2.9, 2.9, 5.96, 3, 1).rotateX(Math.PI / 2).rotateZ(0).scale(1, 0.62, 1).translate(0, 3.95, 0), '#f3ead8'],
+    // a boat pulled up on the sand: a shell with an inside of its own, benches, a pair of oars laid in it
+    const shell = (a, y, b, turn) => { const g = new THREE.SphereGeometry(1, 18, 7, 0, TAU, Math.PI / 2, Math.PI / 2).toNonIndexed(), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setXYZ(i, p.getX(i) * a, p.getY(i) * y, z * b * (z > 0 ? 1.06 : 0.94)); } if (turn) for (let i = 0; i < p.count; i += 3) { const t = [p.getX(i), p.getY(i), p.getZ(i)]; p.setXYZ(i, p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1)); p.setXYZ(i + 1, ...t); } g.computeVertexNormals(); return g.translate(0, 0.72, 0); };
+    const boat = tinted([[shell(0.82, 0.72, 2.2), '#ffffff'], [shell(0.75, 0.6, 2.1, true), '#d8c6a2'], [new THREE.TorusGeometry(1, 0.055, 5, 24).rotateX(Math.PI / 2).scale(0.79, 1.2, 2.16).translate(0, 0.73, 0.06), W], [new THREE.BoxGeometry(1.4, 0.06, 0.3).translate(0, 0.58, 0.6), '#a87f50'], [new THREE.BoxGeometry(1.4, 0.06, 0.3).translate(0, 0.58, -0.6), '#a87f50'],
+      ...[-0.3, 0.3].map((x) => [place(new THREE.BoxGeometry(0.06, 0.05, 2.5), x, 0.64, 0.1, x * 0.2), '#e8d0a8']), ...[-0.42, 0.18].map((x) => [place(new THREE.BoxGeometry(0.17, 0.03, 0.5), x, 0.65, -1.2, x * 0.2), '#e8d0a8'])]);
+    const house = tinted([[new THREE.BoxGeometry(5, 3.6, 6).translate(0, 1.4, 0), '#ffffff'], [place(new THREE.BoxGeometry(3.5, 0.24, 6.8), -1.5, 4.05, 0, 0, 0, 0.62), '#c8543a'], [place(new THREE.BoxGeometry(3.5, 0.24, 6.8), 1.5, 4.05, 0, 0, 0, -0.62), '#d8623f'], [gable(2.5, 3.18, 4.95, 5.98), '#ffffff'],
       ...[-1.4, 1.4].flatMap((x) => [[new THREE.BoxGeometry(0.9, 1.2, 0.1).translate(x, 1.7, 3.02), '#3a5a78'], [new THREE.BoxGeometry(0.9, 1.2, 0.1).translate(x, 1.7, -3.02), '#3a5a78'], [new THREE.BoxGeometry(0.1, 1.2, 0.9).translate(2.52, 1.7, x), '#3a5a78'], [new THREE.BoxGeometry(0.1, 1.2, 0.9).translate(-2.52, 1.7, x), '#3a5a78']]), [new THREE.BoxGeometry(1.0, 2, 0.12).translate(0, 0.9, 3.03), '#5a7a4a'], [new THREE.BoxGeometry(0.6, 1.5, 0.6).translate(1.4, 5.2, -1.4), '#e4d8c4']]);
     const L = { cabin: [], parasol: [], boat: [], house: [] };
     const tryAt = (list, s, d, r, y0, y1, h, o = {}) => {
@@ -371,7 +492,7 @@ export class PeakWorld extends JungleWorld {
     // white houses on the first hills
     for (let s = Z(BEACH) + 30; s < Z(FOREST) - 60; s += 17) if (rnd() < 0.55) { const beach = s < Z(MEADOW); tryAt(L.house, s, -(beach ? 48 + rnd() * 44 : (rnd() < 0.5 ? -1 : 1) * (30 + rnd() * 34)), 5.2, 3.2, 70, 7, { flat: 2.4, sink: 0.9, c: ['#ffffff', '#fbeecb', '#f7dcc8', '#dcecf2'][Math.floor(rnd() * 4)], s: 0.95 + rnd() * 0.25 }); }
     this.scatter(cabin, mat, L.cabin, 420, true); this.scatter(parasol, mat, L.parasol, 300, true); this.scatter(boat, mat, L.boat, 300, true); this.scatter(house, mat, L.house, 1000, true);
-    this.shoreN = Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v.length]));
+    this.shore = L;
     // loose rocks on the slopes, in the river, along the coast
     const rocks = [], R = mulberry32(12), tilt = this.tilt = (x, z) => Math.hypot(this.groundAt(x + 1, z) - this.groundAt(x - 1, z), this.groundAt(x, z + 1) - this.groundAt(x, z - 1)) / 2;
     for (let k = 0; k < (this.low ? 1300 : 2300); k++) {
@@ -538,7 +659,7 @@ export class PeakWorld extends JungleWorld {
     // over the sea and the coast, small and white
     for (let i = 0; i < 30; i++) { const an = rnd() * TAU, r = 700 + rnd() * 900; list.push({ x: Math.cos(an) * r, y: 210 + rnd() * 190, z: Math.sin(an) * r, s: 110 + rnd() * 130, k: Math.floor(rnd() * 4), g: rnd() * 0.99 }); }
     this.puffs = puffs(this.renderer, list); this.puffList = list; this.puffAt = V(1e9, 0, 0);
-    this.puffs.renderOrder = 70;
+    this.puffs.renderOrder = SEA_ORDER + 9;
     this.scene.add(this.puffs);
   }
 
@@ -608,7 +729,7 @@ export class PeakWorld extends JungleWorld {
       transparent: true, depthWrite: false,
     });
     const w = this.vapour = new THREE.Mesh(g, mat);
-    w.frustumCulled = false; w.renderOrder = 72;
+    w.frustumCulled = false; w.renderOrder = SEA_ORDER + 10;
     this.scene.add(w);
   }
 
@@ -705,6 +826,7 @@ export class PeakWorld extends JungleWorld {
     this.updateZips(dt);
     this.updateIdols(f);
     this.updateBoats(f);
+    this.updateWakes(f);
     this.updateWeather(dt);
     this.updateSplashes(dt);
     this.birds.material.color.setHex(s < Z(FOREST) ? 0xf2f4f6 : 0x2c2a2a);

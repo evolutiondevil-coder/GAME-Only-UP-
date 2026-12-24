@@ -737,10 +737,10 @@ function buildPeak(seed, opts) {
   // ------------------------------------------------------------ steps that wind up round a tower, and a long cable down from its top:
   // the lighthouse, the old giant of the forest, the frozen pillar
   function towerPiece(zi, H, lim) {
-    const A = lastCol(), u = aimAhead(12), ea = extentAlong(A, u.x, u.z), R = zi === FOREST ? 2.3 : 2.6, hr = 0.95, ht = 0.85, rho = R + hr + 0.05, st = snap();
+    const A = lastCol(), u = aimAhead(12), ea = extentAlong(A, u.x, u.z), R = zi === FOREST ? 3.0 : 3.2, hr = 1.0, ht = 1.2, rho = R + hr + 0.05, st = snap();
     const reach = ea + 1.5 + hr + rho, cx = A.x + u.x * reach, cz = A.z + u.z * reach, sT = sOf(cx, cz);
     if (!inside(cx, cz, rho + 0.6) || !overWater(cx, cz, rho + 1, A.y + A.hy)) return null;
-    const a0 = Math.atan2(-u.z, -u.x), sg = rnd() < 0.5 ? 1 : -1, dA = 0.86, rise = 0.82, base = A.y + A.hy + 0.35, n = Math.ceil(H / rise), top = base + rise * n, y0 = footAt(cx, cz);
+    const a0 = Math.atan2(-u.z, -u.x), sg = rnd() < 0.5 ? 1 : -1, dA = 2 * Math.asin(3.7 / (2 * rho)), rise = 0.82, base = A.y + A.hy + 0.35, n = Math.ceil(H / rise), top = base + rise * n, y0 = footAt(cx, cz);
     const body = collider({ shape: 'cyl', r: R, hy: (top - y0) / 2, x: cx, y: (top + y0) / 2, z: cz, zone: zi, type: 'gallery', tower: true });
     const parts = [];
     for (let k = 0; k < n; k++) {

@@ -320,6 +320,14 @@ const world = JUNGLE ? new JungleWorld(scene, level, renderer, { quality: worldQ
     : WORLD === 'real' ? new RealWorld(scene, level, renderer, { quality: worldQ })
       : new World(scene, level, renderer, { quality: worldQ });
 world.postFX = !!composer;
+// panes of glass and the like, joined into wide pieces: before every other
+// see-through thing (capsules, glows, trails), which they would else paint over
+scene.traverse((o) => {
+  const m = o.material, g = o.geometry;
+  if (!o.isMesh || o.isInstancedMesh || o.renderOrder || !m || !m.transparent || m.depthWrite || m.blending !== THREE.NormalBlending || !m.isMeshStandardMaterial) return;
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  if (g.boundingSphere.radius > 12) o.renderOrder = -10;
+});
 const realShadows = WORLD === 'real' && !SKY && worldQ !== 'low';   // (the sky: cloud shadows only)
 // the heroes' cloth, leather, skin and fur (heroes/paint.js); lighter on the low levels
 heroDetail(renderer);
@@ -340,8 +348,13 @@ const rig = new CameraRig(camera);
 if (RIVER) {
   rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t);
   rig.seeFeet = true;
+  rig.towers = level.features.winds;
 }
 // the house: the camera stays on the hero's side of the roof
+if (PEAK_MAP) rig.towers = level.features.towers.map((t) => {
+  const [a, b] = t.steps.map((id) => level.colliders[id]), top = level.colliders[t.steps[t.steps.length - 1]];
+  return { x: t.x, z: t.z, r: t.r, y0: a.y - 0.7, y1: top.y + top.hy + 0.6, turn: Math.sign((a.x - t.x) * (b.z - t.z) - (a.z - t.z) * (b.x - t.x)) };
+});
 if (JLIKE) { rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t); rig.seeFeet = true; }
 if (HOUSE || VOLCANO) rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t);
 const sound = new Sound();
@@ -489,7 +502,7 @@ const G = {
   cp: 0, zone: 0, runBest: 0,
   respawnT: -1, saveT: 0, hudT: 0, hintT: 0, menuT: 0,
   hasRun: false,
-  moveYaw: 0, manualT: 9, stickWas: false, heroIdx: 0,
+  moveYaw: 0, yawDebt: 0, manualT: 9, stickWas: false, heroIdx: 0,
   runId: 0, splits: [], pcp: null, cpsHit: 0, maxDrop: 0,
   fx: emptyEffects(),  // active power-ups: timers (t) and one-shot charges (n)
   pk: {},              // capsules taken: index -> run time when taken
@@ -2100,22 +2113,16 @@ function applyLook() {
 function autoCamera(dt, dYaw, c) {
   const touchCam = c.src !== 'mouse' && (isTouch || input.usedTouch);
   const stick = input.joyId !== null || input.getMove().x !== 0 || input.getMove().y !== 0;
-  if (!stick || !G.stickWas) G.moveYaw = rig.yaw; // re-sync when the stick is pressed / released
+  if (!stick || !G.stickWas) { G.moveYaw = rig.yaw; G.yawDebt = 0; } // re-sync when the stick is pressed / released
   else G.moveYaw += dYaw;                          // manual turning still steers
   G.stickWas = stick;
   if (c.dx || c.dy) G.manualT = 0; else G.manualT += dt;
   if (!touchCam || !settings.autoCam) { if (!stick) G.moveYaw = rig.yaw; return; }
   if (input.camId !== null || G.manualT < 0.5) return;
-  const sp = Math.hypot(player.vx, player.vz);
-  if (sp < 1.2) return;
-  const target = Math.atan2(-player.vx, -player.vz);
-  let d = target - rig.yaw;
-  d = Math.atan2(Math.sin(d), Math.cos(d));
-  // running towards the camera: leave it alone instead of spinning around
-  const w = 1 - Math.max(0, Math.min(1, (Math.abs(d) - 1.9) / 0.7));
-  const k = (1 - Math.exp(-dt * 2.6 * Math.min(1, sp / 5))) * w * (player.grounded ? 1 : 0.6);
-  rig.yaw += d * k;
-  rig.pitch += (0.3 - rig.pitch) * (1 - Math.exp(-dt * 1.2)) * w;
+  const y0 = rig.yaw;
+  if (rig.follow(dt, player.x, player.y, player.z, player.vx, player.vz, player.grounded, G.manualT)) G.yawDebt += rig.yaw - y0;
+  // (round a tower the stick turns along with the camera, once the feet are on a step: a jump goes on where it was aimed)
+  if (player.grounded && G.yawDebt) { const k = 1 - Math.exp(-dt * 14); G.moveYaw += G.yawDebt * k; G.yawDebt *= 1 - k; }
 }
 
 // the river's voice: a murmur by calm water, a rush by the rapids and the

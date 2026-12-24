@@ -11,7 +11,7 @@ import { buildPlatforms, DrawCull } from '../real/platforms.js';
 import { Forest, foliageMaterial } from '../real/vegetation.js';
 import { annulus, cylinder, merge, projectUV } from '../real/geometry.js';
 import { radialDisc } from '../disc.js';
-import { curtainMaterial } from '../river/water.js';
+import { curtainMaterial, WATER_ORDER } from '../river/water.js';
 import { boulder, rockBlock } from '../river/props.js';
 import { VOLCANO, coneR, craterR, domeR } from './volcanoConfig.js';
 import { volcanoParts, registerVolcanoMaterials } from './volcanoParts.js';
@@ -453,7 +453,9 @@ export class VolcanoWorld extends RealWorld {
       const g = this.strip(ch, 0.5, 2.5);
       const m = lavaMaterial(this.uTime, this.renderer, { mode: 'fall', scale: (ch.y1 - ch.y0) * 0.09, speed: 0.6, fade: 0.12, side: THREE.DoubleSide });
       m.transparent = true;
-      this.scene.add(new THREE.Mesh(g, m));
+      const o = new THREE.Mesh(g, m);
+      o.renderOrder = WATER_ORDER;
+      this.scene.add(o);
     }
   }
   // a strip down a gully, in front of its back wall (uv: x across 0..1, y down 0..1; or metres for water)
@@ -493,7 +495,7 @@ export class VolcanoWorld extends RealWorld {
       if (ch.kind !== 'water') continue;
       const g = this.strip(ch, 0.55, 3, true);
       const m = new THREE.Mesh(g, curtainMaterial(this.uTime, ch.y1 - ch.y0, ch.half, this.renderer));
-      m.renderOrder = 1;
+      m.renderOrder = WATER_ORDER;
       this.scene.add(m);
       // a pool at its foot, mist over it
       const a = this.chanA(ch, 0), R = coneR(0) + 4;
@@ -540,7 +542,7 @@ export class VolcanoWorld extends RealWorld {
       g.setIndex(idx);
       const mat = lavaMaterial(this.uTime, this.renderer, { mode: 'fall', scale: (f.y1 - f.y0) * 0.16, speed: 1.4, fade: 0.25, side: THREE.DoubleSide });
       const sheet = new THREE.Mesh(g, mat);
-      sheet.renderOrder = 2;
+      sheet.renderOrder = WATER_ORDER + 1;
       scene.add(sheet);
       // the lip of rock it pours from, out of the cliff
       const R = Math.hypot(f.x, f.z), rx = f.x / R, rz = f.z / R;

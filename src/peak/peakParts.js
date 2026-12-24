@@ -73,7 +73,19 @@ export function registerPeakMaterials(lib, uTime) {
   // water in a drop, and the pools on the summit
   reg('drop', new THREE.MeshStandardMaterial({ color: 0x3aa8e0, emissive: 0x0a4a78, roughness: 0.06, metalness: 0.1 }));
   reg('pool', new THREE.MeshStandardMaterial({ color: 0x2fb4d6, emissive: 0x06405a, roughness: 0.05, metalness: 0 }));
-  reg('crystal', new THREE.MeshStandardMaterial({ color: 0x9fdcf4, emissive: 0x1d5f88, roughness: 0.1, metalness: 0.05, flatShading: true }));
+  // clear ice: light along its edges, clouds and cracks frozen into it
+  const crystal = new THREE.MeshStandardMaterial({ color: 0x9fdcf4, emissive: 0x1d5f88, roughness: 0.1, metalness: 0.05, flatShading: true });
+  crystal.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vIce;\n' + sh.vertexShader.replace('#include <project_vertex>', 'vIce = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#include <project_vertex>');
+    sh.fragmentShader = 'varying vec3 vIce;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+  { vec3 q = vIce + 0.5 * sin(vIce.yzx * vec3(1.7, 2.3, 1.1));
+    float e = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), m = 0.5 + 0.5 * sin(q.y * 0.9 + q.x * 0.8 - q.z * 0.6), c = abs(sin(q.y * 1.3 + q.x * 2.1 + 1.4 * sin(q.z * 1.9))), v = abs(sin(q.x * 1.4 - q.y * 0.7 + q.z * 1.6));
+    outgoingLight *= 0.8 + 0.34 * m;
+    outgoingLight += vec3(0.62, 0.8, 0.88) * (smoothstep(0.07, 0.0, c) * 0.42 + smoothstep(0.05, 0.0, v) * 0.3 + e * e * 0.3); }
+#include <opaque_fragment>`);
+  };
+  crystal.customProgramCacheKey = () => 'peak-crystal';
+  reg('crystal', crystal);
   reg('lampOn', new THREE.MeshStandardMaterial({ color: 0xffe9b0, emissive: 0xffc050, emissiveIntensity: 1.5, roughness: 0.3 }));
   void uTime;
 }
@@ -99,24 +111,72 @@ export function cloudGeo(r, top, depth, seed) {
   }
   return list;
 }
-/** a boat's hull: flat at the stern, pointed at the bow; its rim a little over `top` */
-function hullGeo(hx, hz, top, depth, bow = 0.65, square = 0.34) {
-  const n = 12, m = 6, pos = [], idx = [], L = hz * 2 + bow;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n, z = -hz - 0.05 + L * t, u = Math.max(0, (t - square) / (1 - square)), w = Math.max(0.03, (hx + 0.09) * Math.sqrt(Math.max(0, 1 - u ** 2.6))), lift = 0.05 + 0.2 * u * u, d = depth * (1 - 0.55 * u * u * u);
-    for (let j = 0; j <= m; j++) {
-      const a = (j / m) * Math.PI, c = Math.cos(a), s = Math.sin(a);
-      pos.push(Math.sign(c) * Math.abs(c) ** 0.55 * w, top + lift - (d + lift) * s ** 0.62, z);
+/**
+ * a boat, whole: the sides stand outside the floor all along (hx, hz: half the
+ * floor), then the bow closes in front of it. A pale strake on top, `hex` below,
+ * a rail that is thick, a stern that is shut, and boards cut to the shape.
+ * o: depth (under the floor), bow (m past the floor), full (how blunt), rise (of
+ * the stem), n (boards), wood: [two tints], rail/hull: roughness
+ */
+function boat(P, Hue, lib, hx, hz, top, hex, o = {}) {
+  const { depth = 0.72, bow = 0.72, full = 2.3, from = 0.5, rise = 0.24, n = 5, wood = ['wood::ecd2a4', 'wood::e2c492'], strake = PALE, rough = 0.45 } = o;
+  const T = 0.065, W = hx + T + 0.03, z0 = -hz - T, zt = hz * from, L = hz + bow, m = 8, zs = [z0, -hz * 0.4, zt];
+  for (let k = 1; k <= 9; k++) zs.push(zt + (L - zt) * Math.sin((k / 9) * Math.PI / 2));
+  const wide = (z, w) => w * Math.max(0, 1 - Math.max(0, (z - zt) / (L - zt)) ** full);
+  const lift = (z) => 0.055 + rise * Math.max(0, (z - zt) / (L - zt)) ** 2, deep = (z) => depth * (1 - 0.5 * Math.max(0, (z - hz * 0.2) / (L - hz * 0.2)) ** 2.4);
+  const tri = (list, mat, tile, round) => { let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flat(), 3)); if (round) g = mergeVertices(g, 1e-4); g.computeVertexNormals(); P(projectUV(clean(g), tile), mat); };
+  const quad = (out, a, b, c, d) => out.push(a, b, c, a, c, d);
+  // a cross section: from the rail down round the keel to the other rail (j = 0 .. m), flat at the sides, round below
+  const at = (z, j) => { const a = (j / m) * Math.PI, c = Math.cos(a), sn = Math.sin(a), w = wide(z, W), u = top + lift(z); return [Math.sign(c) * Math.abs(c) ** 0.5 * w, u - (deep(z) + lift(z)) * sn ** 0.75, z]; };
+  // (the strake: the first 0.17 m under the rail, a little proud of the hull)
+  const low = [], strk = [], cap = [], inn = [];
+  for (let i = 0; i + 1 < zs.length; i++) {
+    const a = zs[i], b = zs[i + 1];
+    for (let j = 0; j < m; j++) quad(low, at(a, j), at(b, j), at(b, j + 1), at(a, j + 1));
+    for (const sx of [1, -1]) {
+      const e = (z, dx, y) => [sx * Math.max(0.001, wide(z, W) + dx * Math.min(1, wide(z, W) / 0.2)), y, z], q = (out, ...v) => (sx > 0 ? quad(out, ...v) : quad(out, v[0], v[3], v[2], v[1]));
+      const ua = top + lift(a), ub = top + lift(b);
+      q(strk, e(a, 0.025, ua), e(b, 0.025, ub), e(b, 0.02, ub - 0.16), e(a, 0.02, ua - 0.16));
+      q(strk, e(a, 0.02, ua - 0.16), e(b, 0.02, ub - 0.16), e(b, -0.02, ub - 0.19), e(a, -0.02, ua - 0.19));
+      q(cap, e(a, -T, ua), e(b, -T, ub), e(b, 0.025, ub), e(a, 0.025, ua));
+      q(inn, e(a, -T, top - 0.06), e(b, -T, top - 0.06), e(b, -T, ub), e(a, -T, ua));
     }
   }
-  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, b = a + 1, c = a + m + 1, d = c + 1; idx.push(a, b, c, b, d, c, a, c, b, b, c, d); }
-  const tr = pos.length / 3;
-  pos.push(0, top - depth * 0.3, -hz - 0.05);
-  for (let j = 0; j < m; j++) idx.push(tr, j + 1, j);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  const f = g.toNonIndexed(); f.computeVertexNormals();
-  return projectUV(clean(f), [2, 2]);
+  // the stern: shut, its own thickness on top
+  const st = [], c0 = [0, top - depth * 0.3, z0]; for (let j = 0; j < m; j++) st.push(c0, at(z0, j), at(z0, j + 1));
+  const u0 = top + lift(z0), w0 = W + 0.025;
+  st.push(c0, at(z0, m), at(z0, 0));
+  tri(low, Hue(hex, rough), [2, 2], true); tri(st, Hue(hex, rough), [2, 2]);
+  tri(strk, Hue(strake, rough), [2, 2]); tri(cap, Hue(strake, rough), [2, 2]); tri(inn, Hue(strake, rough + 0.2), [2, 2]);
+  P(place(box(w0 * 2, 0.2, T + 0.02, 0.01, [1, 1]), 0, u0 - 0.098, z0 + T / 2 - 0.01), Hue(strake, rough));
+  // the bow is covered: a low lid from rail to rail, in front of the floor
+  const lid = [], zl = zs.filter((z) => z > hz + 0.05); zl.unshift(hz + 0.03);
+  const rim = (z, sx) => [sx * Math.max(0.001, wide(z, W) - 0.01), top + lift(z) - 0.004, z];
+  for (let i = 0; i + 1 < zl.length; i++) { const a = zl[i], b = zl[i + 1], ma = [0, top + lift(a) + 0.03 * wide(a, 1), a], mb = [0, top + lift(b) + 0.03 * wide(b, 1), b]; quad(lid, rim(a, -1), rim(b, -1), mb, ma); quad(lid, ma, mb, rim(b, 1), rim(a, 1)); }
+  { const r0 = rim(zl[0], -1), r1 = rim(zl[0], 1), y = top - 0.02; quad(lid, [r0[0], y, zl[0]], r0, r1, [r1[0], y, zl[0]]); }
+  tri(lid, Hue(strake, rough), [2, 2]);
+  // the floor: boards along, cut where the bow closes in; dark under the gaps
+  const Wi = W - T + 0.004, end = (x) => Math.min(hz + 0.04, zt + (L - zt) * Math.max(0, 1 - Math.min(1, Math.abs(x) / Wi)) ** (1 / full)), bw = (Wi * 2) / n, gap = 0.008, dark = [], deck = [[], []], z1 = -hz - 0.02, tw = lib.tile('wood');
+  for (let k = 0; k < n; k++) {
+    const x0 = -Wi + bw * k + (k ? gap : 0), x1 = -Wi + bw * (k + 1) - (k < n - 1 ? gap : 0), c = 6;
+    for (let i = 0; i < c; i++) { const a = x0 + ((x1 - x0) * i) / c, b = x0 + ((x1 - x0) * (i + 1)) / c; quad(deck[k % 2], [a, top, z1], [a, top, end(a)], [b, top, end(b)], [b, top, z1]); }
+    const a = -Wi + bw * k, b = a + bw; quad(dark, [a, top - 0.014, z1], [a, top - 0.014, end(a)], [b, top - 0.014, end(b)], [b, top - 0.014, z1]);
+  }
+  // (the grain runs with the boards)
+  const along = (list, mat, q) => { const g = new THREE.BufferGeometry(), uv = []; g.setAttribute('position', new THREE.Float32BufferAttribute(list.flat(), 3)); g.computeVertexNormals(); for (const [x, , z] of list) uv.push(z / tw[0] + q * 0.37, x / tw[1] + q * 0.21); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); P(clean(g), mat); };
+  along(deck[0], wood[0], 0); along(deck[1], wood[1], 1); tri(dark, Hue('4a3826', 0.9), [2, 2]);
+  return { W, u0, bowZ: L, lift, wide };
+}
+/**
+ * a log lying along z, hewn flat on top over the whole width one stands on (hw:
+ * half of it); `deep`: how far it reaches down under the top
+ */
+function hewn(P, lib, hw, len, top, seed, bark, rings, wood, deep = hw * 1.7, turn = 0) {
+  const r = hw * 1.12, y0 = top - hw * 0.577, k = Math.max(1, (deep - hw * 0.577) / r), { side, caps } = logGeo(r, len, seed, 'bark', lib);
+  const cut = (g) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { let y = p.getY(i); y = y < 0 ? y * k : y; p.setY(i, Math.min(top, y0 + y)); } g.computeVertexNormals(); return turn ? g.rotateY(turn) : g; };
+  P(cut(side), bark);
+  for (const c of caps) P(cut(c), rings);
+  P(place(box(len - 0.02, 0.03, hw * 1.86, 0, lib.tile('wood')), 0, top + 0.002, 0, turn + Math.PI / 2), wood);
 }
 /** a flat thing with a rounded outline (boards): half sizes a, b, `pw` how square */
 function boardGeo(a, b, top, thick, pw = 2.4, inset = 0) {
@@ -179,10 +239,27 @@ export function peakParts() {
       }
     };
     const four = (x, z) => [[-x, -z], [x, -z], [x, z], [-x, z]];
+    // the water, in the step's own frame; and what carries a floor that rides high over it: tubes or barrels that lie in it, posts between
+    const aw = c.aw !== undefined ? c.aw : -c.hy - 0.35;
+    const floats = (hx, hz, y1, skin, o = {}) => {
+      const { r = 0.3, n = 2, post = 'wood::a08a68' } = o;
+      if (y1 - aw < 0.04) return;
+      const y = Math.min(y1 - r * 0.9, aw + 0.06), xs = Array.from({ length: n }, (_, k) => (n > 1 ? -1 + (2 * k) / (n - 1) : 0) * (hx - r * 0.9));
+      for (const x of xs) { P(place(cylinder(r, hz * 2 - 0.12, 0.06, [1, 1], 12), x, y, 0, 0, Math.PI / 2), skin(x)); for (const z of [-0.55, 0.55]) P(new THREE.TorusGeometry(r + 0.008, 0.02, 4, 14).translate(x, y, z * hz), 'iron'); }
+      const h1 = y1 - (y + r * 0.8);
+      if (h1 < 0.12) return;
+      for (const z of [-0.72, 0.72]) B(hx * 2 - 0.1, 0.1, 0.12, 0, y1 - 0.05, z * hz, post);
+      for (const x of [xs[0], xs[n - 1]]) {
+        for (const z of [-0.72, 0, 0.72]) B(0.11, h1, 0.11, x, y1 - h1 / 2, z * hz, post);
+        if (h1 > 0.5) for (const q of [-1, 1]) R(x, y1 - 0.08, 0, x, y + r * 0.9, q * 0.7 * hz, 0.035, post, 4);
+      }
+    };
     // a floor of boards laid across
     const boards = (hx, hz, thick, mat, n = Math.max(3, Math.round((hz * 2) / 0.3))) => {
       const w = (hz * 2) / n;
-      for (let k = 0; k < n; k++) B(hx * 2 - 0.03 * h(k + 5), thick, w - 0.025, 0, top - thick / 2, -hz + w * (k + 0.5), mat);
+      for (let k = 0; k < n; k++) B(hx * 2 - 0.03 * h(k + 5), thick, w - 0.02, 0, top - thick / 2, -hz + w * (k + 0.5), mat);
+      // (dark under the gaps: nothing shines through a floor)
+      B(hx * 2 - 0.08, 0.02, hz * 2 - 0.06, 0, top - Math.max(0.03, thick * 0.6), 0, Hue('4a3826', 0.9));
     };
     const dockOf = (mat, leg = 'bark::8c7a66') => {
       boards(c.hx, c.hz, 0.09, mat);
@@ -224,11 +301,15 @@ export function peakParts() {
         break;
       }
       case 'rowboat': {
-        const hex = HULL[c.tint % 8];
-        P(hullGeo(c.hx, c.hz, top - 0.03, 0.72), Hue(hex, 0.45));
-        P(hullGeo(c.hx + 0.035, c.hz + 0.03, top + 0.03, 0.17), Hue(PALE, 0.5));
-        for (let k = 0; k < 5; k++) B(0.31 * (c.hx / 0.84), 0.05, c.hz * 2 + 0.02, (k - 2) * 0.335 * (c.hx / 0.84), top - 0.025, 0, k % 2 ? 'wood::d8b98c' : 'wood::cfae80');
-        for (const sx of [-1, 1]) R(sx * (c.hx + 0.1), top + 0.05, -0.5, sx * (c.hx + 0.55), top - 0.32, 1.1, 0.03, 'wood::e8d0a8');
+        const q = boat(P, Hue, lib, c.hx, c.hz, top, HULL[c.tint % 8], { depth: Math.max(0.72, top - aw + 0.3) });
+        // its oars lie in, along the rails; an iron ring and a rope at the bow
+        for (const sx of [-1, 1]) {
+          const x = sx * (q.W - 0.02), y = q.u0 + 0.03;
+          R(x, y, -c.hz * 0.72, x, y + 0.01, c.hz * 0.62, 0.028, 'wood::e8d0a8'); P(place(box(0.03, 0.15, 0.5, 0.012, [1, 1]), x + sx * 0.01, y - 0.01, -c.hz * 0.72 - 0.2), 'wood::e8d0a8');
+          Y(0.035, 0.1, x, y - 0.01, 0.1, 'iron', 6);
+        }
+        P(new THREE.TorusGeometry(0.07, 0.018, 5, 10).translate(0, top + q.lift(q.bowZ) - 0.12, q.bowZ + 0.05), 'iron');
+        P(place(new THREE.TorusGeometry(0.13, 0.035, 5, 14).rotateX(Math.PI / 2 - 0.12), 0, top + q.lift(c.hz + 0.22) + 0.05, c.hz + 0.22), 'rope');
         break;
       }
       case 'buoy': {
@@ -241,18 +322,19 @@ export function peakParts() {
       }
       case 'pontoon': {
         boards(c.hx, c.hz, 0.07, 'wood::d9cbb0');
-        for (const x of [-1, 0, 1]) P(place(cylinder(0.27, c.hz * 2 - 0.2, 0.04, [1, 1], 12), x * (c.hx - 0.34), top - 0.36, 0, 0, Math.PI / 2), Hue(x ? '2f7fc0' : col, 0.4));
+        floats(c.hx - 0.02, c.hz, top - 0.1, (x) => Hue(Math.abs(x) > 0.1 ? '2f7fc0' : col, 0.4), { n: 3, r: 0.29 });
         for (const z of [-1, 1]) B(c.hx * 2, 0.09, 0.12, 0, top - 0.115, z * (c.hz - 0.25), 'wood::a08a68');
         for (const [x, z] of four(c.hx - 0.08, c.hz - 0.08)) Y(0.07, 0.1, x, top - 0.05, z, 'iron', 8);
         break;
       }
-      case 'raft': asRiver('raft'); break;
+      case 'raft': asRiver('raft'); floats(c.hx, c.hz, top - (c.hx / 5) * 1.8, () => Hue(['e07a2c', '2f7fc0', '35b39a', 'c8402f'][c.tint % 4], 0.45)); break;
       case 'sup': case 'surf': {
         const two = c.type === 'surf';
         P(boardGeo(c.hx + 0.03, c.hz + 0.12, top - 0.004, H, 2.8), Hue(PALE, 0.35));
         P(boardGeo(c.hx - 0.14, c.hz - 0.25, top, 0.02, 2.8), Hue(col, 0.4));
         B(0.05, 0.012, c.hz * 1.9, 0, top + 0.004, 0, Hue(col2, 0.4));
         B(0.05, 0.3, 0.26, 0, -c.hy - 0.13, -c.hz + 0.3, Hue('24303a', 0.5));
+        if (!two) floats(c.hx, c.hz * 0.8, -c.hy + 0.02, () => Hue(col2, 0.4), { r: 0.2, post: Hue(PALE, 0.5) });
         if (two) for (const z of [-0.62, 0.62]) {
           for (const sx of [-1, 1]) R(sx * 0.2, -c.hy - 0.02, z * c.hz, sx * 0.62, bottom, z * c.hz, 0.06, 'wood::a8865c');
           B(0.75, 0.09, 0.12, 0, -c.hy - 0.05, z * c.hz, 'wood::a8865c');
@@ -261,9 +343,8 @@ export function peakParts() {
       }
       case 'box': {
         // a small barge
-        P(hullGeo(c.hx, c.hz, top - 0.06, 0.95, 0.35, 0.6), Hue(HULL[(c.tint + 2) % 8], 0.5));
-        boards(c.hx - 0.02, c.hz, 0.07, 'wood::c4ab86');
-        for (const sx of [-1, 1]) for (const z of [-0.6, 0.1, 0.75]) P(place(new THREE.TorusGeometry(0.27, 0.11, 6, 12), sx * (c.hx + 0.16), top - 0.4, z * c.hz, Math.PI / 2), Hue('22262a', 0.92));
+        boat(P, Hue, lib, c.hx, c.hz, top, HULL[(c.tint + 2) % 8], { depth: Math.max(1.0, top - aw + 0.36), bow: 0.45, full: 4, from: 0.6, rise: 0.12, n: 8, wood: ['wood::c4ab86', 'wood::b89c76'], strake: 'e9dcc0', rough: 0.55 });
+        for (const sx of [-1, 1]) for (const z of [-0.6, 0.1, 0.75]) P(place(new THREE.TorusGeometry(0.27, 0.11, 6, 12), sx * (c.hx + 0.2), top - 0.36, z * c.hz, Math.PI / 2), Hue('22262a', 0.92));
         break;
       }
       case 'pile': {
@@ -282,7 +363,7 @@ export function peakParts() {
       case 'dock': dockOf('wood::cbb896'); if (h(4) < 0.5) for (const sx of [-1, 1]) Y(0.09, 0.02, sx * (c.hx - 0.2), top + 0.01, c.hz - 0.22, 'iron', 8); break;
       case 'ring': {
         const q = 0.32;
-        for (let k = 0; k < 8; k++) P(new THREE.TorusGeometry(c.r - q * 0.55, q, 9, 5, TAU / 8).rotateZ((k * TAU) / 8).rotateX(Math.PI / 2).translate(0, top - q + 0.04, 0), Hue(k % 2 ? PALE : col, 0.35));
+        for (let y = top - q + 0.04, i = 0; i === 0 || y + q * 0.9 > aw; y -= q * 1.62, i++) for (let k = 0; k < 8; k++) P(new THREE.TorusGeometry(c.r - q * 0.55 + (i % 2 ? 0.04 : 0), q, 9, 5, TAU / 8).rotateZ(((k + i * 0.5) * TAU) / 8).rotateX(Math.PI / 2).translate(0, y, 0), Hue(k % 2 ? PALE : i % 2 ? col2 : col, 0.35));
         Y(c.r - q * 0.8, 0.03, 0, top - 0.05, 0, Hue('2f98d0', 0.5), 20);
         P(new THREE.RingGeometry(c.r * 0.25, c.r * 0.36, 20).rotateX(-Math.PI / 2).translate(0, top - 0.03, 0), Hue('ffd23c', 0.5));
         break;
@@ -363,9 +444,7 @@ export function peakParts() {
         break;
       }
       case 'drift': {
-        const { side, caps } = logGeo(c.hx * 0.98, c.hz * 2 + 0.4, seed, 'bark', lib);
-        P(place(side, 0, top - c.hx * 0.98, 0), 'bark::e0d6c6');
-        for (const cp of caps) P(place(cp, 0, top - c.hx * 0.98, 0), 'rings::efe6d6');
+        hewn(P, lib, c.hx, c.hz * 2 + 0.3, top, seed, 'bark::e0d6c6', 'rings::efe6d6', 'wood::e8dcc4');
         for (let k = 0; k < 3; k++) { const sd = k % 2 ? 1 : -1, z = (h(k) - 0.5) * c.hz * 1.6; R(sd * c.hx * 0.7, top - c.hx, z, sd * (c.hx + 0.5 + 0.3 * h(k + 4)), top - c.hx * 0.6 + 0.2, z + 0.4, 0.07, 'bark::e0d6c6'); }
         if (top - c.hx * 1.96 - bottom > 0.3) for (const z of [-0.6, 0.6]) P(place(boulder(0.62, 0, bottom - (top - c.hx * 1.7), seed + z, { rough: 0.14, foot: 0.3 }), 0, top - c.hx * 1.7, z * c.hz), 'rock::b8ab92');
         break;
@@ -398,12 +477,12 @@ export function peakParts() {
       }
       case 'matt': {
         const n = 5, w = (c.hx * 2) / n;
-        for (let k = 0; k < n; k++) P(place(cylinder(w * 0.53, c.hz * 2, w * 0.3, [1, 1], 10), -c.hx + w * (k + 0.5), top - w * 0.5, 0, 0, Math.PI / 2), Hue(k % 2 ? PALE : col, 0.4));
+        for (let y = top - w * 0.5, i = 0; i === 0 || y + w * 0.4 > aw; y -= w * 0.84, i++) for (let k = 0; k < n; k++) P(place(cylinder(w * 0.53, c.hz * 2, w * 0.3, [1, 1], 10), -c.hx + w * (k + 0.5), y, 0, 0, Math.PI / 2), Hue(k % 2 ? PALE : i % 2 ? col2 : col, 0.4));
         P(place(cylinder(0.17, c.hx * 2, 0.08, [1, 1], 10).rotateZ(Math.PI / 2), 0, top - 0.05, c.hz - 0.12), Hue(col2, 0.4));
         break;
       }
       case 'pedalo': {
-        for (const sx of [-1, 1]) P(place(hullGeo(0.24, c.hz, 0, 0.55, 0.4, 0.45), sx * (c.hx - 0.24), top - 0.16, 0), Hue(col, 0.35));
+        for (const sx of [-1, 1]) { const d = Math.max(0.52, top - 0.1 - aw + 0.22); P(place(box(0.5, d, c.hz * 2 + 0.24, 0.2, [1, 1]), sx * (c.hx - 0.24), top - 0.1 - d / 2, 0.06), Hue(col, 0.35)); }
         P(place(box(c.hx * 2, 0.16, c.hz * 2 - 0.1, 0.05, [1, 1]), 0, top - 0.08, 0), Hue(PALE, 0.4));
         for (const sx of [-0.45, 0.45]) P(place(box(0.5, 0.03, 0.9, 0.012, [1, 1]), sx * c.hx, top + 0.005, -0.1), Hue(col2, 0.5));
         break;
@@ -431,13 +510,26 @@ export function peakParts() {
       case 'hay': {
         P(place(cylinder(c.r, H + 0.35, 0.1, [1.6, 1.2], 20, h(1), h(2)), 0, top - (H + 0.35) / 2, 0), 'straw');
         for (const y of [0.25, 0.62]) P(new THREE.TorusGeometry(c.r + 0.005, 0.022, 4, 22).rotateX(Math.PI / 2).translate(0, top - y, 0), Hue('5a86b8', 0.8));
-        for (let k = 0; k < 4; k++) P(place(cylinder(0.17, c.r * 2.3, 0.02, lib.tile('bark'), 8), (k - 1.5) * c.r * 0.52, top - H - 0.44, 0, 0, Math.PI / 2), 'bark::b09a80');
+        // (as many bales on one another as the raft under them lies low)
+        let y = top - H - 0.35;
+        for (let i = 1; y - 0.3 > aw; i++) { const hh = Math.min(0.85, y - aw - 0.12); P(place(cylinder(c.r * (i % 2 ? 0.93 : 1), hh, 0.1, [1.6, 1.2], 20, h(i), h(i + 2)), 0.05 * (i % 2 ? 1 : -1), y - hh / 2, 0), 'straw'); P(new THREE.TorusGeometry(c.r * (i % 2 ? 0.93 : 1) + 0.005, 0.022, 4, 22).rotateX(Math.PI / 2).translate(0.05 * (i % 2 ? 1 : -1), y - hh / 2, 0), Hue('5a86b8', 0.8)); y -= hh; }
+        for (let k = 0; k < 5; k++) P(place(cylinder(0.2, c.r * 2.4, 0.02, lib.tile('bark'), 9), (k - 2) * c.r * 0.46, y - 0.17, 0, 0, Math.PI / 2), 'bark::b09a80');
         break;
       }
       case 'jetty': dockOf('wood::b9a07a'); break;
       case 'willow': case 'stump': asRiver('stump'); if (h(6) < 0.6) { const a = h(8) * TAU; for (let k = 0; k < 3; k++) { const q = a + k * 0.5, y = top - 0.35 - 0.25 * h(k + 3); P(place(new THREE.CylinderGeometry(0.17 + 0.07 * h(k), 0.1, 0.07, 10), Math.cos(q) * (c.r + 0.05), y, Math.sin(q) * (c.r + 0.05)), Hue('e0a45c', 0.7)); } } break;
-      case 'lily': asRiver('lily'); break;
-      case 'flolog': asRiver('log'); break;
+      case 'lily': {
+        asRiver('lily');
+        const leaf = Hue('4f8a3c', 0.6), stem = Hue('6a9a4a', 0.7);
+        P(projectUV(clean(new THREE.CylinderGeometry(c.r * 0.96, c.r * 0.55, 0.14, 26, 1, true)), [1, 1]).translate(0, top - 0.075, 0), leaf);
+        if (top - aw > 0.2) {
+          Y(0.16, top - aw + 0.5, 0, (top - 0.1 + aw - 0.4) / 2, 0, stem, 9, 0.24);
+          for (let k = 0; k < 6; k++) { const a = (k * TAU) / 6 + h(4); R(Math.cos(a) * 0.12, (top + aw) / 2 - 0.05, Math.sin(a) * 0.12, Math.cos(a) * c.r * 0.7, top - 0.12, Math.sin(a) * c.r * 0.7, 0.045, stem, 5); }
+          for (let k = 0; k < 3; k++) { const a = h(k + 5) * 1.2 + k * 2.1, q = 0.5 + 0.25 * h(k + 8); P(place(projectUV(clean(new THREE.CylinderGeometry(q, q * 0.92, 0.05, 16)), [1, 1]), Math.cos(a) * (c.r * 0.9), aw + 0.03, Math.sin(a) * (c.r * 0.9)), Hue(k % 2 ? '5c9a44' : '47803a', 0.6)); }
+        }
+        break;
+      }
+      case 'flolog': hewn(P, lib, c.hx, c.hz * 2 + 0.2, top, seed, 'bark::b8a488', 'rings', 'wood::c8a272', Math.max(0.7, top - aw + 0.28)); c.roll = 0.035; break;
       case 'wagon': {
         boards(c.hx, c.hz, 0.08, 'wood::a87f50');
         for (const sx of [-1, 1]) B(0.08, 0.2, c.hz * 2 + 0.05, sx * (c.hx + 0.0), top - 0.12, 0, Hue('2f7a52', 0.7));
@@ -456,17 +548,15 @@ export function peakParts() {
         const n = 4, w = (c.hx * 2) / n;
         for (let k = 0; k < n; k++) B(w - 0.03, H, c.hz * 2 + (h(k) - 0.5) * 0.3, -c.hx + w * (k + 0.5), 0, (h(k + 4) - 0.5) * 0.15, k % 2 ? 'wood::e2c08c' : 'wood::d6b27c');
         for (const z of [-0.6, 0.6]) B(c.hx * 2 + 0.06, 0.03, 0.08, 0, top + 0.005, z * c.hz, 'iron');
-        for (const x of [-0.6, 0.6]) P(place(cylinder(0.2, c.hz * 2.1, 0.02, lib.tile('bark'), 9), x * c.hx, -c.hy - 0.16, 0, 0, Math.PI / 2), 'bark::b09a80');
+        for (let y = -c.hy - 0.17, i = 0; i === 0 || y + 0.16 > aw; y -= 0.36, i++) for (const q of [-0.62, 0.62]) P(place(cylinder(0.2, (i % 2 ? c.hx : c.hz) * 2.1, 0.02, lib.tile('bark'), 9), i % 2 ? 0 : q * c.hx, y, i % 2 ? q * c.hz : 0, i % 2 ? Math.PI / 2 : 0, Math.PI / 2), 'bark::b09a80');
         break;
       }
       case 'wheel': asRiver('wheel'); break;
       // ============================================================ the forest
       case 'log': case 'bough': {
-        const r = c.hx * 0.98, y = top - r, z1 = c.hz + 0.35, bough = c.type === 'bough';
-        const { side, caps } = logGeo(r, c.hz * 2 + 0.5, seed, 'bark', lib);
-        P(place(side, 0, y, 0), bough ? 'bark::8a7a5e' : 'bark');
-        for (const cp of caps) P(place(cp, 0, y, 0), 'rings');
-        P(boulder(0.55, 0.02, -0.4, seed, { rough: 0.3, bulge: 0 }).scale(r * 1.3, 0.5, c.hz * 0.9).translate(0, top - 0.0, h(3) - 0.5), 'moss');
+        const r = c.hx * 0.98, y = top - r, bough = c.type === 'bough';
+        hewn(P, lib, c.hx, c.hz * 2 + 0.2, top, seed, bough ? 'bark::8a7a5e' : 'bark', 'rings', bough ? 'wood::b08c5c' : 'wood::bc9560');
+        for (const k of [0, 1]) P(place(boulder(0.42, 0, -0.4, seed + k, { rough: 0.3, bulge: 0, seg: 10 }).scale(0.62, 0.8, 1.7), (k ? 1 : -1) * c.hx * 1.0, top - 0.06, (h(3 + k) - 0.5) * c.hz * 1.2), 'moss');
         // it lies across two forked trees
         const at = bough ? [0.55] : [-0.62, 0.62];
         for (const z of at) {
@@ -475,7 +565,6 @@ export function peakParts() {
           for (const sx of [-1, 1]) R(0, y - r - 0.7, tz, sx * (r + 0.24), y + 0.12, tz, tr * 0.5, 'bark', 6);
         }
         if (bough) for (let k = 0; k < 3; k++) { const sd = k % 2 ? 1 : -1, z = -c.hz * 0.8 + k * c.hz * 0.5; R(sd * r * 0.7, y, z, sd * (r + 0.7), y + 0.1 + 0.3 * h(k), z - 0.5, 0.06, 'bark', 5); P(place(new THREE.IcosahedronGeometry(0.36, 1).scale(1, 0.6, 1), sd * (r + 0.8), y + 0.2 + 0.3 * h(k), z - 0.55, h(k) * 6), 'moss'); }
-        void z1;
         break;
       }
       case 'shroom': case 'shroomb': {
@@ -538,7 +627,12 @@ export function peakParts() {
       }
       case 'jam': {
         for (let k = 0; k < 4; k++) { const lr = c.hx / 4, x = -c.hx + lr * (2 * k + 1), { side, caps } = logGeo(lr * 1.03, c.hz * 2 + 0.5 * h(k), seed + k, 'bark', lib); P(place(side, x, top - lr * 1.02, (h(k + 3) - 0.5) * 0.3), 'bark::a8947c'); for (const cp of caps) P(place(cp, x, top - lr * 1.02, (h(k + 3) - 0.5) * 0.3), 'rings'); }
-        for (let k = 0; k < 2; k++) { const { side } = logGeo(0.24, c.hx * 2.7, seed + 9 + k, 'bark', lib); P(place(side, 0, top - c.hx * 0.62, (k - 0.5) * c.hz * 1.2, Math.PI / 2 + (h(k) - 0.5) * 0.5), 'bark::8a7862'); }
+        // (they pile up on one another, crosswise, from the water up)
+        const lr = c.hx / 4;
+        for (let y = top - lr * 2.05 - 0.22, i = 0; i === 0 || y + 0.25 > aw; y -= 0.46, i++) for (let k = 0; k < (i % 2 ? 3 : 2); k++) {
+          const across = i % 2 === 0, len = (across ? c.hx : c.hz) * 2.5 + 0.5 * h(k + i * 3), { side, caps } = logGeo(0.25, len, seed + 9 + k + i * 5, 'bark', lib), yaw = (across ? Math.PI / 2 : 0) + (h(k + i * 4) - 0.5) * 0.4, q = across ? (k - 0.5) * c.hz * 1.2 : (k - 1) * c.hx * 0.7;
+          for (const g of [side, ...caps]) P(place(g, across ? 0 : q, y, across ? q : 0, yaw), g === side ? (k % 2 ? 'bark::8a7862' : 'bark::9a866c') : 'rings');
+        }
         break;
       }
       case 'whirl': {
@@ -599,7 +693,7 @@ export function peakParts() {
       }
       case 'trough': {
         P(place(box(c.hx * 2, 0.16, c.hz * 2, 0.03, lib.tile('wood')), 0, top - 0.08, 0), 'wood::b48a5a');
-        P(place(cylinder(c.hx * 0.92, c.hz * 1.9, 0.05, lib.tile('bark'), 12), 0, top - 0.36, 0, 0, Math.PI / 2), 'bark::a08a6c');
+        P(place(cylinder(c.hx * 0.92, c.hz * 1.9, 0.05, lib.tile('bark'), 12), 0, top - 0.1 - c.hx * 0.92, 0, 0, Math.PI / 2), 'bark::a08a6c');
         for (const z of [-0.62, 0.62]) P(place(rockBlock(c.hx * 1.9, top - 0.7 - bottom, 0.5, seed + z, 0.1), 0, (top - 0.6 + bottom) / 2, z * c.hz), 'stone::bdb5a8');
         break;
       }
@@ -722,7 +816,7 @@ export function peakParts() {
       }
       case 'gallery': case 'winder': towerParts(c, lib, { P, B, Y, R, Hue, h, top, bottom, seed, H }); break;
       case 'bridge': asRiver('bridge'); break;
-      case 'ferry': ferryParts(c, lib, { P, B, Y, R, Hue, h, top, seed, boards, asRiver, col, col2 }); break;
+      case 'ferry': ferryParts(c, lib, { P, B, Y, R, Hue, h, top, seed, boards, asRiver, col, col2, aw, floats }); break;
       case 'throw': throwParts(c, lib, { P, B, Y, R, Hue, h, top, bottom, seed, zone }); break;
       case 'goal': {
         // the spring: a pool in a ring of stones, on the very top
@@ -741,11 +835,10 @@ export function peakParts() {
         break;
       }
       case 'hdrift': case 'hlog': case 'hroot': {
-        const r = c.hz, pale = c.type === 'hdrift', y = top - r, { side, caps } = logGeo(r, c.hx * 2, seed, 'bark', lib);
-        P(place(side, 0, y, 0, Math.PI / 2), pale ? 'bark::e0d6c6' : 'bark');
-        for (const cp of caps) P(place(cp, 0, y, 0, Math.PI / 2), pale ? 'rings::efe6d6' : 'rings');
+        const r = c.hz, pale = c.type === 'hdrift', y = top - r;
+        hewn(P, lib, c.hz, c.hx * 2, top, seed, pale ? 'bark::e0d6c6' : 'bark', pale ? 'rings::efe6d6' : 'rings', pale ? 'wood::e8dcc4' : 'wood::bc9560', r * 1.9, Math.PI / 2);
         for (let k = 0; k < 4; k++) { const x = (h(k) - 0.5) * c.hx * 1.8, s = k % 2 ? 1 : -1; R(x, y, s * r * 0.7, x + 0.3, y + 0.05 + 0.2 * h(k + 3), s * (r + 0.4), 0.06, pale ? 'bark::e0d6c6' : 'bark'); }
-        if (!pale) for (let k = 0; k < 3; k++) P(place(boulder(0.5, 0.02, -0.25, seed + k, { rough: 0.3, bulge: 0, seg: 10 }).scale(1.3, 1, r * 1.5), (h(k + 8) - 0.5) * c.hx * 1.6, top, 0), 'moss');
+        if (!pale) for (let k = 0; k < 3; k++) P(place(boulder(0.5, 0.02, -0.25, seed + k, { rough: 0.3, bulge: 0, seg: 10 }).scale(1.3, 1, r * 1.5), (h(k + 8) - 0.5) * c.hx * 1.6, top - 0.05, (k % 2 ? 1 : -1) * r * 0.95), 'moss');
         if (top - 2 * r - bottom > 0.1) for (const s of [-0.6, 0.6]) P(place(boulder(0.4, 0, -0.8, seed + s, { rough: 0.2, seg: 10 }), s * c.hx, top - 2 * r + 0.12, 0), 'rock::a49c90');
         break;
       }
@@ -759,11 +852,11 @@ export function peakParts() {
       case 'hhay': { const n = Math.max(2, Math.round((c.hx * 2) / 1.3)), w = (c.hx * 2) / n; for (let k = 0; k < n; k++) { P(place(box(w - 0.05, 1.05, c.hz * 2, 0.06, [1.3, 1]), -c.hx + w * (k + 0.5), top - 0.525, 0), 'straw'); for (const q of [-0.25, 0.25]) B(0.03, 1.06, c.hz * 2 + 0.02, -c.hx + w * (k + 0.5 + q), top - 0.52, 0, Hue('b84a3a', 0.8)); } break; }
       case 'hrock': case 'hwall': {
         if (c.type === 'hrock') P(place(rockBlock(c.hx * 2, H, c.hz * 2, seed, 0.12), 0, 0, 0), 'rock::a89c90');
-        else { const rows = 3, hh = 1.1 / rows; for (let j = 0; j < rows; j++) { const n = Math.round(c.hx * 1.9), w = (c.hx * 2) / n; for (let k = 0; k < n; k++) P(place(rockBlock(w - 0.03 + 0.05 * h(k + j), hh * 0.98, c.hz * 2 - 0.06 * h(k * 3 + j), seed + k + j * 9, 0.03), -c.hx + w * (k + 0.5) + (j % 2 ? 0.12 : -0.1) * (k && k < n - 1 ? 1 : 0), top - hh * (j + 0.5), 0), (k + j) % 3 ? 'stone::c8c0b2' : 'stone::a8a094'); } }
+        else { const hh = 1.1 / 3, rows = Math.max(3, Math.ceil((H + 0.25) / hh)); for (let j = 0; j < rows; j++) { const n = Math.round(c.hx * 1.9), w = (c.hx * 2) / n; for (let k = 0; k < n; k++) P(place(rockBlock(w - 0.03 + 0.05 * h(k + j), hh * 0.98, c.hz * 2 - 0.06 * h(k * 3 + j), seed + k + j * 9, 0.03), -c.hx + w * (k + 0.5) + (j % 2 ? 0.12 : -0.1) * (k && k < n - 1 ? 1 : 0), top - hh * (j + 0.5), 0), (k + j) % 3 ? 'stone::c8c0b2' : 'stone::a8a094'); } }
         break;
       }
       case 'hsnow': P(place(rockBlock(c.hx * 2, H, c.hz * 2, seed, 0.09), 0, 0, 0), 'snow'); break;
-      case 'hice': { const n = Math.max(3, Math.round(c.hx / 0.55)), w = (c.hx * 2) / n; for (let k = 0; k < n; k++) P(place(box(w - 0.03, 1.1, c.hz * 2, 0.05, lib.tile('ice')), -c.hx + w * (k + 0.5), top - 0.55, 0), k % 2 ? 'ice' : 'ice::c4e2f4'); break; }
+      case 'hice': { const n = Math.max(3, Math.round(c.hx / 0.55)), w = (c.hx * 2) / n; for (let k = 0; k < n; k++) P(place(box(w - 0.03, H + 0.3, c.hz * 2, 0.05, lib.tile('ice')), -c.hx + w * (k + 0.5), -0.15, 0), k % 2 ? 'ice' : 'ice::c4e2f4'); break; }
       default:
         if (c.shape === 'cyl') rock('rock::a49c90'); else P(place(box(c.hx * 2, H, c.hz * 2, 0.04, lib.tile('wood')), 0, 0, 0), 'wood');
     }
@@ -776,17 +869,19 @@ function towerParts(c, lib, { P, B, Y, R, Hue, h, top, bottom, seed, H }) {
   const zone = c.zone;
   if (c.type === 'winder') {
     if (zone === SEA || zone === BEACH) {
-      P(place(box(c.hx * 2, 0.18, c.hz * 2, 0.02, lib.tile('concrete')), 0, top - 0.09, 0), 'concrete::e6e0d4');
+      // (local -x is the wall: the slab goes into it, on two arms)
+      P(place(box(c.hx * 2 + 0.4, 0.18, c.hz * 2, 0.02, lib.tile('concrete')), -0.2, top - 0.09, 0), 'concrete::e6e0d4');
       B(c.hx * 2 + 0.02, 0.08, 0.06, 0, top - 0.06, c.hz, Hue('d8402f', 0.6));
-      B(0.16, 0.5, c.hz * 1.2, -c.hx * 0.3, top - 0.36, 0, 'concrete::cfc8ba', 0, 0, 0.5);
+      for (const z of [-0.5, 0.5]) R(-c.hx - 0.3, top - 1.0, z * 0.9, c.hx * 0.5, top - 0.16, z, 0.06, Hue('2a3a4a', 0.5), 6);
     } else if (zone === FOREST) {
       // a bracket of fungus as broad as a table
-      const g = capGeo(1, 0, 0.2).scale(c.hx * 1.08, 1, c.hz * 1.12).translate(0, top + 0.005, 0);
+      const g = capGeo(1, 0, 0.2).scale(c.hx * 1.25, 1, c.hz * 1.12).translate(-0.17, top + 0.005, 0);
       P(g, Hue(c.seg % 2 ? 'd29a5a' : 'c07f44', 0.7));
-      P(new THREE.TorusGeometry(1, 0.05, 5, 20).rotateX(Math.PI / 2).scale(c.hx * 1.03, 1, c.hz * 1.07).translate(0, top - 0.17, 0), Hue('f2e4c4', 0.7));
-      R(-c.hx * 0.9, top - 0.75, 0, c.hx * 0.2, top - 0.15, 0, 0.13, 'bark', 6);
+      P(new THREE.TorusGeometry(1, 0.05, 5, 20).rotateX(Math.PI / 2).scale(c.hx * 1.2, 1, c.hz * 1.07).translate(-0.17, top - 0.17, 0), Hue('f2e4c4', 0.7));
+      R(-c.hx - 0.4, top - 0.85, 0, c.hx * 0.3, top - 0.15, 0, 0.16, 'bark', 6);
     } else {
-      P(place(rockBlock(c.hx * 2, 0.36, c.hz * 2, seed, 0.05), 0, top - 0.18, 0), 'ice');
+      P(place(rockBlock(c.hx * 2 + 0.5, 0.36, c.hz * 2, seed, 0.05), -0.25, top - 0.18, 0), 'ice');
+      for (const z of [-0.45, 0.45]) P(place(new THREE.ConeGeometry(0.24, 1.3, 6), -c.hx - 0.05, top - 0.9, z, 0, Math.PI, -0.35), 'ice');
       P(place(rockBlock(c.hx * 1.8, 0.1, c.hz * 1.8, seed + 1, 0.04), 0, top - 0.045, 0), 'snow');
       for (let k = 0; k < 3; k++) { const hh = 0.4 + 0.6 * h(k); P(place(new THREE.ConeGeometry(0.1, hh, 5), (h(k + 4) - 0.3) * c.hx, top - 0.34 - hh / 2, (k - 1) * c.hz * 0.5, 0, Math.PI), 'crystal'); }
     }
@@ -796,11 +891,13 @@ function towerParts(c, lib, { P, B, Y, R, Hue, h, top, bottom, seed, H }) {
   if (zone === SEA || zone === BEACH) {
     // the lighthouse: white with red bands on a rock, its gallery on top, the light
     // under the roof held up by thin posts (open: one lands and leaves through it)
-    const y0 = Math.max(bottom, -c.hy) + 1.2, n = 6, hh = (top - 0.4 - y0) / n;
+    const sea = -c.y, y0 = Math.max(bottom, sea) - 0.4, n = 6, hh = (top - 0.4 - y0) / n;
     for (let k = 0; k < n; k++) P(projectUV(clean(new THREE.CylinderGeometry(r * 0.96, r * 0.96, hh, 26, 1, true)), [2, 2]).translate(0, y0 + hh * (k + 0.5), 0), Hue(k % 2 ? 'd8402f' : PALE, 0.6));
     Y(r + 0.0, 0.4, 0, top - 0.2, 0, Hue('e6e2da', 0.6), 28);
     P(new THREE.TorusGeometry(r, 0.07, 6, 30).rotateX(Math.PI / 2).translate(0, top - 0.06, 0), Hue('2a3a4a', 0.5));
-    P(boulder(r + 1.1, y0 + 0.4, bottom, seed, { rough: 0.2, foot: 0.35, seg: 22 }), 'rock::9a9084');
+    // (the rock it stands on: out of the waves all round, below the first of its steps)
+    P(boulder(r + 0.5, sea + 0.42, bottom, seed, { rough: 0.13, foot: 0.35, seg: 26 }), 'rock::9a9084');
+    for (let k = 0; k < 9; k++) { const a = (k + 0.6 * h(k + 30)) * TAU / 9, q = 0.55 + 0.4 * h(k + 40), d = r + 0.75 + 0.35 * h(k + 50); P(place(boulder(q, 0, bottom - sea, seed + k + 3, { rough: 0.2, foot: 0.3, seg: 11 }), Math.cos(a) * d, sea + 0.1 + 0.32 * h(k + 60), Math.sin(a) * d), k % 3 ? 'rock::8d8578' : 'rock::a69c8e'); }
     for (let k = 0; k < 5; k++) { const a = 1 + k * 2.4, y = y0 + (k + 0.7) * (top - y0) / 6; P(place(new THREE.BoxGeometry(0.42, 0.7, 0.06), Math.cos(a) * r * 0.965, y, Math.sin(a) * r * 0.965, Math.PI / 2 - a), 'lampOn'); }
     const yr = top + 3.7;
     for (let k = 0; k < 6; k++) { const a = (k * TAU) / 6 + 0.3; Y(0.05, 3.7, Math.cos(a) * (r - 0.12), top + 1.85, Math.sin(a) * (r - 0.12), Hue('f2efe6', 0.4), 6); }
@@ -824,28 +921,28 @@ function towerParts(c, lib, { P, B, Y, R, Hue, h, top, bottom, seed, H }) {
     // the frozen pillar: a waterfall that stands still
     P(boulder(r * 0.97, top - 0.15, bottom, seed, { rough: 0.12, bulge: 0.0, foot: 0.35, seg: 24, tile: [2.6, 2.6], wrap: true }), 'ice');
     P(boulder(r, top, top - 0.7, seed, { rough: 0.05, bulge: 0.02, seg: 24, tile: [2, 2] }), 'snow');
-    for (let k = 0; k < 16; k++) { const a = (k * TAU) / 16 + h(k) * 0.2, hh = 1.4 + 4.5 * h(k + 5), y = top - 0.5 - h(k + 9) * (top - bottom) * 0.55; P(place(new THREE.ConeGeometry(0.2 + 0.12 * h(k + 2), hh, 6), Math.cos(a) * r * 0.98, y - hh / 2, Math.sin(a) * r * 0.98, 0, Math.PI), 'crystal'); }
+    // (short ones, under the snow of its top: the stairs go round below)
+    for (let k = 0; k < 22; k++) { const a = (k * TAU) / 22 + h(k) * 0.2, hh = 0.3 + 0.35 * h(k + 5), y = top - 0.3; P(place(new THREE.ConeGeometry(0.1 + 0.06 * h(k + 2), hh, 6), Math.cos(a) * r * 0.98, y - hh / 2, Math.sin(a) * r * 0.98, 0, Math.PI), 'crystal'); }
   }
   void H;
 }
 
 // ------------------------------------------------------------------ what carries you on
-function ferryParts(c, lib, { P, B, Y, R, Hue, h, top, seed, boards, asRiver, col, col2 }) {
+function ferryParts(c, lib, { P, B, Y, R, Hue, h, top, seed, boards, asRiver, col, col2, aw, floats }) {
   const zone = c.zone, hx = c.hx, hz = c.hz;
   if (zone === SEA || zone === BEACH) {
     // a motor boat
-    P(hullGeo(hx, hz, top - 0.03, 0.8, 0.9), Hue(PALE, 0.35));
-    P(hullGeo(hx + 0.03, hz + 0.02, top + 0.02, 0.2, 0.92), Hue(col, 0.35));
-    boards(hx - 0.02, hz, 0.05, 'wood::c8965c', 9);
+    const q = boat(P, Hue, lib, hx, hz, top, PALE, { depth: Math.max(0.85, top - aw + 0.3), bow: 1.05, from: 0.4, full: 2.4, rise: 0.3, n: 7, wood: ['wood::c8965c', 'wood::bd8a50'], strake: col, rough: 0.35 });
     P(place(box(0.42, 0.5, 0.4, 0.08, [1, 1]), 0, top - 0.02, -hz - 0.32), Hue('2a323c', 0.4)); Y(0.07, 0.8, 0, top - 0.6, -hz - 0.34, Hue('9aa4ac', 0.4, 0.6), 7);
-    for (const sx of [-1, 1]) R(sx * (hx + 0.04), top + 0.28, -hz * 0.2, sx * hx * 0.72, top + 0.34, hz + 0.25, 0.022, Hue('d8dee2', 0.25, 0.8));
+    // (a low steel rail round the bow, on posts)
+    const rz = (k) => hz * 0.35 + (hz + 0.86 - hz * 0.35) * Math.sin((k / 6) * Math.PI / 2), rx = (z) => q.wide(z, q.W - 0.03), ry = (z) => top + q.lift(z) + 0.2, steel = Hue('d8dee2', 0.25, 0.8);
+    for (const sx of [-1, 1]) for (let k = 0; k < 6; k++) { const a = rz(k), b = rz(k + 1); R(sx * rx(a), ry(a), a, sx * rx(b), ry(b), b, 0.02, steel); if (k % 2 === 0) R(sx * rx(a), ry(a) - 0.2, a, sx * rx(a), ry(a), a, 0.016, steel); }
   } else if (zone === MEADOW) {
-    asRiver('raft');
+    asRiver('raft'); floats(hx, hz, top - (hx / 5) * 1.8, () => 'bark::b09a80');
     for (const sx of [-1, 1]) { Y(0.06, 1.05, sx * (hx + 0.12), top + 0.42, 0, 'bark::8c7a66', 6); P(new THREE.TorusGeometry(0.1, 0.03, 5, 9).rotateY(Math.PI / 2).translate(sx * (hx + 0.12), top + 0.98, 0), 'iron'); }
   } else if (zone === CLOUDS) {
     // a small airship
-    P(hullGeo(hx, hz, top - 0.03, 0.62, 0.7), Hue('a8683a', 0.6)); P(hullGeo(hx + 0.03, hz + 0.02, top + 0.03, 0.14, 0.72), Hue('f4c63c', 0.4));
-    boards(hx - 0.02, hz, 0.05, 'wood::d8b080', 8);
+    boat(P, Hue, lib, hx, hz, top, 'a8683a', { depth: 0.66, bow: 0.8, rise: 0.2, n: 7, wood: ['wood::d8b080', 'wood::cba372'], strake: 'f4c63c', rough: 0.55 });
     const y = top + 4.7;
     for (let k = 0; k < 10; k++) { const g = new THREE.SphereGeometry(1, 3, 12, (k * TAU) / 10, TAU / 10).rotateX(Math.PI / 2).scale(1.35, 1.25, 2.7).translate(0, y, 0); P(g, Hue(k % 2 ? PALE : col, 0.6)); }
     for (const [x, z] of [[-1, -0.8], [1, -0.8], [1, 0.8], [-1, 0.8]]) R(x * hx, top, z * hz, x * 0.75, y - 0.95, z * 1.5, 0.02, 'rope', 4);
@@ -870,13 +967,23 @@ function throwParts(c, lib, { P, B, Y, R, Hue, h, top, bottom, seed, zone }) {
   const hx = c.hx, hz = c.hz;
   if (zone <= MEADOW) {
     // a whale's back: smooth and dark, its blowhole in the middle, tail and fins awash
-    const skin = Hue('3f5f7c', 0.22), g = new THREE.SphereGeometry(1, 26, 14).scale(1.75, 1.15, 4.6).translate(0, top - 1.13, 0.5), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > top - 0.03) p.setY(i, top - 0.03 + (y - top + 0.03) * 0.1); const z = p.getZ(i); if (z < -1.6) { const t = (-1.6 - z) / 2.6; p.setX(i, p.getX(i) * (1 - 0.45 * t)); p.setY(i, p.getY(i) - t * t * 0.5); } }
+    // (it lies across the way, its tail out to one side: nothing of it reaches the steps before and after)
+    const skin = Hue('3f5f7c', 0.22), T = (g, mat) => P(g.rotateY(Math.PI / 2 * (c.id % 2 ? 1 : -1)), mat), g = new THREE.SphereGeometry(1, 28, 16).scale(1.9, 2.2, 2.55).translate(0, top - 1.16, 0), p = g.attributes.position;
+    // (as broad on top as what one stands on, then steeply down into the water)
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > top - 0.03) p.setY(i, top - 0.03 + (y - top + 0.03) * 0.03); }
     g.computeVertexNormals();
-    P(g, skin);
-    P(new THREE.TorusGeometry(0.3, 0.1, 7, 16).rotateX(Math.PI / 2).translate(0, top + 0.0, 0.25), Hue('2c4760', 0.25)); P(new THREE.CircleGeometry(0.27, 14).rotateX(-Math.PI / 2).translate(0, top + 0.012, 0.25), Hue('16242f', 0.5));
-    for (const sx of [-1, 1]) { P(place(new THREE.SphereGeometry(1, 12, 6).scale(0.95, 0.12, 0.42), sx * 2.0, top - 1.05, 1.6, sx * 0.5, 0, sx * 0.35), skin); P(place(new THREE.SphereGeometry(1, 12, 6).scale(1.05, 0.1, 0.5), sx * 0.75, top - 0.55, -5.0, sx * 0.55, -0.25, 0), skin); P(new THREE.SphereGeometry(0.12, 9, 7).translate(sx * 1.38, top - 0.78, 3.0), Hue('0c1014', 0.1)); }
-    P(place(new THREE.SphereGeometry(1, 10, 6).scale(0.55, 0.5, 1.3), 0, top - 1.35, -3.9), skin);
+    T(g, skin);
+    T(new THREE.TorusGeometry(0.3, 0.1, 7, 16).rotateX(Math.PI / 2).translate(0, top + 0.0, 0.25), Hue('2c4760', 0.25)); T(new THREE.CircleGeometry(0.27, 14).rotateX(-Math.PI / 2).translate(0, top + 0.012, 0.25), Hue('16242f', 0.5));
+    // eyes, a white chin, a fin on each side, and behind it the tail that stands out of the water
+    for (const sx of [-1, 1]) {
+      T(new THREE.SphereGeometry(0.17, 10, 8).translate(sx * 1.3, top - 0.55, 1.72), Hue('f2f4f2', 0.3)); T(new THREE.SphereGeometry(0.1, 9, 7).translate(sx * 1.4, top - 0.54, 1.8), Hue('0c1014', 0.1));
+      // (a fluke: swept back, its tip up, turned to be seen)
+      T(new THREE.SphereGeometry(1, 14, 7).scale(0.95, 0.12, 0.42).translate(sx * 0.72, 0, 0).rotateZ(sx * 0.28).rotateY(sx * 0.42).rotateX(-0.75).translate(0, top + 0.3, -4.7), skin);
+    }
+    const tail = new THREE.CylinderGeometry(0.2, 0.62, 2.6, 12, 4), q = tail.attributes.position;
+    for (let i = 0; i < q.count; i++) { const t = q.getY(i) / 2.6 + 0.5; q.setZ(i, q.getZ(i) * (1 + 0.2 * (1 - t)) - 0.9 * t * t); q.setX(i, q.getX(i) * (1 - 0.35 * t)); }
+    tail.computeVertexNormals();
+    T(tail.translate(0, top - 1.05, -3.75), skin);
   } else if (zone === GORGE) {
     P(boulder(Math.hypot(hx, hz) * 0.93, top, bottom, seed, { rough: 0.12, foot: 0.4 }), 'rock::9a8a7a');
     for (let k = 0; k < 9; k++) { const a = (k * TAU) / 9; P(place(boulder(0.2, 0.1, -0.2, seed + k, { rough: 0.2, seg: 8 }), Math.cos(a) * 0.62, top, Math.sin(a) * 0.62), 'rock::d8b48c'); }
