@@ -1123,7 +1123,7 @@ export class CityWorld {
       }
       const dx = cam.x - v.g.position.x, dz = cam.z - v.g.position.z, dy = cam.y - v.g.position.y;
       const near = Math.hypot(dx, dz) < 9 && dy > -3 && dy < 10;
-      const k = near ? Math.min(1, Math.max(0, (Math.hypot(dx, dz) - 4) / 5)) : 1;
+      const k = near ? Math.min(1, Math.max(0, (Math.hypot(dx, dz) - (this.heroStage ? 9 : 4)) / 5)) : 1;
       v.beamMat.opacity = (0.12 + v.flash * 0.5) * k;
       v.ringMat.opacity = 0.9 * Math.max(k, v.flash);
       v.g.visible = k > 0.01 || v.flash > 0;

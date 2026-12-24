@@ -322,7 +322,7 @@ export function putHat(rig, heroId, id) {
     } else if (id === 'flame') {
       g.add(lookMesh(wholeOf('flame').clone()));
       // eight flames round it, one draw
-      const tips = new THREE.InstancedMesh(wholeOf('flametip').clone(), uberMaterial('std'), 8), at = [], S = V(1, 1, 1), m = new THREE.Matrix4();
+      const tips = new THREE.InstancedMesh(wholeOf('flametip').clone(), uberMaterial('std', true), 8), at = [], S = V(1, 1, 1), m = new THREE.Matrix4();
       for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; at.push([V(Math.sin(a), 0.6, Math.cos(a)), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.cos(a) * -0.18, a, Math.sin(a) * 0.18))]); }
       tips.frustumCulled = false;
       g.add(tips);

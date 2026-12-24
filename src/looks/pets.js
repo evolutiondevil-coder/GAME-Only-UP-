@@ -130,7 +130,7 @@ function shapeOf(kind) {
   return g;
 }
 function petMaterial(hinge) {
-  const m = uberMaterial('std'), base = m.onBeforeCompile, u = { uFlap: { value: 0 }, uHinge: { value: hinge } };
+  const m = uberMaterial('std', true), base = m.onBeforeCompile, u = { uFlap: { value: 0 }, uHinge: { value: hinge } };
   m.onBeforeCompile = (sh, r) => {
     base(sh, r);
     Object.assign(sh.uniforms, u);

@@ -53,7 +53,7 @@ export function wholeOf(name) {
   if (!g) _whole.set(name, g = welded(piecesOf(name).map((q) => painted(q.geo.clone(), q.mat))));
   return g;
 }
-export const lookMesh = (geo) => new THREE.Mesh(geo, uberMaterial('std'));
+export const lookMesh = (geo) => new THREE.Mesh(geo, uberMaterial('std', true));
 /** the other side's copy (x -> -x) */
 export function mirror(g) {
   for (const k of ['position', 'normal']) { const a = g.attributes[k]; for (let i = 0; i < a.count; i++) a.setX(i, -a.getX(i)); }

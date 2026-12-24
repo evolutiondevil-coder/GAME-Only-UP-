@@ -7,6 +7,7 @@
 // table, the zones branches of one shader.
 import * as THREE from 'three';
 import { fxTexture } from '../real/fxTextures.js';
+import { studioLit } from './studio.js';
 
 const WHITE = new THREE.Color(1, 1, 1);
 // what a surface is made of: the fine relief drawn on it close up
@@ -191,6 +192,7 @@ export function heroMaterial(rows, zones, rest = null) {
       .replace('material.clearcoat = clearcoat;', 'material.clearcoat = vM3.x;').replace('material.clearcoatRoughness = clearcoatRoughness;', 'material.clearcoatRoughness = vM3.y;')
       .replace('material.sheenColor = sheenColor;', 'material.sheenColor = vM2.rgb;').replace('material.sheenRoughness = clamp( sheenRoughness, 0.0001, 1.0 );', 'material.sheenRoughness = clamp( vM2.a, 0.0001, 1.0 );'));
     sh.fragmentShader = fs;
+    studioLit(sh, 'hAo');
   };
   const src = `${lite ? 'L' : 'H'}${N}|${NZ}|${rest ? rest.length : 0}|${code}`;
   if (!keys.has(src)) keys.set(src, 'hero' + nextKey++);
@@ -229,12 +231,14 @@ const UBER_VS = (phys) => (sh) => {
   }
   sh.fragmentShader = fs;
 };
-export function uberMaterial(kind) {
+/** worn: by a hero (the hero screen's spotlights fall on it, studio.js) */
+export function uberMaterial(kind, worn = false) {
   const m = kind === 'phys'
     ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 0, clearcoat: 1, sheen: 1, sheenColor: 0xffffff })
     : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
-  m.onBeforeCompile = UBER_VS(kind === 'phys');
-  m.customProgramCacheKey = () => 'heroUber-' + kind;
+  const own = UBER_VS(kind === 'phys');
+  m.onBeforeCompile = worn ? (sh) => { own(sh); studioLit(sh); } : own;
+  m.customProgramCacheKey = () => 'heroUber-' + kind + (worn ? '-w' : '');
   return m;
 }
 // the per-vertex values of a plain material (n vertices)

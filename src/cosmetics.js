@@ -13,6 +13,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { putHat, hatOff } from './looks/hats.js';
 import { putBack, isWings } from './looks/back.js';
 import { lookMat } from './looks/parts.js';
+import { studioMaterial } from './heroes/studio.js';
 import { uberMaterial, uberAttrs } from './heroes/paint.js';
 
 export const MAX_LV = 100;
@@ -696,7 +697,7 @@ export function makeGlider(chute = 'classic', wing = 'para') {
           uv[i * 2] = u; uv[i * 2 + 1] = 0.5;
         }
         q.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-        can = new THREE.Mesh(q.geo, new THREE.MeshStandardMaterial({ map: tex(g.chuteId), roughness: 0.7, emissive: 0x18344a, emissiveIntensity: 0.35, side: round || w === 'kite' ? THREE.DoubleSide : THREE.FrontSide }));
+        can = new THREE.Mesh(q.geo, studioMaterial(new THREE.MeshStandardMaterial({ map: tex(g.chuteId), roughness: 0.7, emissive: 0x18344a, emissiveIntensity: 0.35, side: round || w === 'kite' ? THREE.DoubleSide : THREE.FrontSide })));
         g.add(can);
       } else {
         const m = lookMat(q.mat), r = new THREE.BufferGeometry();
@@ -708,7 +709,7 @@ export function makeGlider(chute = 'classic', wing = 'para') {
       }
     }
     if (rest.length) {
-      const geo = mergeVertices(mergeGeometries(rest)), m = uberMaterial('std');
+      const geo = mergeVertices(mergeGeometries(rest)), m = uberMaterial('std', true);
       rest.forEach((r) => r.dispose());
       if (w !== 'para') m.side = THREE.DoubleSide;
       g.add(new THREE.Mesh(geo, m));

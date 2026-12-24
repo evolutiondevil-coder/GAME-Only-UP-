@@ -933,7 +933,7 @@ body.big-text .btn.hero-looks { min-height: 52px; font-size: 17px; }
   display: none; flex-direction: column; gap: 8px; padding: 12px; border-radius: 18px; background: rgba(10, 6, 24, 0.88); border: 1px solid var(--line);
   cursor: default; touch-action: pan-y; }
 #scr-heroes.looks-on .looks { display: flex; }
-#scr-heroes.looks-on .hero-bar, #scr-heroes.looks-on .hero-actions, #scr-heroes.looks-on .hero-hint, #scr-heroes.looks-on .hero-looks, #scr-heroes.looks-on .hero-prof { display: none; }
+#scr-heroes.looks-on .hero-bar, #scr-heroes.looks-on .hero-actions, #scr-heroes.looks-on .hero-looks, #scr-heroes.looks-on .hero-prof { display: none; }
 .lk-head { display: flex; align-items: center; justify-content: space-between; }
 .lk-head b { font-size: 17px; letter-spacing: 2px; text-transform: uppercase; }
 .lk-head .icon-btn { width: 38px; height: 38px; font-size: 16px; color: #fff; }
@@ -1759,3 +1759,11 @@ body > #day-toast.show { opacity: 1; transform: translate(-50%, 0); }
 .hp-ttl { display: flex; flex-direction: column; min-width: 0; line-height: 1.1; }
 .hp-txt .hp-ttl small { font-size: 8.5px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: #ffd34d; opacity: 0.95; }
 .hp-ttl b.long { font-size: 12px; letter-spacing: -0.01em; }
+/* the hero seen close: how close, a tap shows the whole hero again (main.js puts it in the corner by the hero) */
+.hero-zoom { position: absolute; display: none; align-items: center; gap: 6px; min-width: 74px; min-height: 40px; justify-content: center; padding: 6px 13px;
+  border-radius: 999px; border: 1px solid var(--hair); background: rgba(13, 17, 38, 0.72); color: #fff; font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; cursor: pointer; z-index: 2; }
+.hero-zoom.on { display: flex; }
+.hero-zoom .ic { width: 17px; height: 17px; color: var(--acc); }
+#scr-heroes.looks-on .hero-hint { left: calc((100% - min(380px, 46vw) - 10px - var(--sar)) / 2); top: auto; bottom: calc(12px + var(--sab)); width: max-content; max-width: calc(54vw - 24px); white-space: normal; border-radius: 18px; line-height: 1.25; }
+/* (the shade behind the column of menus: with the looks open the hero stands there, so no shade) */
+#scr-heroes.looks-on { background: none; }

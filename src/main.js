@@ -57,6 +57,8 @@ import { PeakWorld } from './peak/PeakWorld.js';
 import { PeakAudio } from './peak/peakAudio.js';
 import { HEROES, heroIndex } from './characters.js';
 import { heroDetail, HERO_FX } from './heroes/paint.js';
+import { Studio } from './heroes/studio.js';
+import { HeroZoom } from './heroes/zoom.js';
 import { PlayerView } from './playerView.js';
 import { Fireworks } from './fireworks.js';
 import { CameraRig } from './cameraRig.js';
@@ -516,6 +518,7 @@ const daily = new Daily({
 let accUI = null, lvInfo = null, board = null, adminUI = null;
 function accountChip() { if (accUI) accUI.chip(); }
 const sparkles = new Sparkles(scene);
+const studio = new Studio(scene);   // (the hero screen's spotlights)
 const trailAcc = { acc: 0 };
 view.castsShadow = realShadows;
 wearOutfit(view, profile.look.outfit);
@@ -2162,7 +2165,8 @@ function openLooks(on) {
   looksOpen = on;
   heroFrameT = 0; // (the hero moves over to the free part)
   $('scr-heroes').classList.toggle('looks-on', on);
-  if (on) { renderLooks(); profile.markSeen(); heroProfile(); heroChip(); }
+  heroZoom.reset();
+  if (on) { renderLooks(); profile.markSeen(); heroProfile(); heroChip(); if (!settings.zoomKnown) heroHint(); }
 }
 function renderLooks() {
   const L = getLang();
@@ -2499,8 +2503,8 @@ function frame(now) {
     // hero showcase: camera in front of the hero. Drag to turn the hero (it
     // keeps spinning a little after you let go); left alone it turns slowly.
     const hs = heroSpin;
-    if (!hs.drag) {
-      hs.idle += dt;
+    if (hs.drag == null && !heroZoom.pinch) {
+      hs.idle = heroZoom.Z > 1.1 ? 0 : hs.idle + dt;   // (seen close it does not turn away by itself)
       hs.yaw += hs.vel * dt;
       hs.vel *= Math.exp(-dt * 3);
       if (Math.abs(hs.vel) < 0.02) hs.vel = 0;
@@ -2525,10 +2529,17 @@ function frame(now) {
     const midY = ry + hE * 0.5;
     camera.position.set(rx + fx * d, midY + d * 0.2, rz + fz * d);
     camera.lookAt(rx, midY, rz);
-    camera.setViewOffset(W, H, W / 2 - R.cx, H / 2 - R.cy, W, H);
+    // seen close (two fingers): the same picture enlarged round the place looked at
+    const hz = heroZoom, px = H / (2 * tanH * d);
+    hz.update(realDt, R.cx, R.cy, fh * (view.rig.quad ? 1.5 : 0.7) * px, hE * px);
+    camera.setViewOffset(W * hz.z, H * hz.z, (W / 2 + hz.x) * hz.z - R.cx, (H / 2 + hz.y) * hz.z - R.cy, W, H);
+    zoomChip(R);
+    studio.update(realDt, true, camera, rx, ry, rz, fh, hE, renderer.toneMapping === THREE.NoToneMapping ? 0.76 : 0.92 / renderer.toneMappingExposure);
   } else if (camera.view && camera.view.enabled) {
     camera.clearViewOffset();
   }
+  if (!G.heroView) studio.update(realDt, false);
+  world.heroStage = G.heroView;   // (the neon maps: no checkpoint's pillar of light round the hero)
   // Near plane as far out as the view allows: depth precision depends on it,
   // and with too little the far city and platforms flicker on phones.
   const near = G.state === 'menu' && !G.heroView ? 1 : G.heroView ? 0.25 : Math.min(0.3, Math.max(0.1, rig.curDist * 0.055));
@@ -2551,7 +2562,7 @@ function frame(now) {
   keepHat(view, world.time);
   // the player's trail (cosmetics.js), and every trail and landing effect in the scene
   if (G.state === 'playing' && G.respawnT < 0) trail(sparkles, profile.look.trail, vs, dt, trailAcc, heroTop(), world.time);
-  sparkles.setView(camera, renderer.domElement.height);
+  sparkles.setView(camera, renderer.domElement.height * (G.heroView ? heroZoom.z : 1));
   sparkles.update(realDt);
   // power-up visuals (and the paraglider shown on the looks screen)
   const inRun = G.state === 'playing' || G.state === 'paused';
@@ -3229,32 +3240,83 @@ function showHero(i) {
   if (h.skill) { sk.querySelector('img').src = iconURL(h.skill === 'edge' ? 'grab' : h.skill); sk.querySelector('span').textContent = t('skill_' + h.skill); }
   $('hero-pick').classList.toggle('chosen', h.id === settings.hero);
 }
-const heroSpin = { yaw: 0, vel: 0, idle: 0, drag: null, lx: 0, lt: 0 };
+const heroSpin = { yaw: 0, vel: 0, idle: 0, drag: null, lx: 0, ly: 0, lt: 0, x0: 0, y0: 0, t0: 0 };
+const heroZoom = new HeroZoom(() => { if (!settings.zoomKnown) { settings.zoomKnown = true; saveSettings(); } });
+let zoomShown = '';
+// the small button in the corner by the hero: how close, and back to the whole hero
+function zoomChip(R) {
+  const hz = heroZoom, on = hz.Z > 1.05, s = on ? `${Math.round(R.cx - R.w / 2)},${Math.round(R.cy - R.h / 2)},${hz.Z.toFixed(1)}` : '';
+  if (s === zoomShown) return;
+  zoomShown = s;
+  const el = $('hero-zoom');
+  el.classList.toggle('on', on);
+  if (!on) return;
+  el.style.left = Math.round(R.cx - R.w / 2) + 'px'; el.style.top = Math.round(R.cy - R.h / 2) + 'px';
+  el.querySelector('b').textContent = `${hz.Z.toFixed(1)}×`;
+}
 function bindHeroDrag() {
-  const el = $('scr-heroes');
+  const el = $('scr-heroes'), hs = heroSpin, hz = heroZoom, pts = new Map();   // (the fingers on the hero's part of the screen)
+  let tapT = 0, tapX = 0, tapY = 0;
+  const take = (id, p) => { hs.drag = id; hs.lx = p.x; hs.ly = p.y; hs.lt = performance.now(); hs.vel = 0; };
+  const two = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }; };
   el.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button, .looks, .hero-prof, .hero-side') || heroSpin.drag != null) return;
-    heroSpin.drag = e.pointerId; heroSpin.lx = e.clientX; heroSpin.lt = performance.now(); heroSpin.vel = 0;
+    if (e.isPrimary) { pts.clear(); hz.pinch = null; hs.drag = null; }   // (a finger whose lifting was never told)
+    if (e.target.closest('button, .looks, .hero-prof, .hero-side') || pts.size > 1) return;
+    const p = { x: e.clientX, y: e.clientY };
+    pts.set(e.pointerId, p);
     try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     $('hero-hint').classList.add('gone');
+    if (pts.size === 2) { hs.drag = null; hs.vel = 0; hz.pinch = two(); return; }
+    take(e.pointerId, p); hs.x0 = p.x; hs.y0 = p.y; hs.t0 = hs.lt;
   });
   el.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== heroSpin.drag) return;
-    const now = performance.now(), dx = e.clientX - heroSpin.lx;
-    const turn = dx * (6.5 / Math.max(320, innerWidth)); // a full screen width is about one turn
-    heroSpin.yaw += turn;
-    const dtm = Math.max(8, now - heroSpin.lt) / 1000;
-    heroSpin.vel = heroSpin.vel * 0.5 + (turn / dtm) * 0.5;
-    heroSpin.lx = e.clientX; heroSpin.lt = now;
+    const p = pts.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    if (hz.pinch && pts.size === 2) {
+      const a = hz.pinch, b = hz.pinch = two();
+      hz.at(a.x, a.y, b.x, b.y, b.d / a.d);
+      return;
+    }
+    if (e.pointerId !== hs.drag) return;
+    const now = performance.now(), dx = p.x - hs.lx;
+    const turn = dx * (6.5 / Math.max(320, innerWidth)) / Math.sqrt(hz.Z); // a full screen width is about one turn
+    hs.yaw += turn;
+    if (hz.Z > 1.05) hz.at(p.x, hs.ly, p.x, p.y, 1);
+    const dtm = Math.max(8, now - hs.lt) / 1000;
+    hs.vel = hs.vel * 0.5 + (turn / dtm) * 0.5;
+    hs.lx = p.x; hs.ly = p.y; hs.lt = now;
   });
   const up = (e) => {
-    if (e.pointerId !== heroSpin.drag) return;
-    heroSpin.drag = null; heroSpin.idle = 0;
-    if (performance.now() - heroSpin.lt > 90) heroSpin.vel = 0; // held still before letting go
-    heroSpin.vel = Math.max(-9, Math.min(9, heroSpin.vel));
+    if (!pts.delete(e.pointerId)) return;
+    if (hz.pinch) {   // (one finger left: it goes on turning the hero)
+      hz.pinch = null;
+      if (hz.Z < 1.08) hz.reset();
+      const [id] = pts.keys();
+      if (id !== undefined) { take(id, pts.get(id)); hs.t0 = 0; }
+      return;
+    }
+    if (e.pointerId !== hs.drag) return;
+    hs.drag = null; hs.idle = 0;
+    const now = performance.now();
+    if (now - hs.lt > 90) hs.vel = 0; // held still before letting go
+    hs.vel = Math.max(-9, Math.min(9, hs.vel));
+    // two quick taps: close at that place, or the whole hero again
+    if (e.type !== 'pointerup' || now - hs.t0 > 260 || Math.hypot(e.clientX - hs.x0, e.clientY - hs.y0) > 12) { tapT = 0; return; }
+    if (now - tapT < 340 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 40) {
+      tapT = 0;
+      if (hz.Z > 1.05) hz.reset(); else hz.at(e.clientX, e.clientY, hz.cx, hz.cy, 2.4);
+    } else { tapT = now; tapX = e.clientX; tapY = e.clientY; }
   };
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
+  el.addEventListener('wheel', (e) => {
+    if (e.target.closest('.looks, .hero-side')) return;
+    hz.at(e.clientX, e.clientY, e.clientX, e.clientY, Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * 0.0018));
+    if (hz.Z < 1.02) hz.reset();
+    $('hero-hint').classList.add('gone');
+  }, { passive: true });
+  $('hero-zoom').addEventListener('click', () => { sound.click(); hz.reset(); });
 }
 // the free part of the screen on the hero screen (CSS pixels): beside the
 // column on the left (landscape), between the level and the name (upright),
@@ -3287,15 +3349,21 @@ function dressHero(id) {
 }
 /** the hero screen left without choosing: the chosen hero again, in their looks */
 function heroBack() { dressHero(settings.hero); }
+/** how to turn the hero and see it close, for a few seconds (then its room is the hero's) */
+function heroHint() {
+  $('hero-hint').querySelector('span').textContent = t(isTouch ? 'heroDrag' : 'heroDragDesk');
+  $('hero-hint').classList.remove('gone');
+  clearTimeout(hintT); hintT = setTimeout(() => $('hero-hint').classList.add('gone'), 6000);
+}
 function openHeroes() {
   G.heroView = true;
   G.heroYaw = player.facing;
   view.turntable = true;
   Object.assign(heroSpin, { yaw: player.facing, vel: 0, idle: 0, drag: null });
   view.turnYaw = heroSpin.yaw;
-  $('hero-hint').querySelector('span').textContent = t(isTouch ? 'heroDrag' : 'heroDragDesk');
-  $('hero-hint').classList.remove('gone');
-  clearTimeout(hintT); hintT = setTimeout(() => $('hero-hint').classList.add('gone'), 6000);   // (then its room is the hero's)
+  heroZoom.reset(true);
+  $('hero-zoom').setAttribute('aria-label', t('heroWhole'));
+  heroHint();
   showHero(heroIndex(settings.hero));
   openLooks(false);
   heroProfile();
@@ -3477,7 +3545,7 @@ window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); 
 
 // Test hook, only with ?debug in the URL (used by the automated browser tests).
 if (/[?&]debug\b/.test(location.search)) {
-  window.__ns = { heroSpin, mp, applyLookDbg: () => applyLook(), glidePrev: () => { lookPrev = 3; }, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, daily, pet, taskDone, get dayUI() { return dayUI; }, get composer() { return composer; } };
+  window.__ns = { heroSpin, heroZoom, studio, mp, applyLookDbg: () => applyLook(), glidePrev: () => { lookPrev = 3; }, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, daily, pet, taskDone, get dayUI() { return dayUI; }, get composer() { return composer; } };
 }
 
 // ---------------------------------------------------------------- boot
