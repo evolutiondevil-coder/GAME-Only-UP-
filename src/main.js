@@ -55,6 +55,10 @@ import { ZONES as PEAK_ZONES, S_END as PEAK_END, peakZoneAt } from './peak/peakC
 import { generatePeak } from './peak/peakLevel.js';
 import { PeakWorld } from './peak/PeakWorld.js';
 import { PeakAudio } from './peak/peakAudio.js';
+import { MARKET, ZONES as SHOP_ZONES } from './market/marketConfig.js';
+import { generateMarket } from './market/marketLevel.js';
+import { MarketWorld } from './market/MarketWorld.js';
+import { MarketAudio } from './market/marketAudio.js';
 import { HEROES, heroIndex } from './characters.js';
 import { heroDetail, HERO_FX } from './heroes/paint.js';
 import { Studio } from './heroes/studio.js';
@@ -156,26 +160,29 @@ if (settings.map === 'city' && !settings.cityV) { settings.world = 'neon'; setti
 // The ninth, from the sea to the summit (one whole island: the sea, the beach, a
 // river through meadows and a forest, a gorge of falls, the mountain, the clouds
 // and the snow up to the top; more than ten km): src/peak, on the same machinery.
+// The eleventh, the Supermarket (a toy hero in a real store: the car park, ten
+// departments, the roof; almost eight km): src/market, on the same machinery.
 // The tenth, the Titan's gym (a tiny hero climbs four giant halls of a gym and
 // its roof, up a golden dumbbell), is realistic only: src/gym.
-const MAP = ['river', 'city', 'sky', 'house', 'volcano', 'jungle', 'town', 'peak', 'gym'].includes(settings.map) ? settings.map : 'tower';
-const RIVER = MAP === 'river', CITY = MAP === 'city', SKY = MAP === 'sky', HOUSE = MAP === 'house', VOLCANO = MAP === 'volcano', JUNGLE = MAP === 'jungle', TOWN = MAP === 'town', PEAK_MAP = MAP === 'peak', GYM = MAP === 'gym';
+const MAP = ['river', 'city', 'sky', 'house', 'volcano', 'jungle', 'town', 'peak', 'market', 'gym'].includes(settings.map) ? settings.map : 'tower';
+const RIVER = MAP === 'river', CITY = MAP === 'city', SKY = MAP === 'sky', HOUSE = MAP === 'house', VOLCANO = MAP === 'volcano', JUNGLE = MAP === 'jungle', TOWN = MAP === 'town', PEAK_MAP = MAP === 'peak', SHOP = MAP === 'market', GYM = MAP === 'gym';
 // the town runs on the jungle's machinery (a route, ropes, zip lines, things to find, a drop below)
-const JLIKE = JUNGLE || TOWN || PEAK_MAP;
-const JCFG = TOWN ? TOWN_CFG : PEAK_MAP ? { ...PEAK, ZONES: PEAK_ZONES, S_END: PEAK_END } : JUNGLE_CFG;
-const jWay = TOWN ? townHeight : PEAK_MAP ? (s) => level.course.W(s) : wayHeight;
+const JLIKE = JUNGLE || TOWN || PEAK_MAP || SHOP;
+const JCFG = TOWN ? TOWN_CFG : PEAK_MAP ? { ...PEAK, ZONES: PEAK_ZONES, S_END: PEAK_END } : SHOP ? { ...MARKET, ZONES: SHOP_ZONES } : JUNGLE_CFG;
+const jWay = TOWN ? townHeight : PEAK_MAP ? (s) => level.course.W(s) : SHOP ? (s) => level.course.way(s) : wayHeight;
 const INDOOR = HOUSE || GYM;            // the giant's buildings: climbed hall by hall
 const ROUTE = RIVER || CITY || JLIKE;     // maps where progress is the distance along a route
 const WORLD = !RIVER && !SKY && !INDOOR && !VOLCANO && !JLIKE && settings.world === 'neon' ? 'neon' : 'real';
 document.body.classList.add('world-' + WORLD, 'map-' + MAP);
-setVariant(RIVER ? 'R' : CITY ? 'C' : SKY ? 'S' : HOUSE ? 'H' : GYM ? 'G' : VOLCANO ? 'V' : JUNGLE ? 'J' : TOWN ? 'T' : PEAK_MAP ? 'P' : '');
+setVariant(RIVER ? 'R' : CITY ? 'C' : SKY ? 'S' : HOUSE ? 'H' : GYM ? 'G' : VOLCANO ? 'V' : JUNGLE ? 'J' : TOWN ? 'T' : PEAK_MAP ? 'P' : SHOP ? 'M' : '');
 if (!HEROES.some((h) => h.id === settings.hero)) settings.hero = 'alex';
-const zoneKey = (z) => (RIVER ? 'v' : CITY ? 'c' : SKY ? 's' : HOUSE ? 'h' : GYM ? 'g' : VOLCANO ? 'o' : JUNGLE ? 'j' : TOWN ? 't' : PEAK_MAP ? 'p' : WORLD === 'real' ? 'r' : 'z') + (z + 1);
+const zoneKey = (z) => (RIVER ? 'v' : CITY ? 'c' : SKY ? 's' : HOUSE ? 'h' : GYM ? 'g' : VOLCANO ? 'o' : JUNGLE ? 'j' : TOWN ? 't' : PEAK_MAP ? 'p' : SHOP ? 'k' : WORLD === 'real' ? 'r' : 'z') + (z + 1);
 const ZONE_TEXT = RIVER ? ['#c9ecff', '#d9f5b0', '#a8e2ff', '#e2f2a6', '#d6f6ff']
   : SKY ? ['#eef5ff', '#ffe2a8', '#d4dce8', '#f4f7ff', '#c9d8ff']
     : JUNGLE ? ['#dcf7b0', '#c4f0a0', '#b8ecff', '#e4d4ff', '#ffe08a']
     : TOWN ? ['#d8dee8', '#ffd8a0', '#e8d8c8', '#c8d0dc', '#b8d0b0', '#e0d0b8', '#ffc8a8']
     : PEAK_MAP ? ['#c4ecff', '#ffe9b4', '#dcf7b0', '#bff0a4', '#b4ecf4', '#ecdcc4', '#eef4ff', '#ffffff']
+    : SHOP ? ['#cfe6ff', '#c8f2b0', '#ffd9a0', '#c4e6ff', '#ffc0b0', '#ffc6d6', '#d8ccff', '#ffc4e0', '#c0f0fa', '#b8f4dc', '#ffdf9a', '#ffd0a8']
     : HOUSE ? ['#ffe9c4', '#ffcf9a', '#cfe4ff', '#f0d8b0', '#dcefff'] : GYM ? ['#ffd8b0', '#c8f0ff', '#ffc890', '#ffb0a0', '#dceaff'] : VOLCANO ? ['#d8f4b0', '#ffc08a', '#dcd2f0', '#e8e0d8', '#ffb08a'] : ['#ffe1a8', '#ffc764', '#ffad52', '#eef5ff', '#d8f1ff'];
 // (the sky road counts only the zones built so far: the finish is at the end of the last)
 const NZONES = SKY ? SKY_CFG.BUILT_ZONES : HOUSE ? HOUSE_CFG.ZONES.length : GYM ? GYM_CFG.ZONES.length : VOLCANO ? VOLCANO_CFG.ZONES.length : JLIKE ? JCFG.ZONES.length : (RIVER ? RIVER_ZONES : CITY ? CITY_ZONES : ZONES).length;
@@ -183,7 +190,7 @@ const NZONES = SKY ? SKY_CFG.BUILT_ZONES : HOUSE ? HOUSE_CFG.ZONES.length : GYM 
 const ZLIST = SKY ? SKY_CFG.ZONES : HOUSE ? HOUSE_CFG.ZONES : GYM ? GYM_CFG.ZONES : VOLCANO ? VOLCANO_CFG.ZONES : ZONES;
 const zoneAtY = SKY ? skyZoneAt : HOUSE ? houseZoneAt : GYM ? gymZoneAt : VOLCANO ? volcanoZoneAt : zoneIndexAt;
 // runs, ghosts, save slots and records are kept apart for each map
-const PREFIX = RIVER ? 'river.' : CITY ? 'city.' : SKY ? 'sky.' : HOUSE ? 'house.' : GYM ? 'gym.' : VOLCANO ? 'volcano.' : JUNGLE ? 'jungle.' : TOWN ? 'town.' : PEAK_MAP ? 'peak.' : '';
+const PREFIX = RIVER ? 'river.' : CITY ? 'city.' : SKY ? 'sky.' : HOUSE ? 'house.' : GYM ? 'gym.' : VOLCANO ? 'volcano.' : JUNGLE ? 'jungle.' : TOWN ? 'town.' : PEAK_MAP ? 'peak.' : SHOP ? 'market.' : '';
 const store = PREFIX ? {
   load: (k, d) => baseStore.load(PREFIX + k, d), save: (k, v) => baseStore.save(PREFIX + k, v), remove: (k) => baseStore.remove(PREFIX + k),
 } : baseStore;
@@ -223,7 +230,7 @@ const scene = new THREE.Scene();
 // (the scene itself never moves: so each frame only the objects that move work
 // out their matrices again, not all of the thousands a map has; see RealWorld.freeze)
 scene.matrixAutoUpdate = false;
-const camera = new THREE.PerspectiveCamera(70, 1, PEAK_MAP ? 0.15 : 0.1, PEAK_MAP ? 4600 : 1500);   // (the island: the summit in sight from the sea)
+const camera = new THREE.PerspectiveCamera(70, 1, PEAK_MAP || SHOP ? 0.15 : 0.1, PEAK_MAP ? 4600 : 1500);   // (the island: the summit in sight from the sea)
 
 let composer = null;
 function setupComposer() {
@@ -284,7 +291,7 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 // ---------------------------------------------------------------- world
 // (the colours, the haze: before the first material is built)
 if (WORLD === 'real') installLook(MAP);
-const level = RIVER ? generateRiver() : CITY ? generateCity() : SKY ? generateSky() : HOUSE ? generateHouse() : GYM ? generateGym() : VOLCANO ? generateVolcano() : JUNGLE ? generateJungle() : TOWN ? generateTown() : PEAK_MAP ? generatePeak() : generateLevel();
+const level = RIVER ? generateRiver() : CITY ? generateCity() : SKY ? generateSky() : HOUSE ? generateHouse() : GYM ? generateGym() : VOLCANO ? generateVolcano() : JUNGLE ? generateJungle() : TOWN ? generateTown() : PEAK_MAP ? generatePeak() : SHOP ? generateMarket() : generateLevel();
 const cols = level.colliders;
 const course = level.course || null;           // the centre line of the route (river, city)
 if (course) setBounds((p) => course.clampPlayer(p));
@@ -316,6 +323,7 @@ const signText = (z, top) => [t('s' + (z + 1)).toUpperCase(), `${Math.round(from
 const world = JUNGLE ? new JungleWorld(scene, level, renderer, { quality: worldQ })
   : TOWN ? new TownWorld(scene, level, renderer, { quality: worldQ })
   : PEAK_MAP ? new PeakWorld(scene, level, renderer, { quality: worldQ })
+  : SHOP ? new MarketWorld(scene, level, renderer, { quality: worldQ })
   : SKY ? new SkyWorld(scene, level, renderer, { quality: worldQ, signText })
   : HOUSE ? new HouseWorld(scene, level, renderer, { quality: worldQ })
   : GYM ? new GymWorld(scene, level, renderer, { quality: worldQ })
@@ -356,7 +364,7 @@ if (RIVER) {
   rig.towers = level.features.winds;
 }
 // the house: the camera stays on the hero's side of the roof
-if (PEAK_MAP) rig.towers = level.features.towers.map((t) => {
+if (PEAK_MAP || SHOP) rig.towers = level.features.towers.map((t) => {
   const [a, b] = t.steps.map((id) => level.colliders[id]), top = level.colliders[t.steps[t.steps.length - 1]];
   return { x: t.x, z: t.z, r: t.r, y0: a.y - 0.7, y1: top.y + top.hy + 0.6, turn: Math.sign((a.x - t.x) * (b.z - t.z) - (a.z - t.z) * (b.x - t.x)) };
 });
@@ -367,7 +375,7 @@ const skyAudio = SKY ? new SkyAudio(sound, level) : null;
 const houseAudio = HOUSE ? new HouseAudio(sound, level) : null;
 const gymAudio = GYM ? new GymAudio(sound, level) : null;
 const volcanoAudio = VOLCANO ? new VolcanoAudio(sound, level, world) : null;
-const jungleAudio = JUNGLE ? new JungleAudio(sound, level, world) : TOWN ? new TownAudio(sound, level, world) : PEAK_MAP ? new PeakAudio(sound, level, world) : null;
+const jungleAudio = JUNGLE ? new JungleAudio(sound, level, world) : TOWN ? new TownAudio(sound, level, world) : PEAK_MAP ? new PeakAudio(sound, level, world) : SHOP ? new MarketAudio(sound, level) : null;
 // the sky road's weather: gusts, lightning on the rods, the fans of the airship
 // bases, the wind bands above the storm (all from the hazard clock, so it repeats)
 const weather = SKY ? new SkyWeather(level) : null;
@@ -554,6 +562,13 @@ const G = {
 };
 // points count in the real runs and in multiplayer (not in practice, nor in tag: that is a chase)
 const scoreOn = () => G.mode !== 'practice' && !(G.mp && G.mp.run && G.mp.run.mode === 'tag');
+// the store: the tall boxes go over as the hero comes near them, and are bridges then
+function shopStep(T) {
+  const c = level.near(player, T);
+  if (c) { jungleAudio.topple(false); shopFalls.push(c); }
+  for (let i = shopFalls.length - 1; i >= 0; i--) { const q = shopFalls[i]; if (q.solid || q.crumbleT < 0) { shopFalls.splice(i, 1); if (q.solid) { jungleAudio.topple(true); addShake(0.12); } } }
+}
+const shopFalls = [];
 // moving platforms: the sky road adds its own (baskets under balloons, the
 // swing), set after the common ones in the same step
 const nearby = new Near(level);   // the platforms round the hero: all that a step of the physics looks at
@@ -628,9 +643,9 @@ function checkIdols() {
     world.setIdolTaken(i, true);
     jungleAudio.idol();
     vibrate([10, 30, 10]);
-    toast(`${t(TOWN ? 'keyFound' : PEAK_MAP ? 'dropFound' : 'idolFound')} ${idolsFound.size}/${level.idols.length}`);
+    toast(`${t(TOWN ? 'keyFound' : PEAK_MAP ? 'dropFound' : SHOP ? 'tokenFound' : 'idolFound')} ${idolsFound.size}/${level.idols.length}`);
     if (scoreOn()) { score.find(); taskDone('find', 1); }
-    if (idolsFound.size >= level.idols.length) ach.unlock(TOWN ? 'tw_keys' : PEAK_MAP ? 'pk_drops' : 'jg_idols');
+    if (idolsFound.size >= level.idols.length) ach.unlock(TOWN ? 'tw_keys' : PEAK_MAP ? 'pk_drops' : SHOP ? 'mk_tokens' : 'jg_idols');
   });
 }
 // the jungle's combo: landings (and catches of lianas and zip lines) one after
@@ -642,7 +657,7 @@ function comboHit(key) {
   if (combo.n >= JCFG.COMBO.MIN) {
     combo.best = Math.max(combo.best, combo.n);
     comboShow(combo.n);
-    if (combo.n >= 15 && G.mode !== 'practice') ach.unlock(TOWN ? 'tw_combo' : PEAK_MAP ? 'pk_combo' : 'jg_combo');
+    if (combo.n >= 15 && G.mode !== 'practice') ach.unlock(TOWN ? 'tw_combo' : PEAK_MAP ? 'pk_combo' : SHOP ? 'mk_combo' : 'jg_combo');
   }
 }
 function comboStep(dt) {
@@ -768,6 +783,8 @@ const jungleFloor = (x, z) => {
     const s = course.project(x, z, course.hint).s, w = world.waterAt(s);
     return g > w ? { y: g, wet: false } : { y: w, wet: peakZoneAt(s) < 6 };
   }
+  // (the store: whoever touches its floor goes back to the last flag; on the roof there are two floors, one over the other)
+  if (SHOP) { const p = course.project(x, z, course.hint); return { y: course.floorBelow(p.s, p.d, player.y), wet: false }; }
   const w = JCFG.WATER;
   return g > w ? { y: g, wet: false } : { y: w, wet: true };
 };
@@ -1006,7 +1023,7 @@ function pause() {
   $('pause-stats').innerHTML = figs([['time', fmtTime(G.time), 1], ['jumps', G.jumps], ['falls', G.falls],
     SKY && ['probes', `${probesFound.size}/${level.probes.length}`],
     VOLCANO && ['crystals', `${crystalsFound.size}/${level.crystals.length}`],
-    JLIKE && [TOWN ? 'keys' : PEAK_MAP ? 'drops' : 'idols', `${idolsFound.size}/${level.idols.length}`]]);
+    JLIKE && [TOWN ? 'keys' : PEAK_MAP ? 'drops' : SHOP ? 'tokens' : 'idols', `${idolsFound.size}/${level.idols.length}`]]);
   // the sky road is built zone by zone: only the zones there are can be jumped to
   document.querySelectorAll('#zone-seg button').forEach((b) => b.classList.toggle('hidden', SKY && +b.dataset.z >= SKY_CFG.BUILT_ZONES));
   dayLine('pause-task');
@@ -1171,6 +1188,11 @@ function win() {
       if (G.falls === 0 && G.wet === 0) ach.unlock('pk_clean');
       if (idolsFound.size >= level.idols.length) ach.unlock('pk_drops');
       if (G.time < 60 * 60) ach.unlock('pk_fast');
+    } else if (SHOP) {
+      ach.unlock('mk_top');
+      if (G.falls === 0) ach.unlock('mk_clean');
+      if (idolsFound.size >= level.idols.length) ach.unlock('mk_tokens');
+      if (G.time < 50 * 60) ach.unlock('mk_fast');
     } else if (TOWN) {
       ach.unlock('tw_top');
       if (G.falls === 0 && G.wet === 0) ach.unlock('tw_clean');
@@ -1496,19 +1518,26 @@ function handleEvent(e) {
         if (G.mp) G.mp.jumped(false);
         break;
       }
+      if (SHOP) {
+        // a pad of the store: a toaster, a cork, a spring
+        world.monkeyThrow(e.c.id); jungleAudio.thrown(e.c.zone); view.onJump(); vibrate([12, 30, 20]);
+        if (G.mode !== 'practice') ach.unlock('mk_throw');
+        if (G.mp) G.mp.jumped(false);
+        break;
+      }
       sound.boost(); view.onJump(); vibrate([12, 30, 20]); if (G.mode !== 'practice') ach.unlock('ct_boost'); if (G.mp) G.mp.jumped(false); break;
     // the jungle: a liana caught and let go, a zip line taken and left
     case 'catch':
       jungleAudio.grab(); vibrate(14); comboHit('r' + e.r.id); ach.add('swings'); taskDone('swing', 1);
       if (scoreOn()) score.hold('r' + e.r.id);
-      if (G.mode !== 'practice') ach.unlock(TOWN ? 'tw_rope' : PEAK_MAP ? 'pk_rope' : 'jg_swing');
+      if (G.mode !== 'practice') ach.unlock(TOWN ? 'tw_rope' : PEAK_MAP ? 'pk_rope' : SHOP ? 'mk_rope' : 'jg_swing');
       break;
     case 'swingOff':
       jungleAudio.whoosh(); if (G.mp) G.mp.jumped(false); break;
     case 'zipOn':
       jungleAudio.zipOn(); vibrate(12); comboHit('z' + e.z.id);
       if (scoreOn()) score.hold('z' + e.z.id);
-      if (G.mode !== 'practice') ach.unlock(TOWN ? 'tw_zip' : PEAK_MAP ? 'pk_zip' : 'jg_zip');
+      if (G.mode !== 'practice') ach.unlock(TOWN ? 'tw_zip' : PEAK_MAP ? 'pk_zip' : SHOP ? 'mk_zip' : 'jg_zip');
       break;
     case 'zipOff':
       jungleAudio.zipOff(e.end); break;
@@ -1569,6 +1598,7 @@ function handleEvent(e) {
 function physicsStep(dt) {
   G.T += dt * worldRate(G.fx);
   nearby.at(player.x, player.y, player.z);
+  if (SHOP) shopStep(G.T);
   stepDyn(G.T, G.fx.t.stable || 0, nearby.dyn);   // (the rest once a frame, below)
   if (SKY && G.state === 'playing') stepWeather(G.T, dt, player);
   applyMods(G.fx, player.mods, PHYS.AIR_JUMPS);
@@ -1617,6 +1647,10 @@ function physicsStep(dt) {
     // a column of vapour takes you up
     if (PEAK_MAP) {
       if (player.lifting && !G.beamed) { G.beamed = true; jungleAudio.whoosh(); if (G.mode !== 'practice') ach.unlock('pk_vapour'); }
+      else if (!player.lifting) G.beamed = false;
+    } else if (SHOP) {
+      // warm air, bubbles: they take you up
+      if (player.lifting && !G.beamed) { G.beamed = true; jungleAudio.whoosh(); if (G.mode !== 'practice') ach.unlock('mk_lift'); }
       else if (!player.lifting) G.beamed = false;
     }
     comboStep(dt);
@@ -1689,6 +1723,7 @@ function physicsStep(dt) {
         else if (JUNGLE) { if (z === 2) ach.unlock('jg_river'); else if (z === 3) ach.unlock('jg_gorge'); }
         else if (TOWN) { if (z === 3) ach.unlock('tw_cemetery'); else if (z === 5) ach.unlock('tw_mill'); }
         else if (PEAK_MAP) { if (z === 2) ach.unlock('pk_beach'); else if (z === 5) ach.unlock('pk_gorge'); else if (z === 6) ach.unlock('pk_clouds'); }
+        else if (SHOP) { if (z === 1) ach.unlock('mk_in'); else if (z === 6) ach.unlock('mk_half'); else if (z === 9) ach.unlock('mk_tills'); else if (z === 11) ach.unlock('mk_roof'); }
         else if (!RIVER) ach.unlock('z' + (z + 1));
         else if (z === 2) ach.unlock('rv_mill');
         else if (z === 3) ach.unlock('rv_forest');
@@ -2409,7 +2444,7 @@ function frame(now) {
     const sw = Math.sin(G.menuT * 0.07);
     const p = course.toWorld(s, sw * 4), q = course.toWorld(s + far, -sw * 3);
     const h = Math.max(jWay(s), jWay(s + far / 2)) + (PEAK_MAP ? 17 : 4.5);
-    camera.position.set(p.x, Math.max(h, world.groundAt(p.x, p.z) + 3), p.z);
+    camera.position.set(p.x, SHOP ? h : Math.max(h, world.groundAt(p.x, p.z) + 3), p.z);
     camera.lookAt(q.x, jWay(s + far) + (PEAK_MAP ? 13 : 1.5), q.z);
     menuFocus.x = q.x; menuFocus.y = jWay(s + far); menuFocus.z = q.z;
   } else if (G.state === 'menu' && !G.heroView && VOLCANO) {
@@ -2467,9 +2502,9 @@ function frame(now) {
   // the jungle: keep the camera out of the water and the forest floor
   if (JLIKE && !(G.state === 'menu' && !G.heroView)) {
     const cp = camera.position;
-    const g = world.groundAt(cp.x, cp.z, camHint) + 0.45;
+    const g = (SHOP ? world.floorAt(cp.x, cp.y, cp.z, camHint) : world.groundAt(cp.x, cp.z, camHint)) + 0.45;
     camHint = world.gh;
-    const floor = Math.max(PEAK_MAP ? world.waterAt(course.project(cp.x, cp.z, camHint).s) + 0.4 : JCFG.WATER + 0.35, g);
+    const floor = Math.max(PEAK_MAP ? world.waterAt(course.project(cp.x, cp.z, camHint).s) + 0.4 : SHOP ? -1e9 : JCFG.WATER + 0.35, g);
     if (cp.y < floor) { cp.y = floor; camera.lookAt(rig.tx, rig.ty, rig.tz); }
   }
   // the city: keep the camera inside the street canyon, out of the buildings
@@ -2719,7 +2754,7 @@ function refreshTitle() {
     c.classList.toggle('on', on);
     c.querySelector('.mc-pick').setAttribute('aria-pressed', String(on));
     const img = c.querySelector('.mc-img');
-    const path = `img/maps/${v === 'river' || v === 'sky' || v === 'house' || v === 'volcano' || v === 'jungle' || v === 'town' || v === 'peak' || v === 'gym' ? v : v + '-' + (on ? WORLD : look)}.webp`;
+    const path = `img/maps/${v === 'river' || v === 'sky' || v === 'house' || v === 'volcano' || v === 'jungle' || v === 'town' || v === 'peak' || v === 'market' || v === 'gym' ? v : v + '-' + (on ? WORLD : look)}.webp`;
     // (the one-file game for the browser carries its pictures inside: tools/single.mjs)
     const src = (window.__ASSETS && window.__ASSETS[path]) || path;
     if (img.getAttribute('src') !== src) img.setAttribute('src', src);
@@ -2781,6 +2816,7 @@ function openHelp(from = 'scr-title') {
     ...(JUNGLE ? [['jump', 'hJungT', 'hJungD']] : []),
     ...(TOWN ? [['jump', 'hTownT', 'hTownD']] : []),
     ...(PEAK_MAP ? [['jump', 'hPeakT', 'hPeakD']] : []),
+    ...(SHOP ? [['jump', 'hShopT', 'hShopD']] : []),
     ['goal', 'hGoalT', 'hGoalD'],
     ['trophy', 'helpPtsT', 'helpPts'],
     ['pin', 'hPracT', 'hPracD'],
@@ -2800,8 +2836,8 @@ function closeHelp() {
 }
 
 // ---------------------------------------------------------------- about the game (a tap on the logo)
-const ABOUT_MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle', 'town', 'peak', 'gym'];
-const MAP_KEY = { tower: 'mapTower', city: 'mapCity', river: 'mapRiver', sky: 'mapSky', house: 'mapHouse', volcano: 'mapVolcano', jungle: 'mapJungle', town: 'mapTown', peak: 'mapPeak', gym: 'mapGym' };
+const ABOUT_MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle', 'town', 'peak', 'market', 'gym'];
+const MAP_KEY = { tower: 'mapTower', city: 'mapCity', river: 'mapRiver', sky: 'mapSky', house: 'mapHouse', volcano: 'mapVolcano', jungle: 'mapJungle', town: 'mapTown', peak: 'mapPeak', market: 'mapMarket', gym: 'mapGym' };
 // the version: the Android app's own, or the one the release was built as (none in a local build)
 const gameVersion = () => appVersion() || (typeof __VERSION__ === 'string' ? __VERSION__ : '');
 function openAbout() {
@@ -3049,7 +3085,7 @@ function bindUI() {
   const pickMap = (map, look) => {
     sound.resume(); sound.click();
     const world = look || settings.world;
-    const same = map === MAP && (map === 'river' || map === 'sky' || map === 'house' || map === 'volcano' || map === 'jungle' || map === 'town' || map === 'peak' || map === 'gym' || (world === 'neon' ? 'neon' : 'real') === WORLD);
+    const same = map === MAP && (map === 'river' || map === 'sky' || map === 'house' || map === 'volcano' || map === 'jungle' || map === 'town' || map === 'peak' || map === 'market' || map === 'gym' || (world === 'neon' ? 'neon' : 'real') === WORLD);
     if (same) return;
     settings.map = map; settings.world = world; settings.cityV = 1;
     saveSettings(); reloadGame();

@@ -7,7 +7,7 @@ import { dayOf, acceptDays, mergeDaily, giftAt, taskOf, otherTask, HELPERS, FIND
 
 const KEY = 'daily', PHONE = 'dailyPhone';   // (the second stays on this phone)
 /** how much there is to find on the maps, and where it is kept (checked by test/daily.mjs) */
-export const FINDS = { peak: ['peak.idols', 40], jungle: ['jungle.idols', 32], town: ['town.idols', 30], volcano: ['volcano.crystals', 12], sky: ['sky.probes', 17] };
+export const FINDS = { peak: ['peak.idols', 40], market: ['market.idols', 40], jungle: ['jungle.idols', 32], town: ['town.idols', 30], volcano: ['volcano.crystals', 12], sky: ['sky.probes', 17] };
 
 export class Daily {
   /**

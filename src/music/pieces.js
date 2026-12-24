@@ -227,6 +227,24 @@ export const PIECES = {
       ['tamb', 0.17, [[0.46, '......4...3.']]], ['brush', 0.36, [[0.54, '......6.....']]], ['tom', 0.6, [[0.72, '6...4.5...4.']]]],
   },
 
+  // ---- the supermarket: a light bossa from the ceiling's speakers, rim clicks and
+  //      marimba; the lower halls turn it into a dance, the roof opens it wide
+  'market:real': {
+    bpm: 116, swing: 0.05, tonic: 3, fin: 1, lift: 2,
+    A: { ch: 'Eb^9 | Cm9 | Fm9 | Bb9 | Gm7 | C9 | Fm9 | Bb9',
+      mel: 'G5:3 F5:3 D5:2 Bb4:8 | C5:3 D5:3 Eb5:2 G5:8 | Ab5:3 G5:3 Eb5:2 C5:8 | D5:3 F5:3 G5:2 F5:8 | Bb5:6 G5:2 F5:4 D5:4 | E5:3 G5:3 Bb5:2 G5:8 | Ab5:4 G5:4 F5:4 C5:4 | D5:12 -:4' },
+    B: { ch: 'Ab^7 | Bb6 | Gm7 | Cm7 | Fm7 | Gm7 | Ab^7 | Bbsus Bb',
+      mel: 'C6:6 Bb5:2 G5:8 | D6:3 Bb5:3 G5:2 F5:8 | Bb5:3 D6:3 Bb5:2 F5:8 | G5:6 F5:2 Eb5:8 | Ab5:3 C6:3 Eb6:10 | D6:6 Bb5:2 G5:8 | C6:4 Bb5:4 G5:4 Eb5:4 | F5:12 -:4' },
+    leads: ['marimba', 'flute', 'vibes', 'lead'], harm: 'vibes',
+    pad: { i: 'warm', v: 0.65 }, pad2: { i: 'oohs', at: 0.36, v: 0.75 },
+    keys: { i: 'nylon', lo: 52, v: 0.75, p: [[0, 'c.....c...c.....'], [0.1, 'c..c..c...c..c..'], [0.55, 'c..c..cs..c..cs.']] },
+    arp: { i: 'kalimba', lo: 60, v: 0.45, p: [[0.14, '0...2...4.....3.'], [0.4, '0..2..4...3..2..'], [0.66, '0.23.24.0.23.254']] },
+    bass: { i: 'upright', v: 0.88, p: [[0, 'R.......5.......'], [0.12, 'R.....5.5.....R.'], [0.5, 'R..R..5.5..5..8.']] },
+    ctr: { i: 'strings', at: 0.46, v: 0.7 }, bells: { i: 'celesta', at: 0.05, v: 0.45 },
+    kit: [['shaker', 0.26, [[0, '4.2.3.2.4.2.3.2.'], [0.45, '4232324242323242']]], ['rim', 0.34, [[0.08, '6..5..6...5..5..']]], ['kick', 0.55, [[0.2, '6.......6.......'], [0.42, '7.....4.7.....4.']]],
+      ['snap', 0.36, [[0.34, '....6.......6...']]], ['conga', 0.24, [[0.48, '....4..3....4.33']]], ['thump', 0.6, [[0.6, '7...7...7...7...']]], ['open', 0.18, [[0.7, '..5...5...5...5.']]], ['tamb', 0.15, [[0.8, '..3...4...3...4.']]]],
+  },
+
   // ---- the titan's gym: a steady, good-humoured groove that pushes you on
   'gym:real': {
     bpm: 104, swing: 0.08, tonic: 2, fin: 0, lift: 2,

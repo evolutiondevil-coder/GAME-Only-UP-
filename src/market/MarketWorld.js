@@ -139,6 +139,7 @@ export class MarketWorld extends JungleWorld {
 
   // ------------------------------------------------------------------ the floor, and where the camera may go
   groundAt(x, z, hint = -1) { const p = this.C.project(x, z, hint); this.gh = p.i; return this.C.floorBelow(p.s, p.d, 0) + (Math.abs(p.d) > this.C.halfW(p.s) - 1.2 ? 60 : 0); }
+  floorAt(x, y, z, hint = -1) { const p = this.C.project(x, z, hint); this.gh = p.i; return this.C.floorBelow(p.s, p.d, y); }
   waterAt(s) { return this.C.floorBelow(s, 99, 0); }
   /** is the camera in something solid at this place? */
   inside(x, y, z) {

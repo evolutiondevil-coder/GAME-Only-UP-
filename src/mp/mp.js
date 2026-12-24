@@ -53,7 +53,7 @@ const ATK_CYCLE = ['gust', 'ice', 'shield', 'fog', 'heavy'];
 const ATK_RESPAWN = 25;          // s: an attack capsule comes back (for you) after this
 const LIFT_HOLD = 1.2;           // s: two on a lift pad together for this long and up it goes
 const LIFT_FLY = 2.4;            // s: the flight to the next flag
-const MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle', 'town', 'peak', 'gym'];
+const MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle', 'town', 'peak', 'market', 'gym'];
 const MODES = ['race', 'coop', 'battle', 'rope', 'tag'];
 const TEAM = new Set(['coop', 'rope']);   // one team: shared flags, done when all are at the top
 // a friend's numbers (points, clean, best series, comebacks, series now, falls, saved), as sent: whole and not negative
