@@ -37,7 +37,7 @@ vec3 mirrored = vec3(0.0);
   vec3 col = vA; vec2 tilt = vec2(0.0); float ad = abs(p.y);
   if (kind < 0.5) {              // asphalt with its white lines
     vec4 t = texture(uTex, vec3(p / 7.0, ${L.asphalt}.0)), t2 = texture(uTex, vec3(p / 31.0 + 0.37, ${L.asphalt}.0));
-    col = vA * mix(t.rgb, vec3(dot(t2.rgb, vec3(0.33))), 0.4) * 1.5;
+    col = vA * mix(vec3(dot(t.rgb, vec3(0.33))), vec3(dot(t2.rgb, vec3(0.33))), 0.4) * 2.6;
     float u = mod(p.x + 60.0 + 16.5, 33.0) - 16.5;      // (from the middle of the nearest car)
     float ln = bar(mod(p.x + 60.0, 33.0) - 16.5, 0.45, fw.x) * step(50.0, ad) * step(ad, 104.0);
     ln = max(ln, bar(ad - 34.0, 0.4, fw.y) * bar(mod(p.x, 14.0) - 7.0, 4.0, fw.x) * step(p.x, 440.0));
@@ -114,7 +114,7 @@ class Ribbon {
     const [p, q] = stretches(z === PARK || z === ROOF ? FRUIT : z)[0];
     this.a = [...c(st.floor[0]), st.floor[2]]; this.b = [...c(st.floor[1]), KIND[z] * 25 / 255];
     const l = new THREE.Color(st.lamp); this.l = [l.r, l.g, l.b, (ZONES[z].floor + ZONES[z].top) - 2.2]; this.w = [(q - p) / Math.max(1, Math.round((q - p) / 9)), ZONES[z].hw, ...st.lines];
-    this.s0 = z === PARK || z === ROOF ? 0 : ZONES[z].s0;
+    this.s0 = z === PARK || z === ROOF ? 0 : ZONES[z].s0; this.gl = undefined;
     return this;
   }
   v(x, y, z, n, s, d, tx, tz) { this.P.push(x, y, z); this.N.push(...n); this.S.push(s - this.s0, d, tx, tz); this.A.push(...this.a); this.B.push(...this.b); this.L.push(...this.l); this.W.push(...this.w); return this.n++; }
@@ -123,6 +123,7 @@ class Ribbon {
     const N = Math.max(1, Math.ceil((s1 - s0) / step)), K = ds.length, m = this.n;
     for (let k = 0; k <= N; k++) {
       const s = s0 + ((s1 - s0) * k) / N, f = C.frame(s), out = s < C.S0 ? s - C.S0 : 0, sl = (y(Math.min(s1, s + 0.5)) - y(Math.max(s0, s - 0.5))), l = Math.hypot(1, sl), n = [-f.tx * sl / l, 1 / l, -f.tz * sl / l];
+      const g = this.gl === undefined ? (this.gl = this.a[3]) : this.gl; this.a[3] = g / (1 + Math.abs(sl) * 5);      // (a slope shines less: what it mirrors would be drawn out long)
       for (const d of ds) this.v(f.x - f.tz * d + f.tx * out, y(s), f.z + f.tx * d + f.tz * out, n, s, d, f.tx, f.tz);
     }
     for (let k = 0; k < N; k++) for (let i = 0; i + 1 < K; i++) { const a = m + k * K + i, b = a + K; this.I.push(a, a + 1, b, b, a + 1, b + 1); }

@@ -10,7 +10,7 @@ const TAU = Math.PI * 2;
 const NAMES = ['white', 'orange', 'lemon', 'grapefruit', 'lime', 'melon', 'kiwi', 'pine', 'cuke', 'tomato', 'wicker', 'planks', 'crust', 'crumb', 'cookie', 'waffle',
   'glaze', 'tart', 'gouda', 'emment', 'foil', 'eggs', 'salami', 'ham', 'endgrain', 'fish', 'shevitsa', 'rug', 'roses', 'beans', 'honey', 'cardboard',
   'choc', 'lolly', 'stripes', 'ice', 'pizza', 'barcode', 'belt', 'coin', 'note', 'receipt', 'asphalt', 'plate', 'grille', 'goodsA', 'goodsB', 'goodsC',
-  'signs1', 'signs2', 'signs3', 'tags', 'soil', 'cork', 'screen', 'abc', 'check', 'tiles', 'sesame', 'letters', 'windows', 'greens', 'freezer', 'poster'];
+  'signs1', 'signs2', 'signs3', 'tags', 'soil', 'cork', 'screen', 'abc', 'check', 'tiles', 'sesame', 'letters', 'windows', 'greens', 'freezer', 'poster', 'facade'];
 export const L = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 export const LAYERS = NAMES.length;
 // how strong the relief of a layer is (0..1)
@@ -158,6 +158,8 @@ function painters(rnd) {
     windows: (g) => { fill(g, '#6d7782'); for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const lit = rnd() < 0.34; g.fillStyle = lit ? ['#ffd98a', '#ffe9b8', '#ffc46a'][Math.floor(rnd() * 3)] : ['#33475a', '#41586c', '#2a3a4a'][Math.floor(rnd() * 3)]; g.fillRect(i * 64 + 10, j * 64 + 10, 44, 44); } },
     greens: (g) => { fill(g, '#2f6b24'); for (let i = 0; i < 300; i++) { const a = rr(18, 44), t = rnd() * TAU, c = `hsl(${rr(88, 118)} ${rr(46, 66)}% ${rr(28, 56)}%)`; wrap(rnd() * 512, rnd() * 512, a, (x, y) => { oval(g, x, y, a, a * 0.42, t, c); g.strokeStyle = 'rgba(230,250,190,0.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - Math.cos(t) * a * 0.8, y - Math.sin(t) * a * 0.8); g.lineTo(x + Math.cos(t) * a * 0.8, y + Math.sin(t) * a * 0.8); g.stroke(); }); } },
     freezer: (g) => { const q = g.createLinearGradient(0, 0, 0, 512); q.addColorStop(0, '#eafaff'); q.addColorStop(1, '#a8dcf0'); g.fillStyle = q; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 60; i++) { const x = rnd() * 512, y = rnd() * 512, r = rr(10, 26); g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 3; for (let k = 0; k < 3; k++) { const e = (k / 3) * Math.PI + i; g.beginPath(); g.moveTo(x - Math.cos(e) * r, y - Math.sin(e) * r); g.lineTo(x + Math.cos(e) * r, y + Math.sin(e) * r); g.stroke(); } } },
+    // (the houses by day: pale walls, glass that takes the sky)
+    facade: (g) => { fill(g, '#eef0ee'); for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const x = i * 64, y = j * 64, q = g.createLinearGradient(x, y, x + 40, y + 60); q.addColorStop(0, ['#8fb4cc', '#9ec2d6', '#7fa4be'][Math.floor(rnd() * 3)]); q.addColorStop(1, '#5a7c96'); g.fillStyle = 'rgba(70,80,90,0.25)'; g.fillRect(x + 8, y + 10, 48, 46); g.fillStyle = q; g.fillRect(x + 11, y + 12, 42, 42); g.fillStyle = '#f6f8f8'; g.fillRect(x + 30, y + 12, 3, 42); if (rnd() < 0.3) { g.fillStyle = 'rgba(250,246,236,0.75)'; g.fillRect(x + 11, y + 12, 42, 14); } } },
     // four posters
     poster: (g) => { const D = [['−30%', 'ДНЕС', '#e03131', '#ffe066'], ['ПРЯСНО', 'всяка сутрин', '#2f9e44', '#f4fce3'], ['2 + 1', 'ПОДАРЪК', '#7048e8', '#ffe3f3'], ['ВКУСНО!', 'опитай', '#f76707', '#fff4e6']]; D.forEach(([a, b, c, d], k) => { const x = (k % 2) * 256, y = Math.floor(k / 2) * 256; g.fillStyle = c; g.fillRect(x, y, 256, 256); dot(g, x + 128, y + 108, 92, d); text(g, a, x + 128, y + 110, 74, c, { max: 168 }); text(g, b, x + 128, y + 226, 42, '#ffffff', { max: 230 }); }); },
   };

@@ -16,13 +16,13 @@ const W = '#ffffff';
 /** how each department looks: its floor (two colours of tile, how much it shines), the wall over the shelves, the ceiling, the frames and boards of the shelves,
  *  the lamps: their colour, how far from the middle the lines of light run */
 export const STYLE = {
-  [PARK]: { floor: ['#8b9096', '#8b9096', 0], wall: [0, '#dfe5ea'], ceil: [0, W], frame: [0, '#c8d0d8', 0.4, 0.7], board: [0, W], lamp: '#fff4e0', lines: [12, 24] },
+  [PARK]: { floor: ['#a39d94', '#a39d94', 0], wall: [0, '#dfe5ea'], ceil: [0, W], frame: [0, '#c8d0d8', 0.4, 0.7], board: [0, W], lamp: '#fff4e0', lines: [12, 24] },
   [FRUIT]: { floor: ['#f1efe6', '#dfe8d6', 0.75], wall: [L.planks, '#e8d2a8', 0.7, 0, 5], ceil: [L.planks, '#d8c094', 0.75, 0, 8], frame: [L.planks, '#b88448', 0.65, 0], board: [L.planks, '#e4bc84', 0.65], lamp: '#fff6e2', lines: [8, 23] },
   [BAKERY]: { floor: ['#f3e6d2', '#d9b98e', 0.7], wall: [L.tiles, '#fff1dc', 0.35, 0, 5], ceil: [L.planks, '#9a6a3e', 0.7, 0, 8], frame: [L.planks, '#8a5a30', 0.6, 0], board: [L.planks, '#d8a468', 0.6], lamp: '#ffdca0', lines: [7, 18] },
   [DAIRY]: { floor: ['#f6fafc', '#cfe4f2', 0.9], wall: [L.tiles, '#e4f2fb', 0.25, 0, 5], ceil: [0, '#eef4f8', 0.8, 0], frame: [0, '#f7fafc', 0.3, 0.1], board: [0, '#ffffff', 0.25], lamp: '#f0f8ff', lines: [6, 17] },
   [MEAT]: { floor: ['#efe6e2', '#c8b8b2', 0.8], wall: [L.tiles, '#ffffff', 0.25, 0, 5], ceil: [0, '#4a3236', 0.8, 0], frame: [0, '#3a3e46', 0.35, 0.8], board: [0, '#cfd6dc', 0.3, 0.8], lamp: '#ffe6d8', lines: [7, 18] },
   [LOCAL]: { floor: ['#d8a468', '#c08848', 0.5], wall: [0, '#f7eedc', 0.9, 0], ceil: [L.planks, '#8a5830', 0.7, 0, 7], frame: [L.planks, '#7a4a24', 0.6, 0], board: [L.planks, '#b87840', 0.6], lamp: '#ffe2ae', lines: [8, 20] },
-  [DRINKS]: { floor: ['#3c4150', '#2e3240', 1.0], wall: [0, '#34305a', 0.5, 0.1], ceil: [0, '#1e2030', 0.7, 0], frame: [0, '#23262e', 0.3, 0.7], board: [0, '#3e4454', 0.3, 0.3], lamp: '#cfc4ff', lines: [7, 17] },
+  [DRINKS]: { floor: ['#3c4150', '#2e3240', 1.0], wall: [0, '#5a50a0', 0.5, 0], ceil: [0, '#1e2030', 0.7, 0], frame: [0, '#23262e', 0.3, 0.7], board: [0, '#3e4454', 0.3, 0.3], lamp: '#cfc4ff', lines: [7, 17] },
   [SWEETS]: { floor: ['#ffe3ee', '#d8efff', 0.8], wall: [0, '#ffd3e4', 0.5, 0], ceil: [0, '#bfe6fa', 0.7, 0], frame: [0, '#ff86b4', 0.3, 0.05], board: [0, '#fff3f8', 0.3], lamp: '#fff2fa', lines: [8, 21] },
   [FROZEN]: { floor: ['#e6f2f8', '#bcdcec', 1.0], wall: [0, '#bfe0f0', 0.3, 0.1], ceil: [0, '#5f8ea8', 0.6, 0], frame: [0, '#e8f2f8', 0.25, 0.3], board: [0, '#dff0f8', 0.2], lamp: '#d8f2ff', lines: [6, 18] },
   [TILLS]: { floor: ['#f2f4f5', '#d3dadf', 0.95], wall: [0, '#e6ecef', 0.5, 0], ceil: [0, '#f4f6f8', 0.8, 0], frame: [0, '#2b3038', 0.35, 0.5], board: [0, '#f4f6f8', 0.3], lamp: '#ffffff', lines: [9, 25] },
@@ -124,7 +124,7 @@ function bay(B, D, z, X, up, seed, i) {
     B.at();
   }
   // the freezers have doors of cold glass: a frame, a handle, a gleam
-  if (z === FROZEN) for (let k = 0; k < 3; k++) { const x0 = -X + k * X * 2 / 3, x1 = x0 + X * 2 / 3, y1 = LV * 5; B.p(0, '#eef6fa', 0.25, 0.3); for (const x of [x0 + 0.12, x1 - 0.12]) quadZ(B, x - 0.13, x + 0.13, 0.4, y1, 0.09); quadZ(B, x0, x1, y1 - 0.3, y1 + 0.1, 0.1); if (D) { B.p(...CHROME).at(x1 - 0.5, LV * 2, 0.25).box(0.14, 4, 0.2, 0.04); B.at().p(0, W, 0.1, 0, 0.5); B.quad([x0 + 1.0, 3, 0.07], [x0 + 1.3, 3, 0.07], [x0 + 2.1, y1 - 3, 0.07], [x0 + 1.8, y1 - 3, 0.07]); } }
+  if (z === FROZEN) for (let k = 0; k < 3; k++) { const x0 = -X + k * X * 2 / 3, x1 = x0 + X * 2 / 3, y1 = LV * 5; B.p(0, '#eef6fa', 0.25, 0.3); for (const x of [x0 + 0.12, x1 - 0.12]) quadZ(B, x - 0.13, x + 0.13, 0.4, y1, 0.09); quadZ(B, x0, x1, y1 - 0.3, y1 + 0.1, 0.1); if (D) { B.p(...CHROME).at(x1 - 0.5, LV * 2, 0.25).box(0.14, 4, 0.2, 0.04); B.at(); } }
   // the posts at its ends
   B.p(...F); for (const s of [-1, 1]) { const x = s * X; quadZ(B, x - 0.22, x + 0.22, 0, H + 0.4, 0.08, [0, 0, 0.2, H / 3]); B.quad([x + 0.22, 0, 0.08], [x + 0.22, 0, -0.5], [x + 0.22, H, -0.5], [x + 0.22, H, 0.08], [0, 0, 0.2, H / 3]); B.quad([x - 0.22, 0, -0.5], [x - 0.22, 0, 0.08], [x - 0.22, H, 0.08], [x - 0.22, H, -0.5], [0, 0, 0.2, H / 3]); }
   // the board over it: every third one says what is sold here
@@ -160,6 +160,8 @@ export function* buildHall(B, C, z, a, b, D, idx) {
         const l = (e) => (sg > 0 ? (e ? C.W(q.s) : C.W(p.s)) : (e ? C.W(p.s) : C.W(q.s))); void l;
         const pw = (e) => { const x = p.x + (q.x - p.x) * e, zz = p.z + (q.z - p.z) * e; return [x, C.W(p.s + (q.s - p.s) * e), zz]; }, A = pw(0), Q = pw(1), ux = nx / (Math.hypot(nx, nz) || 1) * 0.12, uz = nz / (Math.hypot(nx, nz) || 1) * 0.12;
         B.base(0, 0, 0).at(); for (const [h, t, c, g] of [[3, 0.35, S.lamp, 2.4], [4.2, 1.6, SIGN_C[z + 1], 0.4], [12, 0.35, S.lamp, 2.4]]) { B.p(0, c, 0.4, 0, g); const c1 = [A[0] + ux, A[1] + h, A[2] + uz], c2 = [Q[0] + ux, Q[1] + h, Q[2] + uz], c3 = [Q[0] + ux, Q[1] + h + t, Q[2] + uz], c4 = [A[0] + ux, A[1] + h + t, A[2] + uz]; if (sg > 0) B.quad(c1, c2, c3, c4); else B.quad(c2, c1, c4, c3); }
+        // (above it a row of large pictures, each a step higher)
+        if (k % 2 === 0 && X > 3) { const e = Math.min(4.6, X - 0.4), y = (A[1] + Q[1]) / 2 + 15 + e, n = (k / 2 + (sg > 0 ? 1 : 0)) % 4; if (y + e < top - 4) { B.base((p.x + q.x) / 2, 0, (p.z + q.z) / 2, yaw).at().p(0, S.lamp, 0.4, 0, 1.6); quadZ(B, -e - 0.3, e + 0.3, y - e - 0.3, y + e + 0.3, 0.06); B.p(L.poster, W, 0.4, 0, 0.35); quadZ(B, -e, e, y - e, y + e, 0.12, [(n % 2) / 2 + 0.004, n < 2 ? 0.504 : 0.004, (n % 2) / 2 + 0.496, n < 2 ? 0.996 : 0.496]); } }
         continue;
       }
       B.base((p.x + q.x) / 2, F, (p.z + q.z) / 2, yaw);
@@ -242,32 +244,57 @@ function facade(B, D, T, O) {
 }
 
 // ------------------------------------------------------------------ the car park
-/** a skin through cross-sections along z: [z, half width below, half width above, y below, y above] */
-function loft(B, st, n = 4) {
-  const ringPts = ([zz, w0, w1, y0, y1]) => { const out = []; const h = y1 - y0; out.push([w0 * 0.96, y0], [w0, y0 + h * 0.18], [(w0 + w1) / 2 * 1.02, y0 + h * 0.62], [w1 * 0.97, y1 - h * 0.08], [w1 * 0.84, y1]); const all = [...out, ...out.slice().reverse().map(([x, y]) => [-x, y])]; return all.map(([x, y]) => [x, y, zz]); };
-  void n; const R = st.map(ringPts), K = R[0].length;
-  for (let i = 0; i + 1 < R.length; i++) for (let k = 0; k + 1 < K; k++) { // (smooth from section to section)
-    const A = R[i], Q = R[i + 1]; const nor = (a, b, c) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
-    const N = (ii, kk) => { const at = (q, j) => R[Math.max(0, Math.min(R.length - 1, q))][Math.max(0, Math.min(K - 1, j))], a = at(ii, kk - 1), b = at(ii, kk + 1), c = at(ii - 1, kk), d = at(ii + 1, kk), o = [0, 0, 0]; return nor(o, [b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - d[0], c[1] - d[1], c[2] - d[2]].map((x) => x)); };
-    const n0 = N(i, k), n1 = N(i, k + 1), n2 = N(i + 1, k + 1), n3 = N(i + 1, k), v = B.v(...A[k], ...n0, 0, 0); B.v(...A[k + 1], ...n1, 0, 0); B.v(...Q[k + 1], ...n2, 0, 0); B.v(...Q[k], ...n3, 0, 0); B.q(v, v + 1, v + 2, v + 3);
+/** a skin through cross-sections along z: [z, half width below, half width above, y below, y above, how round its shoulders are] */
+function loft(B, st, m = 3, open = false) {
+  const half = ([zz, w0, w1, y0, y1, r = 1.4]) => { // from the middle of the belly up the side to the middle of the roof
+    const P = [[0, y0], [w0 * 0.9, y0], [w0, y0 + Math.min(0.8, (y1 - y0) * 0.2)]], R = Math.min(r, (y1 - y0) * 0.45, w1 * 0.4); for (let i = 0; i <= m; i++) { const a = (i / m) * Math.PI / 2; P.push([w1 - R + Math.cos(a) * R, y1 - R + Math.sin(a) * R]); } P.push([0, y1 + (r > 1 ? 0.25 : 0)]); return P.map(([x, y]) => [x, y, zz]);
+  };
+  const H = st.map(half), K = H[0].length, S = H.length, nor = (i, k, sg) => { // (outwards: across the sections, along the skin)
+    const a = H[i][Math.max(0, k - 1)], b = H[i][Math.min(K - 1, k + 1)], c = H[Math.max(0, i - 1)][k], d = H[Math.min(S - 1, i + 1)][k], u = [b[0] - a[0], b[1] - a[1], 0], v = [d[0] - c[0], d[1] - c[1], d[2] - c[2]];
+    let x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0]; const l = Math.hypot(x, y, z) || 1; if (v[2] > 0 === false) { /* (sections run backwards) */ x = -x; y = -y; z = -z; } return [sg * x / l, y / l, z / l];
+  };
+  for (const sg of [1, -1]) for (let k = 0; k + 1 < K; k++) { // (each strip has its own corners where the skin turns sharply)
+    const n0 = B.n, fl = k < 2, mid = Math.floor(S / 2);
+    for (let i = 0; i < S; i++) for (const e of [0, 1]) { const p = H[i][k + e], n = fl ? (() => { const a = H[mid][k], b = H[mid][k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [sg * (b[1] - a[1]) / l, -(b[0] - a[0]) / l, 0]; })() : nor(i, k + e, sg); B.v(sg * p[0], p[1], p[2], ...n, 0, 0); }
+    for (let i = 0; i + 1 < S; i++) { const a = n0 + i * 2, fwd = H[i + 1][0][2] > H[i][0][2]; if ((sg > 0) === fwd) B.q(a, a + 1, a + 3, a + 2); else B.q(a, a + 2, a + 3, a + 1); }
   }
-  for (const [e, sg] of [[0, -1], [R.length - 1, 1]]) { const c = R[e], n1 = B.v(0, (c[0][1] + c[4][1]) / 2, c[0][2], 0, 0, sg, 0, 0); for (let k = 0; k < K; k++) B.v(...c[k], 0, 0, sg, 0, 0); for (let k = 0; k < K; k++) { const p = n1 + 1 + k, q = n1 + 1 + ((k + 1) % K); if (sg > 0) B.t(n1, p, q); else B.t(n1, q, p); } }
+  if (!open) for (const [i, o] of [[0, 1], [S - 1, S - 2]]) { const zz = H[i][0][2], f = Math.sign(zz - H[o][0][2]) || 1, n0 = B.v(0, (H[i][0][1] + H[i][K - 1][1]) / 2, zz, 0, 0, f, 0, 0), ringP = [...H[i], ...H[i].slice(1, -1).reverse().map(([x, y, z]) => [-x, y, z])]; for (const q of ringP) B.v(...q, 0, 0, f, 0, 0); const N = ringP.length; for (let k = 0; k < N; k++) { const a = n0 + 1 + k, b = n0 + 1 + ((k + 1) % N); if (f > 0) B.t(n0, a, b); else B.t(n0, b, a); } }
 }
 /** a parked car, its nose at z = 0 and its tail at −62, as a mouse sees it */
 export function car(B, col, kind, D) {
-  const g = '#20303c', van = kind === 1, Wd = 11.8;
-  B.at().p(0, col, 0.22, 0.35);
-  if (van) loft(B, [[0, 10.4, 9.6, 3.4, 8], [-1.6, 11.6, 10.8, 2.8, 10.4], [-10, 11.9, 11, 2.6, 12.6], [-60, 11.9, 11.2, 2.6, 13], [-62, 11.2, 10.6, 3.2, 12.4]]);
-  else loft(B, [[0, 9.6, 8.8, 3.6, 7.2], [-2, 11.4, 10.2, 2.8, 9.4], [-17, 11.9, 11, 2.6, 11.4], [-46, 11.9, 11, 2.6, 11.6], [-60, 11.4, 10.2, 2.8, 11], [-62, 10.2, 9.4, 3.8, 9.4]]);
-  // the cabin: glass all round, a roof on it
-  const cab = van ? [[-12, 10.9, 9.6, 12.3, 12.8], [-20, 10.9, 9.6, 12.3, 23.6], [-58.6, 11, 9.8, 12.6, 24], [-60.6, 10.8, 9.8, 12.6, 13.4]] : kind === 2 ? [[-15.5, 10.4, 9.2, 11, 11.5], [-25, 10.4, 8.8, 11, 20.2], [-54, 10.4, 8.9, 11, 20.2], [-59.5, 10.2, 9, 10.9, 11.4]] : [[-15.5, 10.4, 9.2, 11, 11.5], [-26, 10.4, 8.6, 11, 19.2], [-42, 10.4, 8.6, 11, 19.2], [-53, 10.2, 9, 10.9, 11.6]];
-  B.p(0, g, 0.06, 0.6); loft(B, cab); B.p(0, col, 0.22, 0.35); const [r0, r1] = [cab[1], cab[2]]; B.at(0, (r0[4] + r1[4]) / 2 + 0.12, (r0[0] + r1[0]) / 2).box(r0[2] * 1.76, 0.5, Math.abs(r1[0] - r0[0]) + 1.6, 0.2); B.at();
-  if (D) for (const s of [-1, 1]) for (const e of van ? [-22.5, -40] : kind === 2 ? [-34, -46] : [-34]) B.at(s * (r0[1] * 0.97), (r0[3] + r0[4]) / 2, e, 0, 0, s * 0.19).box(0.5, r0[4] - r0[3], 1.1, 0.05);
-  // wheels in dark arches, lamps, grille, number plate
-  for (const s of [-1, 1]) for (const e of [-13, -49]) { B.p(0, '#14171b', 0.9).at(s * (Wd - 1.4), 4.4, e, 0, 0, Math.PI / 2).cyl(5.1, 5.1, 3, 0, D ? 22 : 12); B.p(0, '#22262b', 0.85).at(s * (Wd - 0.9), 4.2, e, 0, 0, Math.PI / 2).cyl(4.2, 4.2, 3.4, 0.5, D ? 24 : 12); B.p(...STEEL).at(s * (Wd + 0.3), 4.2, e, 0, 0, Math.PI / 2).cyl(2.7, 2.7, 1.3, 0.16, D ? 18 : 8); if (D) { B.p(0, '#3a4048', 0.5, 0.6); for (let k = 0; k < 5; k++) B.at(s * (Wd + 0.98), 4.2, e, 0, k * TAU / 5).box(0.1, 4.6, 0.5, 0); } }
-  B.at().p(0, '#fff8e4', 0.15, 0, 0.9); for (const s of [-1, 1]) B.at(s * 8.2, 7.4, -0.7).box(4.2, 1.8, 1.6, 0.4); B.p(0, '#e02a2a', 0.2, 0, 0.6); for (const s of [-1, 1]) B.at(s * 8.6, van ? 11 : 9, -61.8).box(3.4, 1.7, 1, 0.3);
-  B.p(L.grille, '#6a727c', 0.35, 0.8).at(0, 6.4, -0.1).box(9.6, 1.9, 0.6, 0.1, { t: 2.4 }); B.p(0, '#22262b', 0.7).at(0, 3.9, -0.9).box(20, 1.5, 2.2, 0.4); B.p(0, W, 0.4).at(0, 4.3, 0.28).box(7.4, 1.7, 0.16, 0.05); if (D) { B.p(0, '#1f4fb0', 0.4).at(-3.3, 4.3, 0.38).box(0.7, 1.6, 0.04, 0); B.p(0, '#20242a', 0.6); for (let k = 0; k < 7; k++) if (k !== 2) B.at(-2.3 + k * 0.86, 4.3, 0.38).box(0.52, 1.05, 0.03, 0); }
-  B.p(0, col, 0.22, 0.35); for (const s of [-1, 1]) B.at(s * (Wd + 1.6), 12.6, -18.5).box(3, 1.9, 1.5, 0.4); B.at();
+  const van = kind === 1, Wd = 11.8, m = D ? 4 : 2, paint = () => B.p(0, col, 0.22, 0.25), dark = () => B.p(0, '#14171b', 0.75), glass = '#16242e';
+  // (its shade on the ground under it)
+  B.at().p(L.asphalt, '#5a5c62', 1).shade(0.35).quad([-11.6, 0.06, -1], [11.6, 0.06, -1], [11.6, 0.06, -61], [-11.6, 0.06, -61], [0, 0, 3, 8]).shade(1); paint();
+  // [the body, the cabin of glass, the stripe of the roof]
+  const body = van ? [[0, 10.4, 9.9, 3.2, 8.6, 1], [-1.6, 11.7, 11.1, 2.6, 10.6, 1.6], [-11, 11.9, 11.4, 2.5, 12.9, 1.2], [-30, 11.9, 11.6, 2.5, 13.2, 0.9], [-60, 11.9, 11.6, 2.5, 13.2, 0.9], [-62, 11.3, 11, 3.2, 12.8, 0.9]]
+    : [[0, 9.8, 9.2, 3.4, 7.8, 1], [-1.8, 11.3, 10.6, 2.6, 9.3, 1.8], [-9, 11.8, 11.2, 2.5, 10.8, 1.8], [-17, 11.9, 11.4, 2.5, 11.6, 1.3], [-40, 11.9, 11.4, 2.5, 11.8, 1.1], [-58, 11.6, 11, 2.6, kind === 2 ? 11.8 : 11.4, 1.6], [-61, 11, 10.2, 3, 10.6, 1.6], [-62, 10.4, 9.6, 3.6, 9.4, 1]];
+  loft(B, body, m);
+  const y0 = van ? 12.9 : 11.4, y1 = van ? 23.2 : kind === 2 ? 20.4 : 19.4, wb = 10.7, wt = van ? 9.9 : 8.8, zA = van ? -12 : -16, zB = van ? -20 : -27, zC = van ? -59 : kind === 2 ? -55 : -42, zD = van ? -61 : kind === 2 ? -59.5 : -53.5;
+  // the cabin: four panes of dark glass, their pillars, the roof
+  B.p(0, glass, 0.06, 0.45); const g = 0.14, A = (x, y, z) => [x, y, z], both = (fn) => { for (const sg of [1, -1]) fn(sg); };
+  B.quad(A(-wb + 0.9, y0, zA), A(wb - 0.9, y0, zA), A(wt - 0.7, y1, zB), A(-wt + 0.7, y1, zB)); B.quad(A(wb - 0.9, y0, zD), A(-wb + 0.9, y0, zD), A(-wt + 0.7, y1, zC), A(wt - 0.7, y1, zC));
+  both((sg) => { const a = A(sg * wb, y0, zA), b = A(sg * wb, y0, zD), c = A(sg * wt, y1, zC), d = A(sg * wt, y1, zB); if (sg > 0) B.quad(a, b, c, d); else B.quad(b, a, d, c); });
+  // (a gleam across the windscreen)
+  B.p(0, '#7fa4bc', 0.1, 0.3); const on = (u, v) => A((u * 2 - 1) * (wb - 0.9 + (wt - wb + 0.2) * v), y0 + (y1 - y0) * v + g, zA + (zB - zA) * v + g * 0.6); B.quad(on(0.12, 0.05), on(0.26, 0.05), on(0.46, 0.95), on(0.32, 0.95)); B.quad(on(0.31, 0.05), on(0.35, 0.05), on(0.55, 0.95), on(0.51, 0.95));
+  paint(); const rod = (pts, r) => B.tube(pts, r, D ? 6 : 4, { open: true });
+  both((sg) => { rod([[sg * (wb - 0.35), y0 - 0.3, zA + 0.3], [sg * (wt - 0.3), y1 + 0.1, zB]], 0.62); rod([[sg * (wb - 0.35), y0 - 0.3, zD - 0.2], [sg * (wt - 0.3), y1 + 0.1, zC]], 0.8); for (const e of van ? [-29, -44] : kind === 2 ? [-37, -49] : [-37]) { const q = 1; rod([[sg * wb * q, y0 - 0.2, e], [sg * wt * q, y1, e + 0.4]], 0.6); } });
+  loft(B, [[zB + 0.9, wt - 0.3, wt - 0.6, y1 - 0.35, y1 + 0.35, 0.5], [zB - 3, wt + 0.1, wt - 0.2, y1 - 0.35, y1 + 0.95, 0.8], [zC + 3, wt + 0.1, wt - 0.2, y1 - 0.35, y1 + 0.95, 0.8], [zC - 0.9, wt - 0.3, wt - 0.6, y1 - 0.35, y1 + 0.35, 0.5]], 2);
+  // wheels in dark arches
+  both((sg) => { for (const e of [-12.5, -49]) {
+    dark(); B.at(sg * (Wd - 1.4), 4.6, e, 0, 0, Math.PI / 2).cyl(5.3, 5.3, 3.3, 0, D ? 26 : 12); B.p(0, '#22262b', 0.85).at(sg * (Wd - 0.8), 4.3, e, 0, 0, Math.PI / 2).cyl(4.3, 4.3, 3.3, 0.6, D ? 26 : 12);
+    B.p(...STEEL).at(sg * (Wd + 0.35), 4.3, e, 0, 0, Math.PI / 2).cyl(2.9, 2.9, 1.2, 0.16, D ? 22 : 8); if (D) { dark(); for (let k = 0; k < 10; k++) { const a = (k / 10) * TAU, c = Math.cos(a), s = Math.sin(a); B.at(sg * (Wd + 0.97), 4.3 + s * 1.9, e + c * 1.9, 0, a, 0).box(0.06, 0.55, 1.1, 0); } B.p(...CHROME).at(sg * (Wd + 0.98), 4.3, e, 0, 0, Math.PI / 2).cyl(0.6, 0.6, 0.2, 0.06, 12); }
+  } });
+  if (D) { // the doors: their gaps, their handles, a sill
+    dark(); both((sg) => { for (const e of van ? [-20, -31] : [-23.5, -37, kind === 2 ? -44.2 : -44]) B.at(sg * 11.75, y0 * 0.55, e).box(0.14, y0 * 0.66, 0.14, 0); B.at(sg * 11.6, 2.9, -31).box(0.8, 0.8, 27, 0.2); });
+    B.p(...CHROME); both((sg) => { for (const e of van ? [-28.6] : [-34.6, -42.4]) B.at(sg * 11.95, y0 - 2.2, e).box(0.35, 0.5, 1.9, 0.12); rod([[sg * 11.45, y0 + 0.05, zA + 1], [sg * 11.35, y0 + 0.1, zD - 0.6]], 0.16); });
+  }
+  // lamps, grille, bumpers, number plate, mirrors
+  B.at(); both((sg) => { B.p(0, '#cfe0ea', 0.08, 0.5).at(sg * 8.1, 7, -0.5).box(4.4, 2, 1.8, 0.6); B.p(0, '#fff8e4', 0.15, 0, 1.1).at(sg * 8.5, 7, 0.28).box(2.2, 1.3, 0.5, 0.3); B.p(0, '#f2901c', 0.2, 0, 0.4).at(sg * 6.5, 7, 0.32).box(0.8, 1.2, 0.4, 0.15); B.p(0, '#e02a2a', 0.2, 0, 0.7).at(sg * 9, van ? 10.6 : 8.4, -62).box(2.6, van ? 3 : 1.7, 0.7, 0.25); });
+  B.p(L.grille, '#8a929c', 0.35, 0.8).at(0, 6.6, 0.02).box(9, 1.9, 0.5, 0.2, { t: 2.4 }); B.p(...CHROME).at(0, 6.6, 0.3).box(1.3, 1.3, 0.2, 0.3);
+  dark(); B.at(0, 3.9, -0.6).box(20.4, 1.7, 2.2, 0.6); B.at(0, 4.2, -61.6).box(20.4, 1.8, 2, 0.6);
+  for (const [z, f] of [[0.58, 0], [-62.72, Math.PI]]) { const c = Math.cos(f); B.p(0, W, 0.4).at(0, 4.3, z, f).box(7.4, 1.7, 0.16, 0.05); if (D) { B.p(0, '#1f4fb0', 0.4).at(-3.3 * c, 4.3, z + c * 0.1, f).box(0.7, 1.6, 0.04, 0); dark(); for (let k = 0; k < 7; k++) if (k !== 2) B.at((-2.3 + k * 0.86) * c, 4.3, z + c * 0.1, f).box(0.52, 1.05, 0.03, 0); } }
+  paint(); both((sg) => { B.at(sg * (Wd + 1.5), y0 + 1, zA - 3).box(3, 2, 1.7, 0.6); B.p(0, '#a8c4d4', 0.05, 0.8).at(sg * (Wd + 1.5), y0 + 1, zA - 3.88).box(2.4, 1.5, 0.05, 0); paint(); });
+  B.at();
 }
 /** a shopping trolley, as big as a house; its handle at z = 0, its front towards +z */
 export function trolley(B, col, D) {
@@ -281,7 +308,7 @@ export function trolley(B, col, D) {
 }
 function tree(B, h, D, v) {
   B.p(L.planks, '#8a6a48', 0.85).cyl(h * 0.035, h * 0.022, h * 0.5, 0, D ? 9 : 5, { y: h * 0.25, nu: 1, v1: h / 8 });
-  const n = D ? 7 : 4; for (let k = 0; k < n; k++) { const a = k * 2.4 + v, e = k / n, q = h * (0.24 - e * 0.07); B.p(L.greens, pick([W, '#e4ffd0', '#cfe8b8', '#f0ffc8'], k + Math.floor(v * 7)), 0.85).at(Math.cos(a) * h * 0.15 * (1 - e * 0.7), h * (0.5 + e * 0.32), Math.sin(a) * h * 0.15 * (1 - e * 0.7)).ball(q, q * 0.8, q, D ? 10 : 7, D ? 6 : 4, { nu: 3, nv: 2 }); } B.at();
+  const n = D ? 7 : 4; for (let k = 0; k < n; k++) { const a = k * 2.4 + v, e = k / n, q = h * (0.24 - e * 0.07); B.p(L.greens, pick([W, '#e4ffd0', '#cfe8b8', '#f0ffc8'], k + Math.floor(v * 7)), 0.85).at(Math.cos(a) * h * 0.15 * (1 - e * 0.7), h * (0.5 + e * 0.32), Math.sin(a) * h * 0.15 * (1 - e * 0.7)).ball(q, q * 0.84, q, D ? 14 : 10, D ? 9 : 6, { nu: 3, nv: 2 }); } B.at();
 }
 export const CARS = [];
 { // where they stand: every 33 metres, a place left free here and there
@@ -331,7 +358,7 @@ export function buildEnd(B, C) { // the back wall of the store room
 /** the city round about: blocks of houses with their windows lit */
 export function buildCity(B, cx, cz, y0, seed, evening, r0 = 330, r1 = 900, n = 130, free = null) {
   const r = mulberry32(seed); B.base(0, 0, 0);
-  for (let k = 0; k < n; k++) { const a = r() * TAU, q = r0 + (r1 - r0) * Math.sqrt(r()), x = cx + Math.cos(a) * q, z = cz + Math.sin(a) * q, w = 26 + r() * 40, d = 26 + r() * 40, h = (evening ? 90 : 40) + r() * (evening ? 150 : 90) * (0.4 + q / r1), c = pick(['#cfd6de', '#e0d4c4', '#b8c4d0', '#d8c0b0', '#c8ccd8'], Math.floor(r() * 50)); if (free && !free(x, z, Math.max(w, d))) continue; B.base(x, y0, z, r() * 1.6).at(0, h / 2, 0).p(L.windows, c, 0.5, 0.1, evening ? 0.55 : 0).box(w, h, d, 0, { t: 34, noB: true, cap: cap(0, c, 0.8) }); }
+  for (let k = 0; k < n; k++) { const a = r() * TAU, q = r0 + (r1 - r0) * Math.sqrt(r()), x = cx + Math.cos(a) * q, z = cz + Math.sin(a) * q, w = 26 + r() * 40, d = 26 + r() * 40, h = (evening ? 90 : 40) + r() * (evening ? 150 : 90) * (0.4 + q / r1), c = pick(['#cfd6de', '#e0d4c4', '#b8c4d0', '#d8c0b0', '#c8ccd8'], Math.floor(r() * 50)); if (free && !free(x, z, Math.max(w, d))) continue; B.base(x, y0, z, r() * 1.6).at(0, h / 2, 0).p(evening ? L.windows : L.facade, c, 0.5, 0.1, evening ? 0.55 : 0).box(w, h, d, 0, { t: 34, noB: true, cap: cap(0, c, 0.8) }); }
   B.at();
 }
 export { hexOf };

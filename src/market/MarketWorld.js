@@ -35,16 +35,16 @@ const MOVERS = new Set(['ferry', 'elev', 'wheel', 'plate', 'stair', 'bridge', 't
 // (the lamps under a ceiling as one light from high above; each department its own colour of light and haze)
 const HALL = { elev: 74, azim: 200, turb: 2, ray: 1.5, mie: 0.004, mieG: 0.8, cov: 0.3, exp: 0.62 };
 const LIGHT = {
-  [FRUIT]: { sun: '#fff3dc', sunI: 1.75, env: 0.92, fog: '#e6ddc6', fogD: 0.0034 },
-  [BAKERY]: { sun: '#ffd9a0', sunI: 1.75, env: 0.9, fog: '#d9b48a', fogD: 0.0042 },
-  3: { sun: '#eef7ff', sunI: 1.6, env: 0.95, fog: '#d6e6f0', fogD: 0.0038 },
-  [MEAT]: { sun: '#ffe2d2', sunI: 1.7, env: 0.85, fog: '#a88a88', fogD: 0.0042 },
-  5: { sun: '#ffdfae', sunI: 1.8, env: 0.9, fog: '#d8b88c', fogD: 0.0040 },
-  [DRINKS]: { sun: '#d8ceff', sunI: 1.5, env: 0.8, fog: '#4a4478', fogD: 0.0046 },
-  [SWEETS]: { sun: '#fff0f6', sunI: 1.7, env: 0.95, fog: '#f3cfe0', fogD: 0.0036 },
-  [FROZEN]: { sun: '#dcf2ff', sunI: 1.5, env: 0.95, fog: '#b4d6e6', fogD: 0.0050 },
-  9: { sun: '#ffffff', sunI: 1.7, env: 0.95, fog: '#dce4e6', fogD: 0.0034 },
-  [STORE]: { sun: '#ffeccc', sunI: 1.6, env: 0.72, fog: '#77828a', fogD: 0.0042 },
+  [FRUIT]: { sun: '#fff3dc', sunI: 2.48, env: 0.72, fog: '#e6ddc6', fogD: 0.0034 },
+  [BAKERY]: { sun: '#ffd9a0', sunI: 2.48, env: 0.70, fog: '#d9b48a', fogD: 0.0042 },
+  3: { sun: '#eef7ff', sunI: 2.27, env: 0.74, fog: '#d6e6f0', fogD: 0.0038 },
+  [MEAT]: { sun: '#ffe2d2', sunI: 2.41, env: 0.66, fog: '#a88a88', fogD: 0.0042 },
+  5: { sun: '#ffdfae', sunI: 2.56, env: 0.70, fog: '#d8b88c', fogD: 0.0040 },
+  [DRINKS]: { sun: '#d8ceff', sunI: 2.13, env: 0.62, fog: '#4a4478', fogD: 0.0046 },
+  [SWEETS]: { sun: '#fff0f6', sunI: 2.41, env: 0.74, fog: '#f3cfe0', fogD: 0.0036 },
+  [FROZEN]: { sun: '#dcf2ff', sunI: 2.13, env: 0.74, fog: '#b4d6e6', fogD: 0.0050 },
+  9: { sun: '#ffffff', sunI: 2.41, env: 0.74, fog: '#dce4e6', fogD: 0.0034 },
+  [STORE]: { sun: '#ffeccc', sunI: 2.27, env: 0.56, fog: '#77828a', fogD: 0.0042 },
 };
 const DAY = { elev: 47, azim: 232, turb: 2.0, ray: 1.5, mie: 0.004, mieG: 0.8, sun: '#fff2dc', sunI: 2.6, env: 0.68, fog: '#bcd8ec', fogD: 0.0011, exp: 0.5, cov: 0.34 };
 const DUSK = { elev: 8, azim: 0, turb: 4.2, ray: 2.3, mie: 0.007, mieG: 0.87, sun: '#ffb070', sunI: 2.3, env: 0.66, fog: '#dda98e', fogD: 0.0011, exp: 0.58, cov: 0.3 };
@@ -56,6 +56,30 @@ const KEYS = (() => {
 })();
 // which of the baked surroundings a department is lit by: bright, warm, cold, dark
 const AIR = { [PARK]: 0, [FRUIT]: 'warm', [BAKERY]: 'warm', 3: 'cold', [MEAT]: 'warm', 5: 'warm', [DRINKS]: 'dark', [SWEETS]: 'bright', [FROZEN]: 'cold', 9: 'bright', [STORE]: 'dark', [ROOF]: 1 };
+
+// ---------------------------------------------------------------- the soft shade round the foot of everything that stands on the floor
+let shadeMat = null;
+function shadeOf(list) {
+  if (!shadeMat) {
+    const n = 48, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), im = g.createImageData(n, n), f = (k) => smooth(0, 0.62, 1 - Math.abs((k + 0.5) / n * 2 - 1));
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) im.data[(y * n + x) * 4 + 3] = 255 * f(x) * f(y);
+    g.putImageData(im, 0, 0);
+    shadeMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0x14100c, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  }
+  const P = new Float32Array(list.length * 12), U = new Float32Array(list.length * 8), I = [];
+  list.forEach((q, k) => { P.set(q, k * 12); U.set([0, 0, 1, 0, 1, 1, 0, 1], k * 8); const a = k * 4; I.push(a, a + 2, a + 1, a, a + 3, a + 2); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex(I); g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, shadeMat); m.matrixAutoUpdate = false; return m;
+}
+/** where what was just made (the corners from n0 on) stands on the floor F: a square a little larger than its foot */
+function footOf(B, n0, F, out) {
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const P = B.P, { bc, bs, bx, bz } = B;
+  for (let i = n0; i < B.n; i++) { const y = P[i * 3 + 1] - F; if (y > 0.5 || y < -0.6) continue; const dx = P[i * 3] - bx, dz = P[i * 3 + 2] - bz, x = bc * dx - bs * dz, z = bs * dx + bc * dz; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  if (x1 < x0) return;
+  const mx = 0.55 + (x1 - x0) * 0.16, mz = 0.55 + (z1 - z0) * 0.16, c = []; x0 -= mx; x1 += mx; z0 -= mz; z1 += mz;
+  for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) c.push(bx + bc * x + bs * z, F + 0.04, bz - bs * x + bc * z);
+  out.push(c);
+}
 
 // ---------------------------------------------------------------- the stretches of the way, built and thrown away
 /** list: [{ a, b, z, z2, make(B, near) → a generator, mat, cast, range, near }] from s = a to b; in department z (z2: seen from there as well) */
@@ -72,10 +96,11 @@ class Stream {
     if (this.B.n) {
       const m = e.mesh = new THREE.Mesh(this.B.geometry(), e.mat);
       m.castShadow = !!e.cast; m.receiveShadow = !!e.cast; m.matrixAutoUpdate = false; m.visible = false;
+      if (e.foot && e.foot.length) m.add(shadeOf(e.foot));
       this.scene.add(m); this.fresh = true;
     }
   }
-  drop(e) { if (e.mesh) { this.scene.remove(e.mesh); e.mesh.geometry.dispose(); e.mesh = null; } e.lod = 0; }
+  drop(e) { if (e.mesh) { this.scene.remove(e.mesh); e.mesh.traverse((o) => o.geometry.dispose()); e.mesh = null; } e.lod = 0; }
   /** s: where the camera is; all: finish everything near at once (after a jump along the way) */
   update(s, all) {
     let best = null, bk = Infinity;
@@ -99,7 +124,7 @@ class Stream {
     this.rush = !!best && bk < 60;
     while (this.job && performance.now() - t0 < T) if (this.job.gen.next().done) { this.finish(this.job); this.job = null; break; }
   }
-  start(e) { this.B.reset(); this.job = { e, lod: e.todo, gen: e.make(this.B, e.todo === 2) }; }
+  start(e) { this.B.reset(); e.foot = []; this.job = { e, lod: e.todo, gen: e.make(this.B, e.todo === 2) }; }
 }
 
 export class MarketWorld extends JungleWorld {
@@ -189,9 +214,9 @@ export class MarketWorld extends JungleWorld {
     for (let k = 0; k < N; k++) {
       const a = k * LEN - 60, b = a + LEN; if (!cols[k].length && !deco[k].length) continue;
       S.add({ a, b, z: marketZoneAt(a + 1), z2: marketZoneAt(b - 1), mat: this.matStep, cast: true, range: DRAW, near: nearStep, step: true, make: function* (B, D) {
-        let i = 0;
-        for (const c of cols[k]) { self.still(B, c, D); if (++i % 3 === 0) yield; }
-        for (const o of deco[k]) { decorFor(B, o, D); if (++i % 3 === 0) yield; }
+        let i = 0; const foot = self.low ? null : this.foot, flat = (s) => Math.abs(C.W(s + 1) - C.W(s - 1)) < 0.02;
+        for (const c of cols[k]) { const n0 = B.n; self.still(B, c, D); if (foot && flat(c.s)) footOf(B, n0, C.floorBelow(c.s, 0, c.y), foot); if (++i % 3 === 0) yield; }
+        for (const o of deco[k]) { const n0 = B.n; decorFor(B, o, D); if (foot && flat(o.s)) footOf(B, n0, o.y, foot); if (++i % 3 === 0) yield; }
         yield; buildExtras(B, level, C, D, k ? a : -1e9, k === N - 1 ? 1e9 : b); B.base(0, 0, 0); yield;
       } });
     }
@@ -213,7 +238,8 @@ export class MarketWorld extends JungleWorld {
     B.reset(); buildCity(B, g.x, g.z, 0, 92, true, 210, 900, 170, (x, z, w) => { const p = C.project(x, z); return !(p.s > 6500 && p.s < S_END + 100 && Math.abs(p.d) < 90 + w); });
     const dusk = new THREE.Mesh(B.geometry(), this.matHall);
     // the store itself, seen from the car park: its sides and its roof (drawn from outside only)
-    const a = C.toWorld(ZONES[FRUIT].s0 + 126, 0), len = 250; B.reset(); B.base(a.x, 31.5, a.z, Math.atan2(a.tx, a.tz)).p(0, '#dfe5ea', 0.6).box(199, 64, len, 0);
+    const a = C.toWorld(ZONES[FRUIT].s0 + 126, 0), len = 250; B.reset(); B.base(a.x, 31.5, a.z, Math.atan2(a.tx, a.tz)).p(0, '#dfe5ea', 0.6);
+    { const X = 99.5, Y = 32, Z = len / 2; B.quad([X, -Y, Z], [X, -Y, -Z], [X, Y, -Z], [X, Y, Z]).quad([-X, -Y, -Z], [-X, -Y, Z], [-X, Y, Z], [-X, Y, -Z]).quad([-X, Y, Z], [X, Y, Z], [X, Y, -Z], [-X, Y, -Z]); }   // (open to the front: the doorway stands there)
     for (const s of [-1, 1]) { B.p(0, SIGN_C[0], 0.5).at(s * 99.7, 1, 0).box(0.6, 3, len, 0); B.p(0, '#7fb4d0', 0.08, 0.5, 0.12); for (let k = 0; k < 12; k++) B.at(s * 99.6, -14, -len / 2 + (k + 0.5) * len / 12).box(0.6, 12, 13, 0); }
     const store = new THREE.Mesh(B.geometry(), this.matHall);
     const land = new THREE.Mesh(new THREE.CircleGeometry(1000, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#93a07c', roughness: 1 })); land.position.set(f.x, -0.35, f.z);
@@ -403,7 +429,7 @@ void main() { float k = fract(seed.x + uT * uV * (0.7 + 0.6 * seed.w) / uH), a =
     super.apply(s, camera);
     // under a ceiling the light comes softly from all of it
     const hs = this.hs, hall = smooth(ZONES[FRUIT].s0 - 12, ZONES[FRUIT].s0 + 12, hs) * (1 - smooth(ZONES[ROOF].s0 - 22, ZONES[ROOF].s0 + 2, hs));
-    this.hemi.intensity = 0.25 + 0.55 * hall;
+    this.hemi.intensity = 0.25 + 0.4 * hall;
     this.hemi.color.set(0xbcd4ff).lerp(s.sunC, hall); this.hemi.groundColor.set(0x5a5048).lerp(s.fogC, hall * 0.8);
     if (this.bg) this.bg.copy(this.fog.color); else this.scene.background = this.bg = this.fog.color.clone();
     RIM.color.value.lerp(s.sunC, hall * 0.6);
