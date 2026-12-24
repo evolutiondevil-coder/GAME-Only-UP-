@@ -1,0 +1,238 @@
+// The Mountain of Days on the screen: the card on the title screen, the
+// mountain itself (MountainView.js) with today's gift, the task and the
+// backpack beside it, and in a climb the backpack's button, the line of the
+// task and the double points. (The rules: days.js, what is kept: Daily.js.)
+import { STEPS, giftAt, DOUBLE_MAX, TASK_PTS, BACK_PTS } from './days.js';
+import { MountainView } from './MountainView.js';
+import { itemOf } from '../cosmetics.js';
+import { iconURL, POWER } from '../powerups.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+/**
+ * d: { daily, profile, t, getLang, fmtPts, showScreen, sound, vibrate, toast, fitUI,
+ *      map, hero(): the chosen hero's id, look(): their looks, wear(kind, id), toTitle(), playOn(map), isTitle(), useHelper(id), bagOn() }
+ */
+export function bindDaily(d) {
+  const { daily, t, fmtPts } = d;
+  let mv = null, on = false, backs = 0, said = 0, lookedAt = -1, tray = false, trayKey = '', free = null, freeT = 0;
+
+  // ------------------------------------------------------------ words
+  const L = () => d.getLang();
+  const mapName = (m) => t('map' + m[0].toUpperCase() + m.slice(1) + (m === 'house' ? 'S' : m === 'gym' ? 'S' : ''));
+  const taskText = (k) => t(k.kind === 'find' ? 'dt_find_' + k.map : 'dt_' + k.kind).replace('{n}', fmtPts(k.goal));
+  const helperName = (id) => t('pw_' + id);
+  /** a gift in words: { ic (html), name, sub } */
+  function giftWords(g) {
+    if (g.kind === 'pts') return { ic: g.big ? '🎁' : '🪙', name: `+${fmtPts(g.pts)}`, sub: t('dayPts') };
+    if (g.kind === 'help') return { ic: `<img src="${iconURL(g.help)}" alt="">`, name: helperName(g.help), sub: t('dayHelp') };
+    const it = itemOf(g.look.kind, g.look.id);
+    return { ic: it.icon, name: it[L()], sub: t(g.look.kind === 'chute' ? 'dayChute' : 'lk_' + g.look.kind) + ' · ' + t('dayOnly') };
+  }
+  const stepIn = (n) => (n > 0 ? ((n - 1) % STEPS) + 1 : 0), mountOf = (n) => Math.max(0, Math.floor((n - 1) / STEPS));
+
+  // ------------------------------------------------------------ the title's card
+  function card() {
+    const n = daily.step, k = stepIn(n), task = daily.task;
+    $('day-card-n').textContent = k ? t('dayN').replace('{n}', k) : t('dayFirst');
+    $('day-card-s').textContent = task.done ? t('dayTaskDone') : `${taskText(task)}`;
+    $('btn-day').style.setProperty('--p', (k / STEPS * 100).toFixed(1) + '%');
+    $('btn-day').classList.toggle('dot', daily.news);
+    $('btn-day').setAttribute('aria-label', `${t('dayT')}: ${$('day-card-n').textContent}`);
+    // (the hero on the little picture: a dot that goes up the way)
+    const path = $('day-way'), q = k / STEPS;
+    if (path && path.getTotalLength) { try { const p = path.getPointAtLength(path.getTotalLength() * q); $('day-dot').setAttribute('cx', p.x); $('day-dot').setAttribute('cy', p.y); } catch { /* not drawn yet */ } }
+  }
+
+  // ------------------------------------------------------------ the panel
+  function panel() {
+    const n = daily.step, k = stepIn(n), w = Math.floor((Math.max(1, k) - 1) / 7), m = mountOf(Math.max(1, n));
+    $('day-title').textContent = t('dayN').replace('{n}', Math.max(1, k));
+    $('day-sub').textContent = `${t('dayOf').replace('{n}', STEPS)} · ${t('dayM' + (m % 3))}`;
+    // this week
+    $('day-week').innerHTML = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+      const x = m * STEPS + w * 7 + i + 1, g = giftAt(x), W = giftWords(g), got = x <= n - daily.waits, wait = x <= n && !got;
+      return `<button class="dw${got ? ' got' : ''}${wait ? ' wait' : ''}${x === n ? ' now' : ''}${i === 6 ? ' big' : ''}" data-k="${stepIn(x)}"><small>${stepIn(x)}</small><i>${W.ic}</i>${got ? '<u>✓</u>' : wait ? '<u>…</u>' : ''}</button>`;
+    }).join('');
+    // today's gift (and those of the days before that came with it)
+    const g = giftAt(Math.max(1, n)), W = giftWords(g), wait = daily.waits > 0;
+    let sub = wait ? t(daily.state === 'nick' ? 'dayWaitNick' : daily.busy ? 'dayWaitNow' : 'dayWait') : W.sub, btn = '';
+    if (g.kind === 'look' && !wait) btn = d.profile.look[g.look.kind] === g.look.id ? `<em class="day-on">✓ ${t('dayWorn')}</em>` : `<button class="btn primary" id="day-wear">${t('dayWear')}</button>`;
+    $('day-gift').className = 'day-gift ' + g.kind + (wait ? ' wait' : '');
+    $('day-gift').innerHTML = `<i>${W.ic}</i><span><small>${t('dayGift')}</small><b>${esc(W.name)}</b><em>${esc(sub)}</em></span>${btn}`;
+    if ($('day-wear')) $('day-wear').onclick = () => { d.wear(g.look.kind, g.look.id); d.sound.levelUp(); mv.dress(d.hero(), d.look()); panel(); };
+    // the task
+    const k2 = daily.task, pc = Math.min(100, (100 * k2.v) / k2.goal);
+    $('day-task').classList.toggle('done', !!k2.done);
+    $('day-task').innerHTML = `<i>${k2.done ? '✅' : '🎯'}</i><span><small>${t('dayTask')} · ${mapName(k2.map)}</small><b>${esc(taskText(k2))}</b>`
+      + `<em>${k2.done ? t('dayTaskDone') : `${fmtPts(k2.v)} / ${fmtPts(k2.goal)} · +${fmtPts(TASK_PTS)} ${t('dayPts')}`}</em><u class="bar"><s style="width:${pc.toFixed(1)}%"></s></u></span>`
+      + (k2.done ? '' : `<button class="btn" id="day-play">${t(k2.map === d.map ? 'play' : 'dayGo')}</button>`);
+    if ($('day-play')) $('day-play').onclick = () => { d.sound.click(); close(); d.playOn(k2.map); };
+    // the first climb
+    const left = daily.doubleLeft;
+    $('day-x2').classList.toggle('done', !left);
+    $('day-x2').innerHTML = `<i>×2</i><span><b>${t('dayX2')}</b><em>${left ? t('dayX2Left').replace('{n}', fmtPts(left)) : t('dayX2Done')}</em></span>`;
+    // the backpack
+    const bag = daily.bag;
+    $('day-bag').innerHTML = `<i>🎒</i><span class="day-bagt"><b>${t('dayBag')}</b>${bag.length ? `<span class="day-items">${bag.map(([id, c]) => `<span title="${esc(helperName(id))}"><img src="${iconURL(id)}" alt="${esc(helperName(id))}"><u>${c}</u></span>`).join('')}</span><em>${t('dayBagUse')}</em>` : `<em>${t('dayBagEmpty')}</em>`}</span>`;
+    $('day-note').textContent = t('dayMiss');
+  }
+  // a gift comes in: big, over the mountain, for a moment
+  function pop(html, cls = '', ms = 2600) {
+    const el = $('day-pop');
+    el.className = 'day-pop ' + cls; el.innerHTML = html; void el.offsetWidth; el.classList.add('show');
+    clearTimeout(pop.t); pop.t = setTimeout(() => el.classList.remove('show'), ms);
+  }
+  function landed(k) {
+    const n = mountOf(Math.max(1, daily.step)) * STEPS + k, g = giftAt(n), W = giftWords(g), wait = n > daily.s.n;
+    if (wait) d.sound.checkpoint(); else if (g.kind === 'look') d.sound.levelUp(); else d.sound.powerUp();
+    d.vibrate(k === STEPS ? [30, 60, 30, 60, 90] : [10, 30, 14]);
+    const top = k === STEPS;
+    pop(`<small>${t(top ? 'dayTop' : 'dayN').replace('{n}', k)}</small><i>${wait ? '🎁' : W.ic}</i><b>${wait ? t('dayWaitT') : esc(W.name)}</b><em>${esc(wait ? t('dayWaitS') : W.sub)}</em>`, g.kind + (wait ? ' wait' : ''), top ? 4200 : 2600);
+    if (n === daily.step) {
+      daily.markSeen(); panel(); card();
+      if (backs > 0) { const b = backs; backs = 0; said = performance.now() + 7200; setTimeout(() => { if (on) { pop(`<small>${t('dayBackS')}</small><i>🎉</i><b>+${fmtPts(BACK_PTS * b)}</b><em>${t('dayBackD')}</em>`, 'look', 4200); d.sound.levelUp(); } }, 2700); }
+    }
+  }
+
+  // ------------------------------------------------------------ open, close
+  function open() {
+    if (on) return;
+    if (!mv) mv = new MountainView();
+    const n = daily.step, m = mountOf(Math.max(1, n)), to = stepIn(n), seen = daily.p.seen, from = daily.news && n > seen ? (mountOf(Math.max(1, seen)) === m || !seen ? Math.min(stepIn(seen), to) : 0) : to;
+    mv.dress(d.hero(), d.look());
+    mv.start(m, from, to, !(n > seen));
+    backs = Math.max(0, daily.s.backPaid - daily.p.backSeen);
+    on = true; free = null; lookedAt = -1;
+    $('day-pop').classList.remove('show'); $('day-tip').classList.remove('show');
+    panel();
+    d.showScreen('scr-day');
+    $('day-side').scrollTop = 0;
+    if (n > seen && seen > 0 && seen % STEPS === 0 && from === 0) pop(`<small>${t('dayT')}</small><i>⛰️</i><b>${t('dayNew')}</b><em>${t('dayM' + (m % 3))}</em>`, 'look', 1500);
+    if (n <= seen) { daily.markSeen(); if (backs) landed(to); }
+    // a step that waits: asked again now
+    if (daily.waits && !daily.busy) daily.claim();
+  }
+  function close() {
+    if (!on) return;
+    on = false;
+    daily.markSeen();
+    clearTimeout(pop.t);
+    card();
+    d.toTitle();
+  }
+  /** something changed (a day confirmed, more from the cloud) */
+  function changed() {
+    card();
+    if (on) panel();
+  }
+  /** what the days bring besides their gifts (asked for when it can be seen) */
+  function awards() {
+    const n = daily.s.n;
+    if (n >= 7) d.unlock('dy_7'); if (n >= 28) d.unlock('dy_28'); if (daily.s.tasks >= 10) d.unlock('dy_t10');
+  }
+  /** once a day by itself, on the title screen, when the hero has a new step to make */
+  function auto() { if (!on && daily.news && daily.p.shown !== daily.today() && d.isTitle()) open(); }
+
+  // ------------------------------------------------------------ the drag along the way, the week's days
+  const pad = $('day-pad');
+  let drag = null;
+  pad.addEventListener('pointerdown', (e) => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; pad.setPointerCapture(e.pointerId); });
+  pad.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId || !on) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.on && Math.hypot(dx, dy) < 6) return; drag.on = true; drag.x = e.clientX; drag.y = e.clientY; mv.look(-dx * 0.022 + dy * 0.012); });
+  const drop = (e) => { if (drag && drag.id === e.pointerId) drag = null; };
+  pad.addEventListener('pointerup', drop); pad.addEventListener('pointercancel', drop);
+  pad.addEventListener('wheel', (e) => { if (on) mv.look(-Math.sign(e.deltaY) * 0.8); }, { passive: true });
+  $('day-week').addEventListener('click', (e) => { const b = e.target.closest('.dw'); if (b && on) { d.sound.click(); mv.look(+b.dataset.k - mv.focus); } });
+  $('btn-day').addEventListener('click', () => { d.sound.click(); open(); });
+  $('btn-day-back').addEventListener('click', () => { d.sound.click(); close(); });
+  window.addEventListener('keydown', (e) => { if (!on) return; if (e.code === 'Escape') { d.sound.click(); close(); } else if (e.code === 'ArrowLeft' || e.code === 'ArrowDown') mv.look(-1); else if (e.code === 'ArrowRight' || e.code === 'ArrowUp') mv.look(1); });
+
+  // the part of the screen beside the panel
+  function room() {
+    const W = innerWidth, H = innerHeight, r = $('day-side').getBoundingClientRect(), head = $('day-head').getBoundingClientRect().bottom;
+    return H > W ? { cx: W / 2, cy: (head + r.top) / 2, w: W, h: Math.max(120, r.top - head) } : { cx: r.left / 2, cy: H / 2, w: Math.max(160, r.left), h: H };
+  }
+  /** a frame of the open mountain (then the world is not drawn): true when it was drawn */
+  function frame(dt, renderer) {
+    if (!on) return false;
+    freeT -= dt;
+    if (!free || freeT <= 0) { free = room(); freeT = 0.3; }
+    mv.update(dt, innerWidth, innerHeight, free, landed);
+    mv.fx.update(dt);
+    // (what waits on the step looked at)
+    const k = mv.looking;
+    if (k !== lookedAt) {
+      lookedAt = k;
+      const tip = $('day-tip');
+      if (k) { const g = giftAt(mountOf(Math.max(1, daily.step)) * STEPS + k), W = giftWords(g); tip.innerHTML = `<small>${t('dayN').replace('{n}', k)}</small><i>${W.ic}</i><b>${esc(W.name)}</b>`; }
+      tip.classList.toggle('show', !!k);
+    }
+    if (k) { const p = mv.onScreen(mv.goods[k - 1].p, innerWidth, innerHeight), tip = $('day-tip'); tip.style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y - (k <= mv.at ? 34 : 92)).toFixed(1)}px) translate(-50%, -100%)`; }
+    mv.render(renderer);
+    return true;
+  }
+
+  // ------------------------------------------------------------ in a climb
+  /** the task goes on: the line under the notes when a good part more is done */
+  let toldK = 0;
+  function taskMoved(done) {
+    const k = daily.task;
+    if (done) {
+      const wait = !daily.sure(k.day);
+      note(`<i>🎯</i><div><small>${t('dayTaskDone')}</small><b>+${fmtPts(TASK_PTS)} ${t('dayPts')}</b>${wait ? `<em>${t('dayHold')}</em>` : ''}</div>`, 4200);
+      d.sound.levelUp(); d.vibrate([20, 40, 20, 40, 60]);
+      card();
+      return;
+    }
+    const q = Math.floor((4 * k.v) / k.goal);
+    if (q > toldK || (k.goal <= 8 && k.v > 0)) { toldK = q; note(`<i>🎯</i><div><small>${t('dayTask')}</small><b>${esc(taskText(k))}: ${fmtPts(k.v)} / ${fmtPts(k.goal)}</b></div>`, 2200); }
+  }
+  function note(html, ms) {
+    const el = $('day-toast');
+    d.noteHost(el);
+    el.innerHTML = html; el.classList.add('show');
+    clearTimeout(note.t); note.t = setTimeout(() => el.classList.remove('show'), ms);
+  }
+  /** the task in a line for the pause and the finish ('' when it is on another map) */
+  function taskLine() {
+    const k = daily.task;
+    if (k.map !== d.map) return '';
+    return `<i>${k.done ? '✅' : '🎯'}</i><span><b>${esc(taskText(k))}</b><small>${k.done ? t('dayTaskDone') : `${fmtPts(k.v)} / ${fmtPts(k.goal)}`}</small></span>`;
+  }
+  // the backpack's button: shown while there is something in it and it may be used
+  const btn = $('bag-btn'), box = $('bag-tray');
+  function bag() {
+    if (mv && !on) { mv.dispose(); mv = null; }   // (a climb: the mountain's memory is free for it)
+    const show = d.bagOn(), list = show ? daily.bag : [], key = list.map((x) => x.join('')).join('|') + L();
+    btn.classList.toggle('hidden', !list.length);
+    if (!list.length && tray) setTray(false);
+    if (key === trayKey) return;
+    trayKey = key;
+    btn.querySelector('u').textContent = list.reduce((s, x) => s + x[1], 0);
+    btn.setAttribute('aria-label', t('dayBag'));
+    box.innerHTML = list.map(([id, c], i) => `<button data-id="${id}" style="--c:${POWER[id].color}"><img src="${iconURL(id)}" alt=""><u>${c}</u><span>${esc(helperName(id))}</span><kbd>${i + 1}</kbd></button>`).join('');
+  }
+  function setTray(v) { tray = v; box.classList.toggle('on', v); btn.classList.toggle('on', v); }
+  function use(id) { if (daily.have(id) && d.useHelper(id)) { daily.spend(id); trayKey = ''; bag(); setTray(false); } }
+  btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); setTray(!tray); d.sound.click(); });
+  box.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); e.stopPropagation(); if (!b) return; e.preventDefault(); use(b.dataset.id); });
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || !d.bagOn() || !daily.bag.length) return;
+    if (e.code === 'KeyB') { setTray(!tray); return; }
+    const m = tray && /^Digit([1-9])$/.exec(e.code);
+    if (m && daily.bag[m[1] - 1]) { e.stopImmediatePropagation(); use(daily.bag[m[1] - 1][0]); }
+  }, true);
+
+  return {
+    open, close, card, changed, awards, auto, frame, panel, taskMoved, taskLine, bag, taskText, mapName,
+    get on() { return on; },
+    /** something is still being shown on the mountain */
+    get telling() { return on && (!mv.arrived || mv.rest < 2.4 || performance.now() < said); },
+    back: () => { if (on) { close(); return true; } if (tray) { setTray(false); return false; } return false; },
+    closeTray: () => setTray(false),
+    refresh: () => { trayKey = ''; card(); if (on) panel(); },
+    get view() { return mv; },
+    DOUBLE_MAX,
+  };
+}

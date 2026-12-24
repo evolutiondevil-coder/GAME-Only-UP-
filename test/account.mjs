@@ -303,5 +303,23 @@ ok(mergeProgress({ profile: { xp: 5, look: { hat: 'cap' } } }, null).profile.loo
   ok(r.body.rows.length === 1 && r.body.rows[0].nick === 'Old', 'the boards filled from the times kept before');
 }
 
+// the phone: the nickname chosen and a sync at the same moment make one account
+// (two requests: the second found its own nickname taken)
+{
+  const { Account } = await import('../src/account/account.js');
+  const kv = new Map(), was = globalThis.fetch; let made = 0;
+  globalThis.localStorage = { getItem: (k) => (kv.has(k) ? kv.get(k) : null), setItem: (k, v) => kv.set(k, String(v)), removeItem: (k) => kv.delete(k) };
+  globalThis.fetch = async (u, q) => {
+    await new Promise((r) => setTimeout(r, 5));
+    const path = new URL(u).pathname; if (path === '/acc/new') made++;
+    const x = await call(path, { ip: '7.7.7.7', body: JSON.parse(q.body), token: (q.headers.authorization || '').slice(7) });
+    return { status: x.status, json: async () => x.body };
+  };
+  const A = new Account({ url: 'https://x.test', flush() {}, apply() {}, changed() {} });
+  const [a, b] = await Promise.all([A.choose('Twice'), A.sync(), A.sync()]);
+  ok(a === '' && b === '' && made === 1 && A.linked && !A.needsNick, 'one account from two requests at once');
+  globalThis.fetch = was;
+}
+
 console.log(`account: failures ${failures}`);
 process.exit(failures ? 1 : 0);

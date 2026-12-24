@@ -80,6 +80,9 @@ import { Score, SCORE } from './score.js';
 import { bindLevelInfo } from './levelInfo.js';
 import { createMenuRes } from './menuRes.js';
 import { createAutoQ, deviceInfo, startQuality, Q_ORDER } from './autoQuality.js';
+import { Pet } from './looks/pets.js';
+import { Daily } from './daily/Daily.js';
+import { bindDaily } from './daily/dailyUI.js';
 import { Profile, COS, KINDS, levelOf, titleOf, wearHat, keepHat, wearBack, wearOutfit, Sparkles, trail, landing, preview as looksPreview, itemOf, OUTFITS } from './cosmetics.js';
 import {
   POWERS, POWER, CLIMB_POWERS, PK_VERSION, PK_RESPAWN, PK_RADIUS, emptyEffects, sanitizeEffects, grant, active, consume, tickEffects,
@@ -473,13 +476,20 @@ const accParam = (k) => { const q = new RegExp('[?&]' + k + '=([^&]+)').exec(loc
 const account = new Account({
   url: accURL,
   googleClient: accParam('gcid'),
-  flush: () => { statFlush(); if (ach.dirty) ach.save(); if (profile.dirty) profile.save(); if (recDirty) saveRecords(); },
+  flush: () => { statFlush(); if (ach.dirty) ach.save(); if (profile.dirty) profile.save(); if (recDirty) saveRecords(); daily.flush(); },
   apply: () => reloadProgress(),
   changed: () => { if (booted) accountChip(); },
 });
 // something new to keep (an achievement, a record, the level...): to the cloud a little later
-const ACC_KEYS = /^(ach|profile|([a-z]+\.)?(records|crystals|idols|idolsV|probes|probesV))$/;
+const ACC_KEYS = /^(ach|profile|daily|([a-z]+\.)?(records|crystals|idols|idolsV|probes|probesV))$/;
 baseStore.onSave((k) => { if (ACC_KEYS.test(k)) account.soon(); });
+// the Mountain of Days (src/daily/): a step and a gift for every day the game is opened
+let dayUI = null;
+const daily = new Daily({
+  store: baseStore, account,
+  points: (v) => { profile.readDays(); for (const u of profile.add(v)) levelUp(u); profile.save(); if (booted) heroChip(); },
+  changed: () => { profile.readDays(); if (dayUI) dayUI.changed(); },
+});
 let accUI = null, lvInfo = null, board = null, adminUI = null;
 function accountChip() { if (accUI) accUI.chip(); }
 const sparkles = new Sparkles(scene);
@@ -490,6 +500,8 @@ wearHat(view, profile.look.hat);
 wearBack(view, profile.look.back);
 fxView.setChute(profile.look.chute);
 fxView.setWing(profile.look.wing);
+const pet = new Pet(scene);   // the companion that flies beside the hero
+pet.set(profile.look.pet);
 
 const player = createPlayer(0, 0, 0);
 const inp = { mx: 0, mz: 0, jumpPressed: false, jumpHeld: false };
@@ -540,6 +552,7 @@ const crystalsFound = new Set(VOLCANO ? (store.load('crystals', []) || []).filte
 // kept from before): the game takes it in (everything only ever grows)
 function reloadProgress() {
   ach.reload();
+  daily.reload();
   const look = JSON.stringify(profile.look);
   profile.reload();
   if (JSON.stringify(profile.look) !== look) applyLook();
@@ -569,7 +582,7 @@ function checkCrystals() {
     volcanoAudio.crystal();
     vibrate(30);
     toast(`${t('crystalFound')} ${crystalsFound.size}/${level.crystals.length}`);
-    if (scoreOn()) score.find();
+    if (scoreOn()) { score.find(); taskDone('find', 1); }
     if (crystalsFound.size >= level.crystals.length) ach.unlock('vo_crystals');
   });
 }
@@ -590,7 +603,7 @@ function checkIdols() {
     jungleAudio.idol();
     vibrate([10, 30, 10]);
     toast(`${t(TOWN ? 'keyFound' : PEAK_MAP ? 'dropFound' : 'idolFound')} ${idolsFound.size}/${level.idols.length}`);
-    if (scoreOn()) score.find();
+    if (scoreOn()) { score.find(); taskDone('find', 1); }
     if (idolsFound.size >= level.idols.length) ach.unlock(TOWN ? 'tw_keys' : PEAK_MAP ? 'pk_drops' : 'jg_idols');
   });
 }
@@ -639,7 +652,7 @@ function checkProbes() {
     skyAudio.probe();
     vibrate(SKY_CFG.VIB.PROBE);
     toast(`${t('probeFound')} ${probesFound.size}/${level.probes.length}`);
-    if (scoreOn()) score.find();
+    if (scoreOn()) { score.find(); taskDone('find', 1); }
     if (probesFound.size >= level.probes.length) ach.unlock('sk_probes');
   });
 }
@@ -861,6 +874,7 @@ function newGame() {
   G.fx = emptyEffects(); G.pk = {}; G.safe = null; G.rescue = null; G.low = null;
   G.prog = 0; G.wet = 0; zoneHere = 0; G.beamed = false;
   score.reset(); scoreHud(true);
+  taskFrom();
   recorder.reset(G.runId);
   store.remove('ghostRec');
   useGhost();
@@ -890,6 +904,7 @@ function continueGame(from) {
   G.low = Number.isFinite(r.low) ? r.low : null;
   G.prog = savedProg(r); G.wet = +r.wet || 0; zoneHere = G.zone;
   score.load(r.sc); scoreHud(true);
+  taskFrom();
   if (G.mode === 'hardcore' || (G.mode === 'normal' && !pwOn())) G.pcp = null;
   // pick the ghost recording of this run back up, if it was kept
   const rec = store.load('ghostRec', null);
@@ -967,6 +982,7 @@ function pause() {
     JLIKE && [TOWN ? 'keys' : PEAK_MAP ? 'drops' : 'idols', `${idolsFound.size}/${level.idols.length}`]]);
   // the sky road is built zone by zone: only the zones there are can be jumped to
   document.querySelectorAll('#zone-seg button').forEach((b) => b.classList.toggle('hidden', SKY && +b.dataset.z >= SKY_CFG.BUILT_ZONES));
+  dayLine('pause-task');
   showScreen('scr-pause');
   sound.setWind(0);
   saveRun();
@@ -1188,6 +1204,7 @@ function startMpRun(run, off) {
   G.fx = emptyEffects(); G.pk = {}; G.safe = null; G.rescue = null; G.low = null;
   G.prog = 0; G.wet = 0; zoneHere = 0; G.beamed = false;
   score.reset(); scoreHud(true);
+  taskFrom();
   document.body.classList.add('mp-run');
   recorder.reset(G.runId);
   ghostData = null; ghost.set(null);
@@ -1453,7 +1470,7 @@ function handleEvent(e) {
       sound.boost(); view.onJump(); vibrate([12, 30, 20]); if (G.mode !== 'practice') ach.unlock('ct_boost'); if (G.mp) G.mp.jumped(false); break;
     // the jungle: a liana caught and let go, a zip line taken and left
     case 'catch':
-      jungleAudio.grab(); vibrate(14); comboHit('r' + e.r.id); ach.add('swings');
+      jungleAudio.grab(); vibrate(14); comboHit('r' + e.r.id); ach.add('swings'); taskDone('swing', 1);
       if (scoreOn()) score.hold('r' + e.r.id);
       if (G.mode !== 'practice') ach.unlock(TOWN ? 'tw_rope' : PEAK_MAP ? 'pk_rope' : 'jg_swing');
       break;
@@ -1510,7 +1527,7 @@ function handleEvent(e) {
         world.setCheckpointState(G.cp, true);
         sound.checkpoint();
         toast(t('checkpoint'));
-        if (scoreOn()) score.flag();
+        if (scoreOn()) { score.flag(); taskDone('flag', 1); }
         vibrate([12, 40, 12]);
         saveRun();
         if (G.mp) G.mp.onCheckpoint(G.cp);
@@ -1654,7 +1671,7 @@ function physicsStep(dt) {
   sound.setLevel(pg / SUMMIT);
   if (pg > G.runBest) {
     // (the way climbed: new ground only; a jump of the count, a flight to a flag, not)
-    if (G.mode !== 'practice' && pg - G.runBest < 20) pst.d += pg - G.runBest;
+    if (G.mode !== 'practice' && pg - G.runBest < 20) { pst.d += pg - G.runBest; taskWas.dist += pg - G.runBest; }
     G.runBest = pg;
     if (G.mode !== 'practice') {
       if (G.runBest >= 10) { if (!ROUTE && !SKY && !INDOOR && !VOLCANO) ach.unlock('start'); ach.heroUsed(settings.hero); }
@@ -1911,6 +1928,9 @@ function updateHud() {
   updatePwHud();
   syncPointBtn();
   scoreHud();
+  if (scoreOn()) taskFrame();
+  $('sc-x2').classList.toggle('hidden', !scoreOn() || !daily.doubleLeft);
+  dayUI.bag();
 }
 
 function showHint() {
@@ -1979,24 +1999,69 @@ function scoreEvent(e) {
     vibrate([10, 30, 10]);
   }
 }
+// the task of the day (when it is on this map) and the double points, in a line: the pause and the finish
+function dayLine(id, x2 = false) {
+  const el = $(id), a = scoreOn() && dayUI ? dayUI.taskLine() : '';
+  el.innerHTML = (a ? `<div>${a}</div>` : '') + (x2 ? `<div><i>×2</i><span><b>${t('dayX2')}</b><small>+${fmtPts(runX2)} ${t('xp')}</small></span></div>` : '');
+  el.classList.toggle('hidden', !el.innerHTML);
+}
+// a helper out of the backpack, by hand: never in Hardcore, never in a race (or tag, or battle)
+const bagOn = () => G.state === 'playing' && pwOn() && G.mode !== 'hardcore' && (!G.mp || G.mp.run.mode === 'coop' || G.mp.run.mode === 'rope');
+function useHelper(id) {
+  if (id === 'grab' && innateGrab()) { toast(t('pwFull')); return false; }
+  if (!grant(G.fx, id)) { toast(t('pwFull')); return false; }
+  if (id === 'triple' && !player.grounded) player.airJumps = Math.max(player.airJumps, 1) + 1;
+  fxView.popColor(player.x, player.y + heroTop() * 0.6, player.z, POWER[id].color, 0.7);
+  sound.powerUp(); vibrate([8, 30, 14]);
+  pwToast(id);
+  if (id === 'flag') syncPointBtn();
+  updatePwHud();
+  return true;
+}
 // every frame: what the points did, and the experience they bring
 let profT = 0;
+// the task of the day and the double points of the day's first climb (src/daily/)
+const taskWas = { clean: 0, tricks: 0, series: 0, falls: 0, dist: 0, from: null, at: 0 };
+let runX2 = 0;   // the double points of this run (shown at the finish)
+function taskDone(kind, n, abs = false) {
+  if (!scoreOn() || !dayUI) return;
+  const was = daily.s.task ? daily.s.task.v : 0, done = daily.progress(kind, n, MAP, abs);
+  if (done || (daily.s.task && daily.s.task.v !== was)) dayUI.taskMoved(done);
+}
+/** a new run, or one gone on with: what it brought so far is not counted again */
+function taskFrom() { Object.assign(taskWas, { clean: score.clean, tricks: score.tricks, series: score.series, falls: G.falls, dist: 0, from: null, at: 0 }); runX2 = 0; }
+function taskFrame() {
+  const w = taskWas;
+  if (score.clean > w.clean) taskDone('clean', score.clean - w.clean);
+  if (score.tricks > w.tricks) taskDone('trick', score.tricks - w.tricks);
+  if (score.series > w.series) taskDone('series', score.series, true);
+  w.clean = score.clean; w.tricks = score.tricks; w.series = score.series;
+  if (w.dist >= 5) { const m = Math.floor(w.dist); w.dist -= m; taskDone('dist', m); }
+  // the way since the last fall (a flight to a flag starts it anew)
+  const p = progNow();
+  if (G.falls !== w.falls || G.respawnT >= 0 || Math.abs(p - w.at) > 25) { w.falls = G.falls; w.from = null; }
+  w.at = p;
+  if (w.from == null) { if (player.grounded && G.respawnT < 0) w.from = p; } else if (p - w.from >= 5) taskDone('nofall', Math.floor(p - w.from), true);
+}
 function scoreFrame(dt) {
   for (const e of score.ev) scoreEvent(e);
   score.ev.length = 0;
   if (score.gained > 0) {
     const v = score.gained;
     score.gained = 0;
-    for (const u of profile.add(v)) levelUp(u);
+    const x = scoreOn() ? daily.double(v) : 0;
+    runX2 += x;
+    for (const u of profile.add(v + x)) levelUp(u);
   }
   profT -= dt;
-  if (profT <= 0) { profT = 5; if (profile.dirty) profile.save(); }
+  if (profT <= 0) { profT = 5; if (profile.dirty) profile.save(); daily.flush(); }
 }
 // a new level: what it brings
 const lvQueue = [];
 let lvBusy = false;
 function levelUp(u) {
   lvQueue.push(u);
+  if (!bootGone || (dayUI && dayUI.on)) return;   // (a gift of the Mountain of Days: told after it, below)
   if (G.state === 'win' && !G.mp) return;   // (the finish screen shows it)
   if (!lvBusy) nextLevelToast();
 }
@@ -2042,6 +2107,7 @@ function winScore(rec) {
     + `<div class="ws-rows">${rows.map(([k, n]) => `<span>${n}</span><b>+${fmtPts(b[k])}</b>`).join('')}</div>`
     + `<div class="ws-meta">${t('scLongest')} <b>${score.best}</b></div>`;
   box.classList.add('on');
+  dayLine('win-task', runX2 > 0);
   // the level: where it was, where it is now
   const i = profile.info;
   const ups = lvQueue.splice(0);
@@ -2071,19 +2137,21 @@ function openLooks(on) {
   if (on) { renderLooks(); profile.markSeen(); heroProfile(); heroChip(); }
 }
 function renderLooks() {
-  const L = getLang(), lv = profile.lv;
+  const L = getLang();
   document.querySelectorAll('#lk-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.k === looksKind));
   $('lk-grid').innerHTML = COS[looksKind].map((x) => {
-    const lock = x.lv > lv, on = profile.look[looksKind] === x.id;
-    return `<button class="lk${on ? ' on' : ''}${lock ? ' lock' : ''}" data-id="${x.id}"><i>${x.icon}</i><span>${x[L]}</span>${lock ? `<small>🔒 ${t('lvShort')} ${x.lv}</small>` : on ? `<small>✓</small>` : ''}</button>`;
+    const lock = !profile.isOpen(x), on = profile.look[looksKind] === x.id;
+    return `<button class="lk${on ? ' on' : ''}${lock ? ' lock' : ''}" data-id="${x.id}"><i>${x.icon}</i><span>${x[L]}</span>${lock ? `<small>🔒 ${x.day ? t('dayN').replace('{n}', x.day) : lookNeeds(x)}</small>` : on ? `<small>✓</small>` : ''}</button>`;
   }).join('');
-  const nx = KINDS.flatMap((k) => COS[k]).filter((x) => x.lv > lv).sort((a, b) => a.lv - b.lv)[0];
+  const nx = KINDS.flatMap((k) => COS[k]).filter((x) => x.lv > profile.lv).sort((a, b) => a.lv - b.lv)[0];
   $('lk-next').innerHTML = nx ? `${t('lkNext')} <b>${nx.icon} ${nx[L]}</b> · ${t('lvShort')} ${nx.lv}` : '';
 }
+/** what a look still asks: a level, or a step of the Mountain of Days */
+const lookNeeds = (x) => (x.day ? t('lkDay').replace('{n}', x.day) : `${t('lvShort')} ${x.lv}`);
 function pickLook(id) {
   const it = itemOf(looksKind, id);
   if (!it) return;
-  if (it.lv > profile.lv) { toast(`🔒 ${t('lvShort')} ${it.lv}`, true); sound.click(); return; }
+  if (!profile.isOpen(it)) { toast(`🔒 ${lookNeeds(it)}`, true); sound.click(); return; }
   profile.wear(looksKind, id);
   sound.click();
   applyLook();
@@ -2102,6 +2170,7 @@ function applyLook() {
   shadowHero();
   fxView.setChute(profile.look.chute);
   fxView.setWing(profile.look.wing);
+  pet.set(profile.look.pet);
 }
 
 // ---------------------------------------------------------------- camera
@@ -2190,6 +2259,8 @@ function frame(now) {
   if (!(dt > 0)) dt = 0;
   if (dt > 0.1) dt = 0.1;
   const realDt = dt;
+  // the Mountain of Days is open: only it is drawn
+  if (dayUI && dayUI.frame(dt, renderer)) return;
   // practice can run the world slower
   if (G.mode === 'practice' && G.state === 'playing') dt *= settings.practiceSpeed;
 
@@ -2454,6 +2525,8 @@ function frame(now) {
   sparkles.update(realDt);
   // power-up visuals (and the paraglider shown on the looks screen)
   const inRun = G.state === 'playing' || G.state === 'paused';
+  if (G.heroView || (G.state !== 'menu' && !G.spec)) pet.update(dt, vs, heroTop(), { glad: view.cheer >= 0, show: G.heroView, fx: sparkles, eye: camera.position });
+  else pet.hide();
   if (lookPrev > 0) lookPrev -= realDt;
   fxView.update(dt, world.time, vs, (inRun && player.gliding) || (G.heroView && (lookPrev > 0 || chuteShown())), heroTop(), inRun ? G.rescue : null, !inRun && G.heroView);
   const noGrabPk = innateGrab();
@@ -2640,6 +2713,7 @@ function refreshTitle() {
   $('mode-desc').textContent = t(m === 'normal' ? 'normalDesc' : m === 'hardcore' ? 'hardcoreDesc' : 'practiceDesc');
   $('ach-count').textContent = `${ach.count()}/${ACH.length}`;
   accountChip();
+  if (dayUI) dayUI.card();
   $('btn-help').classList.toggle('dot', !settings.seenHelp);
   syncFS();
   for (const [id, k] of [['btn-hero', 'heroT'], ['btn-mp', 'mpChipT'], ['btn-load', 'loadT'], ['btn-ach', 'achT'], ['btn-help', 'helpT'], ['btn-settings', 'setT'], ['btn-about', 'aboutT']]) {
@@ -3315,6 +3389,7 @@ const onPauseSubScreen = () => ['scr-settings', 'scr-slots', 'scr-confirm'].some
 // Android hardware back button (called from the native wrapper).
 window.__androidBack = () => {
   if (updaterOpen()) { updaterBack(); return 'handled'; }
+  if (dayUI && dayUI.back()) return 'handled';
   if (accUI && accUI.back()) return 'handled';
   if (lvInfo && lvInfo.back()) return 'handled';
   if (adminUI && adminUI.back()) return 'handled';
@@ -3372,7 +3447,7 @@ window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); 
 
 // Test hook, only with ?debug in the URL (used by the automated browser tests).
 if (/[?&]debug\b/.test(location.search)) {
-  window.__ns = { heroSpin, mp, applyLookDbg: () => applyLook(), glidePrev: () => { lookPrev = 3; }, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, get composer() { return composer; } };
+  window.__ns = { heroSpin, mp, applyLookDbg: () => applyLook(), glidePrev: () => { lookPrev = 3; }, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, daily, pet, taskDone, get dayUI() { return dayUI; }, get composer() { return composer; } };
 }
 
 // ---------------------------------------------------------------- boot
@@ -3405,11 +3480,32 @@ function boot() {
     suggest: () => { const n = (settings.mpName || '').trim(); return n && !nickProblem(n) ? n : ''; },
     openAdmin: () => adminUI.open(),
   });
+  dayUI = bindDaily({
+    daily, profile, t, getLang, fmtPts, showScreen, sound, vibrate, toast, noteHost, toTitle, bagOn, useHelper,
+    map: MAP, hero: () => settings.hero, look: () => profile.look,
+    unlock: (id) => ach.unlock(id),
+    isTitle: () => $('scr-title').classList.contains('on') && G.state === 'menu' && !G.mp,
+    wear: (kind, id) => { profile.wear(kind, id); applyLook(); mp.sendLook(); },
+    playOn: (map) => { if (map === MAP) { $('btn-continue').classList.contains('hidden') ? $('btn-new').click() : $('btn-continue').click(); } else $('world-seg').querySelector(`.mc-pick[data-v="${map}"]`).click(); },
+  });
+  dayUI.changed();
   setInterval(presenceTick, 1000);
   refreshTitle();
   // no nickname yet: chosen first (the progress so far goes with it); else a sync
   if (account.needsNick) accUI.openNick();
-  else setTimeout(() => account.sync(), 3000);
+  else setTimeout(() => { if (daily.waits || daily.owed()) daily.claim(); else account.sync(); }, 1500);
+  // the Mountain of Days: a new day (also when the game stayed open over
+  // midnight), a step that waits for the network, and the mountain shown once a day
+  daily.visit();
+  let dayAt = performance.now(), dayWas = daily.today(), dayNick = account.nick;
+  setInterval(() => {
+    if (document.hidden) return;
+    const now = performance.now(), d = daily.today();
+    if (d !== dayWas || account.nick !== dayNick || (daily.waits && now - dayAt > (daily.state === 'offline' ? 60000 : 20000))) { dayWas = d; dayNick = account.nick; dayAt = now; daily.visit(); }
+    // (the server's word first, when it comes quickly)
+    if (bootGone && G.state === 'menu' && !dayUI.telling) { dayUI.awards(); if (lvQueue.length && !lvBusy && !daily.news) nextLevelToast(); }
+    if (bootGone && daily.news && (!daily.busy || now - dayAt > 4000)) dayUI.auto();
+  }, 700);
   showPickedMap(false);
   // back into a multiplayer room after the page was reloaded for its map
   mp.resume();

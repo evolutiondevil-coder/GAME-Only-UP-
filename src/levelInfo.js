@@ -59,7 +59,7 @@ export function bindLevelInfo(d) {
     const nt = TITLES.find((x) => x[0] > i.lv);
     $('lvi-ntitle').textContent = nt ? `${L === 'en' ? nt[2] : nt[1]} · ${t('lvShort')} ${nt[0]}` : '—';
     let all = 0, got = 0;
-    for (const k of KINDS) for (const it of COS[k]) { all++; if (it.lv <= i.lv) got++; }
+    for (const k of KINDS) for (const it of COS[k]) { all++; if (d.profile.isOpen(it)) got++; }
     $('lvi-looks').textContent = `${got} / ${all}`;
     $('lvi-total').textContent = fmtPts(xp);
     $('lvi-rule').textContent = t('lvRule').replace('{a}', fmtPts(need(1))).replace('{b}', fmtPts(need(49))).replace('{c}', fmtPts(need(50)));

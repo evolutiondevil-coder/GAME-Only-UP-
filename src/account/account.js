@@ -81,6 +81,8 @@ export class Account {
     const ach = baseStore.load('ach', null), prof = baseStore.load('profile', null);
     if (ach) out.ach = ach;
     if (prof) out.profile = prof;
+    const daily = baseStore.load('daily', null);
+    if (daily) out.daily = daily;
     return out;
   }
   /** the merged progress back on the phone (only what changed is written) */
@@ -89,6 +91,7 @@ export class Account {
     this.writing = true;
     const put = (k, v) => { if (v === undefined) return; if (!same(baseStore.load(k, null), v)) { baseStore.save(k, v); any = true; } };
     if (data.ach) put('ach', data.ach);
+    if (data.daily) put('daily', data.daily);
     if (data.profile) put('profile', data.profile);
     for (const [m, d] of Object.entries(data.maps || {})) {
       const p = MAP_PREFIX[m];
@@ -159,8 +162,11 @@ export class Account {
     if (!r && g && Date.now() - g.at < 50 * 60000) await this.googleLink(g.token);
     return '';
   }
-  async create() {
-    if (!this.url || this.linked || !this.nick) return 'offline';
+  /** (one at a time: asked twice at once, the second would find its own nickname taken) */
+  create() { return this.making || (this.making = this.make().finally(() => { this.making = null; })); }
+  async make() {
+    if (this.url && this.linked) return '';
+    if (!this.url || !this.nick) return 'offline';
     const r = await this.req('/acc/new', { body: { nick: this.nick, data: this.collect() }, auth: false });
     if (r.status === 200 && r.body.token) {
       this.s.token = r.body.token; this.s.code = r.body.code; this.s.id = r.body.id;

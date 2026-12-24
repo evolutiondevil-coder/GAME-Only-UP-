@@ -4,6 +4,8 @@
 // from either side, the best time, every crystal found...). The same code runs
 // in the game and on the server.
 
+import { mergeDaily } from '../daily/days.js';
+
 // the maps, by the prefix their saved data has (the tower's has none)
 export const MAP_PREFIX = { tower: '', city: 'city.', river: 'river.', sky: 'sky.', house: 'house.', volcano: 'volcano.', jungle: 'jungle.', town: 'town.', peak: 'peak.', gym: 'gym.' };
 // what is kept for each map
@@ -132,6 +134,8 @@ export function mergeProgress(a, b) {
   const out = { v: 1, ach: mergeAch(a.ach, b.ach), maps: {} };
   const p = mergeProfile(a.profile, b.profile);
   if (p) out.profile = p;
+  const day = mergeDaily(a.daily, b.daily);
+  if (day) out.daily = day;
   const ma = obj(a.maps) || {}, mb = obj(b.maps) || {};
   for (const m of Object.keys(MAP_PREFIX)) {
     if (!ma[m] && !mb[m]) continue;

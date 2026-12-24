@@ -43,6 +43,9 @@ export const titleOf = (lv, lang) => { let r = TITLES[0]; for (const x of TITLES
 // the looks: [id, level, icon, bg, en]; every level from 2 to 100 brings
 // something (every tenth from 50 on, something big)
 const L = (id, lv, icon, bg, en) => ({ id, lv, icon, bg, en });
+// ...and those no level brings: the 7th, 14th, 21st and 28th step of the
+// Mountain of Days (daily/days.js, DAY_LOOKS): day, the step (lv 0: in no level's list)
+const D = (id, day, icon, bg, en) => ({ id, lv: 0, day, icon, bg, en });
 export const COS = {
   hat: [
     L('none', 1, '🚫', 'Без шапка', 'No hat'), L('cap', 2, '🧢', 'Каскет', 'Cap'), L('beanie', 6, '🧶', 'Шапка с помпон', 'Bobble hat'),
@@ -61,6 +64,7 @@ export const COS = {
     L('snow', 41, '❄️', 'Снежинки', 'Snowflakes'), L('notes', 49, '🎵', 'Ноти', 'Music notes'), L('butterfly', 56, '🦋', 'Пеперуди', 'Butterflies'),
     L('pixels', 63, '👾', 'Пиксели', 'Pixels'), L('lightning', 71, '⚡', 'Мълнии', 'Lightning'), L('petals', 79, '🌸', 'Цветчета', 'Blossoms'),
     L('comet', 88, '☄️', 'Комета', 'Comet'),
+    D('fireflies', 7, '💫', 'Светулки', 'Fireflies'), D('constellation', 35, '✴️', 'Съзвездие', 'Constellation'), D('crystals', 63, '🔷', 'Ледени кристали', 'Ice crystals'),
   ],
   land: [
     L('none', 1, '🚫', 'Без ефект', 'No effect'), L('puff', 4, '💨', 'Облаче прах', 'Dust puff'), L('stars', 8, '🌟', 'Звездички', 'Starburst'),
@@ -68,12 +72,14 @@ export const COS = {
     L('gold', 28, '🪙', 'Златни монети', 'Gold coins'), L('splash', 34, '💦', 'Плясък', 'Splash'), L('flowers', 43, '🌼', 'Цветя', 'Flowers'),
     L('ice', 51, '🧊', 'Лед', 'Ice'), L('lava', 59, '🌋', 'Лава', 'Lava'), L('notes', 67, '🎶', 'Музика', 'Music'),
     L('pixels', 75, '🕹️', 'Пикселен взрив', 'Pixel burst'), L('rainbow', 83, '🌈', 'Дъгов кръг', 'Rainbow ring'), L('meteor', 93, '☄️', 'Метеор', 'Meteor'),
+    D('ripples', 21, '💧', 'Водни кръгове', 'Ripples'), D('stardust', 49, '🪄', 'Звезден прах', 'Stardust'), D('snowburst', 77, '☃️', 'Снежен взрив', 'Snow burst'),
   ],
   chute: [
     L('classic', 1, '🪂', 'Класически', 'Classic'), L('sunset', 5, '🌅', 'Залез', 'Sunset'), L('forest', 11, '🌲', 'Гора', 'Forest'),
     L('royal', 16, '💜', 'Кралски', 'Royal'), L('rainbow', 24, '🌈', 'Дъга', 'Rainbow'), L('night', 33, '🌌', 'Нощно небе', 'Night sky'),
     L('candy', 36, '🍭', 'Бонбон', 'Candy'), L('ocean', 52, '🌊', 'Океан', 'Ocean'), L('aurora', 64, '🌠', 'Северно сияние', 'Aurora'),
     L('galaxy', 76, '🪐', 'Галактика', 'Galaxy'), L('phoenix', 87, '🔥', 'Феникс', 'Phoenix'), L('legend', 97, '🏆', 'Легендарен', 'Legendary'),
+    D('sunrise', 14, '🌄', 'Изгрев над морето', 'Sunrise at sea'), D('moonlit', 42, '🌙', 'Лунна нощ', 'Moonlit night'), D('frost', 70, '🥶', 'Скреж', 'Frost'),
   ],
   wing: [
     L('para', 1, '🪂', 'Парапланер', 'Paraglider'), L('dragon', 70, '🐲', 'Драконови криле', 'Dragon wings'), L('leaf', 86, '🍃', 'Голям лист', 'Giant leaf'),
@@ -96,21 +102,27 @@ export const COS = {
     L('bow', 57, '🙇', 'Поклон', 'Bow'), L('spin', 69, '🌀', 'Пирует', 'Spin'), L('flip', 82, '🤸', 'Салто', 'Backflip'),
     L('mega', 90, '🎆', 'Мега заря', 'Mega fireworks'),
   ],
+  pet: [
+    L('none', 1, '🚫', 'Без спътник', 'No companion'),
+    D('bird', 28, '🐦', 'Птичка', 'Little bird'), D('star', 56, '⭐', 'Звездичка', 'Little star'), D('owl', 84, '🦉', 'Снежна сова', 'Snowy owl'),
+  ],
   tag: [
     L('plain', 1, '🏷️', 'Обикновена', 'Plain'), L('silver', 10, '🥈', 'Сребърна', 'Silver'), L('gold', 20, '🥇', 'Златна', 'Gold'),
     L('diamond', 30, '💎', 'Диамантена', 'Diamond'), L('ruby', 44, '❤️', 'Рубинена', 'Ruby'), L('legend', 45, '🌟', 'Легендарна', 'Legendary'),
     L('emerald', 61, '💚', 'Изумрудена', 'Emerald'), L('fire', 89, '🔥', 'Огнена', 'Fiery'), L('cosmic', 99, '🌌', 'Космическа', 'Cosmic'),
   ],
 };
-export const KINDS = ['hat', 'outfit', 'back', 'trail', 'land', 'chute', 'wing', 'cheer', 'tag'];
-export const DEFAULT_LOOK = { hat: 'none', outfit: 'own', back: 'none', trail: 'none', land: 'none', chute: 'classic', wing: 'para', cheer: 'hop', tag: 'plain' };
+export const KINDS = ['hat', 'outfit', 'back', 'trail', 'land', 'chute', 'wing', 'cheer', 'pet', 'tag'];
+export const DEFAULT_LOOK = { hat: 'none', outfit: 'own', back: 'none', trail: 'none', land: 'none', chute: 'classic', wing: 'para', cheer: 'hop', pet: 'none', tag: 'plain' };
 export const itemOf = (kind, id) => (COS[kind] || []).find((x) => x.id === id) || null;
 
+/** may a thing be worn: at this level, with so many steps up the Mountain of Days */
+export const isOpen = (it, lv, days = Infinity) => it.lv <= lv && !(it.day > days);
 /** a look from anywhere (a friend's message, an old save): only known things, each allowed at that level */
-export function cleanLook(c, lv = MAX_LV) {
+export function cleanLook(c, lv = MAX_LV, days = Infinity) {
   const out = { ...DEFAULT_LOOK };
   if (!c || typeof c !== 'object') return out;
-  for (const k of KINDS) { const it = itemOf(k, c[k]); if (it && it.lv <= lv) out[k] = it.id; }
+  for (const k of KINDS) { const it = itemOf(k, c[k]); if (it && isOpen(it, lv, days)) out[k] = it.id; }
   return out;
 }
 /** what level lv unlocks: [{ kind, item }] */
@@ -129,6 +141,9 @@ export const CHUTES = {
   aurora: ['#0b1a2e', '#2bf5a5', '#0b1a2e', '#3dd8ff', '#0b1a2e', '#b65bff', '#0b1a2e', '#2bf5a5'],
   galaxy: ['#14062b', '#3b1670', '#7a2fb8', '#ff6bd6', '#14062b', '#3b1670', '#2a5bd6', '#9be7ff'],
   phoenix: ['#7a0d0d', '#d62a12', '#ff7a1a', '#ffc23d', '#fff2a8', '#ffc23d', '#ff7a1a', '#d62a12'],
+  sunrise: ['#ffe9a8', '#ffb45e', '#ff7d6b', '#e85d8a', '#8a5bb0', '#3f6fc4', '#1fa3c9', '#8fe6e0'],
+  moonlit: ['#f4f1d6', '#c9d4f0', '#7d92cf', '#3c4f94', '#1a2450', '#0e1536', '#f4f1d6', '#0e1536'],
+  frost: ['#ffffff', '#dff4ff', '#a9ddf5', '#ffffff', '#74bfe6', '#dff4ff', '#4a93c9', '#ffffff'],
   legend: ['#1a1408', '#f2c14e', '#1a1408', '#ffffff', '#1a1408', '#f2c14e', '#1a1408', '#ff4d6d'],
 };
 
@@ -154,16 +169,20 @@ export class Profile {
     const p = store.load('profile', null) || {};
     this.xp = Math.max(0, Math.round(+p.xp || 0));
     this.seenLv = Math.max(1, Math.round(+p.seenLv || 1));   // the level whose unlocks the player has seen
+    this.readDays();
     this.looks = {};
     this.readLooks(p);
     this.dirty = false;
   }
+  /** the steps gone up the Mountain of Days (their gifts given): the looks they brought */
+  readDays() { const d = this.store.load('daily', null); this.days = Math.max(this.days || 0, (d && +d.paid) || 0); }
+  isOpen(it) { return isOpen(it, this.lv, this.days); }
   readLooks(p) {
-    const lv = this.lv;
+    const lv = this.lv, days = this.days;
     if (p.looks && typeof p.looks === 'object') {
-      for (const [h, l] of Object.entries(p.looks)) if (HERO_ID.test(h)) this.looks[h] = cleanLook(l, lv);
+      for (const [h, l] of Object.entries(p.looks)) if (HERO_ID.test(h)) this.looks[h] = cleanLook(l, lv, days);
     } else if (p.look && !this.looks[this.hero]) {
-      this.looks[this.hero] = cleanLook(p.look, lv);   // the one look of before
+      this.looks[this.hero] = cleanLook(p.look, lv, days);   // the one look of before
     }
   }
   /** the looks of the hero worn now (changed in place by wear) */
@@ -185,7 +204,7 @@ export class Profile {
   }
   wear(kind, id) {
     const it = itemOf(kind, id);
-    if (!it || it.lv > this.lv) return false;
+    if (!it || !this.isOpen(it)) return false;
     this.look[kind] = id;
     this.save();
     return true;
@@ -205,6 +224,7 @@ export class Profile {
     const p = this.store.load('profile', null) || {};
     this.xp = Math.max(this.xp, Math.round(+p.xp || 0));
     this.seenLv = Math.max(1, Math.round(+p.seenLv || 1));
+    this.readDays();
     if (p.looks && typeof p.looks === 'object') this.looks = {};
     this.readLooks(p);
     this.dirty = false;
@@ -288,12 +308,12 @@ export function wearBack(view, id) {
 
 // ---------------------------------------------------------------- particles
 // One pool of soft sprites for every trail and landing effect in the scene
-// (one draw call), drawn from one small picture of 3 x 3 shapes: a dot, a
+// (one draw call), drawn from one small picture of 3 x 4 shapes: a dot, a
 // star, a heart, a square, a leaf, a snowflake, a note, a butterfly and a
 // flower.
 function atlas() {
   const S = 64, cv = document.createElement('canvas');
-  cv.width = cv.height = S * 3;
+  cv.width = S * 3; cv.height = S * 4;
   const g = cv.getContext('2d');
   const at = (i, f) => { g.save(); g.translate((i % 3) * S + S / 2, Math.floor(i / 3) * S + S / 2); g.fillStyle = '#fff'; g.strokeStyle = '#fff'; f(); g.restore(); };
   // 0: a soft dot
@@ -340,6 +360,13 @@ function atlas() {
     for (let i = 0; i < 5; i++) { g.save(); g.rotate((i / 5) * Math.PI * 2); g.beginPath(); g.ellipse(0, -14, 9, 14, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
     g.globalCompositeOperation = 'destination-out'; g.beginPath(); g.arc(0, 0, 5, 0, Math.PI * 2); g.lineWidth = 3; g.stroke();
   });
+  // 9: a cut crystal, its facets lighter and darker
+  at(9, () => {
+    g.rotate(0.3);
+    for (const [a, p] of [[1, [[0, -28], [-11, -12], [0, -8]]], [0.7, [[0, -28], [11, -12], [0, -8]]], [0.85, [[-11, -12], [0, -8], [0, 28]]], [0.5, [[11, -12], [0, -8], [0, 28]]]]) {
+      g.globalAlpha = a; g.beginPath(); for (const [x, y] of p) g.lineTo(x, y); g.closePath(); g.fill();
+    }
+  });
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -367,7 +394,7 @@ export class Sparkles {
         uniform float uScale;
         void main() {
           vC = color; vA = alpha;
-          vOff = vec2(mod(cell, 3.0), 2.0 - floor(cell / 3.0)) / 3.0;
+          vOff = vec2(mod(cell, 3.0) / 3.0, (3.0 - floor(cell / 3.0)) / 4.0);
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           gl_PointSize = size * uScale / max(0.1, -mv.z);
           gl_Position = projectionMatrix * mv;
@@ -376,7 +403,7 @@ export class Sparkles {
         uniform sampler2D map;
         varying vec3 vC; varying float vA; varying vec2 vOff;
         void main() {
-          vec2 uv = vOff + vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) / 3.0;
+          vec2 uv = vOff + vec2(gl_PointCoord.x / 3.0, (1.0 - gl_PointCoord.y) / 4.0);
           vec4 t = texture2D(map, uv);
           float a = t.a * vA;
           if (a < 0.02) discard;
@@ -407,6 +434,10 @@ export class Sparkles {
     this.life[i] = life; this.age[i] = 0; this.s0[i] = size; this.size[i] = size; this.alpha[i] = 1;
     this.cell[i] = cell; this.grav[i] = grav; this.drag[i] = drag; this.grow[i] = grow;
   }
+
+  /** where the last one sent out is, and how it goes */
+  last(k) { return this.n ? this.pos[(this.n - 1) * 3 + k] : 0; }
+  lastV(k) { return this.n ? this.vel[(this.n - 1) * 3 + k] : 0; }
 
   update(dt) {
     let n = this.n;
@@ -482,6 +513,15 @@ export function trail(fx, kind, s, dt, o, h = 1.75, time = 0) {
         if (Math.random() < 0.25) fx.emit(x, y, z, 0, 0, 0, 0.12, 0.45 * k, '#7fc4ff', 0, 0, 0, 1.5);
         break;
       }
+      // (the Mountain of Days) small lights that hang in the air where the hero went, and wander off
+      case 'fireflies': if (Math.random() < 0.6) { const c = Math.random(), l = rnd(1.1, 1.9); fx.emit(x + rnd(-0.25, 0.25) * k, y + rnd(-0.2, 0.3) * k, z + rnd(-0.25, 0.25) * k, rnd(-0.45, 0.45), rnd(-0.05, 0.4), rnd(-0.45, 0.45), l, 0.2 * k, '#9be22a', 0, -0.05, 0.5, -0.3); fx.emit(fx.last(0), fx.last(1), fx.last(2), fx.lastV(0), fx.lastV(1), fx.lastV(2), l, 0.075 * k, c < 0.5 ? '#fdffc4' : '#fff2a0', 0, -0.05, 0.5, -0.2); } break;
+      case 'constellation': {
+        const big = Math.random() < 0.25;
+        fx.emit(x + rnd(-0.3, 0.3) * k, y + rnd(-0.25, 0.35) * k, z + rnd(-0.3, 0.3) * k, 0, rnd(-0.04, 0.04), 0, rnd(1.0, 1.7), (big ? 0.27 : 0.14) * k, big ? '#fff3c4' : Math.random() < 0.5 ? '#a9caff' : '#f2f5ff', 1, 0, 0, -0.5);
+        if (Math.random() < 0.7) fx.emit(x, y, z, rnd(-0.15, 0.15), rnd(-0.1, 0.1), rnd(-0.15, 0.15), rnd(0.6, 1.1), 0.05 * k, '#cfe0ff', 0, 0, 0, -0.3);
+        break;
+      }
+      case 'crystals': fx.emit(x, y, z, rnd(-0.35, 0.35), rnd(-0.2, 0.3), rnd(-0.35, 0.35), rnd(0.7, 1.1), rnd(0.17, 0.28) * k, Math.random() < 0.6 ? '#e4faff' : '#8fdcff', Math.random() < 0.5 ? 9 : 5, 0.9, 1.2, -0.2); break;
       case 'petals': fx.emit(x, y, z, rnd(-0.5, 0.5), rnd(-0.2, 0.2), rnd(-0.5, 0.5), rnd(0.8, 1.2), 0.14 * k, Math.random() < 0.6 ? '#ffb7d5' : '#fff0f6', 8, 0.6, 1.5); break;
       case 'comet':
         fx.emit(s.x, s.y + 0.65 * k, s.z, rnd(-0.1, 0.1), rnd(-0.1, 0.1), rnd(-0.1, 0.1), 0.55, 0.42 * k, Math.random() < 0.5 ? '#9fe8ff' : '#ffffff', 0, 0, 2.2, -0.8);
@@ -536,6 +576,22 @@ export function landing(fx, kind, x, y, z, k = 0.5, h = 1.75) {
       break;
     case 'rainbow':
       for (let j = 0; j < RAINBOW.length; j++) ring(0, RAINBOW[j], 1.4 + j * 0.35, 0.6, 0.16, 0.2, 0, 2.5, 18);
+      break;
+    // (the Mountain of Days) circles running out over water, one after another
+    case 'ripples':
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 34; i++) {
+        const a = (i / 34) * Math.PI * 2, v = (1.1 + j * 0.95) * s;
+        fx.emit(x + Math.cos(a) * 0.12 * s, y + 0.06, z + Math.sin(a) * 0.12 * s, Math.cos(a) * v, 0, Math.sin(a) * v, 0.95, (0.17 - j * 0.025) * s, ['#ffffff', '#a8ecff', '#4fc3f0'][j], 0, 0, 0.6, 0.5);
+      }
+      for (let i = 0; i < 9; i++) fx.emit(x, y + 0.1 * s, z, rnd(-0.7, 0.7) * s, rnd(2, 3.4) * s, rnd(-0.7, 0.7) * s, 0.7, 0.09 * s, '#e8fbff', 0, 8, 0.4);
+      break;
+    case 'stardust':
+      ring(1, (i) => (i % 3 ? '#cfdcff' : '#fff3c4'), 2.6, 0.9, 0.18, 1.6, 0.6, 2.4);
+      for (let i = 0; i < n + 10; i++) fx.emit(x + rnd(-0.5, 0.5) * s, y + rnd(0, 0.3) * s, z + rnd(-0.5, 0.5) * s, rnd(-0.5, 0.5), rnd(0.5, 1.9) * s, rnd(-0.5, 0.5), rnd(0.8, 1.5), rnd(0.05, 0.12) * s, i % 2 ? '#9fb8ff' : '#ffffff', i % 4 ? 0 : 1, 0, 1.2, -0.4);
+      break;
+    case 'snowburst':
+      ring(0, '#ffffff', 2.8, 0.7, 0.36, 0.7, 0, 3.4, n + 6);
+      for (let i = 0; i < n + 6; i++) fx.emit(x, y + 0.15 * s, z, rnd(-1.8, 1.8) * s, rnd(1.6, 3.8) * s, rnd(-1.8, 1.8) * s, rnd(0.9, 1.4), rnd(0.1, 0.22) * s, i % 3 ? '#ffffff' : '#bfe6ff', i % 2 ? 5 : 0, 4.5, 1.3);
       break;
     case 'meteor':
       ring(0, '#ffb23d', 5, 0.4, 0.34, 0, 0, 5, n + 10);

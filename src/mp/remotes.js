@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { PlayerView } from '../playerView.js';
 import { groundBelow } from '../physics.js';
 import { wearHat, keepHat, wearBack, wearOutfit, trail, landing, makeGlider, placeGlider } from '../cosmetics.js';
+import { Pet, isPet } from '../looks/pets.js';
 
 export const COLORS = ['#ff5d6c', '#3fc8ff', '#ffd23f', '#7cff6b', '#c48bff', '#ff9a3d'];
 export const colorOf = (id) => COLORS[(Math.max(1, id) - 1) % COLORS.length];
@@ -112,7 +113,7 @@ export class Remotes {
         id: p.id, name: '', hero: '', color: colorOf(p.id), view, tag, buf: [], cur: null, groundY: -1e9,
         j: 0, dj: 0, events: [], wasGround: true, lastVy: 0, seen: 0, visible: false,
         ghost: false, beam: null, beamKind: '', emoT: 0,
-        look: null, lv: 0, trailAcc: {}, glider: null, gliderK: 0,
+        look: null, lv: 0, trailAcc: {}, glider: null, gliderK: 0, pet: null,
         plat: -1, offX: 0, offY: 0, offZ: 0, pdX: 0, pdY: 0, pdZ: 0,
       };
       tag.style.setProperty('--c', e.color);
@@ -154,6 +155,7 @@ export class Remotes {
     if (v.rig !== was || v.backId !== look.back) wearBack(v, look.back);
     if (v.rig !== was || v.hatId !== look.hat || v.backId !== look.back) { this.castShadows(e); if (e.ghost) ghostly(v, true); }
     if (e.glider) { e.glider.setWing(look.wing); e.glider.setChute(look.chute); }
+    if (isPet(look.pet) || e.pet) (e.pet || (e.pet = new Pet(this.scene))).set(look.pet);
     const el = e.tag.querySelector('.lv');
     el.textContent = lv; el.style.display = lv > 0 ? '' : 'none';
     for (const c of [...e.tag.classList]) if (c.startsWith('tg-')) e.tag.classList.remove(c);
@@ -176,6 +178,7 @@ export class Remotes {
     for (const x of [v.guide, v.targetRing]) if (x) { this.scene.remove(x); x.geometry.dispose(); x.material.dispose(); }
     for (const b of v.bursts) { this.scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); }
     if (e.beam) { this.scene.remove(e.beam); e.beam.dispose(); e.beam = null; }
+    if (e.pet) { e.pet.dispose(); e.pet = null; }
     if (e.glider) {
       this.scene.remove(e.glider);
       e.glider.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
@@ -193,6 +196,7 @@ export class Remotes {
       e.plat = -1; e.offX = e.offY = e.offZ = e.pdX = e.pdY = e.pdZ = 0;
       e.view.holder.visible = false; if (e.view.shadow) e.view.shadow.visible = false;
       if (e.glider) { e.glider.visible = false; e.gliderK = 0; }
+      if (e.pet) e.pet.hide();
       e.tag.classList.remove('on', 'sos', 'it');
       if (e.ghost) { ghostly(e.view, false); e.ghost = false; }
       if (e.beam) e.beam.visible = false;
@@ -287,6 +291,7 @@ export class Remotes {
       const on = show && b.length > 0 && !(b[b.length - 1].fl & F.HIDE);
       if (!on) {
         e.view.holder.visible = false; if (e.view.shadow) e.view.shadow.visible = false;
+        if (e.pet) e.pet.hide();
         e.tag.classList.remove('on');
         e.visible = false;
         if (e.beam) e.beam.visible = false;
@@ -400,6 +405,8 @@ export class Remotes {
       e.visible = !far;
       if (!far) v.update(dt, s, e.groundY, time);
       else if (v.shadow) v.shadow.visible = false;
+      // their companion (glad when they are)
+      if (e.pet) { if (near && !e.ghost) e.pet.update(dt, s, hh, { glad: v.cheer >= 0, fx: this.fx, eye: camera.position }); else e.pet.hide(); }
       this.placeTag(e, s, camera, w, h, Math.sqrt(dx * dx + dy * dy + dz * dz), now);
     }
   }

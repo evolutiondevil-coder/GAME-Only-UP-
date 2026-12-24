@@ -97,6 +97,10 @@ export const ACH = [
   { id: 'pk_fast', icon: '⏱️', bg: ['Бърз като планински поток', 'Изкачи Острова за по-малко от 60 минути.'], en: ['Quick as a stream', 'Climb the Island in under 60 minutes.'] },
   { id: 'pk_drops', icon: '💧', bg: ['Кръговрат на водата', 'Намери всички водни капки на Острова.'], en: ['The water’s round', 'Find all the drops of water on the Island.'] },
   { id: 'pk_combo', icon: '🔥', bg: ['Без почивка', 'Направи комбо от 15 на Острова.'], en: ['No rest', 'Make a combo of 15 on the Island.'] },
+  // the Mountain of Days (src/daily/)
+  { id: 'dy_7', icon: '📅', bg: ['Една седмица', 'Изкачи 7 стъпала от Планината на дните.'], en: ['One week', 'Climb 7 steps of the Mountain of Days.'] },
+  { id: 'dy_28', icon: '⛰️', bg: ['Върхът на дните', 'Стигни върха на Планината на дните.'], en: ['Top of the days', 'Reach the top of the Mountain of Days.'] },
+  { id: 'dy_t10', icon: '🎯', bg: ['Имам задача', 'Изпълни 10 задачи на деня.'], en: ['On a mission', 'Do 10 tasks of the day.'] },
   // multiplayer
   { id: 'mp_play', icon: '🤝', bg: ['Не си сам', 'Изиграй игра в мултиплеър с поне един приятел.'], en: ['Not alone', 'Play a multiplayer run with at least one friend.'] },
   { id: 'mp_win', icon: '🥇', bg: ['Пръв на върха', 'Спечели състезание срещу приятели.'], en: ['First to the top', 'Win a race against friends.'] },

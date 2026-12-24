@@ -196,6 +196,16 @@ const STR = {
     lvRule: 'До ниво 50 всяко следващо ниво иска с 1 000 опит повече (от {a} за ниво 2 до {b} за ниво 50). След ниво 50 всяко иска по {c}.',
     lvT_need: 'Опит', lvT_total: 'Общо', lvT_brings: 'Носи',
     lvShort: 'Ниво', lvUp: 'Ново ниво!', lvUnlocked: 'Отключено:', lvMax: 'Най-високото ниво', xp: 'опит',
+    // the Mountain of Days
+    dayT: 'Планината на дните', dayS: 'Планината', dayGo: 'Към картата', dayN: 'Ден {n}', dayOf: 'от {n}', dayFirst: 'Първи ден', dayM0: 'Изгрев над морето', dayM1: 'Звездна нощ', dayM2: 'Снежният връх',
+    dayGift: 'Подаръкът за днес', dayPts: 'точки', dayHelp: 'в раницата', dayOnly: 'само от Планината', dayWear: 'Сложи', dayWorn: 'Сложено',
+    dayWait: 'Чака потвърждение – идва при връзка с интернет', dayWaitNow: 'Проверка на деня…', dayWaitNick: 'Идва, щом си избереш име (nickname)', dayWaitT: 'Подаръкът чака', dayWaitS: 'Идва при връзка с интернет',
+    dayTask: 'Задача на деня', dayTaskDone: 'Задачата е изпълнена', dayHold: 'Идват, щом денят се потвърди', dayX2: 'Първото изкачване за деня: двоен опит', dayX2Left: 'още +{n} точки за днес', dayX2Done: 'взето за днес',
+    dayBag: 'Раница', dayBagEmpty: 'Помощниците от подаръците идват тук.', dayBagUse: 'С бутона 🎒 в изкачване (без Хардкор)',
+    dayMiss: 'Пропуснат ден не губи нищо: героят те чака на същото стъпало.', dayTop: 'Върхът!', dayNew: 'Нова планина', dayBackS: 'Радваме се, че се върна!', dayBackD: 'и два помощника в раницата',
+    dt_dist: 'Измини {n} m', dt_clean: '{n} чисти кацания', dt_trick: 'Направи {n} трика', dt_flag: 'Стигни до {n} нови флага', dt_series: 'Серия от {n} стъпала', dt_nofall: 'Измини {n} m без падане', dt_swing: 'Залюлей се {n} пъти на въже',
+    dt_find_peak: 'Намери {n} водни капки', dt_find_jungle: 'Намери {n} златни идола', dt_find_town: 'Намери {n} стари ключа', dt_find_volcano: 'Намери {n} огнени кристала', dt_find_sky: 'Намери {n} сонди',
+    lk_pet: 'Спътник', lkDay: 'Ден {n} от Планината', dayChute: 'Парапланер',
     looksT: 'Украси', lk_hat: 'Шапка', lk_trail: 'Следа', lk_land: 'Кацане', lk_chute: 'Цветове', lk_tag: 'Табелка', lk_wing: 'Крило', lk_back: 'Гръб', lk_outfit: 'Екип', lk_cheer: 'Радост', lkNext: 'Следва:',
     awT: 'Награди', aw_pts: 'Точкаджия', aw_pts_d: 'Най-много точки', aw_clean: 'Най-стилен', aw_clean_d: 'Най-много чисти кацания',
     aw_series: 'Майстор на серията', aw_series_d: 'Най-дълга серия', aw_rock: 'Скалата', aw_rock_d: 'Без нито едно падане',
@@ -305,8 +315,8 @@ const STR = {
     gOther: 'Този Google профил вече е свързан с акаунта „{n}“.',
     accNewCode: 'Нов код', accCodeNew: 'Новият код е готов – запиши го. Старият вече не работи.',
     accNoCode: 'Кодът се вижда само на телефона, където е създаден акаунтът. Можеш да направиш нов – старият спира да работи.',
-    privHtml: '<p>Последна промяна: 18 декември 2026 г.</p>'
-      + '<h4>Какво пазим</h4><ul><li>Името (nickname), което си избрал.</li><li>Прогреса ти в играта: ниво и точки, постижения, рекорди и времена по картите, намерените кристали, идоли и сонди, избраните украси.</li><li>Ключа за достъп на телефона ти и кода за възстановяване – само като криптографски отпечатък (hash), не самите тях.</li><li>Ако свържеш акаунта с Google: само отпечатък (hash) на номера на Google профила, за да те познаем при „Влез с Google“. Имейлът и името от Google не се записват.</li><li>Докато играта е отворена: на коя карта и в какъв режим си, с кой герой, в менюто ли си или се катериш (и кодът на онлайн стаята). Вижда се само от администраторите на играта и се забравя до няколко минути след като спреш.</li></ul>'
+    privHtml: '<p>Последна промяна: 24 декември 2026 г.</p>'
+      + '<h4>Какво пазим</h4><ul><li>Името (nickname), което си избрал.</li><li>Прогреса ти в играта: ниво и точки, постижения, рекорди и времена по картите, намерените кристали, идоли и сонди, избраните украси.</li><li>За „Планината на дните“: колко дни си отварял играта, кой е последният от тях, задачата и помощниците в раницата. (Кога започва денят при теб, сървърът научава само за момента и не го пази.)</li><li>Ключа за достъп на телефона ти и кода за възстановяване – само като криптографски отпечатък (hash), не самите тях.</li><li>Ако свържеш акаунта с Google: само отпечатък (hash) на номера на Google профила, за да те познаем при „Влез с Google“. Имейлът и името от Google не се записват.</li><li>Докато играта е отворена: на коя карта и в какъв режим си, с кой герой, в менюто ли си или се катериш (и кодът на онлайн стаята). Вижда се само от администраторите на играта и се забравя до няколко минути след като спреш.</li></ul>'
       + '<h4>Класацията</h4><p>Ако изкачиш карта до върха, най-доброто ти време се показва на всички в световната класация на картата, заедно с името (nickname) и нивото ти.</p>'
       + '<h4>Какво НЕ пазим</h4><p>Имейл, истинско име, телефон, местоположение, контакти, снимки. Няма реклами и няма проследяване. Затова не използвай истинското си име за nickname.</p>'
       + '<h4>Къде и защо</h4><p>Данните са на сървър на Cloudflare (Cloudflare Workers), само за да пазим прогреса ти и да можеш да го върнеш на друг телефон. IP адресът се ползва само за кратко (до час, в паметта) срещу злоупотреби и не се записва при нас.</p>'
@@ -517,6 +527,16 @@ const STR = {
     lvRule: 'Up to level 50 each level asks 1,000 XP more than the one before ({a} for level 2 up to {b} for level 50). After level 50 each asks {c}.',
     lvT_need: 'XP', lvT_total: 'Total', lvT_brings: 'Brings',
     lvShort: 'Level', lvUp: 'Level up!', lvUnlocked: 'Unlocked:', lvMax: 'Top level', xp: 'XP',
+    // the Mountain of Days
+    dayT: 'Mountain of Days', dayS: 'The Mountain', dayGo: 'To the map', dayN: 'Day {n}', dayOf: 'of {n}', dayFirst: 'First day', dayM0: 'Sunrise at sea', dayM1: 'Starry night', dayM2: 'The snowy top',
+    dayGift: 'Today’s gift', dayPts: 'points', dayHelp: 'in the backpack', dayOnly: 'only from the Mountain', dayWear: 'Wear it', dayWorn: 'Worn',
+    dayWait: 'Waiting: it comes when you are online', dayWaitNow: 'Checking the day…', dayWaitNick: 'It comes once you choose a nickname', dayWaitT: 'The gift is waiting', dayWaitS: 'It comes when you are online',
+    dayTask: 'Task of the day', dayTaskDone: 'Task done', dayHold: 'They come once the day is confirmed', dayX2: 'First climb of the day: double experience', dayX2Left: '+{n} more points today', dayX2Done: 'taken for today',
+    dayBag: 'Backpack', dayBagEmpty: 'The helpers from the gifts come here.', dayBagUse: 'With the 🎒 button in a climb (not in Hardcore)',
+    dayMiss: 'A missed day loses nothing: your hero waits on the same step.', dayTop: 'The top!', dayNew: 'A new mountain', dayBackS: 'Good to see you again!', dayBackD: 'and two helpers in the backpack',
+    dt_dist: 'Cover {n} m', dt_clean: '{n} clean landings', dt_trick: 'Do {n} tricks', dt_flag: 'Reach {n} new flags', dt_series: 'A series of {n} steps', dt_nofall: 'Cover {n} m without a fall', dt_swing: 'Swing on a rope {n} times',
+    dt_find_peak: 'Find {n} drops of water', dt_find_jungle: 'Find {n} golden idols', dt_find_town: 'Find {n} old keys', dt_find_volcano: 'Find {n} fire crystals', dt_find_sky: 'Find {n} probes',
+    lk_pet: 'Companion', lkDay: 'Day {n} of the Mountain', dayChute: 'Paraglider',
     looksT: 'Looks', lk_hat: 'Hat', lk_trail: 'Trail', lk_land: 'Landing', lk_chute: 'Colours', lk_tag: 'Name tag', lk_wing: 'Glider', lk_back: 'Back', lk_outfit: 'Outfit', lk_cheer: 'Cheer', lkNext: 'Next:',
     awT: 'Awards', aw_pts: 'Top scorer', aw_pts_d: 'The most points', aw_clean: 'Most stylish', aw_clean_d: 'The most clean landings',
     aw_series: 'Series master', aw_series_d: 'The longest series', aw_rock: 'The Rock', aw_rock_d: 'Not a single fall',
@@ -624,8 +644,8 @@ const STR = {
     gOther: 'This Google account is already linked with "{n}".',
     accNewCode: 'New code', accCodeNew: 'The new code is ready – write it down. The old one no longer works.',
     accNoCode: 'The code shows only on the phone where the account was made. You can make a new one – the old one stops working.',
-    privHtml: '<p>Last updated: 18 December 2026.</p>'
-      + '<h4>What we keep</h4><ul><li>The name (nickname) you chose.</li><li>Your progress in the game: level and points, achievements, records and times on the maps, the crystals, idols and probes found, the looks you picked.</li><li>Your phone\'s access key and the recovery code – only as a cryptographic fingerprint (hash), never the keys themselves.</li><li>If you link the account with Google: only a fingerprint (hash) of the Google account\'s number, to know you at "Sign in with Google". The e-mail and name from Google are not stored.</li><li>While the game is open: which map and mode you are on, with which hero, whether you are in the menu or climbing (and the online room code). Only the game\'s administrators see it, and it is forgotten a few minutes after you stop.</li></ul>'
+    privHtml: '<p>Last updated: 24 December 2026.</p>'
+      + '<h4>What we keep</h4><ul><li>The name (nickname) you chose.</li><li>Your progress in the game: level and points, achievements, records and times on the maps, the crystals, idols and probes found, the looks you picked.</li><li>For the Mountain of Days: how many days you opened the game, which was the last of them, the task and the helpers in the backpack. (When the day starts where you are, the server learns only for the moment and does not keep.)</li><li>Your phone\'s access key and the recovery code – only as a cryptographic fingerprint (hash), never the keys themselves.</li><li>If you link the account with Google: only a fingerprint (hash) of the Google account\'s number, to know you at "Sign in with Google". The e-mail and name from Google are not stored.</li><li>While the game is open: which map and mode you are on, with which hero, whether you are in the menu or climbing (and the online room code). Only the game\'s administrators see it, and it is forgotten a few minutes after you stop.</li></ul>'
       + '<h4>The leaderboard</h4><p>If you climb a map to the top, your best time is shown to everyone on the map\'s world leaderboard, with your nickname and level.</p>'
       + '<h4>What we do NOT keep</h4><p>E-mail, real name, phone number, location, contacts, photos. No ads and no tracking. So please don\'t use your real name as a nickname.</p>'
       + '<h4>Where and why</h4><p>The data is on a Cloudflare server (Cloudflare Workers), only to keep your progress and let you bring it to another phone. Your IP address is used briefly (up to an hour, in memory) against abuse and is not stored by us.</p>'

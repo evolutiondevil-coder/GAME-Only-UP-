@@ -3,6 +3,7 @@
 //   GET  /acc/nick?n=<nickname>      is it free?                 { free, why }
 //   POST /acc/new      { nick, data }   a new account            { id, token, code, nick, data }
 //   POST /acc/sync     { data }         the phone's progress in, the merged progress out
+//   POST /acc/daily    { tz, days }     the Mountain of Days: the days the game was opened on    { n, last, back, today, now }
 //   POST /acc/rename   { nick }         a new nickname (the first change any time, then once in 30 days)
 //   POST /acc/recover  { code, data }   the account on this phone again, by its recovery code
 //   POST /acc/delete                    the account and everything kept with it, gone
@@ -22,13 +23,14 @@
 // node:sqlite); on Cloudflare it lives in one SQLite-backed Durable Object.
 import { nickProblem, nickKey, tidyNick } from '../src/account/nick.js';
 import { mergeProgress, cleanProgress, MAX_BYTES } from '../src/account/merge.js';
+import { acceptDays, mergeDaily, dayOf } from '../src/daily/days.js';
 import { verifyGoogle, googleKeys, GOOGLE_CLIENT_ID } from '../src/account/google.js';
 import { boardTables, boardIn, boardTop, profileOf, ping, admin, ownerCheck, roleOf, banOf, gBanned } from './board.mjs';
 
 const DAY = 86400000;
 const RENAME_EVERY = 30 * DAY;
 // requests one address may make in an hour, by kind
-const LIMITS = { nick: 600, new: 8, sync: 400, rename: 20, recover: 15, delete: 10, newcode: 10, glogin: 30, glink: 20, gunlink: 20, gweb: 120, gput: 60, gget: 1500, top: 900, prof: 900, ping: 300, admin: 3000 };
+const LIMITS = { nick: 600, new: 8, sync: 400, daily: 200, rename: 20, recover: 15, delete: 10, newcode: 10, glogin: 30, glink: 20, gunlink: 20, gweb: 120, gput: 60, gget: 1500, top: 900, prof: 900, ping: 300, admin: 3000 };
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
@@ -229,12 +231,22 @@ export class AccountsCore {
     if (kind === 'sync') {
       const mine = this.data(body);
       if (!mine) return { status: 413, body: { error: 'too big' } };
-      const data = mergeProgress(mine, JSON.parse(a.data));
+      const had = JSON.parse(a.data), data = mergeProgress(mine, had);
+      // (the steps of the Mountain of Days are counted here, below: a phone cannot say how many)
+      if (data.daily) { const h = had.daily || {}, y = data.daily; y.n = h.n || 0; y.last = h.last || 0; y.back = h.back || 0; y.paid = Math.min(y.paid, y.n); y.backPaid = Math.min(y.backPaid, y.back); }
       const s = JSON.stringify(data);
       if (s.length > MAX_BYTES) return { status: 413, body: { error: 'too big' } };
       this.db.run('UPDATE acc SET data = ?, seen = ? WHERE id = ?', s, now, a.id);
       boardIn(this.db, a.id, data, now);
       return { status: 200, body: this.view(a, data) };
+    }
+    // the Mountain of Days (src/daily/days.js): only this clock says what day it is
+    if (kind === 'daily') {
+      const data = JSON.parse(a.data), today = dayOf(now, body.tz), s = acceptDays(data.daily, body.days, today);
+      data.daily = mergeDaily(data.daily, s);
+      data.daily.last = s.last;
+      this.db.run('UPDATE acc SET data = ?, seen = ? WHERE id = ?', JSON.stringify(data), now, a.id);
+      return { status: 200, body: { n: data.daily.n, last: s.last, back: data.daily.back, today, now } };
     }
     if (kind === 'rename') {
       const n = tidyNick(body.nick);
