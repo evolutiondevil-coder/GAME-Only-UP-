@@ -68,7 +68,7 @@ export function pieceFor(B, c, D, yw = 0) {
         case SWEETS: B.p(0, '#d99a4a', 0.55).cyl(r * 0.96, r, H * 0.6, 0.06, S, { y: -H * 0.2 }); B.p(L.glaze, PASTEL[t], 0.2).cyl(r, r, H * 0.5, 0.09, S, { y: H * 0.25, nu: 5, v1: 0.1, cap: cap(L.glaze, PASTEL[t], 0.2, 0, { t: 2.8 }) }); break;
         case FROZEN: B.p(L.ice, '#dff3ff', 0.08).cyl(r, r, H, 0.08, S, { nu: 5, v1: 0.2, cap: cap(L.freezer, '#ffffff', 0.2) }); break;
         case TILLS: B.p(0, '#20252c', 0.25, 0.2).cyl(r, r, H, 0.05, S); B.p(0, '#3a424d', 0.4).disc(r * 0.8, hy + 0.005, S); B.p(0, '#33f0b0', 0.4, 0, 2.4).disc(r * 0.88, hy + 0.007, S, 1, { ri: r * 0.83 }); break;
-        case STORE: { const n = D ? 20 : 12; for (let k = 0; k < n; k++) { const a = (k / n) * TAU, b = ((k + 1) / n) * TAU, P = (e, q, yy) => [Math.cos(e) * q, yy, Math.sin(e) * q]; B.p(0, k % 2 ? '#f2b51c' : '#20242a', 0.5).quad(P(b, r, -hy), P(a, r, -hy), P(a, r, hy), P(b, r, hy)); B.quad(P(a, r, hy), P(a, r * 0.86, hy), P(b, r * 0.86, hy), P(b, r, hy)); } B.p(L.plate, '#ffffff', 0.4, 0.75).disc(r * 0.86, hy, S, 1, { t: 2.2 }); B.p(0, '#4a5058', 0.6).disc(r, -hy, S, -1); break; }
+        case STORE: { const n = D ? 20 : 12; for (let k = 0; k < n; k++) { const a = (k / n) * TAU, b = ((k + 1) / n) * TAU, P = (e, q, yy) => [Math.cos(e) * q, yy, Math.sin(e) * q]; B.p(0, k % 2 ? '#f2b51c' : '#20242a', 0.5).quad(P(b, r, -hy), P(a, r, -hy), P(a, r, hy), P(b, r, hy)); B.quad(P(a, r, hy), P(a, r * 0.86, hy), P(b, r * 0.86, hy), P(b, r, hy)); } B.p(L.plate, '#ffffff', 0.4, 0.75).disc(r * 0.87, hy + 0.004, S, 1, { t: 2.2 }); B.p(0, '#4a5058', 0.6).disc(r, -hy, S, -1); break; }
         default: B.p(0, '#7f8a96', 0.4, 0.7).cyl(r, r, H, 0.04, S, { cap: cap(L.plate, '#dfe6ec', 0.45, 0.6, { t: 2 }) }); B.p(0, '#ffcf8a', 0.4, 0, 2.6).rings([[r + 0.01, -0.04, 1, 0], [r + 0.01, 0.04, 1, 0]], S);
       }
       column(B, D, F, y, r, z, 0);
@@ -150,7 +150,7 @@ export function pieceFor(B, c, D, yw = 0) {
     case 'lift': {
       B.p(0, z === BAKERY ? '#d8a05a' : z === FROZEN ? '#dff3ff' : '#dfe6ec', 0.35, 0.3).cyl(r, r, H, 0.05, S, { ri: r * 0.8 });
       B.p(0, z === BAKERY ? '#ff7a2a' : z === FROZEN ? '#9fe0ff' : z === FRUIT ? '#8fe6b0' : '#8fd0ff', 0.5, 0, 1.1).disc(r * 0.82, hy - 0.16, S);
-      B.p(L.grille, '#ffffff', 0.4, 0.7); for (let k = 0; k < 7; k++) { const x = (k - 3) * r * 0.24, l = Math.sqrt(Math.max(0, r * r * 0.7 - x * x)); B.p(0, '#aab4be', 0.35, 0.8).at(x, hy - 0.03, 0).box(0.1, 0.06, l * 2, 0); } B.at();
+      B.p(L.grille, '#ffffff', 0.4, 0.7); for (let k = 0; k < 7; k++) { const x = (k - 3) * r * 0.24, l = Math.sqrt(Math.max(0, r * r * 0.62 - x * x)); B.p(0, '#aab4be', 0.35, 0.8).at(x, hy - 0.03, 0).box(0.1, 0.06, l * 2, 0); } B.at();
       column(B, D, F, -hy, r * 1.1, z, 0);
       B.p(0, '#c2cad2', 0.35, 0.7).lathe([[r * 0.5, Math.max(F, -hy - 1.2)], [r * 0.98, -hy]], S);
       return true;
@@ -217,7 +217,7 @@ export function moverFor(B, c, D, yw = 0) {
     }
     case 'plate': {
       const pic = { [FRUIT]: [L.grapefruit, L.lime, L.orange, L.kiwi], [DAIRY]: [L.foil], [MEAT]: [L.ham, L.salami], [TILLS]: [L.cookie, L.pizza, L.lolly], [STORE]: [L.cardboard] }[z] || [L.tart];
-      B.p(0, z === STORE ? '#e0c094' : '#f8fafc', z === STORE ? 0.85 : 0.15).lathe([[r * 0.5, -hy - 0.06], [r * 0.86, -hy + 0.02], [r, hy - 0.04], [r * 0.98, hy]], S); B.p(0, pick(BRIGHT, t), 0.3).disc(r * 0.985, hy, S, 1, { ri: r * 0.86 }); B.at(0, 0, 0, yw).p(pick(pic, t), '#ffffff', 0.35).disc(r * 0.87, hy, S);
+      B.p(0, z === STORE ? '#e0c094' : '#f8fafc', z === STORE ? 0.85 : 0.15).lathe([[r * 0.5, -hy - 0.06], [r * 0.86, -hy + 0.02], [r, hy - 0.04], [r * 0.98, hy]], S); B.p(0, pick(BRIGHT, t), 0.3).disc(r * 0.985, hy, S, 1, { ri: r * 0.86 }); B.at(0, 0, 0, yw).p(pick(pic, t), '#ffffff', 0.35).disc(r * 0.87, hy + 0.004, S);
       B.at().p(...STEEL).cyl(0.12, 0.12, 1.0, 0, 7, { y: -hy - 0.52 });
       return true;
     }

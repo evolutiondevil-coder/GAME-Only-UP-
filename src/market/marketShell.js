@@ -27,7 +27,7 @@ export const STYLE = {
   [FROZEN]: { floor: ['#e6f2f8', '#bcdcec', 1.0], wall: [0, '#bfe0f0', 0.3, 0.1], ceil: [0, '#5f8ea8', 0.6, 0], frame: [0, '#e8f2f8', 0.25, 0.3], board: [0, '#dff0f8', 0.2], lamp: '#d8f2ff', lines: [6, 18] },
   [TILLS]: { floor: ['#f2f4f5', '#d3dadf', 0.95], wall: [0, '#e6ecef', 0.5, 0], ceil: [0, '#f4f6f8', 0.8, 0], frame: [0, '#2b3038', 0.35, 0.5], board: [0, '#f4f6f8', 0.3], lamp: '#ffffff', lines: [9, 25] },
   [STORE]: { floor: ['#b0b6ba', '#a4aaaf', 0.45], wall: [0, '#8f999f', 0.8, 0.1], ceil: [0, '#4c555c', 0.8, 0.2], frame: [0, '#2358b8', 0.4, 0.4], board: [0, '#f07a1c', 0.4, 0.3], lamp: '#fff0d0', lines: [10, 21] },
-  [ROOF]: { floor: ['#a8adb2', '#989ea4', 0.1], wall: [0, '#dfe5ea'], ceil: [0, W], frame: STEEL, board: [0, W], lamp: '#ffd8a0', lines: [10, 20] },
+  [ROOF]: { floor: ['#a8adb2', '#989ea4', 0], wall: [0, '#dfe5ea'], ceil: [0, W], frame: STEEL, board: [0, W], lamp: '#ffd8a0', lines: [10, 20] },
 };
 const LV = 4.6, TOP = 27.6;          // how high a shelf is; how high they stand together
 export const SHELF_FRONT = 1.2;      // their front edge: so far inside the side of the hall

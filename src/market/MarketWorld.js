@@ -214,7 +214,7 @@ export class MarketWorld extends JungleWorld {
     for (let k = 0; k < N; k++) {
       const a = k * LEN - 60, b = a + LEN; if (!cols[k].length && !deco[k].length) continue;
       S.add({ a, b, z: marketZoneAt(a + 1), z2: marketZoneAt(b - 1), mat: this.matStep, cast: true, range: DRAW, near: nearStep, step: true, make: function* (B, D) {
-        let i = 0; const foot = self.low ? null : this.foot, flat = (s) => Math.abs(C.W(s + 1) - C.W(s - 1)) < 0.02;
+        let i = 0; const foot = this.foot, flat = (s) => Math.abs(C.W(s + 1) - C.W(s - 1)) < 0.02;
         for (const c of cols[k]) { const n0 = B.n; self.still(B, c, D); if (foot && flat(c.s)) footOf(B, n0, C.floorBelow(c.s, 0, c.y), foot); if (++i % 3 === 0) yield; }
         for (const o of deco[k]) { const n0 = B.n; decorFor(B, o, D); if (foot && flat(o.s)) footOf(B, n0, o.y, foot); if (++i % 3 === 0) yield; }
         yield; buildExtras(B, level, C, D, k ? a : -1e9, k === N - 1 ? 1e9 : b); B.base(0, 0, 0); yield;
@@ -337,7 +337,7 @@ export class MarketWorld extends JungleWorld {
     const g = this.level.goal, top = g.y + g.hy, group = this.goalGroup = new THREE.Group(), o = this.flagOut(g), off = Math.max(0, (g.shape === 'cyl' ? g.r : extentAlong(g, o.x, o.z)) - 1.35), f = this.C.frame(g.s || S_END);
     const x = g.x + f.tx * off, z = g.z + f.tz * off, yaw = Math.atan2(-f.tz, f.tx);
     group.position.set(x, top, z);
-    const k = 0.17, m = this.meshOf((B) => { trolley(B, '#ffcf5a', true); for (let i = 0; i < B.n; i++) { B.C[i * 4] = 255; B.C[i * 4 + 1] = 214; B.C[i * 4 + 2] = 120; B.M[i * 4 + 1] = 52; B.M[i * 4 + 2] = 255; } B.p(...GOLD).at(0, 0.6, 6).cyl(9, 9.6, 1.2, 0.3, 28); B.at(); });
+    const k = 0.17, m = this.meshOf((B) => { trolley(B, '#ffcf5a', true); for (let i = 0; i < B.n; i++) { B.C[i * 4] = 255; B.C[i * 4 + 1] = 214; B.C[i * 4 + 2] = 120; B.M[i * 4 + 1] = 70; B.M[i * 4 + 2] = 120; B.M[i * 4 + 3] = 34; } B.p(...GOLD).at(0, 0.6, 6).cyl(9, 9.6, 1.2, 0.3, 28); B.at(); });
     m.scale.setScalar(k); m.rotation.y = yaw; m.position.set(-Math.sin(yaw) * 7 * k, 0, -Math.cos(yaw) * 7 * k);
     group.add(m); this.trolley = m;
     addSolid(this.level, { shape: 'box', hx: 0.75, hz: 1.25, hy: 1.25, x, y: top + 1.25, z, yaw, type: 'cairn' });
