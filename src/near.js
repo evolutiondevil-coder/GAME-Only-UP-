@@ -22,6 +22,12 @@ export function reachOf(c) {
       o.x = (c.ax + c.bx) / 2; o.z = (c.az + c.bz) / 2;
       span(Math.hypot(c.bx - c.ax, c.bz - c.az) / 2, (c.ay + c.by) / 2, Math.abs(c.by - c.ay) / 2 + Math.abs(c.bob || 0));
       break;
+    case 'topple': break;
+    case 'stair':
+      o.x = (c.ax + c.bx) / 2; o.z = (c.az + c.bz) / 2;
+      span(Math.hypot(c.bx - c.ax, c.bz - c.az) / 2, (c.ay + c.by) / 2, Math.abs(c.by - c.ay) / 2);
+      o.y0 -= c.dip || 0;
+      break;
     case 'orbit': o.x = c.ox; o.z = c.oz; span(c.or, c.oy, 0.05); break;
     case 'wheel': o.x = c.ax; o.z = c.az; span(c.wr, c.ay, c.wr); break;
     case 'sway': o.x = c.ax; o.z = c.az; span(Math.abs(c.swayA), c.ay, Math.abs(c.swayA)); break;

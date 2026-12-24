@@ -475,6 +475,27 @@ export function updateDynamics(dyn, T, stable = 0) {
         c.y = c.ay + Math.sin(a) * c.wr;
         break;
       }
+      case 'stair': {
+        // one of a line that goes round and round from A to B: a stair of an
+        // escalator (flat: the level part at either end), a plate on a belt
+        // (dip: it comes up at A and goes under at B)
+        let u = (T / c.period + c.phase) % 1;
+        if (u < 0) u += 1;
+        const k = c.flat ? Math.max(0, Math.min(1, (u - c.flat) / (1 - 2 * c.flat))) : u;
+        let dip = 0;
+        if (c.dip) { const e = Math.max(0, 1 - Math.min(u, 1 - u) / 0.065); dip = c.dip * e * e * (3 - 2 * e); }
+        c.x = c.ax + (c.bx - c.ax) * u; c.z = c.az + (c.bz - c.az) * u;
+        c.y = c.ay + (c.by - c.ay) * k - dip;
+        // (back at the start: nobody rides along there)
+        if (u < c.u0 || u - c.u0 > 0.5) { c.px = c.x; c.py = c.y; c.pz = c.z; }
+        c.u0 = u;
+        break;
+      }
+      case 'topple':
+        // a tall box: once it has been set off (crumbleT) it falls over and is a bridge
+        c.solid = c.crumbleT >= 0 && T - c.crumbleT >= c.tfall;
+        c.fall = c.crumbleT < 0 ? 0 : Math.max(0, Math.min(1, (T - c.crumbleT) / c.tfall));
+        break;
       case 'sway': {
         // a plank of a rope bridge: swings sideways and bobs a little
         const a = c.omega * T + c.phase, k = Math.sin(a) * c.swayA;
@@ -531,5 +552,6 @@ export function resetDynamics(level) {
   for (const c of level.dynamic) {
     c.crumbleT = -1; c.solid = true; c.alpha = 1; c.warn = 0;
     if (c.kind === 'crumble' || c.kind === 'sink') c.y = c.baseY;
+    if (c.kind === 'topple') { c.solid = false; c.fall = 0; }
   }
 }

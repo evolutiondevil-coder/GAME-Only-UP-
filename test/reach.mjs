@@ -1,11 +1,11 @@
 // Simulates a simple bot on every consecutive pair of path platforms and
 // checks that each jump is possible with a SINGLE jump (double jump is spare).
-//   node test/reach.mjs [--map=river|city|sky|house|volcano|jungle|town|gym|peak] [--double] [--run=0.88 --acc=0.75]
+//   node test/reach.mjs [--map=river|city|sky|house|volcano|jungle|town|gym|peak|market] [--double] [--run=0.88 --acc=0.75]
 // (sky: the side paths of a map, level.alts, are tested too)
 // (jungle: a step over lianas is flown letting go early, in the middle and late,
 //  and at least two of the three must land; a zip line is walked into and ridden)
 // (peak: on its paths the hero runs over the ground from mark to mark)
-import { generateLevel } from '../src/level.js';
+import { generateLevel, updateDynamics } from '../src/level.js';
 import { generateRiver } from '../src/river/riverLevel.js';
 import { generateCity } from '../src/city/cityLevel.js';
 import { generateSky } from '../src/sky/skyLevel.js';
@@ -15,13 +15,14 @@ import { generateJungle } from '../src/jungle/jungleLevel.js';
 import { generateTown } from '../src/town/townLevel.js';
 import { generateGym } from '../src/gym/gymLevel.js';
 import { generatePeak } from '../src/peak/peakLevel.js';
+import { generateMarket } from '../src/market/marketLevel.js';
 import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setFields, fieldAt, setHolds, setLand } from '../src/physics.js';
 import { Near } from '../src/near.js';
 import { PHYS } from '../src/config.js';
 
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.split('=')[1] : d; };
 const MAP = arg('map', 'tower');
-const level = MAP === 'river' ? generateRiver() : MAP === 'city' ? generateCity() : MAP === 'sky' ? generateSky({ check: true }) : MAP === 'house' ? generateHouse({ check: true }) : MAP === 'volcano' ? generateVolcano({ check: true }) : MAP === 'jungle' ? generateJungle({ check: true }) : MAP === 'town' ? generateTown({ check: true }) : MAP === 'gym' ? generateGym({ check: true }) : MAP === 'peak' ? generatePeak({ check: true }) : generateLevel();
+const level = MAP === 'river' ? generateRiver() : MAP === 'city' ? generateCity() : MAP === 'sky' ? generateSky({ check: true }) : MAP === 'house' ? generateHouse({ check: true }) : MAP === 'volcano' ? generateVolcano({ check: true }) : MAP === 'jungle' ? generateJungle({ check: true }) : MAP === 'town' ? generateTown({ check: true }) : MAP === 'gym' ? generateGym({ check: true }) : MAP === 'peak' ? generatePeak({ check: true }) : MAP === 'market' ? generateMarket({ check: true }) : generateLevel();
 if (level.genMs !== undefined) console.log('generated in', level.genMs, 'ms');
 if (level.problems && level.problems.length) { console.log('LAYOUT PROBLEMS:\n  ' + level.problems.join('\n  ')); process.exit(1); }
 const cols = level.colliders;
@@ -54,6 +55,7 @@ function freeze() {
     if (c.kind === 'sway') { c.x = c.ax; c.y = c.ay; c.z = c.az; }
     if (c.kind === 'sink') { c.y = c.baseY; c.crumbleT = -1; }
     if (c.kind === 'dive') { c.y = c.baseY; c.warn = 0; }
+    if (c.kind === 'stair') updateDynamics([c], 0);        // (the line stands still)
     if (c.rest) { c.x = c.ax; c.y = c.ay; c.z = c.az; }   // the sky's balloons and swings, at rest
     c.px = c.x; c.py = c.y; c.pz = c.z; c.pyaw = c.yaw;
   }
@@ -69,6 +71,12 @@ function setAt(c, which) {
     // a drone: at the near point of its circle (A) or the far one (B)
     const a = which === 'B' ? c.aB : c.aA;
     c.x = c.ox + Math.cos(a) * c.or; c.z = c.oz + Math.sin(a) * c.or; c.y = c.oy;
+    c.px = c.x; c.py = c.y; c.pz = c.z;
+  }
+  if (c.kind === 'stair') {
+    // a plate of a moving line: just up at one end, or about to go under at the other
+    const u = which === 'B' ? c.uB : c.uA;
+    c.x = c.ax + (c.bx - c.ax) * u; c.z = c.az + (c.bz - c.az) * u; c.y = c.ay + (c.by - c.ay) * u;
     c.px = c.x; c.py = c.y; c.pz = c.z;
   }
   if (c.kind === 'wheel') {

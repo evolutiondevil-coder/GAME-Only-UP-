@@ -13,13 +13,14 @@ import { generateJungle } from '../src/jungle/jungleLevel.js';
 import { generateTown } from '../src/town/townLevel.js';
 import { generateGym } from '../src/gym/gymLevel.js';
 import { generatePeak } from '../src/peak/peakLevel.js';
+import { generateMarket } from '../src/market/marketLevel.js';
 import { updateSkyDynamics } from '../src/sky/skyDynamics.js';
 import { createPlayer, placePlayer, stepPlayer, groundBelow, raycast, setBounds, setFields, setHolds, setLand } from '../src/physics.js';
 import { Near, reachOf } from '../src/near.js';
 import { PHYS } from '../src/config.js';
 import { mulberry32 } from '../src/rng.js';
 
-const MAPS = { tower: generateLevel, river: generateRiver, city: generateCity, sky: generateSky, house: generateHouse, volcano: generateVolcano, jungle: generateJungle, town: generateTown, gym: generateGym, peak: generatePeak };
+const MAPS = { tower: generateLevel, river: generateRiver, city: generateCity, sky: generateSky, house: generateHouse, volcano: generateVolcano, jungle: generateJungle, town: generateTown, gym: generateGym, peak: generatePeak, market: generateMarket };
 const only = process.argv.slice(2);
 let bad = 0;
 const fail = (m) => { if (bad++ < 20) console.log('FAIL ' + m); };
