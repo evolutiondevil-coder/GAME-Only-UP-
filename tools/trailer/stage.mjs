@@ -7,8 +7,8 @@ const HERE = new URL('.', import.meta.url).pathname;
 const TYPE = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2' };
 let browser = null;
 export async function stage({ map = 'tower', world = 'real', w = 640, h = 360, quality = 'high', lang = 'en', dir = '/tmp/tr/game', menu = false }) {
-  browser = browser || await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const ctx = await browser.newContext({ viewport: { width: Math.round(w / 6), height: Math.round(h / 6) }, locale: 'en-US' }), page = await ctx.newPage(); page.setDefaultTimeout(120000);
+  browser = browser || chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const ctx = await (await browser).newContext({ viewport: { width: Math.round(w / 6), height: Math.round(h / 6) }, locale: 'en-US' }), page = await ctx.newPage(); page.setDefaultTimeout(120000);
   const errs = new Set(); page.on('pageerror', (e) => errs.add(e.stack.slice(0, 500)));
   await page.route('http://game.test/**', (r) => { const p = new URL(r.request().url()).pathname, f = join(dir, p === '/' ? 'index.html' : p); return existsSync(f) ? r.fulfill({ body: readFileSync(f), contentType: TYPE[extname(f)] }) : r.fulfill({ status: 404 }); });
   await page.addInitScript({ path: join(HERE, 'clock.js') });
@@ -34,4 +34,4 @@ export async function stage({ map = 'tower', world = 'real', w = 640, h = 360, q
   await page.evaluate(() => window.__clock.take()); await page.setViewportSize({ width: w, height: h }); await page.waitForFunction((n) => window.innerWidth === n && window.__tr.renderer.domElement.width === n, w, { polling: 100 });
   return { page, errs, close: () => ctx.close() };
 }
-export const done = async () => { if (browser) await browser.close(); browser = null; };
+export const done = async () => { if (browser) await (await browser).close(); browser = null; };

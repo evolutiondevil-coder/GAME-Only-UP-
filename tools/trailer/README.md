@@ -8,6 +8,7 @@ node tools/trailer/capture.mjs wide full           # кадрите (или tall
 node tools/trailer/music.mjs                       # музиката -> /tmp/tr/music.wav
 node tools/trailer/cut.mjs wide make 0 3600        # монтаж с надписите
 node tools/trailer/cut.mjs wide film trailer.mp4   # филмът
+node tools/trailer/cover.mjs bg cover.jpg          # корицата за Reels (bg или en)
 ```
 
 Сцените са в `shots.mjs`, надписите в `words.mjs`, а `director.js` води героите и камерата.
