@@ -164,6 +164,10 @@
         <button class="mc-pick" data-v="town"><img class="mc-img" src="img/maps/town.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapTown"></b><small class="mc-sub"></small></span></button>
         <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
       </div>
+      <div class="mcard" data-v="book">
+        <button class="mc-pick" data-v="book"><img class="mc-img" src="img/maps/book.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapBook"></b><small class="mc-sub"></small></span></button>
+        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
+      </div>
       <div class="mcard" data-v="market">
         <button class="mc-pick" data-v="market"><img class="mc-img" src="img/maps/market.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapMarket"></b><small class="mc-sub"></small></span></button>
         <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
@@ -205,6 +209,7 @@
     <div class="panel fit pause-panel">
       <h2 data-i18n="paused"></h2>
       <div class="stats" id="pause-stats"></div>
+      <div class="phrase hidden" id="pause-phrase"></div>
       <div class="day-line" id="pause-task"></div>
       <button class="btn primary big" id="btn-resume"><svg class="ic"><use href="#i-play"/></svg><b data-i18n="resume"></b></button>
       <button class="btn" id="btn-tocp"><svg class="ic"><use href="#i-flag"/></svg><span id="tocp-label"></span></button>
@@ -287,6 +292,7 @@
       <div class="win-cols">
         <div>
           <div class="stats big" id="win-stats"></div>
+          <div class="phrase hidden" id="win-phrase"></div>
           <div class="ghost-beat" id="win-ghost" data-i18n="ghostBeat"></div>
           <div class="win-score" id="win-score"></div>
         </div>

@@ -29,7 +29,7 @@ import { MARKET, ZONES, S_END, smooth, marketZoneAt, PARK, FRUIT, STORE, ROOF, B
 
 const V3 = THREE.Vector3;
 const DOWN = new V3(0, -1, 0), tV = new V3(), tM = new THREE.Matrix4(), tS = new THREE.Sphere();
-const MOVERS = new Set(['ferry', 'elev', 'wheel', 'plate', 'stair', 'bridge', 'topple']);
+export const MOVERS = new Set(['ferry', 'elev', 'wheel', 'plate', 'stair', 'bridge', 'topple']);
 
 // ---------------------------------------------------------------- the light, by the distance along the way
 // (the lamps under a ceiling as one light from high above; each department its own colour of light and haze)
@@ -72,7 +72,7 @@ function shadeOf(list) {
   const m = new THREE.Mesh(g, shadeMat); m.matrixAutoUpdate = false; return m;
 }
 /** where what was just made (the corners from n0 on) stands on the floor F: a square a little larger than its foot */
-function footOf(B, n0, F, out) {
+export function footOf(B, n0, F, out) {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const P = B.P, { bc, bs, bx, bz } = B;
   for (let i = n0; i < B.n; i++) { const y = P[i * 3 + 1] - F; if (y > 0.5 || y < -0.6) continue; const dx = P[i * 3] - bx, dz = P[i * 3 + 2] - bz, x = bc * dx - bs * dz, z = bs * dx + bc * dz; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
   if (x1 < x0) return;
@@ -83,9 +83,9 @@ function footOf(B, n0, F, out) {
 
 // ---------------------------------------------------------------- the stretches of the way, built and thrown away
 /** list: [{ a, b, z, z2, make(B, near) → a generator, mat, cast, range, near }] from s = a to b; in department z (z2: seen from there as well) */
-class Stream {
-  constructor(scene, quality) {
-    this.scene = scene; this.list = []; this.B = new Mesher(); this.job = null; this.budget = quality === 'low' ? 2.4 : 3.2; this.tris = 0;
+export class Stream {
+  constructor(scene, quality, B = new Mesher()) {
+    this.scene = scene; this.list = []; this.B = B; this.job = null; this.budget = quality === 'low' ? 2.4 : 3.2; this.tris = 0;
   }
   add(o) { this.list.push({ mesh: null, lod: 0, far: 0, ...o }); }
   want(e, s) { const d = Math.max(0, e.a - s, s - e.b); e.far = d; return d > e.range ? 0 : d < e.near + (e.lod === 2 ? 14 : 0) ? 2 : 1; }
@@ -95,7 +95,7 @@ class Stream {
     e.lod = j.lod;
     if (this.B.n) {
       const m = e.mesh = new THREE.Mesh(this.B.geometry(), e.mat);
-      m.castShadow = !!e.cast; m.receiveShadow = !!e.cast; m.matrixAutoUpdate = false; m.visible = false;
+      m.castShadow = !!e.cast; m.receiveShadow = !!(e.cast || e.lit); m.matrixAutoUpdate = false; m.visible = false;
       if (e.foot && e.foot.length) m.add(shadeOf(e.foot));
       this.scene.add(m); this.fresh = true;
     }
@@ -282,22 +282,27 @@ export class MarketWorld extends JungleWorld {
     if (!e.g) {
       if (this.left <= 0) return false;
       this.left--;
-      e.g = new THREE.Group();
-      if (e.cs) {
-        const g0 = this.meshOf(e.make), m = e.mesh = new THREE.InstancedMesh(g0.geometry, this.matStep, e.cs.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; e.g.add(m);
-        if (e.wheel) { const w = e.wheel, h = new THREE.Group(), z = e.cs[0].zone; h.position.set(w.x, w.y, w.z); h.rotation.y = Math.atan2(w.ux, w.uz); e.rim = this.meshOf((B) => rimFor(B, z, w.R, true)); h.add(e.rim); e.g.add(h); }
-      } else {
-        const m = e.mesh = this.meshOf((B) => e.make(B, e.c)), c = e.c; e.g.rotation.order = 'YXZ';
-        if (c.kind === 'topple') { m.position.set(0, c.hy, c.hz); e.g.add(m); } else if (c.kind === 'blink') { // (turned away about its far edge)
-          e.hinge = new THREE.Group(); e.hinge.position.set(0, 0, -c.hz); m.position.z = c.hz; e.hinge.add(m); e.g.add(e.hinge);
-          e.lamp = new THREE.Mesh(new THREE.BoxGeometry(c.hx * 2 + 0.1, 0.1, 0.12), new THREE.MeshBasicMaterial({ color: 0x33ff66, toneMapped: false })); e.lamp.position.set(0, 0, -c.hz - 0.1); e.g.add(e.lamp);
-        } else e.g.add(m);
-      }
+      this.raise(e);
       this.scene.add(e.g);
     }
     tS.center.set(e.x, e.y, e.z); tS.radius = e.r;
     return (e.g.visible = frus.intersectsSphere(tS));
   }
+  /** makes what is to be drawn of e: one mesh, or many alike in one draw */
+  raise(e) {
+    e.g = new THREE.Group();
+    if (e.cs) {
+      const g0 = this.meshOf(e.make), m = e.mesh = new THREE.InstancedMesh(g0.geometry, g0.material, e.cs.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; e.g.add(m);
+      if (e.wheel) { const w = e.wheel, h = new THREE.Group(), z = e.cs[0].zone; h.position.set(w.x, w.y, w.z); h.rotation.y = Math.atan2(w.ux, w.uz); e.rim = this.meshOf((B) => this.rimOf(B, z, w.R)); h.add(e.rim); e.g.add(h); }
+    } else {
+      const m = e.mesh = this.meshOf((B) => e.make(B, e.c)), c = e.c; e.g.rotation.order = 'YXZ';
+      if (c.kind === 'topple') { m.position.set(0, c.hy, c.hz); e.g.add(m); } else if (c.kind === 'blink') { // (turned away about its far edge)
+        e.hinge = new THREE.Group(); e.hinge.position.set(0, 0, -c.hz); m.position.z = c.hz; e.hinge.add(m); e.g.add(e.hinge);
+        e.lamp = new THREE.Mesh(new THREE.BoxGeometry(c.hx * 2 + 0.1, 0.1, 0.12), new THREE.MeshBasicMaterial({ color: 0x33ff66, toneMapped: false })); e.lamp.position.set(0, 0, -c.hz - 0.1); e.g.add(e.lamp);
+      } else e.g.add(m);
+    }
+  }
+  rimOf(B, zone, R) { rimFor(B, zone, R, true); }
   updateMoving(dt, s) {
     const R = this.drawDist(), t = this.time, frus = this.frus;
     for (const e of this.alike) {
@@ -310,24 +315,28 @@ export class MarketWorld extends JungleWorld {
     for (const e of this.moving) {
       if (e.pad) e.kick += dt;
       if (!this.near(e, s, R, frus)) continue;
-      const c = e.c, g = e.g;
-      g.position.set(c.x, c.y, c.z); g.rotation.y = c.yaw;
-      if (e.pad) { const k = e.kick; g.position.y += k < 0.09 ? (k / 0.09) * 0.75 : k < 0.7 ? 0.75 * Math.exp(-(k - 0.09) * 7) * Math.cos((k - 0.09) * 16) : 0; continue; }
-      if (c.kind === 'sink') {
-        const w = c.warn > 0 && c.solid ? c.warn : 0; g.rotation.x = Math.sin(t * 23 + c.id) * 0.035 * w; g.rotation.z = Math.cos(t * 19 + c.id) * 0.035 * w;
-      } else if (c.kind === 'crumble') {
-        if (c.warn > 0) { g.position.x += Math.sin(t * 70) * 0.04 * c.warn; g.position.z += Math.cos(t * 63) * 0.04 * c.warn; }
-        if (!c.solid) { e.tumble += dt; g.rotation.x = e.tumble * 1.3; g.rotation.z = e.tumble * 0.8; g.visible = c.alpha > 0.02; } else { e.tumble = 0; g.rotation.x = g.rotation.z = 0; }
-      } else if (c.kind === 'mover' && c.roll) { g.rotation.z = Math.sin(t * 1.4 + c.id * 1.7) * c.roll; g.rotation.x = Math.sin(t * 1.1 + c.id) * c.roll * 0.4; } else if (c.kind === 'blink') {
-        e.flip += ((c.solid ? 0 : 1.5) - e.flip) * Math.min(1, dt * (c.solid ? 6 : 10)); e.hinge.rotation.x = e.flip;
-        e.lamp.material.color.setHex(!c.solid ? 0xff2a1a : c.warn > 0 ? (Math.sin(t * 30) > 0 ? 0xffa21a : 0x221100) : 0x33ff66);
-        if (c.warn > 0 && c.solid) g.position.y += Math.sin(t * 60) * 0.008;
-      } else if (c.kind === 'topple') {
-        // standing on its foot, then over: slowly at first, a small jolt as it comes down
-        const k = c.fall || 0, q = k * k; e.f = k >= 1 ? Math.min(3, e.f + dt) : 0;
-        const jolt = k >= 1 && e.f < 0.5 ? Math.sin(e.f * 22) * 0.02 * Math.exp(-e.f * 9) : 0, back = 2 * c.hy * (1 - q), sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
-        g.position.set(c.tx + sn * back, c.y - c.hy, c.tz + cs * back); g.rotation.x = -(1 - q) * Math.PI / 2 - Math.abs(jolt);
-      }
+      this.pose(e, dt, t);
+    }
+  }
+  /** puts e where it is now, and how */
+  pose(e, dt, t) {
+    const c = e.c, g = e.g;
+    g.position.set(c.x, c.y, c.z); g.rotation.y = c.yaw;
+    if (e.pad) { const k = e.kick; g.position.y += k < 0.09 ? (k / 0.09) * 0.75 : k < 0.7 ? 0.75 * Math.exp(-(k - 0.09) * 7) * Math.cos((k - 0.09) * 16) : 0; return; }
+    if (c.kind === 'sink') {
+      const w = c.warn > 0 && c.solid ? c.warn : 0; g.rotation.x = Math.sin(t * 23 + c.id) * 0.035 * w; g.rotation.z = Math.cos(t * 19 + c.id) * 0.035 * w;
+    } else if (c.kind === 'crumble') {
+      if (c.warn > 0) { g.position.x += Math.sin(t * 70) * 0.04 * c.warn; g.position.z += Math.cos(t * 63) * 0.04 * c.warn; }
+      if (!c.solid) { e.tumble += dt; g.rotation.x = e.tumble * 1.3; g.rotation.z = e.tumble * 0.8; g.visible = c.alpha > 0.02; } else { e.tumble = 0; g.rotation.x = g.rotation.z = 0; }
+    } else if (c.kind === 'mover' && c.roll) { g.rotation.z = Math.sin(t * 1.4 + c.id * 1.7) * c.roll; g.rotation.x = Math.sin(t * 1.1 + c.id) * c.roll * 0.4; } else if (c.kind === 'blink') {
+      e.flip += ((c.solid ? 0 : 1.5) - e.flip) * Math.min(1, dt * (c.solid ? 6 : 10)); e.hinge.rotation.x = e.flip;
+      e.lamp.material.color.setHex(!c.solid ? 0xff2a1a : c.warn > 0 ? (Math.sin(t * 30) > 0 ? 0xffa21a : 0x221100) : 0x33ff66);
+      if (c.warn > 0 && c.solid) g.position.y += Math.sin(t * 60) * 0.008;
+    } else if (c.kind === 'topple') {
+      // standing on its foot, then over: slowly at first, a small jolt as it comes down
+      const k = c.fall || 0, q = k * k; e.f = k >= 1 ? Math.min(3, e.f + dt) : 0;
+      const jolt = k >= 1 && e.f < 0.5 ? Math.sin(e.f * 22) * 0.02 * Math.exp(-e.f * 9) : 0, back = 2 * c.hy * (1 - q), sn = Math.sin(c.yaw), cs = Math.cos(c.yaw);
+      g.position.set(c.tx + sn * back, c.y - c.hy, c.tz + cs * back); g.rotation.x = -(1 - q) * Math.PI / 2 - Math.abs(jolt);
     }
   }
   monkeyThrow(id) { const p = this.pads.find((e) => e.c.id === id); if (p) p.kick = 0; }

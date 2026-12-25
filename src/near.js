@@ -29,7 +29,7 @@ export function reachOf(c) {
       o.y0 -= c.dip || 0;
       break;
     case 'orbit': o.x = c.ox; o.z = c.oz; span(c.or, c.oy, 0.05); break;
-    case 'wheel': o.x = c.ax; o.z = c.az; span(c.wr, c.ay, c.wr); break;
+    case 'page': case 'wheel': o.x = c.ax; o.z = c.az; span(c.wr, c.ay, c.wr); break;
     case 'sway': o.x = c.ax; o.z = c.az; span(Math.abs(c.swayA), c.ay, Math.abs(c.swayA)); break;
     case 'bob': o.x = c.ax; o.z = c.az; span(Math.abs(c.bobA) * 1.3, c.ay, Math.abs(c.bobY)); break;
     case 'pendulum': o.x = c.ox; o.z = c.oz; o.r = c.br + Math.abs(Math.sin(c.amp)) * c.len; o.y0 = c.oy - c.len - 2 * c.hy; o.y1 = c.oy - Math.cos(c.amp) * c.len; break;

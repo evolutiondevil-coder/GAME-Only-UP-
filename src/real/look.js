@@ -22,6 +22,7 @@ const LOOKS = {
   town: { sat: 1.08, con: 0.1, cool: [0.96, 0.995, 1.06], warm: [1.05, 1.0, 0.94], sun: 0, lift: 1.15, key: 1.2, fill: 1.15, grey: 0.2, ground: '#2a2c30' },
   peak: { sat: 1.14, con: 0.14, cool: [0.98, 1.0, 1.02], warm: [1.03, 1.005, 0.965], sun: 0.6, lift: 1.14, key: 1.5, fill: 0.98, grey: 0.45, ground: '#8f9a78' },
   market: { sat: 1.13, con: 0.15, cool: [0.985, 0.995, 1.02], warm: [1.025, 1.003, 0.97], sun: 0, lift: 1.1, key: 1.2, fill: 1.0, grey: 0.35, ground: '#a8a49a' },
+  book: { sat: 1.12, con: 0.12, cool: [0.985, 0.995, 1.02], warm: [1.025, 1.003, 0.97], sun: 0, lift: 1.1, key: 1.25, fill: 1.0, grey: 0.2, ground: '#e8dcc8' },
   house: { sat: 1.1, con: 0.16, cool: [0.985, 0.995, 1.02], warm: [1.025, 1.0, 0.975], sun: 0, lift: 1.04, key: 1.1, fill: 1.0, grey: 0, ground: '#a08a70' },
   gym: { sat: 1.1, con: 0.16, cool: [0.98, 0.995, 1.03], warm: [1.025, 1.0, 0.975], sun: 0, lift: 1.06, key: 1.1, fill: 1.0, grey: 0, ground: '#5a5a60' },
 };

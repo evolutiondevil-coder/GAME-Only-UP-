@@ -475,6 +475,18 @@ export function updateDynamics(dyn, T, stable = 0) {
         c.y = c.ay + Math.sin(a) * c.wr;
         break;
       }
+      case 'page': {
+        // a deck at the edge of a page (the Living Book): it lies on the one side,
+        // the page turns in its binding, and it lies on the other, and back again
+        let u = (T / c.period + c.phase) % 1;
+        if (u < 0) u += 1;
+        const m = 0.5 - c.rest, e = u < c.rest ? 0 : u < 0.5 ? (u - c.rest) / m : u < 0.5 + c.rest ? 1 : 1 - (u - 0.5 - c.rest) / m;
+        c.turn = e * e * (3 - 2 * e);
+        const a = Math.PI - c.a0 - (Math.PI - 2 * c.a0) * c.turn, k = Math.cos(a) * c.wr;
+        c.x = c.ax + c.wnx * k; c.z = c.az + c.wnz * k;
+        c.y = c.ay + Math.sin(a) * c.wr;
+        break;
+      }
       case 'stair': {
         // one of a line that goes round and round from A to B: a stair of an
         // escalator (flat: the level part at either end), a plate on a belt

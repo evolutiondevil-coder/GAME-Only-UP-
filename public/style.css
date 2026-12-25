@@ -1767,3 +1767,12 @@ body > #day-toast.show { opacity: 1; transform: translate(-50%, 0); }
 #scr-heroes.looks-on .hero-hint { left: calc((100% - min(380px, 46vw) - 10px - var(--sar)) / 2); top: auto; bottom: calc(12px + var(--sab)); width: max-content; max-width: calc(54vw - 24px); white-space: normal; border-radius: 18px; line-height: 1.25; }
 /* (the shade behind the column of menus: with the looks open the hero stands there, so no shade) */
 #scr-heroes.looks-on { background: none; }
+
+/* the living book: what the lost letters say (a dot for each one still missing) */
+.phrase { display: flex; flex-direction: column; align-items: center; gap: 3px; margin: 2px 0 6px; padding: 7px 12px; border-radius: 12px; background: #fff6e014; border: 1px solid #ffe6a83a; text-align: center; }
+.phrase.hidden { display: none; }
+.phrase small { font-size: 11px; opacity: 0.72; }
+.phrase span { font-size: 14px; line-height: 1.35; letter-spacing: 0.06em; }
+.phrase i { font-style: normal; white-space: nowrap; }
+.phrase b { color: #ffe08a; }
+.phrase s { text-decoration: none; opacity: 0.5; padding: 0 0.16em; }

@@ -245,6 +245,24 @@ export const PIECES = {
       ['snap', 0.36, [[0.34, '....6.......6...']]], ['conga', 0.24, [[0.48, '....4..3....4.33']]], ['thump', 0.6, [[0.6, '7...7...7...7...']]], ['open', 0.18, [[0.7, '..5...5...5...5.']]], ['tamb', 0.15, [[0.8, '..3...4...3...4.']]]],
   },
 
+  // ---- the living book: a waltz of an old music box that a small band joins page
+  //      by page: a harp, a clarinet, plucked strings, and at the end all of them
+  'book:real': {
+    bpm: 132, steps: 12, tonic: 5, fin: 3, lift: 2,
+    A: { ch: 'Fadd9 | C/E | Dm7 | Bb^7 | F/A | Gm9 | Csus C | F',
+      mel: 'C5:2 F5:2 G5:2 A5:6 | G5:4 E5:2 C5:6 | D5:2 F5:2 A5:2 C6:6 | A5:4 F5:2 D5:6 | C5:2 F5:2 A5:2 C6:4 A5:2 | Bb5:4 A5:2 G5:6 | F5:2 G5:4 E5:6 | C5:10 -:2' },
+    B: { ch: 'Dm7 | Am7 | Bb^7 | F | Gm7 | Dm7 | Bb^7 | Csus C',
+      mel: 'F5:4 A5:2 D6:6 | C6:4 A5:2 E5:6 | D5:4 F5:2 A5:6 | C6:8 A5:4 | Bb5:4 A5:2 G5:6 | A5:4 F5:2 D5:6 | D5:2 F5:2 A5:2 Bb5:6 | G5:6 C6:4 -:2' },
+    leads: ['mbox', 'clar', 'flute', 'strings'], harm: 'strings',
+    pad: { i: 'strings', v: 0.6 }, pad2: { i: 'oohs', at: 0.4, v: 0.7 },
+    keys: { i: 'harp', lo: 52, v: 0.75, p: [[0, '0...2...3...'], [0.12, '0...s...s...'], [0.42, '0.2.s.3.s.2.'], [0.72, '0.2.4.5.4.2.']] },
+    arp: { i: 'celesta', lo: 65, v: 0.45, p: [[0.08, '....2...4...'], [0.3, '0.2.4.3.4.2.'], [0.64, '0.2.4.5.4.2.']] },
+    bass: { i: 'upright', v: 0.8, p: [[0.06, 'R...........'], [0.3, 'R.......5...'], [0.62, 'R...5...8...']] },
+    ctr: { i: 'strings', at: 0.34, v: 0.75 }, bells: { i: 'mbox', at: 0, v: 0.5 },
+    kit: [['brush', 0.26, [[0.16, '....4...4...'], [0.5, '3...5.3.5.3.']]], ['rim', 0.22, [[0.26, '........4...']]], ['kick', 0.5, [[0.38, '6...........'], [0.7, '7.......4...']]],
+      ['tamb', 0.16, [[0.46, '....4...3...']]], ['shaker', 0.2, [[0.58, '4.2.3.2.3.2.']]], ['tom', 0.45, [[0.78, '6.......4.5.']]]],
+  },
+
   // ---- the titan's gym: a steady, good-humoured groove that pushes you on
   'gym:real': {
     bpm: 104, swing: 0.08, tonic: 2, fin: 0, lift: 2,

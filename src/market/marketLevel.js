@@ -61,7 +61,7 @@ const NOBOUNDS = () => {};
 // Fly a bot along a set piece with the game's physics: run from `from` along
 // (ux, uz), jump at the edge; on a rope let go once it has swung `thr` forward
 // (the stick held forward all the while, as a player does); on a cable ride it.
-function flyBot(holds, cols, from, ux, uz, thr, o = {}) {
+export function flyBot(holds, cols, from, ux, uz, thr, o = {}) {
   setHolds(holds); setBounds(NOBOUNDS); setLand(null);
   const top = from.y + from.hy;
   const p = createPlayer(from.x, top, from.z);
@@ -97,7 +97,7 @@ function flyBot(holds, cols, from, ux, uz, thr, o = {}) {
   return { all, after, caught, released, zipped, p };
 }
 // where a flight comes down through the height y: { x, z } or null
-function landAt(pts, y) {
+export function landAt(pts, y) {
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i];
     if (b.vy <= 0 && a.y >= y && b.y < y) {
@@ -109,7 +109,7 @@ function landAt(pts, y) {
 }
 // Two wide static boxes, or a box and a circle, whose round bounds meet: is
 // there a gap of half a metre between the shapes themselves?
-function boxesApart(a, b, m) {
+export function boxesApart(a, b, m) {
   const A = [[Math.cos(a.yaw), -Math.sin(a.yaw)], [Math.sin(a.yaw), Math.cos(a.yaw)]], B = [[Math.cos(b.yaw), -Math.sin(b.yaw)], [Math.sin(b.yaw), Math.cos(b.yaw)]];
   const dx = b.x - a.x, dz = b.z - a.z;
   for (const [ux, uz] of [...A, ...B]) {
