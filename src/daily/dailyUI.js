@@ -34,15 +34,13 @@ export function bindDaily(d) {
 
   // ------------------------------------------------------------ the title's card
   function card() {
-    const n = daily.step, k = stepIn(n);
-    $('day-card-n').textContent = k ? t('dayN').replace('{n}', k) : t('dayFirst');
-    $('day-card-s').textContent = t('dgLeft').replace('{n}', `${daily.goalsDone}/${DAY_GOALS.length}`);
-    $('btn-day').style.setProperty('--p', (k / STEPS * 100).toFixed(1) + '%');
-    $('btn-day').classList.toggle('dot', daily.news);
-    $('btn-day').setAttribute('aria-label', `${t('dayT')}: ${$('day-card-n').textContent}`);
-    // (the hero on the little picture: a dot that goes up the way)
-    const path = $('day-way'), q = k / STEPS;
-    if (path && path.getTotalLength) { try { const p = path.getPointAtLength(path.getTotalLength() * q); $('day-dot').setAttribute('cx', p.x); $('day-dot').setAttribute('cy', p.y); } catch { /* not drawn yet */ } }
+    const n = daily.step, k = stepIn(n), b = $('btn-day'), left = t('dgLeft').replace('{n}', `${daily.goalsDone}/${DAY_GOALS.length}`);
+    // (the number of the day; round it, how much of today's goals is done)
+    $('day-card-n').textContent = k || 1;
+    b.style.setProperty('--p', ((100 * daily.goalsDone) / DAY_GOALS.length).toFixed(1) + '%');
+    b.classList.toggle('dot', daily.news);
+    b.title = `${t('dayT')}: ${k ? t('dayN').replace('{n}', k) : t('dayFirst')} · ${left}`;
+    b.setAttribute('aria-label', b.title);
   }
 
   // ------------------------------------------------------------ the panel

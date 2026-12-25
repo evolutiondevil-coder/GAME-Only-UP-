@@ -6,6 +6,8 @@
   var started = false;
   var en = false;
   try { en = JSON.parse(localStorage.getItem('neonspire.settings') || '{}').lang === 'en'; } catch (e) { /* no storage */ }
+  // on the way to a climb on another map: its name under the logo
+  try { var w = JSON.parse(sessionStorage.getItem('neonspire.play') || 'null'); if (w && w.name) document.getElementById('boot-map').textContent = w.name; } catch (e) { /* no storage */ }
   // Something stopped the game before its menu: say what on the loading screen
   // (instead of the logo staying there for ever), with what the player can do.
   var failed = false;

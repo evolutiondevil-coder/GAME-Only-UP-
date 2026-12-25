@@ -46,7 +46,8 @@ export function makeSky(stops) {
         float y = 1.0 - v.y;
         vec3 q = mix(c[0], c[1], smoothstep(s.x, s.y, y)); q = mix(q, c[2], smoothstep(s.y, s.z, y)); q = mix(q, c[3], smoothstep(s.z, s.w, y));
         vec2 d = (v - sun.xy) * vec2(sun.z, 1.0); float r = length(d);
-        q = mix(q, sc, 0.42 * exp(-r * 3.2) + 0.3 * exp(-r * 11.0));
+        // (the light of the sun: wide and still blue, warm only near it)
+        q = mix(q, vec3(0.42, 0.80, 1.0), 0.62 * exp(-r * 2.6)); q = mix(q, sc, 0.85 * exp(-r * 7.5));
         gl_FragColor = vec4(q, 1.0);
         #include <colorspace_fragment>
         gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;

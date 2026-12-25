@@ -10,7 +10,7 @@ import { createPlayer, placePlayer, stepPlayer, groundBelow, setBounds, setField
 import { Near } from './near.js';
 import { measureClimb } from './measure.js';
 import { RealWorld } from './real/RealWorld.js';
-import { installLook } from './real/look.js';
+import { installLook, LOOK } from './real/look.js';
 import { generateRiver, RIVER_ZONES } from './river/riverLevel.js';
 import { RiverWorld } from './river/RiverWorld.js';
 import { flowSpeed } from './river/water.js';
@@ -73,7 +73,6 @@ import { StationWorld } from './station/StationWorld.js';
 import { StationAudio } from './station/stationAudio.js';
 import { HEROES, heroIndex } from './characters.js';
 import { heroDetail, HERO_FX } from './heroes/paint.js';
-import { Studio } from './heroes/studio.js';
 import { HeroZoom } from './heroes/zoom.js';
 import { PlayerView } from './playerView.js';
 import { Fireworks } from './fireworks.js';
@@ -101,6 +100,9 @@ import { createAutoQ, deviceInfo, startQuality, Q_ORDER } from './autoQuality.js
 import { Pet } from './looks/pets.js';
 import { Daily } from './daily/Daily.js';
 import { bindDaily } from './daily/dailyUI.js';
+import { MAPS, keyOf } from './maps.js';
+import { MenuWorld } from './menu/MenuWorld.js';
+import { bindTitle } from './menu/titleUI.js';
 import { Profile, COS, KINDS, levelOf, titleOf, wearHat, keepHat, wearBack, wearOutfit, Sparkles, trail, landing, preview as looksPreview, itemOf, OUTFITS } from './cosmetics.js';
 import {
   POWERS, POWER, CLIMB_POWERS, PK_VERSION, PK_RESPAWN, PK_RADIUS, emptyEffects, sanitizeEffects, grant, active, consume, tickEffects,
@@ -193,8 +195,9 @@ const jWay = TOWN ? townHeight : PEAK_MAP ? (s) => level.course.W(s) : SHOP || L
 const INDOOR = HOUSE || GYM;            // the giant's buildings: climbed hall by hall
 const ROUTE = RIVER || CITY || JLIKE;     // maps where progress is the distance along a route
 const WORLD = !RIVER && !SKY && !INDOOR && !VOLCANO && !JLIKE && settings.world === 'neon' ? 'neon' : 'real';
+settings.map = MAP;   // (from here on: the map picked on the start screen; it is loaded when its climb begins)
 document.body.classList.add('world-' + WORLD, 'map-' + MAP);
-setVariant(RIVER ? 'R' : CITY ? 'C' : SKY ? 'S' : HOUSE ? 'H' : GYM ? 'G' : VOLCANO ? 'V' : JUNGLE ? 'J' : TOWN ? 'T' : PEAK_MAP ? 'P' : SHOP ? 'M' : LIVRE ? 'B' : FUNFAIR ? 'L' : STATION ? 'O' : '');
+setVariant(MAPS[MAP].end);
 if (!HEROES.some((h) => h.id === settings.hero)) settings.hero = 'alex';
 const zoneKey = (z) => (RIVER ? 'v' : CITY ? 'c' : SKY ? 's' : HOUSE ? 'h' : GYM ? 'g' : VOLCANO ? 'o' : JUNGLE ? 'j' : TOWN ? 't' : PEAK_MAP ? 'p' : SHOP ? 'k' : LIVRE ? 'b' : FUNFAIR ? 'f' : STATION ? 'n' : WORLD === 'real' ? 'r' : 'z') + (z + 1);
 const ZONE_TEXT = RIVER ? ['#c9ecff', '#d9f5b0', '#a8e2ff', '#e2f2a6', '#d6f6ff']
@@ -219,7 +222,7 @@ const store = PREFIX ? {
 } : baseStore;
 // a changed map (the river re-laid with bigger pads; all three made half as
 // long again): old saved runs and ghosts no longer fit it
-const LEVEL_VERSION = RIVER ? 7 : JLIKE ? JCFG.VERSION : ROUTE ? 4 : SKY ? SKY_CFG.VERSION : HOUSE ? HOUSE_CFG.VERSION : GYM ? GYM_CFG.VERSION : VOLCANO ? VOLCANO_CFG.VERSION : TOWER_VERSION;   // river 4, city 2: half as long again; river 5: the tree, the falls and the pillar re-laid; river 6, city 3, jungle 2: about 6 km each; river 7, city 4 and every other map one up: wider gaps between the steps
+const LEVEL_VERSION = MAPS[MAP].v;
 
 const records = store.load('records', null) || { v: LEVEL_VERSION, height: { normal: 0, hardcore: 0 }, time: { normal: 0, hardcore: 0 } };
 records.splits = records.splits || { normal: null, hardcore: null };
@@ -282,9 +285,9 @@ function setupComposer() {
   composer.addPass(new OutputPass());
 }
 // the flight behind the menu: a little less resolution where it cannot keep up (menuRes.js)
-// the graphics for this device: the menu's flight timed at the start (autoQuality.js);
-// a change starts the game again at once, still in the menu
-let titleOn = true;
+// the graphics for this device: the world timed behind the loading screen (autoQuality.js);
+// a change starts the game again at once
+let titleOn = true, warming = true;   // (warming: the loading screen is up, and the world is drawn under it)
 const autoQ = createAutoQ({ settings, info: devInfo, save: saveSettings, apply: () => reloadGame() });
 const menuRes = createMenuRes(() => {
   renderer.setPixelRatio(pixelRatio());
@@ -300,7 +303,7 @@ function pixelRatio() {
 }
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
-  if (booted) { relayout(); fitUI(); mapEdges(); if (document.body.classList.contains('editing')) editor.render(); if ($('scr-about').classList.contains('on')) aboutMore(); }
+  if (booted) { relayout(); fitUI(); if (document.body.classList.contains('editing')) editor.render(); if ($('scr-about').classList.contains('on')) aboutMore(); }
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -552,7 +555,6 @@ const daily = new Daily({
 let accUI = null, lvInfo = null, board = null, adminUI = null;
 function accountChip() { if (accUI) accUI.chip(); }
 const sparkles = new Sparkles(scene);
-const studio = new Studio(scene);   // (the hero screen's spotlights)
 const trailAcc = { acc: 0 };
 view.castsShadow = realShadows;
 wearOutfit(view, profile.look.outfit);
@@ -945,9 +947,46 @@ function loadRun() {
 }
 // manual save slots
 const SLOTS = 3;
-const loadSlot = (i) => store.load('slot' + i, null);
+const loadSlot = (i, map = MAP) => baseStore.load(keyOf(map, 'slot' + i), null);
+// the climb that waits on a map (any map, also one not loaded), how far it got
+function runOf(map) {
+  const r = baseStore.load(keyOf(map, 'run'), null);
+  return r && r.v === MAPS[map].v ? r : null;
+}
+// (an old climb of a tower, never opened since: only its height is known, about the way there)
+const progOf = (map, r) => (map === MAP ? savedProg(r) : Math.max(0, MAPS[map].way || r.dist ? +r.prog || 0 : +r.y || 0));
+
+// ---------------------------------------------------------------- the picked map
+// The islands of the menu only pick a map. "Play" (or a saved game) on another
+// one than the one loaded starts the game again with it, and the climb begins
+// by itself as soon as it is there.
+const lookOf = (map) => (MAPS[map].two && settings.world === 'neon' ? 'neon' : 'real');
+const isHere = () => settings.map === MAP && lookOf(MAP) === WORLD;
+const PLAY_KEY = 'neonspire.play';
+function play(kind, slot = 0) {
+  if (isHere()) {
+    if (kind === 'slot') continueGame(loadSlot(slot)); else if (kind === 'continue') continueGame(); else { store.remove('run'); newGame(); }
+    return;
+  }
+  const name = t(MAPS[settings.map].name);
+  try { sessionStorage.setItem(PLAY_KEY, JSON.stringify({ map: settings.map, kind, slot, at: Date.now(), name })); } catch { /* it opens on the start screen then */ }
+  saveSettings();
+  $('boot-map').textContent = name;
+  reloadGame();
+}
+/** the climb asked for before the game started again with its map */
+const wanted = (() => {
+  try {
+    const w = JSON.parse(sessionStorage.getItem(PLAY_KEY) || 'null');
+    sessionStorage.removeItem(PLAY_KEY);
+    return w && w.map === MAP && Date.now() - w.at < 90000 ? w : null;
+  } catch { return null; }
+})();
+/** a text as another map says it */
+function tm(map, key) { setVariant(MAPS[map].end); const x = t(key); setVariant(MAPS[MAP].end); return x; }
 
 function newGame() {
+  syncHero();
   offerGhost(false); // the run being abandoned may still be the best so far
   G.mode = settings.mode;
   G.T = 0; G.acc = 0; G.time = 0; G.jumps = 0; G.falls = 0; G.cp = 0; G.zone = 0; G.runBest = 0;
@@ -973,6 +1012,7 @@ function newGame() {
 function continueGame(from) {
   const r = from || loadRun();
   if (!r) { newGame(); return; }
+  syncHero();
   if (from && G.hasRun && G.runId !== r.runId) offerGhost(false);
   G.mode = ['normal', 'hardcore', 'practice'].includes(r.mode) ? r.mode : 'normal';
   G.T = r.T || 0; G.acc = 0; G.time = r.time; G.jumps = r.jumps; G.falls = r.falls;
@@ -1090,6 +1130,8 @@ function toMenu() {
   ghost.hide();
   stopCele();
   G.state = 'menu';
+  hushT = 1.6;   // (the world's own sounds fade away)
+  openMenuWorld();
   sound.setPiece('menu');
   if (!RIVER && !SKY && !INDOOR && !VOLCANO && !JLIKE) sound.setAmbience(0);
   sound.beatLock(null);
@@ -2207,7 +2249,7 @@ function nextLevelToast() {
 function heroChip() {
   const i = profile.info;
   $('hero-lv').textContent = i.lv;
-  $('btn-hero').style.setProperty('--xp', (i.need ? (100 * i.into) / i.need : 100).toFixed(1) + '%');
+  $('btn-hero').style.setProperty('--p', (i.need ? (100 * i.into) / i.need : 100).toFixed(1) + '%');
   $('btn-hero').classList.toggle('dot', profile.fresh);
 }
 // the finish: the points, the record and the experience
@@ -2245,13 +2287,11 @@ function winScore(rec) {
 let looksKind = 'hat', looksOpen = false, lookPrev = 0;
 const chuteShown = () => looksOpen && (looksKind === 'chute' || looksKind === 'wing');
 function heroProfile() {
-  const i = profile.info, L = getLang();
+  const i = profile.info;
   $('hp-lv').textContent = i.lv;
-  const ttl = $('hp-title');
-  ttl.textContent = titleOf(i.lv, L);
-  ttl.classList.toggle('long', ttl.textContent.length > 16);
-  $('hp-xp').textContent = i.need ? `${fmtPts(i.into)} / ${fmtPts(i.need)} ${t('xp')}` : t('lvMax');
-  $('hp-bar').style.width = (i.need ? (100 * i.into) / i.need : 100).toFixed(1) + '%';
+  $('hp-lvbtn').style.setProperty('--p', (i.need ? (100 * i.into) / i.need : 100).toFixed(1) + '%');
+  $('hp-title').textContent = titleOf(i.lv, getLang());
+  $('hp-xp').textContent = i.need ? `${fmtPts(i.into)} / ${fmtPts(i.need)}` : t('lvMax');
   $('hero-looks').classList.toggle('dot', profile.fresh);
 }
 function openLooks(on) {
@@ -2282,13 +2322,27 @@ function pickLook(id) {
   applyLook();
   renderLooks();
   // show it: a hat is on the hero already; a trail or a landing plays round them; the paraglider opens a moment
-  const h = view.holder.position;
-  if (looksKind === 'trail' || looksKind === 'land') looksPreview(sparkles, looksKind, id, h.x, h.y, h.z, heroTop());
+  const m = menuW.lead, h = m.s;
+  if (looksKind === 'trail' || looksKind === 'land') looksPreview(menuW.fx, looksKind, id, h.x, h.y, h.z, m.top);
   if (looksKind === 'chute' || looksKind === 'wing') lookPrev = 2.2;
-  if (looksKind === 'cheer') { lookPrev = 0; view.previewCheer(id); }
+  if (looksKind === 'cheer') { lookPrev = 0; m.view.previewCheer(id); }
   mp.sendLook();
 }
+// the looks changed (or are another hero's): the hero of the menu wears them at once,
+// the one in the world when a climb begins
 function applyLook() {
+  if (menuW) menuW.dress(profile.hero, profile.look);
+  if (G.state !== 'menu') syncHero();
+}
+let worn = settings.hero + JSON.stringify(profile.look);
+function syncHero() {
+  profile.hero = settings.hero;
+  const k = settings.hero + JSON.stringify(profile.look);
+  if (k === worn) return;
+  worn = k;
+  // (the clothes set first: the hero is built once)
+  view.outfit = OUTFITS[profile.look.outfit] ? profile.look.outfit : 'own';
+  view.setHero(settings.hero);
   wearOutfit(view, profile.look.outfit);
   wearHat(view, profile.look.hat);
   wearBack(view, profile.look.back);
@@ -2297,6 +2351,33 @@ function applyLook() {
   fxView.setWing(profile.look.wing);
   pet.set(profile.look.pet);
 }
+
+// ---------------------------------------------------------------- the menu's world
+// (src/menu/: the islands and the heroes' steps; made behind the loading screen, or
+// after a climb that began by itself while the game is paused for the first time)
+let menuW = null, title = null, hushT = 0;
+function makeMenuWorld() {
+  if (menuW) return menuW;
+  menuW = new MenuWorld(renderer, {
+    quality: MINQ ? 'min' : settings.quality, gain: WORLD === 'real' ? 1 / LOOK.lift : 1,
+    hero: settings.hero, heroes: HEROES.map((h) => h.id), lookOf: (id) => profile.lookOf(id),
+    neon: (map) => lookOf(map) === 'neon', onPick: (map) => title.pick(map), onLand: () => { if (titleOn) sound.land(3); },
+  });
+  menuW.choose(settings.map, true);
+  menuW.dress(settings.hero, profile.lookOf(settings.hero));
+  return menuW;
+}
+/** the menu comes up: the islands near the chosen one at once, the rest one a frame */
+function openMenuWorld() {
+  makeMenuWorld();
+  if (settings.map !== MAP) { settings.map = MAP; saveSettings(); }
+  menuW.choose(MAP, true);
+  menuW.buildSome(6);
+  profile.hero = settings.hero;
+  menuW.dress(settings.hero, profile.look);
+}
+/** while nothing moves (a pause): the menu that comes after it is made ready, a piece a frame */
+function prepMenuWorld() { if (!menuW) { makeMenuWorld(); menuW.compile(); } else menuW.buildSome(1); }
 
 // ---------------------------------------------------------------- camera
 // On touch screens the camera swings in behind the hero while it moves, so the
@@ -2322,7 +2403,7 @@ function autoCamera(dt, dYaw, c) {
 // the river's voice: a murmur by calm water, a rush by the rapids and the
 // falls, and now and then a bird in the trees
 let sndHint = -1, sndLX = 0, sndLZ = 0;
-function riverSound(dt, f) {
+function riverSound(dt, f, heard = true) {
   if (!sound.ctx) return;
   // after a jump across the map the walk from the old sample could get stuck
   if (Math.abs(f.x - sndLX) + Math.abs(f.z - sndLZ) > 6) sndHint = -1;
@@ -2332,24 +2413,16 @@ function riverSound(dt, f) {
   const near = Math.max(0, Math.min(1, 1 - (f.y - course.W(pr.s) - 1.5) / 16));
   const fast = Math.max(0, Math.min(1, (flowSpeed(pr.s) - 0.5) / 2));
   const roar = Math.max(0, 1 - Math.abs(pr.s - RIVER_PLAN.FALL) / 75);
-  const on = G.state !== 'win' ? 1 : 0.4;
+  const on = !heard ? 0 : G.state !== 'win' ? 1 : 0.4;
   sound.setWater(on * near * (1 - fast * 0.6), on * Math.min(1, fast * near + roar * roar));
-  const birds = roar < 0.5 && (G.state === 'playing' || G.state === 'menu');
+  const birds = heard && roar < 0.5 && G.state === 'playing';
   if (birds && Math.random() < dt * 0.22) sound.chirp();
 }
 
 // ---------------------------------------------------------------- main loop
 const focus = { x: 0, y: 0, z: 0 };
-const menuFocus = { x: 0, y: 0, z: 0 };
 let camHint = -1, camLX = 0, camLZ = 0;
 let last = performance.now();
-let menuAngle = 0.6;
-// the middle of the sky road's climb (the menu flies round it)
-const SKY_MID = { x: 0, z: 0 };
-if (SKY) {
-  const ids = level.path.map((s) => s.ids[0]);
-  for (const i of ids) { SKY_MID.x += cols[i].x / ids.length; SKY_MID.z += cols[i].z / ids.length; }
-}
 // ---------------------------------------------------------------- FPS counter
 // Turned on in the settings (graphics and sound): every half second the
 // frames drawn per second, the slowest frame of that half second (as frames
@@ -2386,6 +2459,10 @@ function frame(now) {
   const realDt = dt;
   // the Mountain of Days is open: only it is drawn
   if (dayUI && dayUI.frame(dt, renderer)) return;
+  // the menu: its islands are drawn, not the world
+  if (G.state === 'menu' && !warming && menuW) { menuFrame(dt, frameMs); return; }
+  if (menuRes.on) menuRes.frame(false, 0);
+  if (G.state === 'paused' || (G.state === 'win' && !(G.cele && !G.cele.done))) prepMenuWorld();
   // practice can run the world slower
   if (G.mode === 'practice' && G.state === 'playing') dt *= settings.practiceSpeed;
 
@@ -2449,78 +2526,7 @@ function frame(now) {
   const ry = prev.y + (player.y - prev.y) * a + (G.cele && G.cele.lift ? G.cele.lift : 0);
   const rz = prev.z + (player.z - prev.z) * a;
 
-  if (G.state === 'menu' && !G.heroView && RIVER) {
-    // attract mode: a slow flight up the river, low over the water
-    G.menuT += dt;
-    const s = -12 + (G.menuT * 3.2) % (RIVER_PLAN.FOREST - 20);   // the lake, the ford and the rapids
-    const sw = Math.sin(G.menuT * 0.07);
-    const p = course.toWorld(s, sw * 5), q = course.toWorld(s + 22, -sw * 3);
-    const w = course.maxW(s - 4, s + 30);
-    camera.position.set(p.x, Math.max(w + 3.2, course.W(s) + 3.2), p.z);
-    camera.lookAt(q.x, course.W(s + 22) + 1.2, q.z);
-    menuFocus.x = q.x; menuFocus.y = course.W(s + 22); menuFocus.z = q.z;
-  } else if (G.state === 'menu' && !G.heroView && CITY) {
-    // attract mode: a flight along the route, over the roofs and down the avenue
-    G.menuT += dt;
-    const s = -6 + (G.menuT * 4.2) % CITY_CS(600);
-    const sw = Math.sin(G.menuT * 0.08);
-    const top = (k) => course.Vd(k) + 4.5;
-    const p = course.toWorld(s, sw * 4), q = course.toWorld(s + 24, -sw * 3);
-    camera.position.set(p.x, Math.max(top(s), top(s + 12)) + 7, p.z);
-    camera.lookAt(q.x, top(s + 24) + 2.5, q.z);
-    menuFocus.x = q.x; menuFocus.y = top(s + 24); menuFocus.z = q.z;
-  } else if (G.state === 'menu' && !G.heroView && SKY) {
-    // attract mode: a slow flight round the climb, rising and sinking through the sky
-    menuAngle += dt * 0.045;
-    G.menuT += dt;
-    const camH = 14 + Math.sin(G.menuT * 0.04) * 12;
-    camera.position.set(SKY_MID.x + Math.cos(menuAngle) * 58, camH, SKY_MID.z + Math.sin(menuAngle) * 58);
-    camera.lookAt(SKY_MID.x, camH + 7, SKY_MID.z);
-    menuFocus.x = SKY_MID.x; menuFocus.y = camH; menuFocus.z = SKY_MID.z;
-  } else if (G.state === 'menu' && !G.heroView && HOUSE) {
-    // attract mode: a slow turn round the kitchen, low over the floor, looking up the climb
-    menuAngle += dt * 0.05;
-    G.menuT += dt;
-    const camH = 9 + Math.sin(G.menuT * 0.05) * 5;
-    camera.position.set(Math.cos(menuAngle) * 52, camH, Math.sin(menuAngle) * 52);
-    camera.lookAt(0, camH + 14, 0);
-    menuFocus.x = 0; menuFocus.y = camH; menuFocus.z = 0;
-  } else if (G.state === 'menu' && !G.heroView && GYM) {
-    // attract mode: a slow turn round the free-weights hall, low over the floor, looking up
-    menuAngle += dt * 0.05;
-    G.menuT += dt;
-    const camH = 9 + Math.sin(G.menuT * 0.05) * 5;
-    camera.position.set(Math.cos(menuAngle) * 46, camH, Math.sin(menuAngle) * 46);
-    camera.lookAt(0, camH + 12, 0);
-    menuFocus.x = 0; menuFocus.y = camH; menuFocus.z = 0;
-  } else if (G.state === 'menu' && !G.heroView && JLIKE) {
-    // attract mode: a slow flight along the way, over the water (the fog) and through the trees
-    // (the island: higher and quicker, the mountain in the picture)
-    G.menuT += dt;
-    const far = PEAK_MAP ? 60 : 24;
-    const s = PEAK_MAP ? 30 + (G.menuT * 7) % (JCFG.S_END - 220) : 6 + (G.menuT * 3.4) % (JCFG.S_END - 60);
-    const sw = Math.sin(G.menuT * 0.07);
-    const p = course.toWorld(s, sw * 4), q = course.toWorld(s + far, -sw * 3);
-    const h = Math.max(jWay(s), jWay(s + far / 2)) + (PEAK_MAP ? 17 : 4.5);
-    camera.position.set(p.x, SHOP || LONG ? h : Math.max(h, world.groundAt(p.x, p.z) + 3), p.z);
-    camera.lookAt(q.x, jWay(s + far) + (PEAK_MAP ? 13 : 1.5), q.z);
-    menuFocus.x = q.x; menuFocus.y = jWay(s + far); menuFocus.z = q.z;
-  } else if (G.state === 'menu' && !G.heroView && VOLCANO) {
-    // attract mode: a slow flight round the island, looking up at the volcano
-    menuAngle += dt * 0.03;
-    G.menuT += dt;
-    const camH = 150 + Math.sin(G.menuT * 0.04) * 90;
-    camera.position.set(Math.cos(menuAngle) * 320, camH, Math.sin(menuAngle) * 320);
-    camera.lookAt(0, camH + 120, 0);
-    menuFocus.x = Math.cos(menuAngle) * 200; menuFocus.y = camH; menuFocus.z = Math.sin(menuAngle) * 200;
-  } else if (G.state === 'menu' && !G.heroView) {
-    // attract mode: slow orbit around the spire
-    menuAngle += dt * 0.06;
-    G.menuT += dt;
-    const camH = 16 + Math.sin(G.menuT * 0.05) * 6; // never down in the tree crowns
-    camera.position.set(Math.cos(menuAngle) * 40, camH, Math.sin(menuAngle) * 40);
-    camera.lookAt(0, camH + 10, 0);
-  } else if (G.spec && mp.specTarget()) {
+  if (G.spec && mp.specTarget()) {
     // watching a friend who is still climbing
     const s = mp.specTarget(), e = mp.remotes.get(mp.spec.id);
     rig.dist = settings.camDist * ((e && e.view.rig.camScale) || 1);
@@ -2550,7 +2556,7 @@ function frame(now) {
     camLX = cp.x; camLZ = cp.z;
   }
   // the river: keep the camera out of the water and the banks
-  if (RIVER && !(G.state === 'menu' && !G.heroView)) {
+  if (RIVER) {
     const cp = camera.position;
     const pr = course.project(cp.x, cp.z, camHint);
     camHint = pr.i;
@@ -2559,7 +2565,7 @@ function frame(now) {
     if (cp.y < floor) { cp.y = floor; camera.lookAt(rig.tx, rig.ty, rig.tz); }
   }
   // the jungle: keep the camera out of the water and the forest floor
-  if (JLIKE && !(G.state === 'menu' && !G.heroView)) {
+  if (JLIKE) {
     const cp = camera.position;
     const g = (SHOP || LONG ? world.floorAt(cp.x, cp.y, cp.z, camHint) : world.groundAt(cp.x, cp.z, camHint)) + 0.45;
     camHint = world.gh;
@@ -2567,7 +2573,7 @@ function frame(now) {
     if (cp.y < floor) { cp.y = floor; camera.lookAt(rig.tx, rig.ty, rig.tz); }
   }
   // the city: keep the camera inside the street canyon, out of the buildings
-  if (CITY && !G.heroView && !(G.state === 'menu')) {
+  if (CITY) {
     const cp = camera.position;
     const pr = course.project(cp.x, cp.z, camHint);
     camHint = pr.i;
@@ -2579,7 +2585,7 @@ function frame(now) {
     }
   }
   // the finish: look up a little, to the fireworks
-  if (G.cele && !G.heroView && !G.spec) {
+  if (G.cele && !G.spec) {
     const C = G.cele;
     C.t += realDt;
     if (!C.done && C.t >= C.dur) endCele(true);
@@ -2593,50 +2599,9 @@ function frame(now) {
     camera.lookAt(rig.tx, rig.ty + C.aim, rig.tz);
   }
   fireworks.update(realDt, camera, renderer.domElement.height, fwSound);
-  if (G.heroView) {
-    // hero showcase: camera in front of the hero. Drag to turn the hero (it
-    // keeps spinning a little after you let go); left alone it turns slowly.
-    const hs = heroSpin;
-    if (hs.drag == null && !heroZoom.pinch) {
-      hs.idle = heroZoom.Z > 1.1 ? 0 : hs.idle + dt;   // (seen close it does not turn away by itself)
-      hs.yaw += hs.vel * dt;
-      hs.vel *= Math.exp(-dt * 3);
-      if (Math.abs(hs.vel) < 0.02) hs.vel = 0;
-      hs.yaw += Math.min(1, Math.max(0, (hs.idle - 2.5) / 1.5)) * 0.5 * dt;
-    }
-    view.turnYaw = hs.yaw;
-    const fx = Math.sin(G.heroYaw), fz = Math.cos(G.heroYaw);
-    const fh = view.rig.frameH || 1.75; // a small animal fills the frame like a person
-    // (the paragliders: the canopy above the hero in view too)
-    G.lookUp = (G.lookUp || 0) + ((chuteShown() ? 1 : 0) - (G.lookUp || 0)) * (1 - Math.exp(-dt * 5));
-    // The hero fits the part of the screen the menus leave free (heroFrame):
-    // far enough to be whole in it (also turning: a long animal), and the
-    // picture shifted so that it stands in the middle of that part.
-    const W = window.innerWidth, H = window.innerHeight;
-    if (!G.heroR) G.heroR = { ...heroFrameNow() }; // (at once when opened)
-    const R = G.heroR, Rt = heroFrameNow(), kR = 1 - Math.exp(-dt * 9);
-    for (const k of ['cx', 'cy', 'w', 'h']) R[k] += (Rt[k] - R[k]) * kR;
-    // (a tall hat (a party hat, a wizard's) in the frame too, all of it)
-    G.hatUp = (G.hatUp || 0) + (hatTop(ry) - (G.hatUp || 0)) * (1 - Math.exp(-dt * 8));
-    const hE = Math.max(fh * (1 + 1.15 * G.lookUp), G.hatUp * 1.04), tanH = Math.tan((camera.fov * Math.PI) / 360);
-    const d = Math.max((hE * H) / (2 * tanH * 0.78 * R.h), (fh * (view.rig.quad ? 1.5 : 0.7) * H) / (2 * tanH * 0.9 * R.w));
-    const midY = ry + hE * 0.5;
-    camera.position.set(rx + fx * d, midY + d * 0.2, rz + fz * d);
-    camera.lookAt(rx, midY, rz);
-    // seen close (two fingers): the same picture enlarged round the place looked at
-    const hz = heroZoom, px = H / (2 * tanH * d);
-    hz.update(realDt, R.cx, R.cy, fh * (view.rig.quad ? 1.5 : 0.7) * px, hE * px);
-    camera.setViewOffset(W * hz.z, H * hz.z, (W / 2 + hz.x) * hz.z - R.cx, (H / 2 + hz.y) * hz.z - R.cy, W, H);
-    zoomChip(R);
-    studio.update(realDt, true, camera, rx, ry, rz, fh, hE, renderer.toneMapping === THREE.NoToneMapping ? 0.76 : 0.92 / renderer.toneMappingExposure);
-  } else if (camera.view && camera.view.enabled) {
-    camera.clearViewOffset();
-  }
-  if (!G.heroView) studio.update(realDt, false);
-  world.heroStage = G.heroView;   // (the neon maps: no checkpoint's pillar of light round the hero)
   // Near plane as far out as the view allows: depth precision depends on it,
   // and with too little the far city and platforms flicker on phones.
-  const near = G.state === 'menu' && !G.heroView ? 1 : G.heroView ? 0.25 : Math.min(0.3, Math.max(0.1, rig.curDist * 0.055));
+  const near = Math.min(0.3, Math.max(0.1, rig.curDist * 0.055));
   if (Math.abs(near - camera.near) > 0.004) { camera.near = near; camera.updateProjectionMatrix(); }
 
   view.showGuide = settings.guide;
@@ -2645,73 +2610,39 @@ function frame(now) {
     hang: player.hang ? player.hang.phase : null, hangK: player.hang ? player.hang.k : 0, glide: player.gliding || !!player.hold,
   };
   // a liana or a zip line in the hands: where the hands hold (from where the hero is drawn)
-  if (JLIKE && player.hold && G.state !== 'menu') heldPose(vs, player.hold);
+  if (JLIKE && player.hold) heldPose(vs, player.hold);
   nearby.at(rx, ry, rz);
   let gb = groundBelow(nearby.under, rx, ry + 0.05, rz);
   if (RIVER) gb = Math.max(gb, course.W(course.project(rx, rz, course.hint).s));
   else if (JLIKE) gb = Math.max(gb, jungleFloor(rx, rz).y);
-  // (on the hero screen, while the paraglider is shown, a person holds its lines)
-  if (G.heroView && !view.rig.quad && (lookPrev > 0 || chuteShown())) vs.glide = true;
   view.update(dt, vs, gb, world.time);
   keepHat(view, world.time);
   // the player's trail (cosmetics.js), and every trail and landing effect in the scene
   if (G.state === 'playing' && G.respawnT < 0) trail(sparkles, profile.look.trail, vs, dt, trailAcc, heroTop(), world.time);
-  sparkles.setView(camera, renderer.domElement.height * (G.heroView ? heroZoom.z : 1));
+  sparkles.setView(camera, renderer.domElement.height);
   sparkles.update(realDt);
-  // power-up visuals (and the paraglider shown on the looks screen)
+  // power-up visuals
   const inRun = G.state === 'playing' || G.state === 'paused';
-  if (G.heroView || (G.state !== 'menu' && !G.spec)) pet.update(dt, vs, heroTop(), { glad: view.cheer >= 0, show: G.heroView, fx: sparkles, eye: camera.position });
+  if (G.state !== 'menu' && !G.spec) pet.update(dt, vs, heroTop(), { glad: view.cheer >= 0, show: false, fx: sparkles, eye: camera.position });
   else pet.hide();
-  if (lookPrev > 0) lookPrev -= realDt;
-  fxView.update(dt, world.time, vs, (inRun && player.gliding) || (G.heroView && (lookPrev > 0 || chuteShown())), heroTop(), inRun ? G.rescue : null, !inRun && G.heroView);
+  fxView.update(dt, world.time, vs, inRun && player.gliding, heroTop(), inRun ? G.rescue : null, false);
   const noGrabPk = innateGrab();
   const sf = G.spec && mp.specTarget();   // (watching a friend: the world around them)
   focus.x = sf ? sf.x : rx; focus.y = sf ? sf.y : ry; focus.z = sf ? sf.z : rz;
-  pickups.update(dt, world.time, focus, (i) => !(noGrabPk && pkSpots[i].type === 'grab') && !(G.mp && G.mp.hidesSpot(i)) && (G.state === 'menu' || !pkTaken(i)));
-  if (G.state === 'menu') { stepDyn(G.menuT); if (SKY) stepWeather(G.menuT, dt, null); } // the tower stays alive behind the menu
+  pickups.update(dt, world.time, focus, (i) => !(noGrabPk && pkSpots[i].type === 'grab') && !(G.mp && G.mp.hidesSpot(i)) && !pkTaken(i));
   if (CITY) {
     // the beat of the tiles, and the music locked to it while the clock runs at its own pace
-    world.beatT = G.state === 'menu' ? G.menuT : G.T;
+    world.beatT = G.T;
     const steady = G.state === 'playing' && !(G.mode === 'practice' && settings.practiceSpeed !== 1) && worldRate(G.fx) === 1;
     sound.beatLock(steady ? G.T : null);
   }
-  const attract = G.state === 'menu' && !G.heroView;
-  // the graphics checked at the start, on the title screen only (never in a run or a room);
-  // the menu's own resolution steps come after that
-  autoQ.frame(attract && bootGone && !G.mp && titleOn, frameMs);
-  if (autoQ.done) menuRes.frame(attract && bootGone, frameMs);
-  if (SKY) world.T = G.state === 'menu' ? G.menuT : G.T;
+  // the graphics checked at the start, behind the loading screen only (never in a run or a room)
+  if (warming) autoQ.frame(!G.mp, frameMs);
+  if (SKY) world.T = G.T;
   // the jungle: the liana or the zip line's handle follows the hero's hands
-  if (JLIKE) { world.holdState = G.state === 'menu' ? null : player.hold; world.heroPos = jungleHero; jungleHero.x = rx; jungleHero.y = ry; jungleHero.z = rz; }
-  world.update(dt, camera, renderer.getPixelRatio(), (ROUTE || SKY || INDOOR || VOLCANO) && attract ? menuFocus : focus);
-  if (RIVER) riverSound(dt, attract ? menuFocus : focus);
-  else if (SKY) {
-    // the wind grows with the height; ropes creak; the airship's engines hum
-    const f = attract ? menuFocus : focus;
-    const on = G.state === 'playing' ? 1 : G.state === 'menu' ? 0.5 : G.state === 'win' ? 0.6 : 0.3;
-    skyAudio.update(dt, f, on, G.state === 'playing' && player.grounded ? player.ground : null, world.airshipDist(f));
-  }
-  else if (HOUSE) {
-    // the fridge, the clock, a fan as you pass it, the warm air, the wind on the roof
-    const on = G.state === 'playing' ? 1 : G.state === 'menu' ? 0.5 : G.state === 'win' ? 0.6 : 0.3;
-    houseAudio.update(dt, attract ? menuFocus : focus, on);
-  }
-  else if (GYM) {
-    // weights set down, the treadmills, punch bags, a fan as you pass it, the wind on the roof
-    const on = G.state === 'playing' ? 1 : G.state === 'menu' ? 0.5 : G.state === 'win' ? 0.6 : 0.3;
-    gymAudio.update(dt, attract ? menuFocus : focus, on);
-  }
-  else if (VOLCANO) {
-    // the jungle, the mountain's rumble, geysers, falls of lava, thunder in the ash
-    const on = G.state === 'playing' ? 1 : G.state === 'menu' ? 0.5 : G.state === 'win' ? 0.6 : 0.3;
-    volcanoAudio.update(dt, attract ? menuFocus : focus, on);
-  }
-  else if (JLIKE) {
-    // birds and insects, the river, a monkey's chatter, the temple's hum (the town: the wind, the night, the fog's whisper)
-    const on = G.state === 'playing' ? 1 : G.state === 'menu' ? 0.5 : G.state === 'win' ? 0.6 : 0.3;
-    jungleAudio.update(dt, attract ? menuFocus : focus, on, player.hold);
-  }
-  else if (G.state === 'playing') sound.setAmbience(CITY ? Math.max(0, ry - 18) : ry);
+  if (JLIKE) { world.holdState = player.hold; world.heroPos = jungleHero; jungleHero.x = rx; jungleHero.y = ry; jungleHero.z = rz; }
+  world.update(dt, camera, renderer.getPixelRatio(), focus);
+  if (!warming) worldSound(dt, focus, G.state === 'playing' ? 1 : G.state === 'win' ? 0.6 : 0.3);
   if ((G.state === 'playing' || G.state === 'paused') && settings.ghost && isRecMode(G.mode)) ghost.update(G.state === 'playing' ? dt : 0, G.time, world.time, rx, ry, rz);
   else ghost.hide();
 
@@ -2722,31 +2653,67 @@ function frame(now) {
   else renderer.render(scene, camera);
 }
 
+/** the world's own voice round a place (on: 1 in a run, less in a pause, 0 in the menu) */
+function worldSound(dt, f, on) {
+  if (RIVER) riverSound(dt, f, on > 0);
+  // the wind grows with the height; ropes creak; the airship's engines hum
+  else if (SKY) skyAudio.update(dt, f, on, G.state === 'playing' && player.grounded ? player.ground : null, world.airshipDist(f));
+  // the fridge, the clock, a fan as you pass it, the warm air, the wind on the roof
+  else if (HOUSE) houseAudio.update(dt, f, on);
+  // weights set down, the treadmills, punch bags, a fan as you pass it, the wind on the roof
+  else if (GYM) gymAudio.update(dt, f, on);
+  // the jungle, the mountain's rumble, geysers, falls of lava, thunder in the ash
+  else if (VOLCANO) volcanoAudio.update(dt, f, on);
+  // birds and insects, the river, a monkey's chatter, the temple's hum (the town: the wind, the night, the fog's whisper)
+  else if (JLIKE) jungleAudio.update(dt, f, on, player.hold);
+  else if (G.state === 'playing') sound.setAmbience(CITY ? Math.max(0, f.y - 18) : f.y);
+}
+
+// ---------------------------------------------------------------- the menu's frame
+const heroT = { R: null, yaw: 0, zoom: null, up: 0, hat: 0, glide: false };
+function menuFrame(dt, ms) {
+  const W = window.innerWidth, H = window.innerHeight, w = menuW;
+  w.buildSome(1);   // (an island not made yet)
+  if (G.heroView) {
+    // Drag to turn the hero (it keeps spinning a little after you let go); left alone it turns slowly.
+    const hs = heroSpin;
+    if (hs.drag == null && !heroZoom.pinch) {
+      hs.idle = heroZoom.Z > 1.1 ? 0 : hs.idle + dt;   // (seen close it does not turn away by itself)
+      hs.yaw += hs.vel * dt;
+      hs.vel *= Math.exp(-dt * 3);
+      if (Math.abs(hs.vel) < 0.02) hs.vel = 0;
+      hs.yaw += Math.min(1, Math.max(0, (hs.idle - 2.5) / 1.5)) * 0.5 * dt;
+    }
+    // (the paragliders: the canopy above the hero in view too; a tall hat, all of it)
+    G.lookUp = (G.lookUp || 0) + ((chuteShown() ? 1 : 0) - (G.lookUp || 0)) * (1 - Math.exp(-dt * 5));
+    G.hatUp = (G.hatUp || 0) + (w.hatTop() - (G.hatUp || 0)) * (1 - Math.exp(-dt * 8));
+    // The hero fits the part of the screen the menus leave free (heroFrame), and stands in the middle of it.
+    if (!G.heroR) G.heroR = { ...heroFrameNow() }; // (at once when opened)
+    const R = G.heroR, Rt = heroFrameNow(), kR = 1 - Math.exp(-dt * 9);
+    for (const k of ['cx', 'cy', 'w', 'h']) R[k] += (Rt[k] - R[k]) * kR;
+    if (lookPrev > 0) lookPrev -= dt;
+    Object.assign(heroT, { R, yaw: hs.yaw, zoom: heroZoom, up: G.lookUp, hat: G.hatUp, glide: lookPrev > 0 || chuteShown() });
+    w.update(dt, W, H, heroT);
+    w.wingFrame(dt, heroT.glide, true);
+    zoomChip(R);
+  } else {
+    w.update(dt, W, H);
+    if (titleOn) title.frame(dt, W, H);
+  }
+  if (hushT > 0) { hushT -= dt; worldSound(dt, focus, 0); }
+  menuRes.frame(bootGone, ms);
+  mp.update(dt, camera);
+  w.render();
+}
+
 // ---------------------------------------------------------------- UI wiring
 let settingsReturn = 'scr-title';
 function showScreen(id) {
   titleOn = id === 'scr-title';
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
   $('screens').classList.toggle('on', !!id);
+  if (title && !titleOn) title.close();
   fitUI();
-  if (id === 'scr-title') showPickedMap(false);
-}
-
-// the large menu shows 3½ maps and scrolls sideways: bring the chosen one into view
-function showPickedMap(smooth) {
-  const row = $('world-seg'), c = row.querySelector('.mcard.on');
-  if (c && row.scrollWidth > row.clientWidth + 1) {
-    const pad = 6, a = c.offsetLeft - pad, b = c.offsetLeft + c.offsetWidth + pad - row.clientWidth;
-    const x = a < row.scrollLeft ? a : b > row.scrollLeft ? b : null;
-    if (x !== null) row.scrollTo({ left: x, behavior: smooth ? 'smooth' : 'auto' });
-  }
-  mapEdges();
-}
-// fade the edge of the map row that has more maps past it
-function mapEdges() {
-  const row = $('world-seg'), end = row.scrollWidth - row.clientWidth;
-  row.classList.toggle('more-l', end > 1 && row.scrollLeft > 2);
-  row.classList.toggle('more-r', end > 1 && row.scrollLeft < end - 2);
 }
 
 // Shrink the open menu until it fits the screen (short landscape phones,
@@ -2759,21 +2726,11 @@ function fitUI() {
   const ah = scr.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   scr.querySelectorAll('.fit').forEach((el) => {
     el.style.transform = ''; el.style.maxHeight = ''; el.classList.remove('scroll');
-    // the title's top row wider than the menu (long names, big system fonts):
-    // as wide as it needs, out over both sides alike (not only to the right,
-    // where the last buttons went off the screen)
-    let over = 0;
-    for (const row of el.querySelectorAll('.tm-top')) {
-      row.style.marginLeft = row.style.marginRight = '';
-      const o = row.scrollWidth - row.clientWidth;
-      if (o > 0) { row.style.marginLeft = row.style.marginRight = `${-o / 2}px`; over = Math.max(over, o); }
-    }
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
     // a row that runs past the box (a long label, big system fonts) counts too
-    const w = Math.max(r.width + over, el.scrollWidth);
-    // the title screen may also grow a little on big screens (tablets, desktop)
-    let k = Math.min(el.classList.contains('grow') ? 1.3 : 1, aw / w, ah / r.height);
+    const w = Math.max(r.width, el.scrollWidth);
+    let k = Math.min(1, aw / w, ah / r.height);
     if (k < 0.62) { k = 0.62; el.style.maxHeight = (ah / k) + 'px'; el.classList.add('scroll'); }
     if (Math.abs(k - 1) > 0.001) el.style.transform = `scale(${k})`;
   });
@@ -2781,17 +2738,17 @@ function fitUI() {
 
 // the best distance on a map (the map now in play keeps its records in memory)
 function mapBest(map) {
-  const r = map === MAP ? records : baseStore.load(map === 'tower' ? 'records' : map + '.records', null);
+  const r = map === MAP ? records : baseStore.load(keyOf(map, 'records'), null);
   // a climb's record from before is a height: it is turned into the distance
   // walked the next time that map is opened, until then it is not shown
-  if (r && !r.dist && ['tower', 'sky', 'house', 'volcano', 'gym'].includes(map)) return 0;
+  if (r && !r.dist && !MAPS[map].way) return 0;
   const h = r && r.height;
   return h ? Math.floor(Math.max(+h.normal || 0, +h.hardcore || 0)) : 0;
 }
 // a map climbed to the end: how many times, in Hardcore too, the best time
 // (a finish from before the count: its best time says it was done)
 function mapDone(map) {
-  const r = map === MAP ? records : baseStore.load(map === 'tower' ? 'records' : map + '.records', null);
+  const r = map === MAP ? records : baseStore.load(keyOf(map, 'records'), null);
   if (!r) return null;
   const f = r.fin || {}, tm = r.time || {};
   const hard = +f.hardcore || (+tm.hardcore > 0 ? 1 : 0);
@@ -2800,85 +2757,47 @@ function mapDone(map) {
   const ts = [+tm.normal, +tm.hardcore].filter((x) => x > 0);
   return { n, hard: hard > 0, time: ts.length ? Math.min(...ts) : 0 };
 }
+// (the one-file game for the browser carries its pictures inside: tools/single.mjs)
+const asset = (path) => (window.__ASSETS && window.__ASSETS[path]) || path;
+const faceOf = (id) => asset(`img/heroes/${id}.webp`);
 function refreshTitle() {
-  const L = getLang();
-  const heroName = HEROES[heroIndex(settings.hero)].name[L] || '';
+  const heroName = HEROES[heroIndex(settings.hero)].name[getLang()] || '';
   $('hero-name').textContent = heroName;
+  if ($('hero-face').getAttribute('src') !== faceOf(settings.hero)) $('hero-face').src = faceOf(settings.hero);
   heroChip();
-  // the three maps as picture cards; the tower and the city show the look they
-  // will have (neon or real), the river is real only
-  const look = settings.world === 'neon' ? 'neon' : 'real';
-  document.querySelectorAll('#world-seg .mcard').forEach((c) => {
-    const v = c.dataset.v, on = v === MAP;
-    c.classList.toggle('on', on);
-    c.querySelector('.mc-pick').setAttribute('aria-pressed', String(on));
-    const img = c.querySelector('.mc-img');
-    const path = `img/maps/${v === 'river' || v === 'sky' || v === 'house' || v === 'volcano' || v === 'jungle' || v === 'town' || v === 'peak' || v === 'market' || v === 'book' || v === 'fair' || v === 'station' || v === 'gym' ? v : v + '-' + (on ? WORLD : look)}.webp`;
-    // (the one-file game for the browser carries its pictures inside: tools/single.mjs)
-    const src = (window.__ASSETS && window.__ASSETS[path]) || path;
-    if (img.getAttribute('src') !== src) img.setAttribute('src', src);
-    c.querySelectorAll('.mc-style button').forEach((b) => {
-      const sel = b.dataset.v === (on ? WORLD : look);
-      b.classList.toggle('on', sel);
-      b.setAttribute('aria-pressed', String(sel));
-    });
-    const best = mapBest(v), done = mapDone(v);
-    c.classList.toggle('done', !!done);
-    const dm = c.querySelector('.mc-done');
-    if (done) {
-      const html = `<svg class="ic"><use href="#i-flag"/></svg>${done.n > 1 ? t('mcDoneN').replace('{n}', done.n) : t('mcDone')}${done.hard ? '<em>☠</em>' : ''}`;
-      if (dm.innerHTML !== html) dm.innerHTML = html;
-    }
-    c.querySelector('.mc-sub').textContent = done && done.time ? t('mcRecord').replace('{t}', fmtTime(done.time))
-      : best > 0 ? `${t('best')} ${best} m` : t('map' + v[0].toUpperCase() + v.slice(1) + 'Sub');
-  });
-  const r = loadRun();
-  const m = settings.mode;
-  // one obvious main action: continue the climb if there is one, otherwise play
-  $('btn-continue').classList.toggle('hidden', !r);
-  $('play-row').classList.toggle('two', !!r);
-  $('new-ic').setAttribute('href', r ? '#i-plus' : '#i-play');
-  $('new-label').textContent = t(r ? 'newGame' : 'play');
-  $('new-info').textContent = r ? t('fromStart') : `${t(m)} · ${heroName}`;
-  if (r) $('continue-info').textContent = `${Math.floor(savedProg(r))} m · ${t(r.mode)}`;
-  document.querySelectorAll('#mode-seg button').forEach((b) => {
-    b.classList.toggle('on', b.dataset.mode === m);
-    b.setAttribute('aria-pressed', String(b.dataset.mode === m));
-  });
-  $('mode-desc').textContent = t(m === 'normal' ? 'normalDesc' : m === 'hardcore' ? 'hardcoreDesc' : 'practiceDesc');
+  title.refresh();
   $('ach-count').textContent = `${ach.count()}/${ACH.length}`;
   accountChip();
   if (dayUI) dayUI.card();
-  $('btn-help').classList.toggle('dot', !settings.seenHelp);
+  for (const id of ['btn-help', 'btn-more']) $(id).classList.toggle('dot', !settings.seenHelp);
   syncFS();
-  for (const [id, k] of [['btn-hero', 'heroT'], ['btn-mp', 'mpChipT'], ['btn-load', 'loadT'], ['btn-ach', 'achT'], ['btn-help', 'helpT'], ['btn-settings', 'setT'], ['btn-about', 'aboutT']]) {
+  for (const [id, k] of [['btn-hero', 'heroT'], ['btn-mp', 'mpChipT'], ['btn-more', 'tMore'], ['btn-top', 'tTop'], ['btn-ach', 'achT'], ['btn-about', 'aboutT'], ['tm-prev', 'tPrev'], ['tm-next', 'tNext'], ['btn-mode', 'tMode'], ['hero-prev', 'heroPrev'], ['hero-next', 'heroNext'], ['hero-back', 'heroBackT']]) {
     $(id).title = t(k); $(id).setAttribute('aria-label', id === 'btn-hero' ? `${t(k)}: ${heroName}` : t(k));
   }
-  fitUI();
 }
 
 // ---------------------------------------------------------------- how to play
 let helpReturn = 'scr-title';
 function openHelp(from = 'scr-title') {
   helpReturn = from;
-  const touch = isTouch || input.usedTouch;
+  const touch = isTouch || input.usedTouch, on = settings.map, t = (k) => tm(on, k);
   const items = [
     ['joy', 'hMoveT', touch ? 'hMoveTouch' : 'hMoveDesk'],
     ['swipe', 'hCamT', touch ? 'hCamTouch' : 'hCamDesk'],
     ['jump', 'hJumpT', touch ? 'hJumpTouch' : 'hJumpDesk'],
     ['flag', 'hFlagT', 'hFlagD'],
     ['spring', 'hPlatT', 'hPlatD'],
-    ...(SKY ? [['bolt', 'hWeatherT', 'hWeatherD']] : []),
-    ...(HOUSE ? [['bolt', 'hHouseT', 'hHouseD']] : []),
-    ...(GYM ? [['bolt', 'hGymT', 'hGymD']] : []),
-    ...(VOLCANO ? [['bolt', 'hVolcT', 'hVolcD']] : []),
-    ...(JUNGLE ? [['jump', 'hJungT', 'hJungD']] : []),
-    ...(TOWN ? [['jump', 'hTownT', 'hTownD']] : []),
-    ...(PEAK_MAP ? [['jump', 'hPeakT', 'hPeakD']] : []),
-    ...(SHOP ? [['jump', 'hShopT', 'hShopD']] : []),
-    ...(LIVRE ? [['jump', 'hBookT', 'hBookD']] : []),
-    ...(FUNFAIR ? [['jump', 'hFairT', 'hFairD']] : []),
-    ...(STATION ? [['jump', 'hStationT', 'hStationD']] : []),
+    ...(on === 'sky' ? [['bolt', 'hWeatherT', 'hWeatherD']] : []),
+    ...(on === 'house' ? [['bolt', 'hHouseT', 'hHouseD']] : []),
+    ...(on === 'gym' ? [['bolt', 'hGymT', 'hGymD']] : []),
+    ...(on === 'volcano' ? [['bolt', 'hVolcT', 'hVolcD']] : []),
+    ...(on === 'jungle' ? [['jump', 'hJungT', 'hJungD']] : []),
+    ...(on === 'town' ? [['jump', 'hTownT', 'hTownD']] : []),
+    ...(on === 'peak' ? [['jump', 'hPeakT', 'hPeakD']] : []),
+    ...(on === 'market' ? [['jump', 'hShopT', 'hShopD']] : []),
+    ...(on === 'book' ? [['jump', 'hBookT', 'hBookD']] : []),
+    ...(on === 'fair' ? [['jump', 'hFairT', 'hFairD']] : []),
+    ...(on === 'station' ? [['jump', 'hStationT', 'hStationD']] : []),
     ['goal', 'hGoalT', 'hGoalD'],
     ['trophy', 'helpPtsT', 'helpPts'],
     ['pin', 'hPracT', 'hPracD'],
@@ -3081,12 +3000,18 @@ function bindUI() {
     toast: (text) => toast(text),
   });
   const click = (id, fn) => $(id).addEventListener('click', (e) => { e.preventDefault(); sound.resume(); sound.click(); fn(); });
-  click('btn-continue', () => continueGame());
-  click('btn-new', () => { if (loadRun()) askRestart('scr-title'); else newGame(); });
-  click('btn-yes', () => { store.remove('run'); newGame(); });
+  title = bindTitle({
+    mw: () => menuW, t, tm, settings, save: saveSettings, sound, fmtTime, runOf, progOf, best: mapBest, done: mapDone, play, face: faceOf,
+    active: () => titleOn && G.state === 'menu' && !$('boot').classList.contains('ready'),
+    cheer: () => menuW.lead.view.previewCheer(profile.look.cheer),
+  });
+  click('btn-continue', () => play('continue'));
+  click('btn-new', () => play('new'));
+  click('btn-fresh', () => askRestart('scr-title'));
+  click('btn-yes', () => { if (confirmReturn === 'scr-title') play('new'); else { store.remove('run'); newGame(); } });
   click('btn-no', () => { if (confirmReturn === 'scr-title') refreshTitle(); showScreen(confirmReturn); });
   click('btn-help', () => openHelp('scr-title'));
-  click('btn-about', openAbout);
+  click('btn-about', openAbout); click('btn-about2', openAbout);
   $('btn-about').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sound.resume(); sound.click(); openAbout(); } });
   click('btn-about-back', closeAbout);
   // the heart in the footer: down to the support card
@@ -3126,7 +3051,7 @@ function bindUI() {
   click('btn-menu', () => { if (G.mp) G.mp.quitRun(); else toMenu(); });
   click('btn-mp', () => { if (account.ban) toast(t('banMp'), true); else mp.openLobby(); });
   const boardMode = () => (isRecMode(G.mode) ? G.mode : settings.mode === 'hardcore' ? 'hardcore' : 'normal');
-  click('btn-top', () => board.open({ map: MAP, mode: boardMode(), from: 'scr-title' }));
+  click('btn-top', () => board.open({ map: settings.map, mode: boardMode(), from: 'scr-title' }));
   click('win-rank', () => board.open({ map: MAP, mode: boardMode(), from: 'scr-win' }));
   click('btn-again', () => { store.remove('run'); newGame(); });
   click('btn-wmenu', () => toMenu());
@@ -3137,34 +3062,15 @@ function bindUI() {
   click('hero-prev', () => showHero(G.heroIdx - 1));
   click('hero-next', () => showHero(G.heroIdx + 1));
   click('hero-pick', () => { settings.hero = HEROES[G.heroIdx].id; saveSettings(); closeHeroes(); });
-  click('hero-back', () => { heroBack(); closeHeroes(); });
+  click('hero-back', () => closeHeroes());
   click('hero-looks', () => openLooks(!looksOpen));
+  click('hero-all', () => heroFaces(!facesOn));
   click('lk-done', () => openLooks(false));
   document.querySelectorAll('#lk-tabs button').forEach((b) => b.addEventListener('click', () => { sound.click(); looksKind = b.dataset.k; renderLooks(); }));
   $('lk-grid').addEventListener('click', (e) => { const b = e.target.closest('.lk'); if (b) pickLook(b.dataset.id); });
-  // a map card picks the map; its neon / real switch picks the map in that look.
-  // The choice is saved at once (and kept after the app is closed), then the
-  // game loads the new world.
-  const pickMap = (map, look) => {
-    sound.resume(); sound.click();
-    const world = look || settings.world;
-    const same = map === MAP && (map === 'river' || map === 'sky' || map === 'house' || map === 'volcano' || map === 'jungle' || map === 'town' || map === 'peak' || map === 'market' || map === 'book' || map === 'fair' || map === 'station' || map === 'gym' || (world === 'neon' ? 'neon' : 'real') === WORLD);
-    if (same) return;
-    settings.map = map; settings.world = world; settings.cityV = 1;
-    saveSettings(); reloadGame();
-  };
-  $('world-seg').addEventListener('scroll', mapEdges, { passive: true });
-  document.querySelectorAll('#world-seg .mcard').forEach((c) => {
-    c.querySelector('.mc-pick').addEventListener('click', () => pickMap(c.dataset.v));
-    c.querySelectorAll('.mc-style button').forEach((b) => b.addEventListener('click', () => pickMap(c.dataset.v, b.dataset.v)));
-  });
   $('btn-pause').addEventListener('click', (e) => { e.preventDefault(); pause(); });
   $('btn-pause').addEventListener('touchstart', (e) => { e.stopPropagation(); }, { passive: true });
 
-  document.querySelectorAll('#mode-seg button').forEach((b) => b.addEventListener('click', () => {
-    sound.resume(); sound.click();
-    settings.mode = b.dataset.mode; saveSettings(); refreshTitle();
-  }));
   document.querySelectorAll('#set-quality button').forEach((b) => b.addEventListener('click', () => {
     sound.click();
     const v = b.dataset.v;
@@ -3185,7 +3091,7 @@ function bindUI() {
     sound.click();
     settings.menuSize = b.dataset.v; saveSettings();
     document.body.classList.toggle('menu-big', settings.menuSize === 'big');
-    syncSettingsUI(); fitUI(); mapEdges();
+    syncSettingsUI(); fitUI();
   }));
   document.querySelectorAll('#set-lang button').forEach((b) => b.addEventListener('click', () => {
     sound.click();
@@ -3253,23 +3159,25 @@ const fmtDate = (ms) => {
 };
 function openSlots(mode) {
   slotMode = mode;
-  $('slots-title').textContent = t(mode === 'save' ? 'saveTitle' : 'loadTitle');
+  // (from the start screen: the saves of the picked map)
+  const map = mode === 'save' ? MAP : settings.map;
+  $('slots-title').textContent = mode === 'save' ? t('saveTitle') : `${t('tSaves')} · ${t(MAPS[map].name)}`;
   const box = $('slots');
   box.innerHTML = '';
   for (let i = 1; i <= SLOTS; i++) {
-    const r = loadSlot(i);
-    const ok = r && r.v === LEVEL_VERSION;
+    const r = loadSlot(i, map);
+    const ok = r && r.v === MAPS[map].v;
     const el = document.createElement('div');
     el.className = 'slot' + (r ? '' : ' empty') + (mode === 'load' && !ok ? ' disabled' : '');
     const hero = r && HEROES[heroIndex(r.hero)] ? HEROES[heroIndex(r.hero)].name[getLang()] : '';
     const info = r
-      ? `${Math.floor(savedProg(r))} m · ${t(zoneKey(ROUTE ? r.zone || 0 : zoneAtY(Math.max(0, r.y))))} · ${t(r.mode)} · ${fmtTime(r.time)}<br>${hero} · ${fmtDate(r.date || 0)}${ok ? '' : ' · ' + t('oldSave')}`
+      ? `${Math.floor(progOf(map, r))} m · ${map === MAP ? t(zoneKey(ROUTE ? r.zone || 0 : zoneAtY(Math.max(0, r.y)))) + ' · ' : ''}${t(r.mode)} · ${fmtTime(r.time)}<br>${hero} · ${fmtDate(r.date || 0)}${ok ? '' : ' · ' + t('oldSave')}`
       : t('empty');
     el.innerHTML = `<div><b>${t('slot')} ${i}</b><span>${info}</span></div>`;
     if (r && mode === 'load') {
       const del = document.createElement('button');
       del.className = 'del'; del.textContent = '✕'; del.setAttribute('aria-label', 'Delete');
-      del.addEventListener('click', (e) => { e.stopPropagation(); sound.click(); store.remove('slot' + i); openSlots(slotMode); });
+      del.addEventListener('click', (e) => { e.stopPropagation(); sound.click(); baseStore.remove(keyOf(map, 'slot' + i)); openSlots(slotMode); });
       el.appendChild(del);
       el.classList.remove('disabled');
       if (!ok) el.querySelector('div').style.opacity = '0.4';
@@ -3280,9 +3188,7 @@ function openSlots(mode) {
         store.save('slot' + i, snapshot());
         toast(`${t('saved')} ${i}`);
         openSlots('save');
-      } else if (ok) {
-        continueGame(r);
-      }
+      } else if (ok) play('slot', i);
     });
     box.appendChild(el);
   }
@@ -3293,32 +3199,21 @@ function closeSlots() {
   else { refreshTitle(); showScreen('scr-title'); }
 }
 
-// How high the top of the hero's hat is above their feet (0: no hat), for the
-// hero screen's camera: measured once for each hat put on (a new object each time).
-const _hatBox = new THREE.Box3();
-function hatTop(ry) {
-  const h = view.hatObj;
-  if (!h) return 0;
-  if (h.userData.top == null) {
-    h.updateWorldMatrix(true, true);
-    _hatBox.setFromObject(h);
-    h.userData.top = Number.isFinite(_hatBox.max.y) ? _hatBox.max.y - ry : 0;
-  }
-  return h.userData.top;
-}
 // ---------------------------------------------------------------- hero select
 function shadowHero() {
   if (realShadows) view.holder.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
 }
-// a row of faces under the hero's name (pictures of the heroes themselves)
-function heroFaces() {
+// every hero's face in a sheet (pictures of the heroes themselves)
+let facesOn = false;
+function heroFaces(on = facesOn) {
   const box = $('hero-faces'), L = getLang();
+  facesOn = on;
+  box.classList.toggle('on', on);
+  $('hero-all').setAttribute('aria-expanded', String(on));
+  if (!on) return;
   if (!box.children.length) {
-    box.innerHTML = HEROES.map((h, k) => {
-      const path = `img/heroes/${h.id}.webp`;
-      return `<button class="hface" data-i="${k}"><img src="${(window.__ASSETS && window.__ASSETS[path]) || path}" alt="" width="96" height="96" draggable="false"></button>`;
-    }).join('');
-    box.addEventListener('click', (e) => { const b = e.target.closest('.hface'); if (!b) return; sound.resume(); sound.click(); showHero(+b.dataset.i); });
+    box.innerHTML = HEROES.map((h, k) => `<button class="hface" data-i="${k}"><img src="${faceOf(h.id)}" alt="" width="96" height="96" draggable="false"></button>`).join('');
+    box.addEventListener('click', (e) => { const b = e.target.closest('.hface'); if (!b) return; sound.resume(); sound.click(); showHero(+b.dataset.i); heroFaces(false); });
   }
   [...box.children].forEach((b, k) => {
     b.classList.toggle('on', k === G.heroIdx);
@@ -3329,15 +3224,21 @@ function heroFaces() {
 function showHero(i) {
   G.heroIdx = (i + HEROES.length) % HEROES.length;
   const h = HEROES[G.heroIdx];
-  dressHero(h.id); // (each hero in their own looks)
+  // (each hero in their own looks; the one before goes back to its step)
+  profile.hero = h.id;
+  menuW.lineUp(h.id);
+  menuW.dress(h.id, profile.look);
   const L = getLang();
   heroFaces();
   $('hero-title').textContent = h.name[L];
+  $('hero-title').className = h.name[L].length > 14 ? 'xs' : '';
   $('hero-desc').textContent = h.desc[L];
   const sk = $('hero-skill');
   sk.classList.toggle('hidden', !h.skill);
   if (h.skill) { sk.querySelector('img').src = iconURL(h.skill === 'edge' ? 'grab' : h.skill); sk.querySelector('span').textContent = t('skill_' + h.skill); }
   $('hero-pick').classList.toggle('chosen', h.id === settings.hero);
+  $('hero-pick').querySelector('b').textContent = t(h.id === settings.hero ? 'tPicked' : 'tPickB');
+  heroFrameT = 0;
 }
 const heroSpin = { yaw: 0, vel: 0, idle: 0, drag: null, lx: 0, ly: 0, lt: 0, x0: 0, y0: 0, t0: 0 };
 const heroZoom = new HeroZoom(() => { if (!settings.zoomKnown) { settings.zoomKnown = true; saveSettings(); } });
@@ -3360,7 +3261,8 @@ function bindHeroDrag() {
   const two = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }; };
   el.addEventListener('pointerdown', (e) => {
     if (e.isPrimary) { pts.clear(); hz.pinch = null; hs.drag = null; }   // (a finger whose lifting was never told)
-    if (e.target.closest('button, .looks, .hero-prof, .hero-side') || pts.size > 1) return;
+    if (e.target.closest('button, .looks, .plate, .pop') || pts.size > 1) return;
+    if (facesOn) heroFaces(false);
     const p = { x: e.clientX, y: e.clientY };
     pts.set(e.pointerId, p);
     try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
@@ -3402,6 +3304,9 @@ function bindHeroDrag() {
     hs.vel = Math.max(-9, Math.min(9, hs.vel));
     // two quick taps: close at that place, or the whole hero again
     if (e.type !== 'pointerup' || now - hs.t0 > 260 || Math.hypot(e.clientX - hs.x0, e.clientY - hs.y0) > 12) { tapT = 0; return; }
+    // one tap on another hero, on its step: it comes to the middle
+    const h = !looksOpen && hz.Z < 1.05 && menuW.hit(e.clientX, e.clientY, innerWidth, innerHeight);
+    if (h && h.side) { tapT = 0; sound.resume(); sound.click(); showHero(heroIndex(h.side)); return; }
     if (now - tapT < 340 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 40) {
       tapT = 0;
       if (hz.Z > 1.05) hz.reset(); else hz.at(e.clientX, e.clientY, hz.cx, hz.cy, 2.4);
@@ -3410,25 +3315,21 @@ function bindHeroDrag() {
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
   el.addEventListener('wheel', (e) => {
-    if (e.target.closest('.looks, .hero-side')) return;
+    if (e.target.closest('.looks, .pop')) return;
     hz.at(e.clientX, e.clientY, e.clientX, e.clientY, Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * 0.0018));
     if (hz.Z < 1.02) hz.reset();
     $('hero-hint').classList.add('gone');
   }, { passive: true });
   $('hero-zoom').addEventListener('click', () => { sound.click(); hz.reset(); });
 }
-// the free part of the screen on the hero screen (CSS pixels): beside the
-// column on the left (landscape), between the level and the name (upright),
-// or beside the looks panel
+// the free part of the screen on the hero screen (CSS pixels): over the plate with
+// the name, or beside (upright: over) the looks
 let heroFrameT = 0, heroFrameLast = null, hintT = 0;
 function heroFrame() {
-  const W = window.innerWidth, H = window.innerHeight, m = 10;
-  let l = 0, r = W, t = 0, b = H;
-  // (the looks button is right under the hero; the hint over it only until the first drag)
-  const hint = $('hero-hint'), under = (W < H || hint.classList.contains('gone') ? $('hero-looks') : hint).getBoundingClientRect().top;
-  if (looksOpen) r = $('looks').getBoundingClientRect().left;
-  else if (W >= H) { l = $('hero-side').getBoundingClientRect().right; b = under; }
-  else { t = $('hero-prof').getBoundingClientRect().bottom; b = under; }
+  const W = window.innerWidth, H = window.innerHeight, m = 6, at = (id) => $(id).getBoundingClientRect();
+  let l = 0, r = W, t = m, b = H - m;
+  if (looksOpen) { const k = at('looks'); if (W >= H) r = k.left; else b = k.top; }
+  else { t = W >= H ? at('hero-h').top : at('hero-tr').bottom; b = at('hero-plate').top; }
   if (r - l < W * 0.3) { l = 0; r = W; }   // (no room: the whole screen)
   if (b - t < H * 0.24) { t = 0; b = H; }
   return { cx: (l + r) / 2, cy: (t + b) / 2, w: Math.max(50, r - l - 2 * m), h: Math.max(50, b - t - 2 * m) };
@@ -3439,15 +3340,8 @@ function heroFrameNow() {
   if (!heroFrameLast || now - heroFrameT > 250) { heroFrameLast = heroFrame(); heroFrameT = now; }
   return heroFrameLast;
 }
-/** a hero shown in their own looks (the clothes set first: the hero is built once) */
-function dressHero(id) {
-  profile.hero = id;
-  view.outfit = OUTFITS[profile.look.outfit] ? profile.look.outfit : 'own';
-  view.setHero(id);
-  applyLook();
-}
-/** the hero screen left without choosing: the chosen hero again, in their looks */
-function heroBack() { dressHero(settings.hero); }
+/** the hero screen left: the chosen hero again, in their looks */
+function heroBack() { profile.hero = settings.hero; menuW.lineUp(settings.hero); menuW.dress(settings.hero, profile.look); }
 /** how to turn the hero and see it close, for a few seconds (then its room is the hero's) */
 function heroHint() {
   $('hero-hint').querySelector('span').textContent = t(isTouch ? 'heroDrag' : 'heroDragDesk');
@@ -3456,23 +3350,26 @@ function heroHint() {
 }
 function openHeroes() {
   G.heroView = true;
-  G.heroYaw = player.facing;
-  view.turntable = true;
-  Object.assign(heroSpin, { yaw: player.facing, vel: 0, idle: 0, drag: null });
-  view.turnYaw = heroSpin.yaw;
+  Object.assign(heroSpin, { yaw: 0.3, vel: 0, idle: 0, drag: null });
   heroZoom.reset(true);
   $('hero-zoom').setAttribute('aria-label', t('heroWhole'));
-  heroHint();
+  $('hero-n').textContent = t('tHeroes').replace('{n}', HEROES.length);
+  menuW.open('team');
+  heroFaces(false);
   showHero(heroIndex(settings.hero));
   openLooks(false);
+  heroHint();
   heroProfile();
   showScreen('scr-heroes');
   G.heroR = null; heroFrameT = 0;
 }
 function closeHeroes() {
   openLooks(false);
-  G.heroView = false;
-  view.turntable = false;
+  heroFaces(false);
+  G.heroView = false; lookPrev = 0;
+  heroBack();
+  menuW.wingFrame(0, false, false);
+  menuW.open('home');
   refreshTitle();
   showScreen('scr-title');
 }
@@ -3599,8 +3496,10 @@ window.__androidBack = () => {
   }
   if (G.state === 'win' && G.mp && G.cele && !G.cele.done) { endCele(true); return 'handled'; }
   if (mp.back()) return 'handled';
+  if ($('scr-title').classList.contains('on') && title.back()) return 'handled';
+  if ($('scr-heroes').classList.contains('on') && facesOn) { heroFaces(false); return 'handled'; }
   if ($('scr-heroes').classList.contains('on') && looksOpen) { openLooks(false); return 'handled'; }
-  if ($('scr-heroes').classList.contains('on')) { heroBack(); closeHeroes(); return 'handled'; }
+  if ($('scr-heroes').classList.contains('on')) { closeHeroes(); return 'handled'; }
   if ($('scr-slots').classList.contains('on')) { closeSlots(); return 'handled'; }
   if ($('scr-ach').classList.contains('on')) { refreshTitle(); showScreen('scr-title'); return 'handled'; }
   if ($('scr-help').classList.contains('on')) { closeHelp(); return 'handled'; }
@@ -3613,7 +3512,8 @@ window.__androidBack = () => {
 };
 // ---------------------------------------------------------------- multiplayer
 const mp = new MP({
-  MAP, WORLD, level, cols, scene, player, G, settings, saveSettings, store, sound, ach, recorder, pkSpots, realShadows,
+  MAP, WORLD, picked: () => ({ map: settings.map, world: lookOf(settings.map) }),   // (a new room opens on the picked map)
+  level, cols, scene, player, G, settings, saveSettings, store, sound, ach, recorder, pkSpots, realShadows,
   SUMMIT, levelVersion: LEVEL_VERSION, t, getLang, toast, vibrate, fmtTime, showScreen, fitUI, progNow, updatePwHud,
   worldTime: () => world.time,
   zoneBanner: () => zoneBanner(0),
@@ -3644,7 +3544,7 @@ window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); 
 
 // Test hook, only with ?debug in the URL (used by the automated browser tests).
 if (/[?&]debug\b/.test(location.search)) {
-  window.__ns = { heroSpin, heroZoom, studio, mp, applyLookDbg: () => applyLook(), glidePrev: () => { lookPrev = 3; }, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, daily, pet, taskDone, get dayUI() { return dayUI; }, get composer() { return composer; } };
+  window.__ns = { heroSpin, heroZoom, mp, get menuW() { return menuW; }, get title() { return title; }, play, showHero: (i) => showHero(i), applyLookDbg: () => applyLook(), glidePrev: () => { lookPrev = 3; }, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, daily, pet, taskDone, get dayUI() { return dayUI; }, get composer() { return composer; } };
 }
 
 // ---------------------------------------------------------------- boot
@@ -3669,7 +3569,7 @@ function boot() {
   accUI = bindAccountUI({
     account, t, getLang, showScreen, toast, sound, fitUI,
     toTitle: () => {
-      if (G.heroView) { heroBack(); closeHeroes(); return; }
+      if (G.heroView) { closeHeroes(); return; }
       refreshTitle(); showScreen('scr-title');
     },
     isTitle: () => $('scr-title').classList.contains('on'),
@@ -3683,8 +3583,12 @@ function boot() {
     unlock: (id) => ach.unlock(id),
     isTitle: () => $('scr-title').classList.contains('on') && G.state === 'menu' && !G.mp,
     wear: (kind, id) => { profile.wear(kind, id); applyLook(); mp.sendLook(); },
-    playOn: (map) => { if (map === MAP) { $('btn-continue').classList.contains('hidden') ? $('btn-new').click() : $('btn-continue').click(); } else $('world-seg').querySelector(`.mc-pick[data-v="${map}"]`).click(); },
+    playOn: (map) => { title.to(map); play(runOf(map) ? 'continue' : 'new'); },
   });
+  // a climb asked for before the game started again with its map: it begins behind the
+  // loading screen (then the menu's islands are made later, in a pause)
+  const go = wanted && !account.needsNick ? wanted : null;
+  if (!go) makeMenuWorld();
   dayUI.changed();
   setInterval(presenceTick, 1000);
   refreshTitle();
@@ -3703,14 +3607,14 @@ function boot() {
     if (bootGone && G.state === 'menu' && !dayUI.telling) { dayUI.awards(); if (lvQueue.length && !lvBusy && !daily.news) nextLevelToast(); }
     if (bootGone && daily.news && (!daily.busy || now - dayAt > 4000)) dayUI.auto();
   }, 700);
-  showPickedMap(false);
   // back into a multiplayer room after the page was reloaded for its map
   mp.resume();
-  // show the robot at its saved spot (or the start) behind the menu
+  // the hero at the saved spot (or the start): the world is drawn from there behind the loading screen
   const r = loadRun();
   if (r) { placePlayer(player, r.x, r.y, r.z, r.facing); stepDyn(r.T || 0); }
   else { spawnAt(0); stepDyn(0); }
   copyPrev();
+  rig.snap(player.x, player.y, player.z, player.facing);
   // The shaders are built before the first frame, in the background where the
   // browser can (KHR_parallel_shader_compile): drawing first would build them
   // all at once on the page's own thread, and on some computers (Windows) that
@@ -3718,28 +3622,44 @@ function boot() {
   let looping = false;
   const startLoop = () => { if (looping) return; looping = true; requestAnimationFrame((n) => { last = n; frame(n); }); };
   const warm = new Promise((done) => {
-    try { renderer.compileAsync(scene, camera).then(done, done); } catch { done(); }
+    try { Promise.all([renderer.compileAsync(scene, camera), menuW ? menuW.compile() : 0]).then(done, done); } catch { done(); }
     setTimeout(done, 12000);
   }).then(startLoop);
+  // (the islands meanwhile, one after another)
+  const islands = new Promise((done) => { const tick = () => { if (!menuW || !menuW.buildSome(1)) done(); else setTimeout(tick, 0); }; setTimeout(tick, 0); });
   // The loading screen goes only when the menu is really ready:
   // - its font is in (the text does not jump as the font swaps in);
   // - every material of the world has its shader built, so nothing stutters
   //   later when a new part of the world comes into view;
-  // - the world has then been drawn a few times.
+  // - the world has then been drawn a few times (with "auto" graphics on, and not
+  //   checked lately, for as long as its speed is timed: autoQuality.js);
+  // - and then the menu's islands too.
   // It stays 0.5 s more, and on fast devices at least 2 s in all, so the logo
   // and the maker's name can be read. (At most about 4.5 s after this point.)
   const fontsIn = document.fonts && document.fonts.load
-    ? Promise.all(['Кулата', 'Tower'].map((txt) => document.fonts.load('800 16px "Exo 2"', txt))).catch(() => {})
+    ? Promise.all(['Кулата', 'Tower'].map((txt) => document.fonts.load('800 16px "Rubik"', txt))).catch(() => {})
     : Promise.resolve();
-  const drawn = warm.then(() => new Promise((done) => { let n = 0; const tick = () => (++n >= 4 ? done() : requestAnimationFrame(tick)); requestAnimationFrame(tick); }));
-  const cap = warm.then(() => new Promise((done) => setTimeout(done, 4000)));
+  const frames = (n) => new Promise((done) => { const tick = () => (n-- <= 0 ? done() : requestAnimationFrame(tick)); requestAnimationFrame(tick); });
+  const late = (ms) => new Promise((done) => setTimeout(done, ms));
+  const timed = async () => { for (let i = 0; i < 60 && !autoQ.done; i++) await late(100); };
+  const toMenu1 = () => { if (!warming) return; autoQ.frame(false, 0); warming = false; if (!go) { makeMenuWorld(); while (menuW.buildSome(5)); } };
+  const drawn = warm.then(() => frames(4)).then(timed).then(() => Promise.race([islands, late(3000)])).then(toMenu1).then(() => frames(3));
+  const cap = warm.then(() => late(autoQ.done ? 5000 : 10000)).then(toMenu1);
   Promise.race([Promise.all([fontsIn, drawn]), cap]).then(() => {
     const shownAt = window.__bootShownAt || 0;
-    const hold = Math.max(500, shownAt + 2000 - performance.now());
+    const hold = go ? Math.max(150, shownAt + 900 - performance.now()) : Math.max(500, shownAt + 2000 - performance.now());
     // (barely see-through while it waits: the browser then draws the menu and
     // the world under it already, and the fade does not start with a stall)
     $('boot').classList.add('ready');
-    setTimeout(() => { fitUI(); $('boot').classList.add('gone'); bootGone = true; aqNote(); }, hold);
+    setTimeout(() => {
+      if (go && G.state === 'menu' && !G.mp && !mp.code) {
+        const r = go.kind === 'slot' ? loadSlot(go.slot) : null;
+        if (r && r.v === LEVEL_VERSION) continueGame(r); else if (go.kind === 'new') { store.remove('run'); newGame(); } else continueGame();
+        // (a browser gives the full screen only to a tap)
+        if (canFS) window.addEventListener('pointerup', goFullscreen, { once: true });
+      }
+      fitUI(); $('boot').classList.add('gone'); bootGone = true; aqNote();
+    }, hold);
     // the Android app: a new version on GitHub? (asked in a menu, never mid-climb)
     if (canUpdate && settings.autoUpdate !== false) setTimeout(() => checkForUpdate(false), hold + 2500);
   });

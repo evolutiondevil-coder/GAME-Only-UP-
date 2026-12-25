@@ -334,7 +334,12 @@ export class MP {
     if (this.kind === 'lan' && this.how && this.how.host) {
       try { const i = JSON.parse(lan.info()) || {}; if (i.ip) { this.code = this.lanCode(i.ip, i.port); sset('mp', { kind: this.kind, how: this.how, code: this.code }); } } catch { /* old app */ }
     }
-    if (this.isHost && !this.ses.room) this.fixRoom();
+    if (this.isHost && !this.ses.room) {
+      // (a new room is for the map picked on the start screen: loaded first, then back in the room)
+      const p = this.api.picked();
+      if (p.map !== this.api.MAP || (hasWorlds(p.map) && p.world !== this.api.WORLD)) { this.api.loadMap(p.map, p.world); return; }
+      this.fixRoom();
+    }
     this.lookTo.clear();
     this.sendLook();
     this.renderLobby();

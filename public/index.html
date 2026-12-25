@@ -40,6 +40,8 @@
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM8 3v5h7V3M8 21v-6h8v6"/></symbol>
   <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.2M12 7.6v.1"/></symbol>
+  <symbol id="i-hat" viewBox="0 0 24 24"><path d="M2.6 16.4c2.4 1.7 5.7 2.6 9.4 2.6s7-.9 9.4-2.6M6.2 16.8 7.4 6.6C7.6 5 9 4.4 10.300 5l1.700.8 1.700-.8c1.300-.6 2.700 0 2.900 1.600l1.200 10.200M6.600 13.300c1.600.7 3.500 1 5.400 1s3.800-.3 5.400-1"/></symbol>
   <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
   <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></symbol>
@@ -114,103 +116,48 @@
 </button>
 
 <div id="screens" class="on">
-  <section id="scr-title" class="screen on">
-   <div class="tmenu fit grow">
-    <header class="tm-top">
-      <div class="tm-brand" id="btn-about" role="button" tabindex="0">
-        <img class="tm-emblem" src="img/logo.webp" alt="" width="128" height="128">
-        <h1 class="tm-logo">THE CLIMBWAY</h1>
-        <div class="creator"><img src="img/creator.svg" alt="" width="44" height="44"><span><small>A GAME BY</small><b>BORISLAV VARTIGOROV</b></span></div>
-      </div>
-      <span class="tm-sp"></span>
-      <button class="chip mp-chip" id="btn-mp"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="mpChip"></span></button>
-      <button class="chip hero-chip" id="btn-hero"><span class="av"><b id="hero-lv">1</b></span><span class="cl"><small id="hero-nick" class="acc-nick"></small><b id="hero-name"></b></span></button>
-      <button class="chip sq" id="btn-load"><svg class="ic"><use href="#i-folder"/></svg></button>
-      <button class="chip sq" id="btn-top"><svg class="ic gold"><use href="#i-podium"/></svg></button>
-      <button class="chip" id="btn-ach"><svg class="ic gold"><use href="#i-trophy"/></svg><span id="ach-count"></span></button>
-      <button class="chip sq" id="btn-help"><svg class="ic"><use href="#i-help"/></svg></button>
-      <button class="chip sq" id="btn-settings"><svg class="ic"><use href="#i-sliders"/></svg></button>
-    </header>
-    <div class="map-cards" id="world-seg">
-      <div class="mcard" data-v="tower">
-        <button class="mc-pick" data-v="tower"><img class="mc-img" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapTower"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-style" role="group"><button data-v="neon"><svg class="ic"><use href="#i-bolt"/></svg><span data-i18n="styleNeon"></span></button><button data-v="real"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="styleReal"></span></button></div>
-      </div>
-      <div class="mcard" data-v="city">
-        <button class="mc-pick" data-v="city"><img class="mc-img" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapCity"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-style" role="group"><button data-v="neon"><svg class="ic"><use href="#i-bolt"/></svg><span data-i18n="styleNeon"></span></button><button data-v="real"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="styleReal"></span></button></div>
-      </div>
-      <div class="mcard" data-v="river">
-        <button class="mc-pick" data-v="river"><img class="mc-img" src="img/maps/river.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapRiver"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
-      </div>
-      <div class="mcard" data-v="sky">
-        <button class="mc-pick" data-v="sky"><img class="mc-img" src="img/maps/sky.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapSky"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
-      </div>
-      <div class="mcard" data-v="house">
-        <button class="mc-pick" data-v="house"><img class="mc-img" src="img/maps/house.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapHouse"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
-      </div>
-      <div class="mcard" data-v="volcano">
-        <button class="mc-pick" data-v="volcano"><img class="mc-img" src="img/maps/volcano.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapVolcano"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
-      </div>
-      <div class="mcard" data-v="jungle">
-        <button class="mc-pick" data-v="jungle"><img class="mc-img" src="img/maps/jungle.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapJungle"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
-      </div>
-      <div class="mcard" data-v="town">
-        <button class="mc-pick" data-v="town"><img class="mc-img" src="img/maps/town.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapTown"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
-      </div>
-      <div class="mcard" data-v="station">
-        <button class="mc-pick" data-v="station"><img class="mc-img" src="img/maps/station.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapStation"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
-      </div>
-      <div class="mcard" data-v="fair">
-        <button class="mc-pick" data-v="fair"><img class="mc-img" src="img/maps/fair.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapFair"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
-      </div>
-      <div class="mcard" data-v="book">
-        <button class="mc-pick" data-v="book"><img class="mc-img" src="img/maps/book.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapBook"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
-      </div>
-      <div class="mcard" data-v="market">
-        <button class="mc-pick" data-v="market"><img class="mc-img" src="img/maps/market.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapMarket"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
-      </div>
-      <div class="mcard" data-v="peak">
-        <button class="mc-pick" data-v="peak"><img class="mc-img" src="img/maps/peak.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapPeak"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
-      </div>
-      <div class="mcard" data-v="gym">
-        <button class="mc-pick" data-v="gym"><img class="mc-img" src="img/maps/gym.webp" alt="" width="600" height="400" decoding="async"><span class="mc-done"></span><span class="mc-check"><svg class="ic"><use href="#i-check"/></svg></span><span class="mc-txt"><b data-i18n="mapGym"></b><small class="mc-sub"></small></span></button>
-        <div class="mc-only"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="onlyReal"></span></div>
-      </div>
+  <!-- the start screen: the islands (src/menu/) with the buttons round them -->
+  <section id="scr-title" class="screen sky on">
+    <div id="tm-pad"></div>
+    <div id="tm-labs" aria-hidden="true"></div>
+    <div class="tm-brand solid" id="btn-about" role="button" tabindex="0">
+      <img class="tm-emblem" src="img/logo.webp" alt="" width="128" height="128">
+      <div><h1 class="tm-logo">THE CLIMBWAY</h1><p class="tm-by"><small>A GAME BY</small> <b>BORISLAV VARTIGOROV</b></p></div>
     </div>
-    <div class="tm-bottom">
-      <!-- the Mountain of Days: today's step, the task of the day (src/daily/) -->
-      <button class="day-card" id="btn-day">
-        <svg class="day-pic" viewBox="0 0 96 86" aria-hidden="true"><defs><linearGradient id="dsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f8fe0"/><stop offset=".62" stop-color="#ffc48a"/><stop offset="1" stop-color="#ffe9c4"/></linearGradient></defs>
-          <rect width="96" height="86" fill="url(#dsky)"/><circle cx="74" cy="22" r="8" fill="#fff3cf"/><path d="M0 72h96v14H0z" fill="#1f86b8"/><path d="M10 74 34 34l10-14 6-6 6 7 9 16 23 37z" fill="#8a705c"/><path d="M50 14l6 7 5 9-6-2-5 5-5-5-6 3 5-11z" fill="#fff"/><path d="M4 76c20-7 68-7 88 0-8 5-80 5-88 0z" fill="#7cb851"/>
-          <path id="day-way" d="M18 74c18 3 44 1 57-7-16 0-34-2-44-9 12 2 25 0 35-6-10-1-18-3-24-7 6 0 12-1 17-5-4-2-7-4-9-7 1-6 0-10 0-18" fill="none" stroke="#ffe7b0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle id="day-dot" cx="18" cy="74" r="4.6" fill="#ff4f7b" stroke="#fff" stroke-width="2"/></svg>
-        <span class="dc-t"><small data-i18n="dayS"></small><b id="day-card-n"></b><em id="day-card-s"></em><u class="dc-bar"><s></s></u></span>
-      </button>
-      <div class="tm-mode">
-        <div class="mode-seg" id="mode-seg">
-          <button data-mode="normal"><svg class="ic"><use href="#i-flag"/></svg><span data-i18n="normal"></span></button>
-          <button data-mode="hardcore"><svg class="ic"><use href="#i-skull"/></svg><span data-i18n="hardcore"></span></button>
-          <button data-mode="practice"><svg class="ic"><use href="#i-pin"/></svg><span data-i18n="practice"></span></button>
-        </div>
-        <div class="tm-desc-row"><div class="mode-desc" id="mode-desc"></div><button class="fs-pill hidden" id="btn-fs"><svg class="ic"><use href="#i-expand"/></svg><span class="fs-label"></span></button></div>
-      </div>
-      <div class="play-col" id="play-row">
-        <button class="play-btn" id="btn-continue"><svg class="ic"><use href="#i-play"/></svg><span class="bl"><b data-i18n="continue"></b><small id="continue-info"></small></span></button>
-        <button class="play-btn" id="btn-new"><svg class="ic"><use id="new-ic" href="#i-play"/></svg><span class="bl"><b id="new-label"></b><small id="new-info"></small></span></button>
-      </div>
+    <div class="tm-tr solid">
+      <button class="wb" id="btn-mp"><svg class="ic"><use href="#i-users"/></svg><span data-i18n="mpChip"></span></button>
+      <button class="wb pf" id="btn-hero"><span class="ring"><b id="hero-lv">1</b></span><span class="tw"><small id="hero-nick" class="acc-nick"></small><b id="hero-name"></b></span><img id="hero-face" alt="" width="96" height="96" draggable="false"></button>
+      <button class="wb sq" id="btn-more" aria-haspopup="true" aria-expanded="false"><i class="dots"></i></button>
     </div>
-   </div>
+    <div class="tm-bl solid">
+      <!-- the Mountain of Days: the day, and today's goals round it (src/daily/) -->
+      <button class="rb" id="btn-day"><span class="ring"><b id="day-card-n"></b></span><small data-i18n="tDay"></small></button>
+      <button class="rb" id="btn-ach"><span class="d"><svg class="ic"><use href="#i-trophy"/></svg></span><small id="ach-count"></small></button>
+      <button class="rb" id="btn-top"><span class="d"><svg class="ic"><use href="#i-podium"/></svg></span><small data-i18n="tTop"></small></button>
+    </div>
+    <div class="plate tm-plate solid" id="tm-plate" role="group">
+      <div class="tm-style" id="tm-style"><button data-v="neon"><svg class="ic"><use href="#i-bolt"/></svg><span data-i18n="styleNeon"></span></button><button data-v="real"><svg class="ic"><use href="#i-sun"/></svg><span data-i18n="styleReal"></span></button></div>
+      <button class="ar" id="tm-prev"><svg class="ic"><use href="#i-prev"/></svg></button>
+      <div class="pl"><h2 id="tm-map"></h2><p id="tm-sub"></p><div class="way" id="tm-way"></div></div>
+      <button class="ar" id="tm-next"><svg class="ic"><use href="#i-next"/></svg></button>
+    </div>
+    <div class="tm-go solid" id="play-row">
+      <div class="tm-row"><button class="nb" id="btn-mode" aria-haspopup="true" aria-expanded="false"><svg class="ic"><use href="#i-flag"/></svg><span id="mode-name"></span><i class="dn"></i></button><button class="nb lt" id="btn-fresh"><svg class="ic"><use href="#i-restart"/></svg><span data-i18n="tFresh"></span></button></div>
+      <button class="go" id="btn-continue"><svg class="ic"><use href="#i-play"/></svg><span><b data-i18n="tGo"></b><small id="continue-info"></small></span></button>
+      <button class="go" id="btn-new"><svg class="ic"><use href="#i-play"/></svg><span><b data-i18n="tPlay"></b><small id="new-info"></small></span></button>
+    </div>
+    <div class="pop" id="mode-pop" role="menu">
+      <button data-mode="normal"><svg class="ic"><use href="#i-flag"/></svg><span><b data-i18n="normal"></b><small></small></span></button>
+      <button data-mode="hardcore"><svg class="ic"><use href="#i-skull"/></svg><span><b data-i18n="hardcore"></b><small></small></span></button>
+      <button data-mode="practice"><svg class="ic"><use href="#i-pin"/></svg><span><b data-i18n="practice"></b><small></small></span></button>
+    </div>
+    <div class="pop" id="more-pop" role="menu">
+      <button id="btn-load"><svg class="ic"><use href="#i-folder"/></svg><b data-i18n="tSaves"></b></button>
+      <button id="btn-help"><svg class="ic"><use href="#i-help"/></svg><b data-i18n="helpT"></b></button>
+      <button id="btn-settings"><svg class="ic"><use href="#i-sliders"/></svg><b data-i18n="setT"></b></button>
+      <button id="btn-about2"><svg class="ic"><use href="#i-info"/></svg><b data-i18n="aboutT"></b></button>
+      <button id="btn-fs" class="hidden"><svg class="ic"><use href="#i-expand"/></svg><b class="fs-label"></b></button>
+    </div>
   </section>
 
   <section id="scr-pause" class="screen">
@@ -325,37 +272,26 @@
     </div>
   </section>
 
-  <section id="scr-heroes" class="screen">
+  <section id="scr-heroes" class="screen sky">
+    <button class="wb sq hero-x" id="hero-back"><svg class="ic"><use href="#i-prev"/></svg></button>
+    <h2 class="sky-t" id="hero-h" data-i18n="tPick"></h2>
+    <div class="hero-tr" id="hero-tr">
+      <button class="wb hv" id="hp-lvbtn"><span class="ring"><b id="hp-lv">1</b></span><span class="tw"><small id="hp-title"></small><b id="hp-xp"></b></span></button>
+      <button class="wb" id="btn-acc" data-ret="scr-heroes"><svg class="ic"><use href="#i-user"/></svg><span data-i18n="accT"></span></button>
+      <button class="wb" id="hero-all" aria-haspopup="true" aria-expanded="false"><span id="hero-n"></span><i class="dn"></i></button>
+    </div>
     <div class="hero-hint" id="hero-hint"><svg class="ic"><use href="#i-rotate"/></svg><span data-i18n="heroDrag"></span></div>
     <!-- (seen close: how close; a tap shows the whole hero again) -->
     <button class="hero-zoom" id="hero-zoom"><svg class="ic"><use href="#i-shrink"/></svg><b></b></button>
-    <!-- the looks: right under the hero that wears them -->
-    <button class="btn hero-looks" id="hero-looks"><i>🎩</i><span data-i18n="looksT"></span></button>
-    <!-- everything about the hero in a column on the left: the hero itself stands in the rest of the screen -->
-    <div class="hero-side" id="hero-side">
-      <div class="hero-prof" id="hero-prof">
-        <button class="hp-lvbtn" id="hp-lvbtn"><span class="lv-badge"><small data-i18n="lvShort"></small><b id="hp-lv">1</b><i class="hp-more">i</i></span>
-        <span class="hp-txt"><span class="hp-ttl"><small data-i18n="lvTitle"></small><b id="hp-title"></b></span><small id="hp-xp"></small><span class="hp-bar"><i id="hp-bar"></i></span></span></button>
-        <button class="btn hp-acc" id="btn-acc" data-ret="scr-heroes"><svg class="ic"><use href="#i-user"/></svg><span data-i18n="accT"></span></button>
-      </div>
-      <div class="hero-bar" id="hero-bar">
-        <div class="hero-nav">
-          <button class="btn arrow" id="hero-prev" aria-label="Previous"><svg class="ic"><use href="#i-prev"/></svg></button>
-          <div class="hero-title" id="hero-title"></div>
-          <button class="btn arrow" id="hero-next" aria-label="Next"><svg class="ic"><use href="#i-next"/></svg></button>
-        </div>
-        <div class="hero-info">
-          <div class="hero-desc" id="hero-desc"></div>
-          <div class="hero-skill hidden" id="hero-skill"><img alt=""><span></span></div>
-        </div>
-        <!-- every hero at once: a tap on a face shows it -->
-        <div class="hero-faces" id="hero-faces"></div>
-      </div>
-      <div class="hero-actions">
-        <button class="btn ghost" id="hero-back" data-i18n="back"></button>
-        <button class="btn primary" id="hero-pick" data-i18n="choose"></button>
-      </div>
+    <button class="wb hero-looks" id="hero-looks"><svg class="ic"><use href="#i-hat"/></svg><span data-i18n="looksT"></span></button>
+    <div class="plate hero-plate" id="hero-plate">
+      <button class="ar" id="hero-prev"><svg class="ic"><use href="#i-prev"/></svg></button>
+      <div class="pl"><h2 id="hero-title"></h2><p id="hero-desc"></p><div class="hero-skill hidden" id="hero-skill"><img alt=""><span></span></div></div>
+      <button class="ar" id="hero-next"><svg class="ic"><use href="#i-next"/></svg></button>
     </div>
+    <button class="go hero-go" id="hero-pick"><svg class="ic"><use href="#i-check"/></svg><span><b data-i18n="tPickB"></b></span></button>
+    <!-- every hero at once: a tap on a face shows it -->
+    <div class="pop hero-faces" id="hero-faces"></div>
     <div class="looks" id="looks">
       <div class="lk-head"><b data-i18n="looksT"></b><button class="icon-btn" id="lk-done" aria-label="Close">✕</button></div>
       <div class="lk-tabs" id="lk-tabs">
@@ -690,7 +626,7 @@
 </div>
 <div id="fade"></div>
 <div id="rotate"><svg viewBox="0 0 24 24" width="64" height="64"><rect x="7" y="2" width="10" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><div data-i18n="rotate"></div></div>
-<div id="boot"><img class="emblem" src="img/logo.webp" alt="" width="168" height="168"><span>THE CLIMBWAY</span><small id="boot-msg" class="dots"><i></i><i></i><i></i></small><div class="boot-credit"><img src="img/creator.svg" alt="" width="52" height="52"><div><small>A GAME BY</small><b>BORISLAV</b><b>VARTIGOROV</b></div></div></div>
+<div id="boot"><img class="emblem" src="img/logo.webp" alt="" width="168" height="168"><span>THE CLIMBWAY</span><em id="boot-map"></em><small id="boot-msg" class="dots"><i></i><i></i><i></i></small><div class="boot-credit"><img src="img/creator.svg" alt="" width="52" height="52"><div><small>A GAME BY</small><b>BORISLAV</b><b>VARTIGOROV</b></div></div></div>
 <script src="start.js"></script>
 </body>
 </html>

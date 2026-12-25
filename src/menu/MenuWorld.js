@@ -5,7 +5,7 @@
 // map behind it is not drawn at all.
 import * as THREE from 'three';
 import { PlayerView } from '../playerView.js';
-import { wearHat, wearBack, wearOutfit, keepHat, landing, Sparkles } from '../cosmetics.js';
+import { wearHat, wearBack, wearOutfit, keepHat, gliderAnchor, landing, Sparkles } from '../cosmetics.js';
 import { EffectsView } from '../powerups.js';
 import { Pet } from '../looks/pets.js';
 import { Kit, M, flat, put, group, cyl, rock } from './kit.js';
@@ -33,7 +33,7 @@ function slot(P, d, out) {
 const HOPS = 5;          // from an island to the next: four steps, then the island
 const SEEN = 5.4;        // farther round the ring than this nothing is drawn
 
-const _v = new THREE.Vector3(), _a = [0, 0, 0, 0], _b = [0, 0, 0, 0], _E = new THREE.Vector3(), _A = new THREE.Vector3(), _o = new THREE.Object3D();
+const _v = new THREE.Vector3(), _a = [0, 0, 0, 0], _b = [0, 0, 0, 0], _E = new THREE.Vector3(), _A = new THREE.Vector3(), _o = new THREE.Object3D(), _B = new THREE.Box3();
 
 /** a hero in the menu, on a group of its own size */
 class Member {
@@ -214,7 +214,7 @@ export class MenuWorld {
     this.intro *= Math.exp(-dt * 4.2); if (this.intro < 0.002) this.intro = 0;
     if (this.mode === 'team') this.teamFrame(dt, W, H, team); else this.homeFrame(dt, W, H);
     this.clouds.update(t, -this.f * 2.2);
-    this.fx.setView(this.cam, this.r.domElement.height); this.fx.update(dt);
+    this.fx.setView(this.cam, this.r.domElement.height * (team && team.zoom ? team.zoom.z : 1)); this.fx.update(dt);
   }
   homeFrame(dt, W, H) {
     const t = this.t, a = W / H, cam = this.cam;
@@ -357,11 +357,24 @@ export class MenuWorld {
       if (!T && m.born < 1) { m.born = Math.min(1, m.born + dt / 0.42); const q = m.born, f = 2.6 * (1 - q * q); p.y += f; o.under = f; o.grounded = q >= 1; o.vy = -5 * q; if (q >= 1) m.view.onLand(7); }
     }
     m.yaw = m.yaw == null || T ? m.turn : m.yaw + Math.atan2(Math.sin(m.turn - m.yaw), Math.cos(m.turn - m.yaw)) * (1 - Math.exp(-dt * 10));
+    m.view.turntable = o.glide; m.view.turnYaw = m.yaw;   // (in the lines of a paraglider: it only turns)
     m.update(dt, p.x, p.y, p.z, m.yaw, m.size1, o);
     if (!o.grounded) m.view.shadow.visible = false;
   }
+  /** how high the top of the chosen one's hat is above the feet, in its own measure (0: no hat); measured once for each hat put on */
+  hatTop() {
+    const m = this.lead, h = m.view.hatObj;
+    if (!h || !m.pos) return 0;
+    if (h.userData.top == null) { h.updateWorldMatrix(true, true); _B.setFromObject(h); h.userData.top = Number.isFinite(_B.max.y) ? _B.max.y / (m.size1 || 1) - m.s.y : 0; }
+    return h.userData.top;
+  }
   /** the wing or the paraglider over the chosen one (tried on), for this frame */
-  wingFrame(dt, show, showing) { this.wing.update(dt, this.t, this.lead.s, show, this.lead.top, null, showing); }
+  wingFrame(dt, show, showing) {
+    const g = this.wing.glider, k = 1 / this.aura.scale.x;
+    this.wing.update(dt, this.t, this.lead.s, show, this.lead.top, null, showing);
+    // (hung where the hands are in the world; the aura has the measure of the hero)
+    if (g.visible) g.position.addScaledVector(gliderAnchor(this.lead.view, _v), k - 1);
+  }
 
   // ------------------------------------------------------------ on the screen
   /** a point of the world on the screen (CSS px) */
@@ -385,10 +398,15 @@ export class MenuWorld {
     this.isles.forEach((I, i) => { if (!I.g.visible) return; const g = I.g, s = g.scale.x; if (near(g.position.x, g.position.y + 1.1 * s, g.position.z, 3.1 * s) < 0) return; const z = -g.position.z; if (z < bz) { bz = z; best = { island: i, d: I.d }; } });
     return best;
   }
-  render() {
+  /** its materials made ready for this renderer, in the background where the browser can */
+  compile() { return this.drawn(() => this.r.compileAsync(this.scene, this.cam)); }
+  render() { this.drawn(() => this.r.render(this.scene, this.cam)); }
+  /** (the game's own way of drawing is put back afterwards) */
+  drawn(run) {
     const r = this.r, sm = r.shadowMap, was = [r.toneMapping, r.toneMappingExposure, sm.enabled, sm.autoUpdate, sm.type];
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.92; sm.enabled = this.shadows; sm.autoUpdate = true; sm.type = THREE.PCFShadowMap;
-    r.render(this.scene, this.cam);
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.92 * (this.o.gain || 1); sm.enabled = this.shadows; sm.autoUpdate = true; sm.type = THREE.PCFShadowMap;
+    const x = run();
     [r.toneMapping, r.toneMappingExposure, sm.enabled, sm.autoUpdate, sm.type] = was;
+    return x;
   }
 }

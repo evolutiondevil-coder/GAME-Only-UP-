@@ -234,6 +234,9 @@ const STR = {
     scFinds: 'Находки', scBacks: 'Завръщания', scFinish: 'Финал', scFlawless: 'Без падане', scHard: 'Хардкор ×1,5', scTotal: 'Точки',
     scBest: 'Рекорд!', scLongest: 'Най-дълга серия:', pts: 'т.',
     scTricks: 'Трикове', scFirst: 'Първо изкачване', tkSkip: 'Прескок', tkGlide: 'Полет', tkTriple: 'Троен скок', tkHigh: 'Висок скок', tkCombo: 'Комбо!',
+    // the start screen in the islands
+    tGo: 'Продължи', tPlay: 'Играй', tFresh: 'Отначало', tFrom: 'от {n} m', tOf: 'от {n} m', tMore: 'Още', tDay: 'Ден', tTop: 'Класация', tSaves: 'Запазени игри',
+    tPick: 'Избери герой', tPickB: 'Избери', tHeroes: '{n} герои', tPrev: 'Предишна карта', tNext: 'Следваща карта', tMode: 'Как ще играеш', tPicked: 'Избран', heroPrev: 'Предишният герой', heroNext: 'Следващият герой', heroBackT: 'Назад',
     mcDone: 'Мината', mcDoneN: 'Мината ×{n}', mcRecord: 'Рекорд {t}',
     lvInfoT: 'Нивата', lvTitle: 'Титла', lvOf: 'Ниво {n} от {m} · титлата идва с нивото и се сменя на всеки 5 нива', lvToNext: 'До ниво {n}', lvLeft: 'Остават {n} опит', lvToTop: 'До ниво 100',
     lvTopLeft: 'Остават {n} опит · изминато {p}%', lvTotal: 'Общо опит', lvMaxLv: 'Най-високо ниво', lvNextTitle: 'Следваща титла', lvLooks: 'Отключени украси',
@@ -623,6 +626,9 @@ const STR = {
     scFinds: 'Finds', scBacks: 'Comebacks', scFinish: 'Finish', scFlawless: 'No falls', scHard: 'Hardcore ×1.5', scTotal: 'Points',
     scBest: 'Record!', scLongest: 'Longest series:', pts: 'pts',
     scTricks: 'Tricks', scFirst: 'First climb', tkSkip: 'Skip', tkGlide: 'Flight', tkTriple: 'Triple jump', tkHigh: 'High jump', tkCombo: 'Combo!',
+    // the start screen in the islands
+    tGo: 'Continue', tPlay: 'Play', tFresh: 'Start over', tFrom: 'from {n} m', tOf: 'of {n} m', tMore: 'More', tDay: 'Day', tTop: 'Leaderboard', tSaves: 'Saved games',
+    tPick: 'Choose a hero', tPickB: 'Choose', tHeroes: '{n} heroes', tPrev: 'Previous map', tNext: 'Next map', tMode: 'How you play', tPicked: 'Chosen', heroPrev: 'The hero before', heroNext: 'The next hero', heroBackT: 'Back',
     mcDone: 'Done', mcDoneN: 'Done ×{n}', mcRecord: 'Record {t}',
     lvInfoT: 'Levels', lvTitle: 'Title', lvOf: 'Level {n} of {m} · the title comes with the level, a new one every 5 levels', lvToNext: 'To level {n}', lvLeft: '{n} XP to go', lvToTop: 'To level 100',
     lvTopLeft: '{n} XP to go · {p}% done', lvTotal: 'Total XP', lvMaxLv: 'Top level', lvNextTitle: 'Next title', lvLooks: 'Looks unlocked',

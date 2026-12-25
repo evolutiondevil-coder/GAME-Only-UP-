@@ -238,7 +238,7 @@ export class MountainView {
       d.position.set(v.x, v.y - 0.15, v.z); d.rotation.set(0, a, 0); d.scale.set(s, 1, s); d.updateMatrix(); this.stones.setMatrixAt(k - 1, d.matrix); this.stones.setColorAt(k - 1, C.set(T.stone));
       g.save(); g.translate((c + 0.5) * S, (r + 0.5) * S);
       g.strokeStyle = big ? '#ffcf3f' : 'rgba(255,255,255,0.75)'; g.lineWidth = big ? 7 : 3.5; g.beginPath(); g.arc(0, 0, S * 0.43, 0, TAU); g.stroke();
-      g.font = `900 ${S * 0.48}px "Exo 2", system-ui, sans-serif`; g.lineWidth = 7; g.strokeStyle = 'rgba(30,24,40,0.55)'; g.strokeText(k, 0, 3); g.fillStyle = big ? '#ffe07a' : '#ffffff'; g.fillText(k, 0, 3); g.restore();
+      g.font = `900 ${S * 0.48}px "Rubik", system-ui, sans-serif`; g.lineWidth = 7; g.strokeStyle = 'rgba(30,24,40,0.55)'; g.strokeText(k, 0, 3); g.fillStyle = big ? '#ffe07a' : '#ffffff'; g.fillText(k, 0, 3); g.restore();
       // (it reads from outside, where the camera is)
       const h = 0.6 * s, sx = Math.sin(a), cz = Math.cos(a), at = (x, y) => [v.x + cz * x * h - sx * y * h, v.y + 0.006, v.z - sx * x * h - cz * y * h], q = [at(-1, 1), at(-1, -1), at(1, -1), at(1, 1)], U = [[c / 7, 1 - r / 4], [c / 7, 1 - (r + 1) / 4], [(c + 1) / 7, 1 - (r + 1) / 4], [(c + 1) / 7, 1 - r / 4]];
       for (const j of [0, 1, 2, 0, 2, 3]) { pos.push(...q[j]); uv.push(...U[j]); }
