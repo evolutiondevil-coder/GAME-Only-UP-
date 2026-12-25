@@ -1,13 +1,15 @@
-// Nothing hangs in the air over a step: every kind of step of the fair and of
-// the station is built, and each of its pieces that is wholly over the top has
-// to touch another one (a lit ring drawn with the frame of the thing before
+// Nothing hangs in the air over a step: every kind of step of every map that is
+// built of pieces is made, and each of its pieces that is wholly over the top
+// has to touch another one (a lit ring drawn with the frame of the thing before
 // it floats metres above the step it belongs to).
-//   node --no-warnings test/hang.mjs [station|fair]
+//   node --no-warnings test/hang.mjs [map ...]
+import { existsSync } from 'node:fs';
+import { MAPS } from '../src/maps.js';
 import { Kit } from '../src/trail/trailMesh.js';
 const KINDS = new Set(['ferry', 'elev', 'wheel', 'plate', 'stair', 'bridge', 'topple', 'page', 'ship', 'disc', 'car', 'fold']), only = process.argv.slice(2);
 let bad = 0;
-for (const name of ['station', 'fair']) {
-  if (only.length && !only.includes(name)) continue;
+for (const name of Object.keys(MAPS)) {
+  const own = new URL(`../src/${name}/${name}Parts.js`, import.meta.url); if ((only.length && !only.includes(name)) || !existsSync(own) || !(await import(own)).partsFor) continue;
   const at = (f) => import(`../src/${name}/${name}${f}.js`), L = (await at('Level'))[`generate${name[0].toUpperCase()}${name.slice(1)}`]({ check: false }), { partsFor } = await at('Parts'), { moverFor, pieceFor } = await at('Pieces'), done = new Set();
   for (const c of L.colliders) {
     if (!c.type || c.kind === 'ground' || c.type === 'decor' || c.render === false) continue;

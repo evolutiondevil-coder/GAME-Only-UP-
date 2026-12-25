@@ -6,17 +6,20 @@
 //   the view goes round softly (no jerks, never faster than an easy turn), he
 //     is always seen, the camera is never in the tower, and the way the player
 //     has turned it stays as it is.
+//   and the camera knows of every such place: a way that turns more than once
+//     round itself as it climbs is one (windsOf in src/cameraRig.js).
 //   node --no-warnings test/camera.mjs [map ...]   (SHOW=1: the figures)
 import { raycast, createPlayer, placePlayer, stepPlayer, defaultMods, footprintHit, setBounds, setFields, setHolds, setLand } from '../src/physics.js';
-import { updateDynamics } from '../src/level.js';
+import { updateDynamics, generateLevel } from '../src/level.js';
 import { Near } from '../src/near.js';
+import { MAPS as ALL } from '../src/maps.js';
 import { CameraRig, windsOf, steerCamera } from '../src/cameraRig.js';
-const MAPS = ['station', 'fair', 'book', 'market', 'peak', 'river', 'sky'], only = process.argv.slice(2);
+const MAPS = Object.keys(ALL), only = process.argv.slice(2);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), LOOK = 1.45, DT = 1 / 120;
 const SLOW = { run: 0.88, acc: 0.75, turn: 0.7 }; let bad = 0;
 for (const map of MAPS) {
   if (only.length && !only.includes(map)) continue;
-  const L = (await import(`../src/${map}/${map}Level.js`))['generate' + map[0].toUpperCase() + map.slice(1)]({ check: false }), C = L.colliders, towers = windsOf(L), near = new Near(L);
+  const L = map === 'tower' ? generateLevel() : (await import(`../src/${map}/${map}Level.js`))['generate' + map[0].toUpperCase() + map.slice(1)]({ check: false }), C = L.colliders, towers = windsOf(L), near = new Near(L);
   if (L.course && L.course.clampPlayer) setBounds((p) => L.course.clampPlayer(p)); else setBounds(L.bounds || null);
   setFields(L.fields || []); setHolds(L.holds || null); setLand(L.landAt || null, L.land);
   const even = new Set(((L.features || {}).towers || []).map((t) => t.x)); let n = 0;
@@ -62,6 +65,10 @@ for (const map of MAPS) {
     run('held', {}); run('held, slower hero', { mods: SLOW, seed: 7 }); run('up', { stick: 'up', seed: 3 }); run('up, slower hero', { stick: 'up', mods: SLOW, seed: 11 });
     run('turned back', { turn: 1.4 * t.turn, seed: 5 }); run('turned ahead', { turn: -1.4 * t.turn, seed: 9 });
   });
+  // is there a way that winds up of which the camera knows nothing
+  { const P = L.path.map((p) => C[p.ids[0]]), known = new Set(towers.flatMap((t) => [...t.next.keys()])), dir = (a, b) => Math.atan2(b.x - a.x, b.z - a.z); let i = 1;
+    while (i < P.length - 1) { let j = i, sum = 0; for (; j < P.length - 1; j++) { const w = wrap(dir(P[j], P[j + 1]) - dir(P[j - 1], P[j])); if (Math.abs(w) < 0.2 || Math.abs(w) > 2.3 || (sum && Math.sign(w) !== Math.sign(sum))) break; sum += w; }
+      if (Math.abs(sum) > 7.5 && Math.max(...P.slice(i, j).map((c) => c.y)) - P[i - 1].y > 3 && P.slice(i, j).filter((c) => known.has(c.id)).length < (j - i) / 2) { bad++; console.log(`FAIL ${map}: the way winds up ${(Math.abs(sum) / 6.28).toFixed(1)} times round at ${Math.round(P[i].s ?? P[i].y)} (step ${i}): the camera does not know of it (windsOf)`); } i = Math.max(j, i + 1); } }
   console.log(`${map}: ${n} places`);
 }
 console.log(bad ? `camera: ${bad} bad` : 'camera: ok'); process.exit(bad ? 1 : 0);
