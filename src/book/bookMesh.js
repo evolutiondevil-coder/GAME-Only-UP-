@@ -151,6 +151,21 @@ export const gearShape = (n, d = 0.16) => once(`gear${n}`, () => { const o = [];
 export { once };
 
 // ---------------------------------------------------------------- the workshop
+// (the four corners of each side of a box, in turn: the axis, the lower side and the upper)
+const BOX = [0, 1, 2].map((a) => [0, 1].map((s) => { const c = [0, 1, 2, 3, 4, 5, 6, 7].filter((i) => ((i >> a) & 1) === s); return [c[0], c[1], c[3], c[2]].map((i) => i * 3 + a); }));
+/** do two flat outlines [u, v, u, v ...] lie over each other (by more than 4 mm)? */
+function lap(A, B) {
+  for (let t = 0; t < 2; t++) {
+    const Q = t ? B : A, n = Q.length;
+    for (let i = 0; i < n; i += 2) {
+      const j = (i + 2) % n; let x = Q[j + 1] - Q[i + 1], y = Q[i] - Q[j]; const l = Math.hypot(x, y); if (l < 1e-4) continue; x /= l; y /= l;
+      let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (let k = 0; k < A.length; k += 2) { const e = A[k] * x + A[k + 1] * y; if (e < a0) a0 = e; if (e > a1) a1 = e; } for (let k = 0; k < B.length; k += 2) { const e = B[k] * x + B[k + 1] * y; if (e < b0) b0 = e; if (e > b1) b1 = e; }
+      if (a1 < b0 + 0.004 || b1 < a0 + 0.004) return false;
+    }
+  }
+  return true;
+}
+
 export class Paper extends Mesher {
   grow(nv, ni) {
     const old = this.cap;
@@ -185,6 +200,7 @@ export class Paper extends Mesher {
         const u = f ? f[0] + (f[2] - f[0]) * (i + 1) / 2 : (a === 0 ? -s * p[2] : a === 1 ? -s * p[0] : s * p[0]) / t + (o.u || 0), v = f ? f[1] + (f[3] - f[1]) * (j + 1) / 2 : (a === 1 ? p[2] : p[1]) / t + (o.v || 0);
         this.v(...p, a === 0 ? s : 0, a === 1 ? s : 0, a === 2 ? s : 0, u, v);
       }
+      this.apart(n0, 4, a === 0 ? s : 0, a === 1 ? s : 0, a === 2 ? s : 0);
       this.q(n0, n0 + 1, n0 + 2, n0 + 3);
     }
     if (bb > 0.004) {
@@ -220,6 +236,7 @@ export class Paper extends Mesher {
     for (const s of o.one ? [1] : [1, -1]) {
       if (s < 0 && o.back) this.p(...o.back);
       const n0 = this.n; for (const [x, y] of c.all) { const [a, b] = uv(x, y); this.v(x * sx + ox, y * sy + oy, s * z, 0, 0, s, s < 0 ? -a : a, b); }
+      this.apart(n0, c.all.length, 0, 0, s);
       for (const [i, j, k] of c.tri) if (s > 0 !== mir) this.t(n0 + i, n0 + j, n0 + k); else this.t(n0 + i, n0 + k, n0 + j);
     }
     if (th > 0.001) {
@@ -243,6 +260,7 @@ export class Paper extends Mesher {
     const Q = P.map((p) => [(p[0] - A[0]) * e[0] + (p[1] - A[1]) * e[1] + (p[2] - A[2]) * e[2], (p[0] - A[0]) * g[0] + (p[1] - A[1]) * g[1] + (p[2] - A[2]) * g[2]]);
     const T = t || 2.4, x0 = Math.min(...Q.map((q) => q[0])), x1 = Math.max(...Q.map((q) => q[0])), y0 = Math.min(...Q.map((q) => q[1])), y1 = Math.max(...Q.map((q) => q[1]));
     P.forEach((p, i) => { const [a, b] = Q[i]; this.v(p[0], p[1], p[2], nx, ny, nz, f ? f[0] + (f[2] - f[0]) * (a - x0) / (x1 - x0 || 1) : a / T, f ? f[1] + (f[3] - f[1]) * (b - y0) / (y1 - y0 || 1) : b / T); });
+    this.apart(n0, P.length, nx, ny, nz);
     for (let i = 1; i + 1 < P.length; i++) this.t(n0, n0 + i, n0 + i + 1);
     return this;
   }
@@ -256,7 +274,27 @@ export class Paper extends Mesher {
     return this;
   }
   /** (a picture in metres on a top is the right way round for who comes along +z: what is written on it can be read) */
-  disc(r, y, seg, up = 1, o = {}) { if (!o.t || up < 0) return super.disc(r, y, seg, up, o); const w = r / (0.992 * o.t); return super.disc(r, y, seg, up, { ...o, t: 0, f: [-w, -w, w, w] }); }
+  disc(r, y, seg, up = 1, o = {}) { const n0 = this.n; if (!o.t || up < 0) super.disc(r, y, seg, up, o); else { const w = r / (0.992 * o.t); super.disc(r, y, seg, up, { ...o, t: 0, f: [-w, -w, w, w] }); } if (o.ri) this.apart(n0, this.n - n0, 0, up, 0, 0, 2); else this.apart(n0, this.n - n0, 0, up, 0, 1); return this; }
+  box(w, h, d, b, o = {}) { const n0 = this.n; super.box(w, h, d, b, o); if (w * h + h * d + w * d > 0.05) for (let a = 0; a < 3; a++) for (const s of [0, 1]) if (!(o.noB && a === 1 && !s)) this.apart(n0, BOX[a][s], a === 0 ? s * 2 - 1 : 0, a === 1 ? s * 2 - 1 : 0, a === 2 ? s * 2 - 1 : 0); return this; }
+  quad(a, b, c, d, f) { const n0 = this.n, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1; super.quad(a, b, c, d, f); this.apart(n0, 4, x / l, y / l, z / l); return this; }
+  /** (a turned thing that lies flat, as the ledge of a plinth) */
+  rings(list, seg, o) { const n0 = this.n, K = list.length, a = list[0], b = list[K - 1]; super.rings(list, seg, o); if (Math.abs(a[1] - b[1]) < 1e-4 && Math.abs(a[0] - b[0]) > 0.02 && list.every((q) => Math.abs(q[1] - a[1]) < 1e-4)) this.apart(n0, this.n - n0, 0, a[0] > b[0] ? 1 : -1, 0, a[0] > b[0] ? 0 : K - 1, K); return this; }
+  // ---- two faces of one thing never lie in one plane (that is what flickers): the later one is laid on the earlier, 6 mm nearer to who looks at it
+  base(x, y, z, yaw) { this.flat = []; return super.base(x, y, z, yaw); }
+  /** the vertices n0.. (so many) are one flat face that looks along (x, y, z) in the piece's frame; from: the first of its outline, each: every so many-th belongs to it (or, in place of how many, a list of them) */
+  apart(n0, count, x, y, z, from = 0, each = 1) {
+    const m = this.m, P = this.P, nx = m[0] * x + m[1] * y + m[2] * z, ny = m[3] * x + m[4] * y + m[5] * z, nz = m[6] * x + m[7] * y + m[8] * z;
+    let ax = 0, ay = -nz, az = ny; if (Math.abs(nx) > 0.8) { ax = nz; ay = 0; az = -nx; } const l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l;
+    const bx = ny * az - nz * ay, by = nz * ax - nx * az, bz = nx * ay - ny * ax, list = Array.isArray(count) ? count : null, k = list ? list.length : (count - from) / each, step = (k > 14 ? Math.ceil(k / 14) : 1) * each, O = [], X = this.bx, Y = this.by, Z = this.bz;
+    for (let i = from; i < (list ? k : count); i += step) { const j = (n0 + (list ? list[i] : i)) * 3, u = P[j] - X, v = P[j + 1] - Y, w = P[j + 2] - Z; O.push(u * ax + v * ay + w * az, u * bx + v * by + w * bz); }
+    const j0 = (n0 + (list ? list[0] : 0)) * 3, d0 = (P[j0] - X) * nx + (P[j0 + 1] - Y) * ny + (P[j0 + 2] - Z) * nz; let d = d0, L = this.flat;
+    for (let i = 0, more = 0; i < L.length; i++) {
+      const q = L[i]; if (Math.abs(q.d - d) > 0.0053 || q.nx * nx + q.ny * ny + q.nz * nz < 0.9998 || !lap(q.O, O)) continue;
+      d = q.d + 0.006; if (++more > 12) break; i = -1;   // (and is there one where it lies now?)
+    }
+    if (d !== d0) for (let i = 0, e = d - d0; i < (list ? k : count); i++) { const j = (n0 + (list ? list[i] : i)) * 3; P[j] += nx * e; P[j + 1] += ny * e; P[j + 2] += nz * e; }
+    L.push({ nx, ny, nz, d, O });
+  }
   /** a flat lid of n corners */
   lid(r, y, n, up = 1, o = {}) { const P = Array.from({ length: n }, (_, k) => { const e = ((k + (o.a || 0)) / n) * TAU; return [Math.cos(e) * r, y, Math.sin(e) * r]; }); return this.face(up > 0 ? P.reverse() : P, o.f, o.t); }
   /** a strip through points [x, y, z] of a cross-section that goes along `w` (both sides) */

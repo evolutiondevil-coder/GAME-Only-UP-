@@ -1006,6 +1006,11 @@ function buildTrail(def, seed, opts) {
     }
   }
 
+  // the handles are easy to take hold of: whoever comes to the edge of the deck has them
+  for (const z of zips) z.wide = 2.2;
+  // the pages, and the arms that swing over: they lie on the far side, and come when the hero does
+  const pages = cols.filter((c) => c.kind === 'page' && !c.under);
+  for (const c of pages) Object.assign(c, { called: true, pe: 1, want: 1, from: 1, stood: 0, off: 9 });
   course.coverPlatforms(cols.filter((c) => c.type !== 'decor'), air);
   const dynamic = cols.filter((c) => c.dynamic), routeLen = R[R.length - 1], topples = dynamic.filter((c) => c.kind === 'topple');
   // the hanging ones: their strings are solid, out at the edges
@@ -1023,6 +1028,29 @@ function buildTrail(def, seed, opts) {
     // how heavy one is at a place (among the planets: about half)
     gravity: (() => { let h = -1; return (x, z) => { const p = course.project(x, z, h); h = p.i; return gravAt(p.s); }; })(),
     // the folded strips open out as the hero comes near
-    near: (p, now) => { for (const c of topples) if (c.crumbleT < 0 && (p.x - c.tx) ** 2 + (p.z - c.tz) ** 2 < 15 * 15 && Math.abs(p.y - c.y) < 9) { c.crumbleT = now; return c; } return null; },
+    near: (p, now, others) => { turnPages(pages, p, now, others); for (const c of topples) if (c.crumbleT < 0 && (p.x - c.tx) ** 2 + (p.z - c.tz) ** 2 < 15 * 15 && Math.abs(p.y - c.y) < 9) { c.crumbleT = now; return c; } return null; },
   };
+}
+
+// ---------------------------------------------------------------- a page that turns when it is wanted
+/** The hero comes near: it swings over to his side and waits. He stands on it: it
+    carries him to the other side, and stays there. others: the heroes of the other
+    players (plat: what they stand on); where the hero is not, it does the same for them. */
+let pagesAt = 0;
+function turnPages(pages, p, now, others) {
+  const dt = Math.max(0, Math.min(0.1, now - pagesAt)); pagesAt = now;
+  for (const c of pages) {
+    const near = (o) => Math.abs(o.x - c.ax) < c.wr + 17 && Math.abs(o.z - c.az) < c.wr + 17 && Math.abs(o.y - c.ay) < c.wr + 14 && Math.hypot(o.x - c.ax, o.z - c.az) < c.wr + 17;
+    const o = near(p) ? p : others && others.find(near), slow = (0.5 - c.rest) * c.period;
+    let took = slow * 0.55;
+    if (o) {
+      const on = o === p ? p.ground === c : o.plat === c.id;
+      if (on) c.off = 0; else c.off += dt;
+      if (on || (c.off < 1 && Math.hypot(o.x - c.x, o.z - c.z) < 2.6)) {        // (a hop on it is no leaving it)
+        c.stood += dt; took = slow * 0.88;
+        if (on && c.pe === c.want && c.stood > 0.3) { c.want = 1 - c.from; c.stood = -1e9; }
+      } else { c.stood = 0; c.want = c.from = (o.x - c.ax) * c.wnx + (o.z - c.az) * c.wnz < 0 ? 0 : 1; }
+    }
+    if (c.pe !== c.want) c.pe = c.pe < c.want ? Math.min(c.want, c.pe + dt / took) : Math.max(c.want, c.pe - dt / took);
+  }
 }

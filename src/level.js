@@ -491,9 +491,15 @@ export function updateDynamics(dyn, T, stable = 0) {
       case 'page': {
         // a deck at the edge of a page (the Living Book): it lies on the one side,
         // the page turns in its binding, and it lies on the other, and back again
-        let u = (T / c.period + c.phase) % 1;
-        if (u < 0) u += 1;
-        const m = 0.5 - c.rest, e = u < c.rest ? 0 : u < 0.5 ? (u - c.rest) / m : u < 0.5 + c.rest ? 1 : 1 - (u - 0.5 - c.rest) / m;
+        // (called: it comes to the hero and carries him over, how far it is is
+        // told by the level's near(); the others go to and fro by the clock)
+        let e = c.pe;
+        if (!c.called) {
+          let u = (T / c.period + c.phase) % 1;
+          if (u < 0) u += 1;
+          const m = 0.5 - c.rest;
+          e = u < c.rest ? 0 : u < 0.5 ? (u - c.rest) / m : u < 0.5 + c.rest ? 1 : 1 - (u - 0.5 - c.rest) / m;
+        }
         c.turn = e * e * (3 - 2 * e);
         const a = Math.PI - c.a0 - (Math.PI - 2 * c.a0) * c.turn, k = Math.cos(a) * c.wr;
         c.x = c.ax + c.wnx * k; c.z = c.az + c.wnz * k;
@@ -589,5 +595,6 @@ export function resetDynamics(level) {
     c.crumbleT = -1; c.solid = true; c.alpha = 1; c.warn = 0;
     if (c.kind === 'crumble' || c.kind === 'sink') c.y = c.baseY;
     if (c.kind === 'topple') { c.solid = false; c.fall = 0; }
+    if (c.called) { c.pe = c.want = c.from = 1; c.stood = 0; c.off = 9; }
   }
 }

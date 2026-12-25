@@ -95,7 +95,7 @@ void main() {
   #include <colorspace_fragment>
 }`,
   });
-  const g = new THREE.SphereGeometry(1, 24, 16), mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = -10;
+  const g = new THREE.SphereGeometry(1, 24, 16), mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1000; // (last of all that is solid: worked out only where nothing stands before it)
   // the bright stars
   const N = low ? 600 : 1300, P = new Float32Array(N * 3), Q = new Float32Array(N * 2); for (let i = 0; i < N; i++) { const h = (k) => Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1, y = h(1) * 2 - 1, a = h(2) * 6.28318, r = Math.sqrt(1 - y * y); P.set([Math.cos(a) * r, y, Math.sin(a) * r], i * 3); Q.set([h(3) ** 4, h(4)], i * 2); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(P, 3)); sg.setAttribute('seed', new THREE.BufferAttribute(Q, 2));

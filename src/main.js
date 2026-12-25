@@ -591,11 +591,13 @@ const scoreOn = () => G.mode !== 'practice' && !(G.mp && G.mp.run && G.mp.run.mo
 // the store: the tall boxes go over as the hero comes near them, and are bridges then
 // (the book: the strips of paper fold out as he comes)
 function shopStep(T) {
-  const c = level.near(player, T);
+  const c = level.near(player, T, G.mp && LONG ? theOthers() : null);
   if (c) { jungleAudio.topple(false); shopFalls.push(c); }
   for (let i = shopFalls.length - 1; i >= 0; i--) { const q = shopFalls[i]; if (q.solid || q.crumbleT < 0) { shopFalls.splice(i, 1); if (q.solid) { jungleAudio.topple(true); addShake(0.12); } } }
 }
 const shopFalls = [];
+const theOthers = () => { others.length = 0; for (const e of G.mp.remotes.map.values()) if (e.cur) others.push({ x: e.cur.x, y: e.cur.y, z: e.cur.z, plat: e.plat }); return others; };
+const others = [];
 // moving platforms: the sky road adds its own (baskets under balloons, the
 // swing), set after the common ones in the same step
 const nearby = new Near(level);   // the platforms round the hero: all that a step of the physics looks at

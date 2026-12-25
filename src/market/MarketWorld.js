@@ -85,7 +85,7 @@ export function footOf(B, n0, F, out) {
 /** list: [{ a, b, z, z2, make(B, near) → a generator, mat, cast, range, near }] from s = a to b; in department z (z2: seen from there as well) */
 export class Stream {
   constructor(scene, quality, B = new Mesher()) {
-    this.scene = scene; this.list = []; this.B = B; this.job = null; this.budget = quality === 'low' ? 2.4 : 3.2; this.tris = 0;
+    this.scene = scene; this.list = []; this.B = B; this.job = null; this.budget = 2.2; this.tris = 0;
   }
   add(o) { this.list.push({ mesh: null, lod: 0, far: 0, ...o }); }
   want(e, s) { const d = Math.max(0, e.a - s, s - e.b); e.far = d; return d > e.range ? 0 : d < e.near + (e.lod === 2 ? 14 : 0) ? 2 : 1; }
@@ -97,7 +97,7 @@ export class Stream {
       const m = e.mesh = new THREE.Mesh(this.B.geometry(), e.mat);
       m.castShadow = !!e.cast; m.receiveShadow = !!(e.cast || e.lit); m.matrixAutoUpdate = false; m.visible = false;
       if (e.foot && e.foot.length) m.add(shadeOf(e.foot));
-      this.scene.add(m); this.fresh = true;
+      this.scene.add(m); if (e.cast) this.fresh = true;   // (what casts no shadow does not have the shadows drawn anew)
     }
   }
   drop(e) { if (e.mesh) { this.scene.remove(e.mesh); e.mesh.traverse((o) => o.geometry.dispose()); e.mesh = null; } e.lod = 0; }
@@ -119,7 +119,7 @@ export class Stream {
       for (const e of todo) { this.start(e); while (!this.job.gen.next().done); this.finish(this.job); this.job = null; }
       return;
     }
-    const t0 = performance.now(), T = this.budget * (this.rush ? 4 : 1);
+    const t0 = performance.now(), T = this.budget * (this.rush ? 3 : 1);
     if (!this.job && best) this.start(best);
     this.rush = !!best && bk < 60;
     while (this.job && performance.now() - t0 < T) if (this.job.gen.next().done) { this.finish(this.job); this.job = null; break; }

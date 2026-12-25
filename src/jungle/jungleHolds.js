@@ -52,12 +52,14 @@ export class Holds {
       if (p.holdCool > 0 && p.lastHold === z) continue;
       const dx = p.x - z.ax, dz = p.z - z.az;
       const along = dx * z.ux + dz * z.uz, t = along / z.L;
-      if (along < -Math.min(0.6, 0.02 * z.L) || t > 0.9) continue;   // (a long cable: not from metres behind its start)
+      // (wide: a handle for whoever comes to the edge of its deck, or jumps about there)
+      const wide = z.wide && p.lastHold !== z ? z.wide : 0;
+      if (along < (z.wide ? -1.1 : -Math.min(0.6, 0.02 * z.L)) || t > 0.9) continue;   // (a long cable: not from metres behind its start)
       const side = -dx * z.uz + dz * z.ux;
-      if (Math.abs(side) > ZP.CATCH_R) continue;
+      if (Math.abs(side) > (z.wide && t < 0.1 ? z.wide : wide ? 1.4 : ZP.CATCH_R)) continue;
       // the handle: at the start a walk into it takes it, further on a jump at the cable
       const want = cableY(z, Math.max(0, t)) - ZP.HANG;
-      if (p.grounded ? (t > 0.08 || Math.abs(p.y - want) > 0.45 || p.vx * z.ux + p.vz * z.uz < 0.5) : Math.abs(p.y - want) > 0.6) continue;
+      if (p.grounded ? (t > 0.08 || Math.abs(p.y - want) > 0.45 || p.vx * z.ux + p.vz * z.uz < (z.wide ? 0.25 : 0.5)) : Math.abs(p.y - want) > (wide ? 1.3 : 0.6)) continue;
       this.catchZip(p, z, Math.max(0, t), side);
       return true;
     }

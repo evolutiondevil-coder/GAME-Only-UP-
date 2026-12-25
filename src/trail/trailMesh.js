@@ -95,7 +95,8 @@ export class Kit extends Paper {
   // what stands far off (coarse) is made of fewer sides; a small ball never needs many
   rings(list, seg, o) { return super.rings(list, this.coarse ? Math.min(seg, 9) : seg, o); }
   disc(r, y, seg, up, o) { return super.disc(r, y, this.coarse ? Math.min(seg, 9) : seg, up, o); }
-  ball(rx, ry, rz, seg = 14, rows = 8, o) { const s = Math.max(rx, ry, rz) < 0.5; return super.ball(rx, ry, rz, Math.min(seg, this.coarse ? (s ? 5 : 8) : s ? 8 : 99), Math.min(rows, this.coarse ? (s ? 3 : 5) : s ? 5 : 99), o); }
+  // (a bulb is seen as its light: six sides do)
+  ball(rx, ry, rz, seg = 14, rows = 8, o) { const m = Math.max(rx, ry, rz), s = m < 0.5; if (m < 0.2 && this.G > 80) { seg = Math.min(seg, 6); rows = Math.min(rows, 4); } return super.ball(rx, ry, rz, Math.min(seg, this.coarse ? (s ? 5 : 8) : s ? 8 : 99), Math.min(rows, this.coarse ? (s ? 3 : 5) : s ? 5 : 99), o); }
   tube(pts, r, seg = 6, o) { return super.tube(pts, r, this.coarse ? Math.min(seg, 4) : seg, o); }
   ring(R, r, seg = 20, s2 = 6, o) { return super.ring(R, r, this.coarse ? Math.min(seg, 12) : seg, this.coarse ? Math.min(s2, 5) : s2, o); }
   reset() { this.lamps = []; return super.reset(); }

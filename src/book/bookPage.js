@@ -144,7 +144,7 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), m); mesh.frustumCulled = false; mesh.renderOrder = -1000;
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), m); mesh.frustumCulled = false; mesh.renderOrder = 1000; // (last of all that is solid: worked out only where nothing stands before it)
   const set = (i, q) => {
     u.uTop.value[i].copy(V(q.top)); u.uMid.value[i].copy(V(q.mid)); u.uPicC.value[i].copy(V(q.picC)); u.uDiscC.value[i].copy(V(q.sun[2]));
     u.uPic.value[i].set(...q.pic); u.uDisc.value[i].set(q.sun[0], q.sun[1], q.sun[3], q.add);

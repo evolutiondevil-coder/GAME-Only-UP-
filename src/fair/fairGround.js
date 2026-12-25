@@ -22,14 +22,20 @@ class Pools {
   at(x, z, out) { out[0] = out[1] = out[2] = 0; const a = this.cells.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16)); if (a) for (const e of a) { const d = Math.hypot(x - e.x, z - e.z) / e.r; if (d < 1) { const w = (1 - d) * (1 - d); out[0] += e.c[0] * w; out[1] += e.c[1] * w; out[2] += e.c[2] * w; } } return out; }
 }
 
+/** soft noise, as a picture of 64 × 64 random numbers: looked up instead of worked out for every point of the ground */
+function noiseTexture() {
+  const N = 64, D = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) { const v = Math.sin((i % N) * 41.3 + Math.floor(i / N) * 289.1) * 3758.5453; D[i] = Math.floor((v - Math.floor(v)) * 256); }
+  const t = new THREE.DataTexture(D, N, N, THREE.RedFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+}
 function groundMaterial(u, low) {
   const m = trailMaterial(u, { lite: true, fx: { belt: [L.water] }, key: 'fairground' }), was = m.onBeforeCompile;
+  const noise = { value: noiseTexture() };
   m.onBeforeCompile = (sh) => {
-    was(sh);
+    was(sh); sh.uniforms.uNoise = noise;
     sh.vertexShader = sh.vertexShader.replace('varying float vWake;', 'varying float vWake; varying vec3 vGr;').replace('vec4 wpB = vec4(transformed, 1.0);', 'vec4 wpB = vec4(transformed, 1.0); vGr = wpB.xyz;');
     sh.fragmentShader = `varying vec3 vGr;
-float gH(vec2 p) { return fract(sin(dot(floor(p), vec2(41.3, 289.1))) * 3758.5453); }
-float gN(vec2 p) { vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gH(p), gH(p + vec2(1.0, 0.0)), f.x), mix(gH(p + vec2(0.0, 1.0)), gH(p + vec2(1.0, 1.0)), f.x), f.y); }
+uniform sampler2D uNoise;
+float gN(vec2 p) { vec2 f = fract(p); return textureLod(uNoise, (p - f + f * f * (3.0 - 2.0 * f) + 0.5) / 64.0, 0.0).r; }
 ` + sh.fragmentShader
       .replace('diffuseColor.rgb = vCol.rgb * tx.rgb;', `diffuseColor.rgb = tx.rgb * vMat.z;
   vec3 gv = vGr - cameraPosition; float gd = length(gv.xz), wetK = vMat.y;
@@ -102,7 +108,7 @@ ${low ? '' : `  // thin clouds, lit from under
   gl_FragColor = vec4(c, 1.0);
 }`,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), m); mesh.frustumCulled = false; mesh.renderOrder = -1000;
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), m); mesh.frustumCulled = false; mesh.renderOrder = 1000; // (last of all that is solid: worked out only where nothing stands before it)
   const G = new V3();
   /** the sky for one who is at s: which colour the night has here, where the great wheel stands */
   const place = (s, w) => {

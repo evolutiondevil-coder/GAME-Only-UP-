@@ -93,7 +93,7 @@ export class TrailWorld extends MarketWorld {
   // ------------------------------------------------------------------ what stands still
   buildStretches() {
     const { C, level, K } = this, Z = K.ZONES, E = K.S_END, S = this.stream = new TrailStream(this.scene, this.quality, new Kit()), q = this.quality, SIDE = K.SIDE[q] || K.SIDE.medium, self = this; S.B.halo = this.halo;
-    const near = { low: 34, medium: 58, high: 104 }[q] || 58, nearSide = { low: 60, medium: 92, high: 170 }[q] || 92, cut = (a, b, len) => { const n = Math.max(1, Math.round((b - a) / len)); return Array.from({ length: n }, (_, k) => [a + ((b - a) * k) / n, a + ((b - a) * (k + 1)) / n]); };
+    const near = { low: 34, medium: 58, high: 104 }[q] || 58, nearSide = { low: 60, medium: 92, high: 135 }[q] || 92, cut = (a, b, len) => { const n = Math.max(1, Math.round((b - a) / len)); return Array.from({ length: n }, (_, k) => [a + ((b - a) * k) / n, a + ((b - a) * (k + 1)) / n]); };
     const cols = Z.map(() => []), deco = Z.map(() => []), last = Z.length - 1;
     for (const c of level.colliders) if (c.render !== false && !c.dynamic && c.kind !== 'ground' && c.type !== 'decor') cols[K.zoneAt(c.s)].push(c);
     for (const o of level.decor) deco[K.zoneAt(o.s)].push(o);
@@ -112,8 +112,10 @@ export class TrailWorld extends MarketWorld {
       // what stands beside the way
       const items = this.scenePlan.items.filter((e) => e.z === z), over = z === last ? E + 200 : b0;
       for (const [a, b] of cut(z ? zone.s0 : -160, over, 60)) {
-        const list = items.filter((e) => e.s >= a && e.s < b); if (!list.length) continue;
+        for (const left of [true, false]) { // (the two sides apart: smaller pieces, and what the camera looks away from is not drawn)
+        const list = items.filter((e) => e.s >= a && e.s < b && (e.d < 0) === left); if (!list.length) continue;
         S.add({ a, b, z, mat: this.matSide, range: SIDE, near: nearSide, side: true, lit: true, make: function* (B, D) { B.coarse = !D || self.low; for (const e of list) { B.base(e.x, e.y, e.zz, e.yaw); B.shade(1).rim('#ffffff'); e.make(B, D && !self.low); yield; } } });
+        }
       }
     });
   }
@@ -142,9 +144,32 @@ export class TrailWorld extends MarketWorld {
     // the great things beside the way that turn
     for (const q of this.scenePlan.rides) this.moving.push({ side: q, make: q.make, s: q.s, x: q.x, y: q.y + (q.up || 0), z: q.zz, r: q.r, z0: q.z, mesh: null });
   }
-  meshOf(make, mat = this.matStep) { const B = this.B; B.reset(); make(B); const m = new THREE.Mesh(B.geometry(), mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; const h = B.halos(); if (h) { h.frustumCulled = false; m.add(h); } return m; }
-  near(e, s, R, frus) { const D = e.side ? this.sideDist * (e.side.far ? 1.4 : 1) : e.far ? 420 : R, had = e.g, ok = super.near(e, s, D, frus); if (had && !e.g) had.traverse((o) => { if (o.isPoints) o.geometry.dispose(); }); return ok; }
-  raise(e) {
+  meshOf(make, mat = this.matStep) { const B = this.B; B.reset(); make(B); const m = new THREE.Mesh(B.geometry(), mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; if (this.sharing) { if (B.lamps.length) this.sharing.push({ m, L: B.lamps }); return m; } const h = B.halos(); if (h) { h.frustumCulled = false; m.add(h); } return m; }
+  near(e, s, R, frus) { const D = e.side ? this.sideDist * (e.side.far ? 1.4 : 1) : e.far ? 420 : R, ok = super.near(e, s, D, frus); if (!e.g) e.lamps = null; return ok; }
+  raise(e) { this.sharing = []; this.build1(e); e.lamps = this.sharing.filter(({ m }) => { let o = m; while (o.parent) o = o.parent; return o === e.g; }); this.sharing = null; }
+  /** the lamps of all that moves: one draw for the lot, laid anew every frame */
+  shareLamps() {
+    let n = 0; for (const e of this.moving) if (e.g && e.g.visible && e.lamps) for (const q of e.lamps) n += q.L.length;
+    if (!this.lampsM || this.lampsM.max < n) {
+      const max = Math.max(1024, Math.ceil(n * 1.5)), g = new THREE.BufferGeometry(), A = (k, a, z) => { const b = new THREE.BufferAttribute(a, z, k === 'aC'); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); };
+      A('position', new Float32Array(max * 3), 3); A('aC', new Uint8Array(max * 4), 4); A('aS', new Float32Array(max), 1);
+      if (this.lampsM) { this.scene.remove(this.lampsM.p); this.lampsM.p.geometry.dispose(); }
+      const p = new THREE.Points(g, this.halo); p.frustumCulled = false; p.renderOrder = 5; p.matrixAutoUpdate = false; this.scene.add(p); this.lampsM = { p, max };
+    }
+    const g = this.lampsM.p.geometry, { position: a, aC: c, aS: z } = g.attributes, P = a.array, C = c.array, S = z.array; let i = 0;
+    for (const e of this.moving) {
+      if (!e.g || !e.g.visible || !e.lamps || !e.lamps.length) continue;
+      e.g.updateMatrixWorld();
+      for (const { m, L } of e.lamps) {
+        let o = m; while (o !== e.g && o.visible) o = o.parent; if (!o.visible) continue;
+        const M = m.matrixWorld.elements;
+        for (const l of L) { const x = l[0], y = l[1], w = l[2]; P[i * 3] = M[0] * x + M[4] * y + M[8] * w + M[12]; P[i * 3 + 1] = M[1] * x + M[5] * y + M[9] * w + M[13]; P[i * 3 + 2] = M[2] * x + M[6] * y + M[10] * w + M[14]; C[i * 4] = l[3]; C[i * 4 + 1] = l[4]; C[i * 4 + 2] = l[5]; C[i * 4 + 3] = l[6]; S[i++] = l[7]; }
+      }
+    }
+    g.setDrawRange(0, i); this.lampsM.p.visible = i > 0;
+    if (i) for (const b of [a, c, z]) { b.clearUpdateRanges(); b.addUpdateRange(0, i * b.itemSize); b.needsUpdate = true; }
+  }
+  build1(e) {
     const K = this.K;
     if (e.side) { // (some of them of two parts: what stands and what turns)
       const q = e.side, g = e.g = new THREE.Group(); g.position.set(q.x, q.y, q.zz); g.rotation.y = q.yaw || 0; e.turns = q.parts.map((p) => { const m = this.meshOf((B) => { B.shade(1).rim('#ffffff'); p.make(B, !this.low); }, this.matSide); m.castShadow = false; const h = new THREE.Group(); h.position.set(...(p.at || [0, 0, 0])); h.add(m); g.add(h); return { h, p }; }); return;
@@ -269,6 +294,7 @@ void main() { vec2 q = gl_PointCoord - 0.5; float c = cos(vS.z * 0.7), s = sin(v
     this.updateIdols(f);
     this.updateSplashes(dt);
     this.updateMore(dt, s, camera, f);
+    this.shareLamps();
   }
   see() { this.seen.fill(true); }
   updateMore() {}

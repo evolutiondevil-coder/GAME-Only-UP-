@@ -13,14 +13,14 @@ import * as THREE from 'three';
 import { prepareKeys, glowTexture } from '../real/RealWorld.js';
 import { DrawCull } from '../real/platforms.js';
 import { MarketWorld, Stream, MOVERS } from '../market/MarketWorld.js';
-import { cableY } from '../jungle/jungleHolds.js';
+import { cableY, cableSlope } from '../jungle/jungleHolds.js';
 import { makeCloth, poleGeometry, poleMaterial } from '../real/flag.js';
 import { poleSolid } from '../flagPole.js';
 import { addSolid, extentAlong } from '../level.js';
 import { bookTexture, L } from './bookTex.js';
 import { bookMaterial, Paper, FOLD, shape, starShape } from './bookMesh.js';
 import { partsFor, PAL, GOLD, RIMC, part } from './bookParts.js';
-import { pieceFor, padFor, moverFor, rimFor, ropeFor, sheetFor, foldFor, FOLDS, buildExtras, decorFor, glyphCell, LANG, QUILL } from './bookPieces.js';
+import { pieceFor, padFor, moverFor, rimFor, ropeFor, sheetFor, foldFor, FOLDS, planeFor, PLANE_Y, buildExtras, decorFor, glyphCell, LANG, QUILL } from './bookPieces.js';
 import { pageGeometries, skyDome } from './bookPage.js';
 import { planScene } from './bookScene.js';
 import { BOOK, ZONES, S_END, OPEN, smooth, bookZoneAt, secretLetters, DESK, FOREST, APPLE, SEA, INK, COMIC, ORIGAMI, SPACE, SKETCH, LAST } from './bookCourse.js';
@@ -192,8 +192,8 @@ export class BookWorld extends MarketWorld {
   bend(e, dt) {
     const f = e.sheet, c = e.c, turn = c.turn || 0, P = e.mesh.geometry.attributes.position, N = e.mesh.geometry.attributes.normal, F = e.flat, Q = e.nor, R = f.R;
     const v = dt > 0 ? clamp((turn - e.was) / dt, -1, 1) : 0; e.was = turn; e.bow += (v * 3.4 - e.bow) * Math.min(1, dt * 6);
-    const th = Math.PI - f.a0 - (Math.PI - 2 * f.a0) * turn, cs = Math.cos(th), sn = Math.sin(th), bow = e.bow - 0.5 * cs;
-    e.g.position.set(f.x, f.y, f.z); e.g.rotation.y = Math.atan2(f.ux, f.uz); e.g.scale.setScalar(Math.max(0.001, this.pop(e.sheet.big ? c.s : e.s)));
+    const th = Math.PI - f.a0 - (Math.PI - 2 * f.a0) * turn, cs = Math.cos(th), sn = Math.sin(th), bow = e.bow - (f.big ? 1.3 : 0.85) * cs;
+    e.g.position.set(f.x, f.y, f.z); e.g.rotation.y = Math.atan2(f.ux, f.uz); e.g.scale.setScalar(Math.max(0.001, this.pop((e.sheet.big ? c.s : e.s) - 14)));
     const p = P.array, n = N.array;
     for (let i = 0; i < P.count; i++) {
       const x = F[i * 3], y = F[i * 3 + 1], z = F[i * 3 + 2], k = y / R, o = z + bow * Math.sin(Math.PI * k), d = (bow * Math.PI / R) * Math.cos(Math.PI * k), l = Math.hypot(1, d);
@@ -248,20 +248,23 @@ export class BookWorld extends MarketWorld {
     for (const z of this.level.zips) {
       const C = PAL[z.zone], ink = z.zone === INK; this.matNow = this.matOf(z.zone);
       // the way it flies: a line of dashes that somebody drew in the air
-      const line = this.meshOf((B) => { const n = Math.round(z.L / 0.9); B.fold(FOLD.HANG, 0, 0, z.s0 - 20); B.p(0, ink ? '#141414' : '#ffffff', 0.7, 0, ink ? 0 : 0.35); const at = (t) => [z.ax + (z.bx - z.ax) * t, cableY(z, t), z.az + (z.bz - z.az) * t]; for (let k = 0; k < n; k++) { const a = at((k + 0.2) / n), b = at((k + 0.78) / n), dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], h = Math.hypot(dx, dz); B.at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, Math.atan2(dx, dz), -Math.atan2(dy, h)).slab(0.035, 0.03, Math.hypot(h, dy), 0); } B.at(); });
+      const line = this.meshOf((B) => { const n = Math.round(z.L / 0.9); B.fold(FOLD.HANG, 0, 0, z.s0 - 20); B.p(0, ink ? '#141414' : '#ffffff', 0.7, 0, ink ? 0 : 0.35); const at = (t) => [z.ax + (z.bx - z.ax) * t, cableY(z, t), z.az + (z.bz - z.az) * t]; for (let k = 0; k < n; k++) { const a = at((k + 0.2) / n), b = at((k + 0.78) / n), dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], h = Math.hypot(dx, dz); B.at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + PLANE_Y, (a[2] + b[2]) / 2, Math.atan2(dx, dz), -Math.atan2(dy, h)).slab(0.022, 0.018, Math.hypot(h, dy), 0); } B.at(); });
       line.castShadow = false; line.frustumCulled = true; this.freeze([line]); this.scene.add(line);
-      const m = this.meshOf((B) => { // a paper plane over a bar
-        const w = 1.5, F1 = 1.9, K = -0.5, P = [0, 0.02, F1], A = [0, K, -1.3];
-        for (const s of [-1, 1]) for (const up of [1, -1]) { B.at().p(up > 0 ? L.notes : L.paper, up > 0 ? '#ffffff' : '#f0e8dc', 0.9); const q = [P, [s * w, 0.16, -1.3], [s * 0.1, 0.02, -1.15]], k = [P, [s * 0.1, 0.02, -1.15], A]; B.face(s > 0 === up > 0 ? [q[0], q[2], q[1]].reverse() : [q[0], q[2], q[1]], null, 1.6); B.p(0, C[0], 0.8); B.face(s > 0 === up > 0 ? k : [k[0], k[2], k[1]], null, 2); }
-        B.p(0, '#4a3a30', 0.6).at(); const l = J - 0.06; for (const s of [-1, 1]) B.tube([[s * 0.03, K * 0.5, 0], [s * 0.27, -l, 0]], 0.014, 5, { open: true });
-        B.rim('#ffffff').p(L.wood, '#c88a50', 0.6).at(0, -J, 0, 0, 0, U).cyl(0.028, 0.028, 0.62, 0.006, 10); B.p(0, C[1], 0.5); for (const s of [-1, 1]) B.at(s * 0.31, -J, 0, 0, 0, U).cyl(0.036, 0.036, 0.04, 0.006, 10); B.at();
-      });
+      const m = this.meshOf((B) => planeFor(B, z.zone, J));
       const g = new THREE.Group(); g.add(m); this.scene.add(g);
       const H = { z, g, o: g, t: 0, back: 0, s: z.s0 }; this.zipHandles.push(H); this.placeHandle(H, 0);
     }
     this.matNow = null;
   }
-  placeHandle(H, t) { super.placeHandle(H, t); const a = H.last === undefined ? 0 : (t - H.last) * 60; H.last = t; H.g.rotation.z = Math.sin(this.time * 2.2) * 0.05 * (1 + Math.min(2, Math.abs(a) * 40)); }
+  placeHandle(H, t) {
+    super.placeHandle(H, t); const v = H.last === undefined ? 0 : t - H.last; H.last = t; H.turn = lerp(H.turn || 0, v < 0 ? 1 : 0, 0.2); if (H.turn < 0.002) H.turn = 0;
+    const g = H.g, k = clamp(Math.abs(v) * 900, 0, 1); g.rotation.order = 'YXZ'; g.rotation.y += H.turn * Math.PI; g.rotation.x = -Math.atan(cableSlope(H.z, t)) * 0.8 * k * (1 - 2 * H.turn); g.rotation.z = Math.sin(this.time * 2.2) * (0.03 + 0.06 * k) + Math.sin(H.turn * Math.PI) * 0.5; if (t <= 0) g.position.y += Math.sin(this.time * 1.7 + H.s) * 0.03;
+  }
+  /** a plane that nobody holds is soon back at its deck */
+  updateZips(dt) {
+    const h = this.holdState; for (const H of this.zipHandles) if (!(h && h.kind === 'zip' && h.o === H.z) && H.t > 0) { H.back = Math.min(H.back, 0.5); if (H.back <= dt) H.t = Math.max(0, H.t - dt * 0.75); }
+    super.updateZips(dt);
+  }
   /** another language: the book is printed anew, and other letters are lost */
   refreshSigns(lang) {
     if (LANG.bg === (lang !== 'en')) return;
