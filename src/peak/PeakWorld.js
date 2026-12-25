@@ -15,7 +15,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { prepareKeys, glowTexture } from '../real/RealWorld.js';
 import { JungleWorld } from '../jungle/JungleWorld.js';
 import { buildPlatforms, DrawCull, rod, setShown } from '../real/platforms.js';
-import { modelParts } from '../real/models.js';
+import { modelParts, farRim } from '../real/models.js';
 import { place } from '../real/geometry.js';
 import { Forest, foliageMaterial } from '../real/vegetation.js';
 import { jungleSpecies } from '../jungle/jungleFlora.js';
@@ -380,7 +380,7 @@ export class PeakWorld extends JungleWorld {
       frame.matrixAutoUpdate = false; frame.matrix.makeBasis(xh, yh, zh).setPosition(c0.ax, c0.ay, c0.az);
       frame.add(spin);
       const by = new Map();
-      for (const p of modelParts(RIVER_MODELS.millwheel, tileOf, [R / 3, R / 3, R / 3])) { if (!by.has(p.mat)) by.set(p.mat, []); by.get(p.mat).push(p.geo); }
+      for (const p of farRim(modelParts(RIVER_MODELS.millwheel, tileOf, [R / 3, R / 3, R / 3]))) { if (!by.has(p.mat)) by.set(p.mat, []); by.get(p.mat).push(p.geo); }
       for (const { geo, mat } of lib.batch(by)) { const w = new THREE.Mesh(geo, mat); w.castShadow = w.receiveShadow = true; spin.add(w); }
       scene.add(frame);
       this.wheels.push({ spin, c: c0, o: frame });

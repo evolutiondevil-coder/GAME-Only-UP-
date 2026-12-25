@@ -279,11 +279,11 @@ export class PlayerView {
       T.thL += sway; T.thR -= sway;
       return T;
     } else if (s.hold === 'swing') {
-      // a liana: both hands round it over the head, one above the other, the
-      // body along it; legs together, trailing the swing a little
+      // a liana: both hands round it, over the head and well before it: the body
+      // hangs behind it, not in it; legs together, trailing the swing a little
       const lag = clamp(-(s.swingW || 0) * 0.22, -0.35, 0.35), br = Math.sin(time * 2.1) * 0.04;
-      Object.assign(T, { shLx: -2.62, shRx: -2.88, shLz: -0.2, shRz: 0.2, elL: -0.42, elR: -0.12,
-        thL: -0.22 + lag + br, knL: 0.42, anL: 0.3, thR: -0.12 + lag - br, knR: 0.32, anR: 0.3, lean: -0.06, neck: -0.32 });
+      Object.assign(T, { shLx: -2.25, shRx: -2.42, shLz: -0.2, shRz: 0.2, elL: -0.42, elR: -0.3,
+        thL: -0.02 + lag + br, knL: 0.42, anL: 0.3, thR: 0.08 + lag - br, knR: 0.32, anR: 0.3, lean: 0.05, neck: -0.2 });
       return T;
     } else if (s.hold === 'zip') {
       // a zip line: both hands on the bar, elbows bent, knees drawn up a little

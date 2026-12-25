@@ -248,8 +248,8 @@ export function rimFor(B, w, D) {
 // ---------------------------------------------------------------- what one swings on and glides with
 export function ropeFor(B, zone, len, D) {
   const n = Math.max(3, Math.round(len / 1.1)); B.at().rim('#ffffff').p(...(zone === GREEN ? [0, '#4a9a3a', 0.8] : zone === LIVING ? [L.plaid, '#ff9a7a', 0.9] : zone === REACTOR ? [L.wound, '#ffffff', 0.4, 0.5] : [L.rubber, '#c8ccd8', 0.7]));
-  B.at(0, -len / 2, 0).cyl(0.05, 0.05, len, 0, D ? 8 : 5, { nu: 1, v1: len / 0.4 }); for (let k = 1; k < n; k++) { if (zone === GREEN && D) B.p(0, k % 2 ? '#6ac858' : '#3a9a40', 0.8).at(0.12, -(k / n) * len, 0, k * 1.7, 0, 0.5).ball(0.18, 0.03, 0.11, 7, 4); B.p(0, LIGHT[zone], 0.4, 0, 2.4).at(0, -(k / n) * len + 0.3, 0).cyl(0.075, 0.075, 0.09, 0.02, D ? 8 : 5); if (D || k % 2) B.lamp(0, 0, 0, LIGHT[zone], 0.8); }
-  B.p(...CHROME).at(0, -len, 0).cyl(0.2, 0.12, 0.2, 0.04, D ? 12 : 7); B.p(0, pick(PAL[zone], 0), 0.35, 0.1).at(0, -len - 0.34, 0, 0, U).ring(0.24, 0.07, D ? 18 : 10, D ? 7 : 4); B.p(...IRON).at(0, 0.02, 0).cyl(0.1, 0.1, 0.24, 0.03, 8); B.at();
+  B.at(0, -len / 2, 0).cyl(0.05, 0.05, len, 0, D ? 8 : 5, { nu: 1, v1: len / 0.4 }); for (let k = 1; k < n; k++) { if (zone === GREEN && D) B.p(0, k % 2 ? '#6ac858' : '#3a9a40', 0.8).at(0.06, -(k / n) * len, 0, k * 1.7, 0, 0.5).ball(0.1, 0.025, 0.07, 7, 4); B.p(0, LIGHT[zone], 0.4, 0, 2.4).at(0, -(k / n) * len + 0.3, 0).cyl(0.075, 0.075, 0.09, 0.02, D ? 8 : 5); if (D || k % 2) B.lamp(0, 0, 0, LIGHT[zone], 0.8); }
+  B.p(...CHROME).at(0, -len, 0).cyl(0.11, 0.07, 0.18, 0.02, D ? 12 : 7); B.p(0, pick(PAL[zone], 0), 0.35, 0.1).at(0, -len - 0.2, 0, 0, U).ring(0.1, 0.035, D ? 18 : 10, D ? 7 : 4); B.p(...IRON).at(0, 0.02, 0).cyl(0.1, 0.1, 0.24, 0.03, 8); B.at();
 }
 export function cableFor(B, z, at, D) {
   const n = D ? 40 : 20, P = Array.from({ length: n + 1 }, (_, k) => at(k / n)); B.p(0, '#8a94a8', 0.4, 0.6).at().tube(P, 0.028, D ? 5 : 3, { open: true });

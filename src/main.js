@@ -76,7 +76,7 @@ import { heroDetail, HERO_FX } from './heroes/paint.js';
 import { HeroZoom } from './heroes/zoom.js';
 import { PlayerView } from './playerView.js';
 import { Fireworks } from './fireworks.js';
-import { CameraRig, windsOf } from './cameraRig.js';
+import { CameraRig, windsOf, steerCamera } from './cameraRig.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { t, setLang, getLang, applyI18n, setVariant } from './i18n.js';
@@ -394,10 +394,10 @@ const rig = new CameraRig(camera);
 if (RIVER) {
   rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t);
   rig.seeFeet = true;
-  rig.towers = level.features.winds;
 }
+// (where the way winds up round a tower, a rock, a mast: in every map)
+rig.towers = windsOf(level);
 // the house: the camera stays on the hero's side of the roof
-if (PEAK_MAP || SHOP || LONG) rig.towers = windsOf(level);
 if (JLIKE) { rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t); rig.seeFeet = true; }
 if (HOUSE || VOLCANO) rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t);
 const sound = new Sound();
@@ -1595,6 +1595,7 @@ function handleEvent(e) {
     case 'jump2':
       G.jumps++; sound.doubleJump(); view.onDoubleJump(player.x, player.y, player.z); vibrate(10); ach.add('jumps'); ach.add('doubles'); if (G.mp) G.mp.jumped(true); break;
     case 'bounce':
+      rig.from = e.c.id;
       score.assist();
       sound.bounce(); view.onJump(); vibrate(18); ach.add('bounces'); if (G.mp) G.mp.jumped(false); break;
     case 'boost':
@@ -1714,6 +1715,7 @@ function physicsStep(dt) {
   const f = { x: -sy, z: -cy }, r = { x: cy, z: -sy };
   inp.mx = f.x * m.y + r.x * m.x;
   inp.mz = f.z * m.y + r.z * m.x;
+  rig.steer(player, inp);
   inp.jumpHeld = input.jumpHeld;
   if (input.jumpPressed) { inp.jumpPressed = true; input.jumpPressed = false; }
   if (G.mp) G.mp.preStep(dt, inp);   // the rope's pull
@@ -2388,19 +2390,8 @@ function prepMenuWorld() { if (!menuW) { makeMenuWorld(); menuW.compile(); } els
 // swinging camera never bends the run into a circle. With a mouse the camera
 // is fully manual.
 function autoCamera(dt, dYaw, c) {
-  const touchCam = c.src !== 'mouse' && (isTouch || input.usedTouch);
-  const stick = input.joyId !== null || input.getMove().x !== 0 || input.getMove().y !== 0;
-  if (!stick || !G.stickWas) { G.moveYaw = rig.yaw; G.yawDebt = 0; } // re-sync when the stick is pressed / released
-  else G.moveYaw += dYaw;                          // manual turning still steers
-  G.stickWas = stick;
-  if (c.dx || c.dy) G.manualT = 0; else G.manualT += dt;
-  if (!touchCam || !settings.autoCam) { if (!stick) G.moveYaw = rig.yaw; return; }
-  // (on the stairs round a tower the view goes along with him, whether it is being turned or not)
-  if ((input.camId !== null || G.manualT < 0.5) && !rig.towerAt(player.x, player.y, player.z)) return;
-  const y0 = rig.yaw;
-  if (rig.follow(dt, player.x, player.y, player.z, player.vx, player.vz, player.grounded, G.manualT)) G.yawDebt += rig.yaw - y0;
-  // (round a tower the stick turns along with the camera, once the feet are on a step: a jump goes on where it was aimed)
-  if (player.grounded && G.yawDebt) { const k = 1 - Math.exp(-dt * 14); G.moveYaw += G.yawDebt * k; G.yawDebt *= 1 - k; }
+  const m = input.getMove(), touch = c.src !== 'mouse' && (isTouch || input.usedTouch);
+  steerCamera(rig, G, dt, { dYaw, moved: !!(c.dx || c.dy), turning: input.camId !== null, stick: input.joyId !== null || m.x !== 0 || m.y !== 0, auto: touch && settings.autoCam }, player);
 }
 
 // the river's voice: a murmur by calm water, a rush by the rapids and the

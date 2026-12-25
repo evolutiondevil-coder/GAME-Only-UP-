@@ -416,12 +416,11 @@ export function riverParts(ctx) {
         break;
       }
       case 'wheel': {
-        // a board of the mill wheel (two planks strapped with iron), hung
-        // between the two rims
+        // a board of the mill wheel (two planks strapped with iron), held by
+        // the rim on its far side, two irons under it
         parts.push(...modelParts(M.wheelboard, tileOf, [c.hx / 0.85, c.hy / 0.1, c.hz / 0.6]));
-        for (const sz of [-1, 1]) {
-          P(rod(new THREE.Vector3(0, 0, sz * (c.hz - 0.05)), new THREE.Vector3(0, 0, sz * 1.18), 0.04, 6), 'iron');
-        }
+        P(rod(new THREE.Vector3(0, 0, c.hz - 0.05), new THREE.Vector3(0, 0, 0.86), 0.055, 6), 'iron');
+        for (const sx of [-1, 1]) P(rod(new THREE.Vector3(sx * c.hx * 0.7, -c.hy - 0.015, -c.hz * 0.7), new THREE.Vector3(sx * 0.05, -0.03, 0.8), 0.03, 5), 'iron');
         break;
       }
       case 'pier': {

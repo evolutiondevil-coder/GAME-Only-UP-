@@ -89,3 +89,18 @@ export function modelParts(model, tile, s = [1, 1, 1], at = [0, 0, 0]) {
   for (const p of out) p.geo.translate(at[0], at[1], at[2]);
   return out;
 }
+
+/** A wheel of two rims, its axle along z, as the ones who step onto its boards from +z need it: only the rim on the far side stays
+    (nobody walks through spokes), close by the boards, and the hub ends short of them. */
+export function farRim(parts, end = 0.45, near = 0.38) {
+  const out = [];
+  for (const p of parts) {
+    const P = p.geo.attributes.position, I = p.geo.index;
+    if (p.mat.startsWith('bark')) { for (let i = 0; i < P.count; i++) if (P.getZ(i) > end) P.setZ(i, end); out.push(p); continue; }
+    const n = I ? I.count : P.count, keep = [];
+    for (let i = 0; i < n; i += 3) { const t = [0, 1, 2].map((k) => (I ? I.getX(i + k) : i + k)); if (P.getZ(t[0]) + P.getZ(t[1]) + P.getZ(t[2]) < 0) keep.push(...t); }
+    if (!keep.length) continue;
+    p.geo.setIndex(keep).translate(0, 0, near); out.push(p);
+  }
+  return out;
+}

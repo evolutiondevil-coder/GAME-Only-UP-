@@ -213,7 +213,7 @@ export function moverFor(B, c, D, yw = 0) {
       B.at(); return true;
     }
     case 'wheel': {
-      B.p(z === APPLE ? L.planks : L.cherry, z === APPLE ? '#f0c890' : pick(PAL[ORIGAMI], Math.round((c.phase || 0) * 2)), 0.8).slab(w, H, d, 0.04, { t: 1.8 }); if (z === APPLE) { B.p(L.planks, '#c89060', 0.8).at(0, y - 0.24, 0).slab(w * 0.9, 0.44, d * 0.8, 0.02); }
+      B.p(z === APPLE ? L.planks : L.cherry, z === APPLE ? '#f0c890' : pick(PAL[ORIGAMI], Math.round((c.phase || 0) * 2)), 0.8).slab(w, H, d, 0.04, { t: 1.8 }); if (z === APPLE) { B.p(L.planks, '#a8683a', 0.8); for (const s of [-1, 1]) B.at(0, y - 0.09, s * hz * 0.62).slab(w * 0.96, 0.18, 0.16, 0.02, { t: 2 }); } B.p(...(z === APPLE ? [0, '#4a4a54', 0.4, 0.7] : GOLD)); for (const s of [-1, 1]) B.at(0, y - 0.1, s * hz * 0.32).slab(0.32, 0.2, 0.1, 0.02);
       B.at(); return true;
     }
     case 'plate': plate(B, c, D, yw); return true;
@@ -243,20 +243,32 @@ function plate(B, c, D, yw) {
   B.at();
 }
 
-/** the wheel itself, in its middle, in the plane across the way */
-export function rimFor(B, zone, R, D) {
-  const S = D ? 32 : 16; B.at().rim('#ffffff');
-  if (zone === APPLE) { B.p(L.planks, '#b8743f', 0.8).at(0, 0, -0.34).cut(WHEEL, (R - 0.5) / 100, (R - 0.5) / 100, 0.12, { t: 2.2 }); B.at(0, 0, 0.34).cut(WHEEL, (R - 0.5) / 100, (R - 0.5) / 100, 0.12, { t: 2.2 }); B.p(0, '#4a4a54', 0.4, 0.7).at(0, 0, 0, 0, U).cyl(0.3, 0.3, 1.3, 0.04, 14); } else {
-    const n = 6; for (let k = 0; k < n; k++) { const a = k * TAU / n + 0.2, P = (e, q, zz) => [Math.cos(e) * q, Math.sin(e) * q, zz]; for (const f of [1, -1]) { B.at().p(f > 0 ? L.cherry : L.paper, pick(PAL[ORIGAMI], k), 0.9); const g = [[0, 0, 0.05], P(a, R - 0.5, 0.0), P(a + 0.62, R * 0.62, 0.36)]; B.face(f > 0 ? g : g.slice().reverse(), null, 2); const h = [[0, 0, 0.05], P(a + 0.62, R * 0.62, 0.36), P(a + 0.9, R * 0.5, 0)]; B.face(f > 0 ? h : h.slice().reverse(), null, 2); } } B.p(...GOLD).at(0, 0, 0.1, 0, U).cyl(0.3, 0.3, 0.5, 0.05, 14); B.p(L.planks, '#e8c8a0', 0.8).at(0, 0, 0, 0, U).ring(R - 0.45, 0.07, S, 5);
+/** The wheel of what one rides up on, about its axle, in the plane across the way. It stands wholly on the far side (+z) of the trays: nothing of
+    it is where one steps on or stands; each spoke ends at a tray and an axle runs from there in under it (the whole hangs 0.2 lower, MarketWorld.js). */
+export function rimFor(B, zone, R, D, hz = 0.6) {
+  const zz = hz + 0.3, apple = zone === APPLE, wood = apple ? '#b8743f' : '#f0d8b8', q = R - 0.1, S = D ? 48 : 24;
+  B.at().rim(apple ? '#e8b878' : '#ffffff');
+  if (apple) { // the wheel of a mill: a broad hoop of planks with its boards in the water, spokes, a hub with an iron band
+    const hoop = Array.from({ length: S }, (_, k) => { const a = (k / S) * TAU; return [Math.cos(a) * 100, Math.sin(a) * 100]; }); hoop.holes = [hoop.map(([x, y]) => [x * 0.84, y * 0.84]).reverse()];
+    B.p(L.planks, wood, 0.8).at(0, 0, zz).cut(hoop, q / 100, q / 100, 0.2, { t: 2.2 });
+    for (let k = 0; k < 18; k++) { const a = (k / 18) * TAU + 0.17; B.p(L.planks, '#8a5226', 0.85).at(Math.cos(a) * (q - 0.2), Math.sin(a) * (q - 0.2), zz, 0, 0, a).slab(0.52, 0.07, 0.4, 0.01); }
+  } else { // a paper windmill in a hoop
+    B.p(L.planks, '#e8c8a0', 0.8).at(0, 0, zz, 0, U).ring(q, 0.09, S, D ? 7 : 5);
+    for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + 0.2, P = (e, m, z) => [Math.cos(e) * m, Math.sin(e) * m, zz + z]; for (const f of [1, -1]) { B.at().p(f > 0 ? L.cherry : L.paper, pick(PAL[ORIGAMI], k), 0.9); for (const g of [[P(a, 0.1, 0.1), P(a, q - 0.3, 0.09), P(a + 0.62, q * 0.68, 0.36)], [P(a, 0.1, 0.1), P(a + 0.62, q * 0.68, 0.36), P(a + 0.9, q * 0.52, 0.09)]]) B.face(f > 0 ? g : g.reverse(), null, 2); } }
   }
-  for (let k = 0; k < 6; k++) { const a = -U + k * TAU / 6; B.p(L.planks, zone === APPLE ? '#a8683a' : '#f0d8b8', 0.8).at(Math.cos(a) * (R - 0.24), Math.sin(a) * (R - 0.24), 0, 0, 0, a).slab(0.5, 0.12, 0.12, 0); }
-  B.at();
+  for (let k = 0; k < 6; k++) {
+    const a = -U + k * TAU / 6, c = Math.cos(a), s = Math.sin(a), m = (q - 0.1) / 2 + 0.1;
+    B.p(L.planks, apple ? '#9a6032' : wood, 0.8).at(c * m, s * m, zz + (apple ? 0 : -0.02), 0, 0, a).slab(q - 0.1, apple ? 0.24 : 0.12, apple ? 0.3 : 0.1, 0.02, { t: 2.2 });
+    B.p(...(apple ? [0, '#4a4a54', 0.4, 0.7] : GOLD)).at(c * R, s * R, (zz + 0.12 - hz * 0.7) / 2, 0, U).cyl(0.075, 0.075, zz + 0.12 + hz * 0.7, 0.01, D ? 10 : 6); B.at(c * R, s * R, zz, 0, U).cyl(0.17, 0.17, apple ? 0.36 : 0.26, 0.03, D ? 12 : 7);
+  }
+  B.p(L.planks, apple ? '#8a5226' : '#e8c8a0', 0.8).at(0, 0, zz, 0, U).cyl(0.46, 0.46, 0.44, 0.04, D ? 20 : 10); B.p(...(apple ? [0, '#4a4a54', 0.4, 0.7] : GOLD)).cyl(0.2, 0.2, 0.56, 0.05, D ? 14 : 8); B.at();
 }
-/** a ribbon out of a book to swing on: its tassel at the end */
-export function ropeFor(B, zone, len, D) {
-  const C = ['#d0243a', '#e8563c', '#c8202e', '#e8503c', '#d8281c', '#8a3cff', '#f08aa4', '#8a7aff', '#ff6a5a', '#d8a030'][zone], n = D ? 9 : 5, P = Array.from({ length: n + 1 }, (_, k) => [0, -(k / n) * len, 0]);
-  B.at().rim('#ffffff').p(L.ribbon, C, 0.55); for (const [w, dd] of [[[0.17, 0, 0], 0.012], [[0, 0, 0.17], 0]]) { B.at(dd, 0, 0); B.band(P, w, { t: 1.6 }); }
-  B.p(...GOLD).at(0, -len + 0.1, 0).cyl(0.13, 0.16, 0.26, 0.03, D ? 10 : 6); B.p(L.scrib, zone === INK ? '#ffcf2e' : '#ffd860', 0.9).at(0, -len - 0.34, 0).cyl(0.24, 0.12, 0.66, 0.02, D ? 10 : 6, { nu: 4 }); B.p(0, C, 0.7).at(0, 0.05, 0).cyl(0.1, 0.1, 0.2, 0.02, 8); B.at();
+/** a ribbon out of a book to swing on, its broad side to whoever comes (yaw), its tassel at the end: thin, for it hangs right before his chest */
+export function ropeFor(B, zone, len, D, yaw = 0) {
+  const C = ['#d0243a', '#e8563c', '#c8202e', '#e8503c', '#d8281c', '#8a3cff', '#f08aa4', '#8a7aff', '#ff6a5a', '#d8a030'][zone], S = D ? 12 : 7;
+  B.at().rim('#ffffff').p(L.ribbon, C, 0.55).at(0, -len / 2, 0, yaw).slab(0.2, len, 0.05, 0.01, { t: 1.6 });
+  B.p(...GOLD); for (let k = 1, n = Math.round(len / 1.3); k < n; k++) B.at(0, -(k / n) * len, 0, yaw).slab(0.225, 0.05, 0.075, 0.008);
+  B.at(0, -len, 0).cyl(0.08, 0.09, 0.2, 0.02, S); B.p(L.scrib, zone === INK ? '#ffcf2e' : '#ffd860', 0.9).at(0, -len - 0.3, 0).cyl(0.065, 0.105, 0.42, 0.015, S, { nu: 4 }); B.p(0, C, 0.7).at(0, 0.03, 0, yaw).slab(0.26, 0.16, 0.16, 0.02); B.at();
 }
 
 // ---------------------------------------------------------------- a page that turns: flat here, bent as it goes (BookWorld.js)
@@ -320,8 +332,13 @@ export function buildExtras(B, level, C, D, s0, s1, up) {
     if (z !== SPACE && z !== LAST) { B.p(z === APPLE ? L.planks : 0, z === APPLE ? '#a8683a' : z === INK ? '#141414' : '#4a4a58', 0.8).at(0, H - 0.1, 0).slab(x * 2 + 0.6, 0.26, 0.6, 0.04); if (D) for (let y = 1.2; y < H - 1; y += 1.3) for (const k of [-1, 1]) { B.p(0, z === INK ? '#ffcf2e' : '#e8503c', 0.8).at(k * (x + 0.085), y, 0).slab(0.012, 0.36, 0.3, 0); } }
     B.at();
   }
-  // under the wheels
-  for (const w of f.wheels) if (on(w.s)) { const F = C.W(w.s), h = w.y - F; base(w.x, F, w.z, yawOf(w), w.s); for (const k of [-1, 1]) for (const e of [-1, 1]) B.p(L.planks, w.zone === APPLE ? '#a8683a' : '#f0d8b8', 0.8).at(e * h * 0.16, h / 2, k * 0.95, 0, 0, e * 0.31).slab(0.22, h * 1.05, 0.14, 0.02, { t: 2 }); B.at(); }
+  // behind the wheels: the legs they hang on (on the far side: where one steps on and stands it is free)
+  for (const w of f.wheels) if (on(w.s)) {
+    const F = C.W(w.s), h = w.y - 0.2 - F, off = w.hz + 0.85, e = 1.45, l = Math.hypot(e, h), a = Math.atan2(e, h), apple = w.zone === APPLE; base(w.x, F, w.z, yawOf(w), w.s); B.rim(apple ? '#e8b878' : '#ffffff');
+    for (const k of [-1, 1]) { B.p(L.planks, apple ? '#a8683a' : '#f0d8b8', 0.8).at(k * e / 2, h / 2, off + k * 0.06, 0, 0, k * a).slab(0.24, l, 0.12, 0.02, { t: 2 }); B.at(k * e, 0.06, off + k * 0.06).slab(0.6, 0.12, 0.4, 0.03, { t: 2 }); }
+    B.p(L.planks, apple ? '#8a5226' : '#e8c8a0', 0.8).at(0, h * 0.42, off).slab(e * 1.3, 0.16, 0.3, 0.02, { t: 2 });
+    B.p(...(apple ? [0, '#4a4a54', 0.4, 0.7] : GOLD)).at(0, h, (off + w.hz + 0.3) / 2 + 0.06, 0, U).cyl(0.12, 0.12, off - w.hz - 0.3 + 0.36, 0.02, D ? 12 : 7); B.at(0, h, off + 0.04, 0, U).cyl(0.24, 0.24, 0.32, 0.03, D ? 14 : 8); B.at();
+  }
   // where the lines come up out of the page and go under again
   for (const l of f.lines) { const s = sAt((l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2); if (!on(s)) continue; const F = C.W(s); for (const [x, z] of [[l.x0, l.z0], [l.x1, l.z1]]) { const y = l.top - 1.5; base(x, F, z, yawOf(l), s); const h = y - F; if (h > 0.3) B.p(l.zone === SPACE ? L.stars : L.paper, PAL[l.zone][2], 0.9).at().lathe([[1.0, 0], [0.8, h * 0.5], [1.5, h]], D ? 22 : 12, { nu: 3, v1: h / 3 }); B.p(0, '#1a1620', 0.95).disc(1.42, h + 0.0, D ? 22 : 12, 1, { t: 2 }); B.p(0, '#ffffff', 0.8).ring(1.46, 0.09, D ? 22 : 12, 5, { y: h + 0.02 }); B.at(); } }
   // what holds the far end of a strip that folds out, and the box it comes out of

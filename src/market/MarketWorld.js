@@ -18,7 +18,7 @@ import { DrawCull, RIM } from '../real/platforms.js';
 import { cableY } from '../jungle/jungleHolds.js';
 import { makeCloth, poleGeometry, poleMaterial } from '../real/flag.js';
 import { poleSolid } from '../flagPole.js';
-import { addSolid, extentAlong } from '../level.js';
+import { addSolid, extentAlong, placesOf } from '../level.js';
 import { marketTexture, L, SIGN_C } from './marketTex.js';
 import { marketMaterial, Mesher } from './marketMesh.js';
 import { partsFor, cap, GOLD, CHROME, STEEL } from './marketParts.js';
@@ -264,9 +264,9 @@ export class MarketWorld extends JungleWorld {
     // the pads that throw: they kick up as one is thrown
     this.pads = f.throws.map((t) => { const c = cols[t.id], m = this.one(c, (B) => padFor(B, c, true)); m.pad = true; m.kick = 9; this.moving.push(m); return m; });
   }
+  /** the ball that holds all the places these ever get to (what is outside the picture is not drawn: a ball round where they are now would hide them there) */
   round(cs) {
-    const q = { x: 0, y: 0, z: 0, s: 0, r: 0 }, P = [];
-    for (const c of cs) { if (c.kind === 'mover' || c.kind === 'elevator' || c.kind === 'stair') P.push([c.ax, c.ay, c.az], [c.bx, c.by, c.bz]); else if (c.kind === 'wheel') P.push([c.ax, c.ay - c.wr, c.az], [c.ax, c.ay + c.wr, c.az]); else P.push([c.x, c.y, c.z]); }
+    const q = { x: 0, y: 0, z: 0, s: 0, r: 0 }, P = cs.flatMap(placesOf);
     for (const p of P) { q.x += p[0] / P.length; q.y += p[1] / P.length; q.z += p[2] / P.length; }
     for (const p of P) q.r = Math.max(q.r, Math.hypot(p[0] - q.x, p[1] - q.y, p[2] - q.z));
     q.r += Math.max(...cs.map((c) => c.br)) + (cs[0].kind === 'topple' ? 12 : 3.5); q.s = this.C.project(q.x, q.z).s;
@@ -293,7 +293,7 @@ export class MarketWorld extends JungleWorld {
     e.g = new THREE.Group();
     if (e.cs) {
       const g0 = this.meshOf(e.make), m = e.mesh = new THREE.InstancedMesh(g0.geometry, g0.material, e.cs.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.matrixAutoUpdate = false; e.g.add(m);
-      if (e.wheel) { const w = e.wheel, h = new THREE.Group(), z = e.cs[0].zone; h.position.set(w.x, w.y, w.z); h.rotation.y = Math.atan2(w.ux, w.uz); e.rim = this.meshOf((B) => this.rimOf(B, z, w.R)); h.add(e.rim); e.g.add(h); }
+      if (e.wheel) { const w = e.wheel, h = new THREE.Group(), z = e.cs[0].zone; h.position.set(w.x, w.y, w.z); h.rotation.y = Math.atan2(w.ux, w.uz); e.rim = this.meshOf((B) => this.rimOf(B, z, w.R)); e.rim.position.y = -0.2; h.add(e.rim); e.g.add(h); }   // (its axles run under what one stands on)
     } else {
       const m = e.mesh = this.meshOf((B) => e.make(B, e.c)), c = e.c; e.g.rotation.order = 'YXZ';
       if (c.kind === 'topple') { m.position.set(0, c.hy, c.hz); e.g.add(m); } else if (c.kind === 'blink') { // (turned away about its far edge)

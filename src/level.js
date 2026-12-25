@@ -590,6 +590,14 @@ export function updateDynamics(dyn, T, stable = 0) {
   }
 }
 
+/** all the places a moving platform gets to, [x, y, z] each: what draws it has to know them (whatever its kind: it is simply moved once round) */
+export function placesOf(c) {
+  const at = [[c.x, c.y, c.z]]; if (!c.dynamic) return at;
+  const q = { ...c }, one = [q], per = c.period || (c.omega ? TAU / Math.abs(c.omega) : 0), n = 24;
+  for (let i = 0; i < (per || c.called ? n : 0); i++) { if (c.called) q.pe = i / (n - 1); updateDynamics(one, (per * i) / n); at.push([q.x, q.y, q.z]); }
+  return at;
+}
+
 export function resetDynamics(level) {
   for (const c of level.dynamic) {
     c.crumbleT = -1; c.solid = true; c.alpha = 1; c.warn = 0;

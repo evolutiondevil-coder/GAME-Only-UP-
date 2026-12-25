@@ -164,11 +164,11 @@ export class BookWorld extends MarketWorld {
     }));
     this.pads = f.throws.map((t) => { const c = cols[t.id], m = this.one(c, (B) => { this.folded(B, c); padFor(B, c, true); }); m.pad = true; m.kick = 9; this.moving.push(m); return m; });
     // the pages that turn
-    for (const t of f.turns) { const c = cols[t.id], e = this.one(c, (B) => sheetFor(B, t, D)); e.sheet = t; e.was = 0; e.bow = 0; this.moving.push(e); }
+    for (const t of f.turns) { const c = cols[t.id], e = this.one(c, (B) => sheetFor(B, t, D)); e.sheet = t; e.was = 0; e.bow = 0; e.x = t.x; e.y = t.y; e.z = t.z; e.r = Math.hypot(t.R, t.w) + 2; this.moving.push(e); }
   }
   matOf(z) { return this.stepMats[HOW[z] || 0]; }
   meshOf(make, mat = this.matNow || this.matStep) { return super.meshOf(make, mat); }
-  rimOf(B, zone, R) { this.folded(B, { s: this.rs, yaw: this.yawAt(this.rs), y: 0, hy: 0 }); B.f2 = -R; rimFor(B, zone, R, true); }
+  rimOf(B, zone, R) { this.folded(B, { s: this.rs, yaw: this.yawAt(this.rs), y: 0, hy: 0 }); B.f2 = -R; rimFor(B, zone, R, !this.low); }
   raise(e) {
     this.matNow = this.matOf(e.z0); this.rs = e.s;
     if (e.sheet || e.c && e.c.type === 'fold') {
@@ -240,7 +240,7 @@ export class BookWorld extends MarketWorld {
 
   // ------------------------------------------------------------------ ribbons to swing on, paper planes, lost letters
   buildRopes() {
-    this.ropes = this.level.ropes.map((r) => { this.matNow = this.matOf(r.zone); const m = this.meshOf((B) => ropeFor(B, r.zone, r.L + 0.4, !this.low)); m.frustumCulled = true; m.position.set(r.x, r.y, r.z); this.scene.add(m); return { r, m, o: m, s: r.s, tx: 0, tz: 0, vx: 0, vz: 0, held: false }; });
+    this.ropes = this.level.ropes.map((r) => { this.matNow = this.matOf(r.zone); const m = this.meshOf((B) => ropeFor(B, r.zone, r.L + 0.4, !this.low, Math.atan2(r.ux, r.uz))); m.frustumCulled = true; m.position.set(r.x, r.y, r.z); this.scene.add(m); return { r, m, o: m, s: r.s, tx: 0, tz: 0, vx: 0, vz: 0, held: false }; });
     this.matNow = null;
   }
   buildZips() {

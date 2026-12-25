@@ -257,7 +257,7 @@ export function ropeFor(B, zone, len, D) {
   const C = pick(PAL[zone], 0), n = Math.max(3, Math.round(len / 1.1)); B.at().rim('#ffffff').p(L.candy, zone === SWEET || zone === GATE ? '#ffffff' : '#ffffff', 0.7);
   if (zone === GHOST) B.p(0, '#c8c0a8', 0.8); else if (zone === BUMPER || zone === COASTER) B.p(...DARK); else if (zone === CAROUSEL || zone === WHEEL) B.p(L.velvet, zone === CAROUSEL ? '#c81e3c' : '#4a5ac8', 0.7);
   B.at(0, -len / 2, 0).cyl(0.05, 0.05, len, 0, D ? 8 : 5, { nu: 1, v1: len / 0.4 }); for (let k = 1; k < n; k++) { B.p(0, pick([LIGHT[zone], '#ffffff', C === '#2c2c38' ? '#ffc62c' : C], k), 0.4, 0, 2.4).at(0, -(k / n) * len, 0).ball(0.085, 0.085, 0.085, D ? 8 : 5, 5); if (D || k % 2) B.lamp(0, 0, 0, LIGHT[zone], 0.8); }
-  B.p(...GOLD).at(0, -len, 0).cyl(0.2, 0.12, 0.2, 0.04, D ? 12 : 7); B.p(L.harl, '#ffffff', 0.6).at(0, -len - 0.3, 0).ball(0.26, 0.26, 0.26, D ? 12 : 7, 7, { nu: 2 }); B.p(...IRON).at(0, 0.02, 0).cyl(0.1, 0.1, 0.24, 0.03, 8); B.at();
+  B.p(...GOLD).at(0, -len, 0).cyl(0.1, 0.07, 0.16, 0.02, D ? 12 : 7); B.p(L.harl, '#ffffff', 0.6).at(0, -len - 0.18, 0).ball(0.13, 0.13, 0.13, D ? 12 : 7, 7, { nu: 2 }); B.p(...IRON).at(0, 0.02, 0).cyl(0.1, 0.1, 0.24, 0.03, 8); B.at();
 }
 export function cableFor(B, z, at, D) {
   const n = D ? 40 : 20, P = Array.from({ length: n + 1 }, (_, k) => at(k / n)); B.p(0, '#6a7080', 0.5, 0.5).at().tube(P, 0.028, D ? 5 : 3, { open: true });

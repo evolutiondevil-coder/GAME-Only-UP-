@@ -409,10 +409,10 @@ export class JungleWorld extends RealWorld {
       const p = parts[0].attributes.position;
       for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + Math.sin(y * 2.2) * 0.02); }
       parts[0].computeVertexNormals();
-      parts.push(new THREE.TorusGeometry(0.16, 0.04, 5, 12).translate(0, -L + 0.12, 0));
+      parts.push(new THREE.TorusGeometry(0.1, 0.035, 5, 12).translate(0, -L + 0.12, 0));
       for (let k = 0; k < 6; k++) {
         const y = -0.6 - k * (L - 1.4) / 6, a = k * 2.1;
-        parts.push(new THREE.PlaneGeometry(0.22, 0.4).translate(0.12, 0, 0).rotateY(a).translate(0, y, 0));
+        parts.push(new THREE.PlaneGeometry(0.15, 0.3).translate(0.08, 0, 0).rotateY(a).translate(0, y, 0));
       }
       const geo = merge(parts.map((g) => { g = g.index ? g.toNonIndexed() : g; if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; }));
       const m = new THREE.Mesh(geo, mat);
@@ -431,26 +431,47 @@ export class JungleWorld extends RealWorld {
       const show = !c || (r.x - c.x) ** 2 + (r.z - c.z) ** 2 < D2 + r.L * r.L;
       if (show !== R.m.visible) setShown(R, show);
       if (!show) continue;
-      if (h && h.kind === 'swing' && h.o === r && this.heroPos) {
-        // the rope runs from where it hangs to the hero's hands
-        const hp = this.heroPos;
+      const hp = this.heroPos;
+      if (h && h.kind === 'swing' && h.o === r && hp) {
+        // the rope runs from where it hangs to the hero's hands (caught: it is drawn to them in a moment, not at once)
         const dx = hp.x - r.x, dy = hp.y + J.SWING.HAND - r.y, dz = hp.z - r.z, l = Math.hypot(dx, dy, dz) || 1;
-        const ntx = dx / l, ntz = dz / l;
+        if (!R.held) { R.held = true; R.k = 0; R.tx += R.ox || 0; R.tz += R.oz || 0; R.fx = R.tx; R.fz = R.tz; R.ox = R.oz = 0; }
+        R.k = Math.min(1, R.k + dt / 0.14);
+        const e = R.k * R.k * (3 - 2 * R.k), ntx = R.fx + (dx / l - R.fx) * e, ntz = R.fz + (dz / l - R.fz) * e;
         R.vx = (ntx - R.tx) / Math.max(dt, 1e-3); R.vz = (ntz - R.tz) / Math.max(dt, 1e-3);
-        R.tx = ntx; R.tz = ntz; R.held = true;
+        R.tx = ntx; R.tz = ntz;
       } else {
         // swinging back to rest, and a breath of wind
-        if (R.held) { R.held = false; R.vx *= 0.6; R.vz *= 0.6; }
+        if (R.held) { R.held = false; R.vx *= 0.6; R.vz *= 0.6; R.toss = 0.3; }
         const g = 9.8 / r.L;
         const wx = Math.sin(t * 0.5 + r.x) * 0.02, wz = Math.cos(t * 0.43 + r.z) * 0.02;
         R.vx += (-(R.tx - wx) * g - R.vx * 0.9) * dt; R.vz += (-(R.tz - wz) * g - R.vz * 0.9) * dt;
         R.tx += R.vx * dt; R.tz += R.vz * dt;
         const m = Math.hypot(R.tx, R.tz);
         if (m > 0.95) { R.tx *= 0.95 / m; R.tz *= 0.95 / m; }
+        this.asideRope(R, hp, c, dt);
       }
-      tV.set(R.tx, -Math.sqrt(Math.max(0.02, 1 - R.tx * R.tx - R.tz * R.tz)), R.tz).normalize();
+      const ax = R.tx + (R.ox || 0), az = R.tz + (R.oz || 0);
+      tV.set(ax, -Math.sqrt(Math.max(0.02, 1 - ax * ax - az * az)), az).normalize();
       R.m.quaternion.setFromUnitVectors(DOWN, tV);
     }
+  }
+  /** A rope the hero has let go of is thrown aside: it hangs neither through him nor before the camera behind him. */
+  asideRope(R, hp, cam, dt) {
+    const r = R.r, L = r.L + 0.9; R.toss = Math.max(0, (R.toss || 0) - dt); R.ox = R.ox || 0; R.oz = R.oz || 0;
+    let gx = 0, gz = 0;
+    if (hp && cam && (R.toss > 0 || (hp.x - r.x) * r.ux + (hp.z - r.z) * r.uz > 0.3)) {
+      // along the line of sight, and across it
+      let sx = hp.x - cam.x, sz = hp.z - cam.z; const D = Math.hypot(sx, sz) || 1; sx /= D; sz /= D;
+      const cs = Math.sqrt(Math.max(0.02, 1 - R.tx * R.tx - R.tz * R.tz)), at = (r.x + R.tx * L * 0.85 - cam.x) * sx + (r.z + R.tz * L * 0.85 - cam.z) * sz, f = Math.max(0, Math.min(1, at / D));
+      const y = cam.y + (hp.y + 0.9 - cam.y) * f, q = Math.min(L, (r.y - y) / cs);      // (how far down the rope that line passes it)
+      if (at > -1.2 && at < D + (R.toss > 0 ? 1.4 : 0.5) && q > 0 && r.y - L * cs < y + 0.9) {
+        const lat = (r.x + R.tx * q - cam.x) * -sz + (r.z + R.tz * q - cam.z) * sx; if (!R.away) R.away = Math.abs(lat) > 0.08 ? Math.sign(lat) : r.id % 2 ? 1 : -1;
+        const want = Math.max(0, Math.min(0.62, (0.85 - lat * R.away) / Math.max(1.5, q))) * R.away; gx = -sz * want; gz = sx * want;
+      }
+    }
+    const on = gx || gz; if (!on && Math.hypot(R.ox, R.oz) < 0.02) R.away = 0;
+    const k = 1 - Math.exp(-dt * (on ? 20 : 2.2)); R.ox += (gx - R.ox) * k; R.oz += (gz - R.oz) * k;
   }
 
   // ------------------------------------------------------------------ the zip lines

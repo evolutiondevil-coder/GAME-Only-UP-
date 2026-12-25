@@ -11,7 +11,7 @@ import { BRIDGE_POST } from './riverLevel.js';
 import { Terrain, vnoise } from './terrain.js';
 import { RiverWater, curtainMaterial, flowSpeed, WATER_ORDER } from './water.js';
 import { riverParts, registerRiverMaterials, boulder, rockBlock, tileOf } from './props.js';
-import { modelParts } from '../real/models.js';
+import { modelParts, farRim } from '../real/models.js';
 import { RIVER_MODELS } from './riverModels.js';
 import { buildFlora } from './flora.js';
 import { RiverCameraSolid } from './camSolid.js';
@@ -170,7 +170,7 @@ export class RiverWorld extends RealWorld {
     const steps = mill.wheelIds.map((id) => level.colliders[id]);
     const c0 = steps[0];
     const R = c0.wr;
-    // the turning part: two rims with spokes and a hub, its axle along the river
+    // the turning part: a rim with spokes on the far side of the boards and a hub, its axle along the river
     const xh = new THREE.Vector3(c0.wnx, 0, c0.wnz), yh = new THREE.Vector3(0, 1, 0), zh = new THREE.Vector3().crossVectors(xh, yh);
     const frame = new THREE.Group();
     frame.matrixAutoUpdate = false;
@@ -180,7 +180,7 @@ export class RiverWorld extends RealWorld {
     frame.add(spin);
     // the modelled wheel (R 3 m, its axle along z here): flat rims with bolts,
     // square spokes, a hub with iron bands
-    for (const p of modelParts(RIVER_MODELS.millwheel, tileOf, [R / 3, R / 3, R / 3])) {
+    for (const p of farRim(modelParts(RIVER_MODELS.millwheel, tileOf, [R / 3, R / 3, R / 3]))) {
       const mesh = new THREE.Mesh(p.geo, lib.get(p.mat));
       mesh.castShadow = true; mesh.receiveShadow = true;
       spin.add(mesh);

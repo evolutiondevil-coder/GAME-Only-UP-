@@ -212,7 +212,7 @@ export function moverFor(B, c, D, yw = 0) {
     }
     case 'wheel': {
       const m = { [MEAT]: [L.planks, '#d8a878', 0.6, 0], [LOCAL]: [L.planks, '#c08048', 0.6, 0], [DRINKS]: [0, '#c8a24a', 0.25, 0.9], [SWEETS]: [0, pick(BRIGHT, Math.round((c.phase || 0) * 2)), 0.2, 0] }[z] || [0, '#d8dee4', 0.3, 0.8];
-      B.p(...m).box(w, H, d, 0.04, { t: 1.8 }); B.p(0, '#ffffff', 0.4).at(0, hy + 0.003, 0).box(w * 0.7, 0.008, 0.12, 0); B.at();
+      B.p(...m).box(w, H, d, 0.04, { t: 1.8 }); B.p(0, '#ffffff', 0.4).at(0, hy + 0.003, 0).box(w * 0.7, 0.008, 0.12, 0); B.p(0, '#8f99a4', 0.4, 0.8); for (const s of [-1, 1]) B.at(0, -hy - 0.1, s * hz * 0.45).box(0.32, 0.22, 0.12, 0.02); B.at();
       return true;
     }
     case 'plate': {
@@ -298,8 +298,8 @@ export function buildExtras(B, level, course, D, s0, s1) {
     for (const s of [-1, 1]) { B.p(0, '#15181c', 0.5); B.tube([[s * X, e.y0 + 0.35, -0.55], [s * X, e.y0 + 0.95, -0.35], [s * X, e.y0 + 0.97, fl], [s * X, e.y0 + e.H + 0.97, run - fl], [s * X, e.y0 + e.H + 0.95, run + 0.35], [s * X, e.y0 + e.H + 0.35, run + 0.55]], 0.1, D ? 7 : 4); B.p(0, '#8fe8ff', 0.4, 0, 2.2); rod(B, [s * (X - 0.09), e.y0 + 0.06, fl], [s * (X - 0.09), e.y0 + e.H + 0.06, run - fl], 0.03, 4); }
     B.p(0, '#8f99a4', 0.45, 0.6); { const a = [0, e.y0 - 0.95, 0], n = B.n; void a; for (const u of pts) for (const s of [-1, 1]) B.v(s * (X + 0.2), yOf(u) - 2.2, u, 0, -1, 0, 0, 0); for (let k = 0; k < 3; k++) { const i = n + k * 2; B.q(i, i + 1, i + 3, i + 2); } }
     for (const u of [run * 0.3, run * 0.55, run * 0.8]) { const [x, z] = P(u), F = course.W(sAt(x, z)); legs(x, yOf(u) - 2.15, z, F, 0.5, '#d8dee4'); } }
-  // the wheels: a rim, spokes and what holds the axle, on the far side of the seats
-  for (const w of f.wheels) if (on(w.s)) { const F = course.W(w.s), z = 0.95; B.base(w.x, 0, w.z, Math.atan2(w.ux, w.uz)).p(0, w.zone === undefined ? '#8f99a4' : '#8f99a4', 0.4, 0.7); for (const s of [-1, 1]) { B.at(); rod(B, [0, w.y, z + 0.35], [s * 1.5, F, z + 0.35], 0.13, 6); } B.at(0, w.y, z + 0.2, 0, Math.PI / 2).cyl(0.3, 0.3, 0.7, 0.04, D ? 14 : 8); }
+  // behind the wheels: the legs they hang on (on the far side of the seats)
+  for (const w of f.wheels) if (on(w.s)) { const F = course.W(w.s), z = 1.45, y = w.y - 0.2; B.base(w.x, 0, w.z, Math.atan2(w.ux, w.uz)).p(0, '#8f99a4', 0.4, 0.7); for (const s of [-1, 1]) { B.at(); rod(B, [0, y, z], [s * 1.5, F, z], 0.13, D ? 8 : 6); B.at(s * 1.5, F + 0.05, z).cyl(0.34, 0.3, 0.1, 0.02, D ? 12 : 7); } B.at(0, y, 1.25, 0, Math.PI / 2).cyl(0.13, 0.13, 0.75, 0.02, 9); B.at(0, y, z, 0, Math.PI / 2).cyl(0.26, 0.26, 0.36, 0.04, D ? 14 : 8); B.at(); }
   // the ropes along the bridges
   for (const b of level.bridges) if (on(cols[b.ids[0]].s)) {
     const n = b.N, col = { [LOCAL]: '#c81e2c', [SWEETS]: '#ff5a8a', [FROZEN]: '#bfe4f4', [ROOF]: '#8f99a4', [STORE]: '#f2b01c' }[b.zone] || '#c8a878', yaw = Math.atan2(b.dir.x, b.dir.z); B.base(b.sx, 0, b.sz, yaw).at();
@@ -360,20 +360,21 @@ export function decorFor(B, o, D) {
   }
 }
 /** a wheel with its rim and spokes, by department (in the plane one looks at from the way; it turns about z) */
-export function rimFor(B, zone, R, D) {
-  const q = R - 0.62, S = D ? 32 : 16; B.at();
-  if (zone === SWEETS) { B.p(0, '#ffffff', 0.2).at(0, 0, 0, 0, Math.PI / 2).cyl(q, q, 0.16, 0.05, S, { cap: cap(L.lolly, '#ffffff', 0.15) }); } else {
-    const col = zone === LOCAL ? [L.planks, '#a8683a', 0.65] : zone === DRINKS ? [0, '#c8a24a', 0.25, 0.9] : [0, '#d8dee4', 0.3, 0.9]; B.p(...col).at(0, 0, 0, 0, Math.PI / 2).ring(q, 0.11, S, 6, { nu: 8 }); B.ring(q * 0.45, 0.07, S, 5, { nu: 4 });
-    if (zone === MEAT && D) for (let k = 0; k < 6; k++) { const a = (k + 0.5) * TAU / 6; B.p(L.salami, '#e88a5a', 0.4).at(Math.cos(a) * q * 0.7, Math.sin(a) * q * 0.7, 0, 0, 0, a).ball(0.55, 0.3, 0.3, 10, 6); }
+export function rimFor(B, zone, R, D, hz = 0.6) {
+  const q = R - 0.12, zz = hz + 0.3, S = D ? 32 : 16; B.at();   // (all of it on the far side of what one stands on)
+  const col = zone === LOCAL ? [L.planks, '#a8683a', 0.65] : zone === DRINKS ? [0, '#c8a24a', 0.25, 0.9] : [0, '#d8dee4', 0.3, 0.9], arm = zone === LOCAL ? [L.planks, '#8a5226', 0.6] : [0, '#8f99a4', 0.4, 0.8];
+  if (zone === SWEETS) B.p(0, '#ffffff', 0.2).at(0, 0, zz, 0, Math.PI / 2).cyl(q - 0.1, q - 0.1, 0.14, 0.04, S, { cap: cap(L.lolly, '#ffffff', 0.15) }); else {
+    B.p(...col).at(0, 0, zz, 0, Math.PI / 2).ring(q, 0.11, S, 6, { nu: 8 }); B.ring(q * 0.45, 0.07, S, 5, { nu: 4 });
+    if (zone === MEAT && D) for (let k = 0; k < 6; k++) { const a = (k + 0.5) * TAU / 6; B.p(L.salami, '#e88a5a', 0.4).at(Math.cos(a) * q * 0.7, Math.sin(a) * q * 0.7, zz, 0, 0, a).ball(0.5, 0.26, 0.2, 10, 6); }
   }
-  for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + k * TAU / 6; B.p(...(zone === LOCAL ? [L.planks, '#8a5226', 0.6] : [0, '#8f99a4', 0.4, 0.8])).at(Math.cos(a) * (q + 0.1) / 2 + 0, Math.sin(a) * (q + 0.1) / 2, 0.02, 0, 0, a).box(q + 0.1, 0.13, 0.13, 0); B.at(Math.cos(a) * (R - 0.32), Math.sin(a) * (R - 0.32), -0.1, 0, 0, a).box(0.6, 0.12, 0.12, 0); B.at(Math.cos(a) * (R - 0.04), Math.sin(a) * (R - 0.04), -0.2).box(0.24, 0.24, 0.5, 0.04); }
-  B.at();
+  for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + k * TAU / 6, c = Math.cos(a), s = Math.sin(a); B.p(...arm); if (zone !== SWEETS) B.at(c * q / 2, s * q / 2, zz + 0.02, 0, 0, a).box(q, 0.13, 0.13, 0); B.at(c * R, s * R, (zz + 0.1 - hz * 0.7) / 2, 0, Math.PI / 2).cyl(0.075, 0.075, zz + 0.1 + hz * 0.7, 0.01, D ? 9 : 6); B.at(c * (R - 0.06), s * (R - 0.06), zz, 0, Math.PI / 2).cyl(0.17, 0.17, 0.28, 0.03, D ? 12 : 7); }
+  B.p(...arm).at(0, 0, zz, 0, Math.PI / 2).cyl(0.36, 0.36, 0.34, 0.04, D ? 16 : 8); B.at();
 }
 /** a string to swing on, hanging down from 0, L long */
 export function ropeFor(B, zone, len, D) {
   B.at(); const n = Math.max(3, Math.round(len / 0.85)), S = D ? 9 : 6;
-  if (zone === MEAT) { for (let k = 0; k < n; k++) { const y = -(k + 0.5) * len / n, h = len / n; B.p(L.salami, k % 2 ? '#d8604a' : '#c84a3a', 0.35).at(k % 2 ? 0.03 : -0.03, y, 0).ball(0.15, h * 0.52, 0.15, S, 6); } B.p(0, '#f3e8d2', 0.9).at(0, -len / 2, 0).cyl(0.03, 0.03, len, 0, 5); } else if (zone === LOCAL) { B.p(0, '#c8a878', 0.9).at(0, -len / 2, 0).cyl(0.045, 0.045, len, 0, 6); for (let k = 0; k < n * 2; k++) { const y = -(k + 0.6) * len / (n * 2), a = k * 2.4; B.p(0, k % 3 ? '#c8281c' : '#a81c14', 0.3).at(Math.cos(a) * 0.14, y, Math.sin(a) * 0.14, 0, Math.sin(a) * 0.5, Math.cos(a) * 0.5).ball(0.075, 0.24, 0.075, 7, 5); } } else if (zone === SWEETS) { const pts = (o) => Array.from({ length: n * 3 + 1 }, (_, k) => { const y = -(k / (n * 3)) * len, a = y * 4 + o; return [Math.cos(a) * 0.075, y, Math.sin(a) * 0.075]; }); B.p(0, '#ff3a5e', 0.2).tube(pts(0), 0.085, S - 2); B.p(0, '#ffffff', 0.25).tube(pts(Math.PI), 0.085, S - 2); } else if (zone === STORE) { for (let k = 0, m = Math.round(len / 0.3); k < m; k++) B.p(0, '#8f99a4', 0.35, 0.9).at(0, -(k + 0.5) * len / m, 0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2).ring(0.15, 0.045, 9, 5); B.p(0, '#f2b01c', 0.4, 0.5).at(0, -len + 0.02, 0, 0, Math.PI / 2).ring(0.2, 0.06, 12, 6); } else { // bunches of bananas down a green stalk
-    B.p(0, '#5f8f3a', 0.7).at(0, -len / 2, 0).cyl(0.06, 0.06, len, 0, 7); for (let k = 1; k < n; k++) for (let j = 0; j < (D ? 5 : 3); j++) { const a = j * TAU / 5 + k, y = -k * len / n; B.p(0, pick(['#ffdf4a', '#f7d030', '#e8d84a'], k + j), 0.4).at(0, y, 0, a).tube([[0, 0.1, 0.05], [0, 0.04, 0.2], [0, -0.14, 0.27], [0, -0.34, 0.2]], (e) => 0.06 * (1 - Math.abs(e - 0.5) * 0.7), 6); } }
+  if (zone === MEAT) { for (let k = 0; k < n; k++) { const y = -(k + 0.5) * len / n, h = len / n; B.p(L.salami, k % 2 ? '#d8604a' : '#c84a3a', 0.35).at(k % 2 ? 0.02 : -0.02, y, 0).ball(0.11, h * 0.52, 0.11, S, 6); } B.p(0, '#f3e8d2', 0.9).at(0, -len / 2, 0).cyl(0.03, 0.03, len, 0, 5); } else if (zone === LOCAL) { B.p(0, '#c8a878', 0.9).at(0, -len / 2, 0).cyl(0.045, 0.045, len, 0, 6); for (let k = 0; k < n * 2; k++) { const y = -(k + 0.6) * len / (n * 2), a = k * 2.4; B.p(0, k % 3 ? '#c8281c' : '#a81c14', 0.3).at(Math.cos(a) * 0.075, y, Math.sin(a) * 0.075, 0, Math.sin(a) * 0.3, Math.cos(a) * 0.3).ball(0.055, 0.2, 0.055, 7, 5); } } else if (zone === SWEETS) { const pts = (o) => Array.from({ length: n * 3 + 1 }, (_, k) => { const y = -(k / (n * 3)) * len, a = y * 4 + o; return [Math.cos(a) * 0.055, y, Math.sin(a) * 0.055]; }); B.p(0, '#ff3a5e', 0.2).tube(pts(0), 0.065, S - 2); B.p(0, '#ffffff', 0.25).tube(pts(Math.PI), 0.065, S - 2); } else if (zone === STORE) { for (let k = 0, m = Math.round(len / 0.21); k < m; k++) B.p(0, '#8f99a4', 0.35, 0.9).at(0, -(k + 0.5) * len / m, 0, k % 2 ? Math.PI / 2 : 0, Math.PI / 2).ring(0.095, 0.03, 9, 5); B.p(0, '#f2b01c', 0.4, 0.5).at(0, -len + 0.02, 0, 0, Math.PI / 2).ring(0.11, 0.035, 12, 6); } else { // bunches of bananas down a green stalk
+    B.p(0, '#5f8f3a', 0.7).at(0, -len / 2, 0).cyl(0.06, 0.06, len, 0, 7); for (let k = 1; k < n; k++) for (let j = 0; j < (D ? 5 : 3); j++) { const a = j * TAU / 5 + k, y = -k * len / n; B.p(0, pick(['#ffdf4a', '#f7d030', '#e8d84a'], k + j), 0.4).at(0, y, 0, a).tube([[0, 0.1, 0.03], [0, 0.03, 0.09], [0, -0.13, 0.12], [0, -0.3, 0.09]], (e) => 0.045 * (1 - Math.abs(e - 0.5) * 0.7), 6); } }
   B.at();
 }
 export { GOLD };

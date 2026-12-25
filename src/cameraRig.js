@@ -5,11 +5,44 @@ import { raycast } from './physics.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** the towers of a map with stairs that wind up round them, as the camera wants them */
-export const windsOf = (level) => level.features.towers.map((t) => {
-  const [a, b] = t.steps.map((id) => level.colliders[id]), top = level.colliders[t.steps[t.steps.length - 1]];
-  return { x: t.x, z: t.z, r: t.r, y0: a.y - 0.7, y1: top.y + top.hy + 0.6, turn: Math.sign((a.x - t.x) * (b.z - t.z) - (a.z - t.z) * (b.x - t.x)) };
-});
+/** What the way of a map winds up round, as the camera wants it: the towers with stairs (features.towers), the rocks (features.winds), thin masts (lines).
+    turn: which way behind him is (1: against the angle atan2(x, z)); next: from each step on it to the one that comes after it; calm: nothing there hides the hero and he turns sharply: the camera stands still. */
+export function windsOf(level) {
+  const C = level.colliders, f = level.features || {}, W = [];
+  for (const t of f.towers || []) {
+    const [a, b] = t.steps.map((id) => C[id]), top = C[t.steps[t.steps.length - 1]];
+    W.push({ x: t.x, z: t.z, r: t.r, y0: a.y - 0.7, y1: top.y + top.hy + 0.6, turn: Math.sign((a.x - t.x) * (b.z - t.z) - (a.z - t.z) * (b.x - t.x)) });
+  }
+  for (const w of f.winds || []) W.push({ ...w, turn: 0 });
+  for (const l of level.lines || []) if (l.type === 'mast' || l.type === 'antenna') W.push({ x: l.x, z: l.z, r: 0, reach: 3.4, y0: l.y0, y1: l.y1, calm: true, turn: 0 });
+  for (const w of W) {
+    w.next = new Map(); let sum = 0, up = 0;
+    const at = (c) => c && Math.hypot(c.x - w.x, c.z - w.z) < w.r + (w.reach || 2.6) + 1 && c.y > w.y0 - 1 && c.y < w.y1 + 1;
+    for (const P of [level.path, ...(level.alts || [])]) for (let i = 0; i + 1 < P.length; i++) {
+      const p = P[i], q = P[i + 1], c = C[p.exit ?? p.ids[0]], d = C[q.entry ?? q.ids[0]]; if (!at(c) || w.next.has(c.id) || Math.hypot(d.x - c.x, d.z - c.z) > 9) continue;
+      w.next.set(c.id, d); up += d.y + d.hy - c.y - c.hy; sum += wrap(Math.atan2(d.x - w.x, d.z - w.z) - Math.atan2(c.x - w.x, c.z - w.z));
+    }
+    if (!w.turn) w.turn = -Math.sign(sum) || 1;
+    // (little room between one turn and the next: seen from lower down, under the stairs overhead)
+    const rise = up / Math.max(0.5, Math.abs(sum) / (2 * Math.PI)); w.pitch = Math.max(0.12, Math.min(0.42, (rise - 3.4) / 5.2));
+  }
+  return W;
+}
+
+/** On touch screens the camera swings in behind the running hero. The stick keeps the direction it had when it was pressed, so the swinging
+    camera never bends the run; only round a tower it turns along with the hero, so holding it leads round. S: { moveYaw, yawDebt, manualT, stickWas }
+    in: { dYaw: what the player has just turned, turning: a finger is on the camera, moved, stick: held, auto: may the camera turn by itself } */
+export function steerCamera(rig, S, dt, i, p) {
+  if (!i.stick || !S.stickWas) { S.moveYaw = rig.yaw; S.yawDebt = 0; } else S.moveYaw += i.dYaw;      // (pressed or let go: as it is seen; the player's own turning still steers)
+  S.stickWas = i.stick;
+  if (i.moved) S.manualT = 0; else S.manualT += dt;
+  if (!i.auto) { if (!i.stick) S.moveYaw = rig.yaw; return; }
+  // (on the stairs round a tower the view goes along with him, whether it is being turned or not)
+  if ((i.turning || S.manualT < 0.5) && !rig.towerAt(p.x, p.y, p.z)) return;
+  if (rig.follow(dt, p.x, p.y, p.z, p.vx, p.vz, p.grounded, S.manualT)) S.yawDebt += rig.turned;
+  // (once the feet are on a step: a jump goes on where it was aimed)
+  if (p.grounded && S.yawDebt) { const k = 1 - Math.exp(-dt * 25); S.moveYaw += S.yawDebt * k; S.yawDebt *= 1 - k; }
+}
 
 export class CameraRig {
   constructor(camera) {
@@ -28,9 +61,12 @@ export class CameraRig {
     // hero's legs (the edge of a high platform just stepped down from)
     this.seeFeet = false;
     this.liftV = 0; this.need = 0; this.needT = 0;
-    // what the way winds up round: { x, z, r, reach, y0, y1, turn (1 / -1: the way up goes with / against the angle) }
+    // what the way winds up round (windsOf): { x, z, r, reach, y0, y1, turn, next, calm }
     this.towers = null;
-    this.wind = null; this.windOut = 0; this.windV = 0; this.own = false;   // the one he is on, which way out from it was, how fast the view swings, and has the player turned it here
+    // the one he is on; which way out from it he is; the same for the view, which goes after it softly, and how fast; the view's angle from there
+    // (0: from straight out, +: from behind on the way up) and how fast that changes; has the player turned it here; how far the stick turns now
+    this.wind = null; this.out = 0; this.outS = 0; this.outV = 0; this.rel = 0; this.relV = 0; this.own = false; this.turned = 0; this.seenYaw = 0;
+    this.wide = 0; this.wideT = 0; this.from = -1; this.coast = 0; this.thin = []; this.rest = [];
     this.wire = false; this.wireK = 0; this.aside = 0; this.asideT = 0;
   }
 
@@ -39,7 +75,7 @@ export class CameraRig {
     this.yaw = heading + Math.PI;
     this.tx = x; this.ty = y + this.lookH; this.tz = z;
     this.curDist = this.dist;
-    this.lift = this.liftV = this.need = this.aside = 0;
+    this.lift = this.liftV = this.need = this.aside = 0; this.wind = null; this.wide = this.coast = 0;
   }
 
   // free distance from a point along the camera's line at a yaw and pitch
@@ -62,29 +98,34 @@ export class CameraRig {
   }
 
   // Swing in behind the running hero (touch screens). idle: seconds since the
-  // player last turned the camera. On a tower's stairs the whole view goes
-  // round with the hero instead: what he sees of it stays as it is, and so does
-  // the way the player has turned it. Left alone it stands off the wall, out
-  // and a little behind on the way up; it never goes into the tower. Returns
-  // true there: the stick turns along with it, so holding it leads round.
+  // player last turned the camera. On a tower's stairs the view goes round with
+  // the hero instead, softly: what he sees of the tower stays as it is, and so
+  // does the way the player has turned it. Left alone it stands off the wall,
+  // behind him on the way up, the next stair before him; it never goes into the
+  // tower. Returns true there (turned: how far the stick turns along).
   follow(dt, x, y, z, vx, vz, grounded, idle) {
     const sp = Math.hypot(vx, vz), t = this.towerAt(x, y, z);
+    this.turned = 0;
+    if (t && t.calm) { this.wind = t; this.wideT = 0.3; if (idle > 2) this.pitch += (t.pitch - this.pitch) * (1 - Math.exp(-dt * 1.2)); return true; }
     if (t) {
-      const out = Math.atan2(this.tx - t.x, this.tz - t.z), l = Math.hypot(this.tx - t.x, this.tz - t.z);
-      if (this.wind !== t) { this.wind = t; this.windOut = out; this.windV = 0; this.own = false; }
-      this.yaw += wrap(out - this.windOut); this.windOut = out; this.aside = 0;
+      const out = Math.atan2(x - t.x, z - t.z), l = Math.hypot(x - t.x, z - t.z);
+      if (this.wind !== t) { this.wind = t; this.out = this.outS = out; this.outV = 0; this.rel = wrap(this.yaw - out) * t.turn; this.relV = 0; this.own = false; } else { const d = wrap(this.yaw - this.seenYaw); if (d) this.rel += d * t.turn; }      // (what the player has turned)
+      this.turned = wrap(out - this.out); this.out = out;
       if (idle < 0.02) this.own = true;
-      // (0: from straight out; +: from behind on the way up, -: from ahead)
-      let a = wrap(this.yaw - out) * t.turn; const a0 = a, lim = Math.PI - Math.asin(Math.min(0.98, (t.r + 0.5) / Math.max(l, 0.1)));
-      if (this.own && idle > 4 && sp > 0.8 && (a < -0.5 || a > 1.9)) this.own = false;   // (left looking back: it comes round by itself again)
-      const v = !this.own && sp > 0.8 ? Math.max(-1.7, Math.min(1.7, (0.64 - a) * 2.2)) : 0;
-      this.windV += (v - this.windV) * (1 - Math.exp(-dt * (v ? 4 : 12))); a += this.windV * dt;
-      if (Math.abs(a) > lim) a = Math.sign(a) * (lim + (Math.abs(a) - lim) * Math.exp(-dt * 18));
-      this.yaw += (a - a0) * t.turn;
-      if (!this.own) this.pitch += (0.36 - this.pitch) * (1 - Math.exp(-dt * 1.2));
+      // after him, with a soft start and a soft stop: a jump is no jerk of the view
+      const om = 8, q = om * dt, e = 1 / (1 + q + 0.48 * q * q + 0.235 * q * q * q), off = wrap(this.outS - out), tmp = (this.outV + om * off) * dt;
+      this.outV = (this.outV - om * tmp) * e; this.outS = out + (off + tmp) * e;
+      const v = !this.own && sp > 0.8 ? Math.max(-0.9, Math.min(0.9, (0.35 - this.rel) * 1.8)) : 0;
+      this.relV += (v - this.relV) * (1 - Math.exp(-dt * (v ? 3 : 12))); this.rel += this.relV * dt;
+      // (never so far that the wall is between them)
+      const lim = Math.PI - Math.asin(Math.min(0.98, (t.r + 0.5) / Math.max(l, 0.1))) - 0.05, a = wrap(this.outS + this.rel * t.turn - out) * t.turn;
+      if (Math.abs(a) > lim) this.rel -= Math.sign(a) * (Math.abs(a) - lim) * (1 - Math.exp(-dt * 8));
+      this.yaw = this.seenYaw = this.outS + this.rel * t.turn; this.aside = 0; this.wideT = 0.3; this.coast = this.outV + this.relV * t.turn;
+      if (!this.own) this.pitch += (t.pitch - this.pitch) * (1 - Math.exp(-dt * 1.2));
       return true;
     }
     this.wind = null;
+    if (this.coast) { this.yaw += this.coast * dt; this.coast *= Math.exp(-dt * 5); if (Math.abs(this.coast) < 0.01) this.coast = 0; }      // (off the tower: the swing of the view runs out softly)
     if (sp < 1.2) return false;
     const back = Math.atan2(-vx, -vz);
     // a cliff right behind: stand beside it, where the hero is seen
@@ -103,23 +144,42 @@ export class CameraRig {
     return false;
   }
 
+  // On a tower: a stick held about towards the next stair leads right to it
+  // (mx, mz: the way he is steered on the ground plane; it is turned a little).
+  steer(p, inp) {
+    const t = this.wind; if (!t || !t.next || this.wideT <= 0) return;
+    if (p.grounded && p.ground) this.from = p.ground.id;
+    const c = t.next.get(this.from); if (!c || Math.hypot(inp.mx, inp.mz) < 0.3) return;
+    const dx = c.x - p.x, dz = c.z - p.z; if (dx * dx + dz * dz < 0.16) return;
+    const e = wrap(Math.atan2(dx, dz) - Math.atan2(inp.mx, inp.mz)), a = Math.abs(e); if (a > 1.15) return;
+    const k = e * 0.85 * Math.min(1, (1.15 - a) / 0.45), cs = Math.cos(k), sn = Math.sin(k), x = inp.mx, z = inp.mz;
+    inp.mx = x * cs + z * sn; inp.mz = z * cs - x * sn;
+  }
+
   // Unit vectors on the ground plane for camera-relative movement.
   forward() { return { x: -Math.sin(this.yaw), z: -Math.cos(this.yaw) }; }
   right() { return { x: Math.cos(this.yaw), z: -Math.sin(this.yaw) }; }
 
   update(dt, px, py, pz, vy, cols) {
+    // (round a tower from a little further off)
+    this.wideT = Math.max(0, this.wideT - dt); this.wide += ((this.wideT > 0 ? 1 : 0) - this.wide) * (1 - Math.exp(-dt * 1.8));
+    const dist = this.dist * (1 + 0.25 * this.wide);
     const kxz = 1 - Math.exp(-dt * 16);
     const ky = 1 - Math.exp(-dt * (6 + Math.abs(vy) * 0.7));
     this.tx += (px - this.tx) * kxz;
     this.tz += (pz - this.tz) * kxz;
     this.ty += (py + this.lookH - this.ty) * ky;
 
+    // where the way winds: a stair that passes by overhead for a moment does not draw the camera in to the hero and out again
+    const winds = this.wideT > 0 && this.wind, thin = this.thin; thin.length = 0;
+    if (winds) { const o = this.rest; o.length = 0; for (const c of cols) (winds.next.has(c.id) && c.hy < 0.7 ? thin : o).push(c); cols = o; }
+
     // under a wire: a little to the side of it, or it runs right through the picture
     this.wireK += ((this.wire ? 1 : 0) - this.wireK) * (1 - Math.exp(-dt * 3));
     const yaw = this.yaw + this.wireK * 0.36;
 
     // free distance behind the hero at a pitch (land: up to the land and the walls alone)
-    const maxT = this.dist + 0.4;
+    const maxT = dist + 0.4;
     let land = maxT;
     const free = (pitch) => {
       const c = Math.cos(pitch), dx = Math.sin(yaw) * c, dy = Math.sin(pitch), dz = Math.cos(yaw) * c;
@@ -130,7 +190,7 @@ export class CameraRig {
     // is the hero seen down to the knees from the camera at this pitch
     const feetY = this.ty - this.lookH + 0.45;
     const seen = (pitch, h) => {
-      const d = Math.max(0.5, Math.min(this.dist, h - 0.4)), c = Math.cos(pitch);
+      const d = Math.max(0.5, Math.min(dist, h - 0.4)), c = Math.cos(pitch);
       let vx = Math.sin(yaw) * c * d, vy = this.ty + Math.sin(pitch) * d - feetY, vz = Math.cos(yaw) * c * d;
       const L = Math.hypot(vx, vy, vz);
       vx /= L; vy /= L; vz /= L;
@@ -141,9 +201,9 @@ export class CameraRig {
     // A wall right behind the hero (a rock face, a trunk): look over it from
     // higher up instead of pressing the camera into the hero's back. The lift
     // comes quickly and goes slowly.
-    const h0 = free(this.pitch), near = Math.min(2.4, this.dist);
+    const h0 = free(this.pitch), near = Math.min(2.4, dist);
     let need = 0, clear = false;
-    if (h0 - 0.4 < Math.min(1.8, this.dist)) {
+    if (h0 - 0.4 < Math.min(1.8, dist)) {
       need = Math.max(0, 1.3 - this.pitch);
       for (let e = 0.2; this.pitch + e < 1.3 + 1e-6; e += 0.2) if (free(this.pitch + e) - 0.4 >= near) { need = e; clear = true; break; }
     } else if (this.seeFeet && this.pitch < 1.1 && !seen(this.pitch, h0)) {
@@ -163,10 +223,11 @@ export class CameraRig {
     const cp = Math.cos(pitch);
     const dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
     let hit = free(pitch);
+    if (thin.length) { const h = raycast(thin, this.tx, this.ty, this.tz, dx, dy, dz, maxT); if (h > dist - 2.2) hit = Math.min(hit, h); }      // (only never inside one)
     // on its way up over a step that hides the hero: no need to rush in and out again
     if (clear && this.lift < need - 0.04 && land >= maxT - 0.01) hit = Math.max(hit, near + 0.4);
     // close up against a wall rather than inside it: at once for the land, softly for the rest
-    const want = Math.max(0.5, Math.min(this.dist, hit - 0.4));
+    const want = Math.max(0.5, Math.min(dist, hit - 0.4));
     this.curDist += (want - this.curDist) * (1 - Math.exp(-dt * (want < this.curDist ? 13 : 3)));
     if (land < maxT) this.curDist = Math.min(this.curDist, Math.max(0.5, land - 0.35));
 
