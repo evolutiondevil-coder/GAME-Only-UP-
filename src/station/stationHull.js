@@ -23,7 +23,8 @@ export const vaultAt = (d) => { const a = Math.min(1, Math.abs(d) / WALL); retur
 const rnd = (x0, y0, x1, y1, rx, ry, n = 4) => { const P = []; for (const [cx, cy, a] of [[x1 - rx, y1 - ry, 0], [x0 + rx, y1 - ry, 1], [x0 + rx, y0 + ry, 2], [x1 - rx, y0 + ry, 3]]) for (let k = 0; k <= n; k++) { const e = ((a + k / n) * Math.PI) / 2; P.push([cx + Math.cos(e) * rx, cy + Math.sin(e) * ry]); } return P; };
 const disc = (cx, cy, rx, ry, n = 16, t = 0) => Array.from({ length: n }, (_, k) => { const e = ((k + t) / n) * TAU; return [cx + Math.cos(e) * rx, cy + Math.sin(e) * ry]; });
 const HOLES = {
-  none: [], wide: [rnd(0.08, 0.1, 0.92, 0.9, 0.12, 0.16)], full: [rnd(0.035, 0.05, 0.965, 0.95, 0.05, 0.07, 2)], two: [disc(0.27, 0.52, 0.19, 0.24), disc(0.73, 0.52, 0.19, 0.24)], round: [disc(0.5, 0.5, 0.36, 0.44, 20)], hex: [disc(0.29, 0.5, 0.22, 0.32, 6), disc(0.71, 0.5, 0.22, 0.32, 6)], slit: [rnd(0.1, 0.55, 0.9, 0.82, 0.05, 0.1, 3)], strip: [rnd(0.02, 0.25, 0.98, 0.75, 0.03, 0.1, 2)], four: [rnd(0.04, 0.06, 0.48, 0.94, 0.05, 0.07, 2), rnd(0.52, 0.06, 0.96, 0.94, 0.05, 0.07, 2)],
+  none: [], wide: [rnd(0.08, 0.1, 0.92, 0.9, 0.12, 0.16)], full: [rnd(0.035, 0.05, 0.965, 0.95, 0.05, 0.07, 2)], two: [disc(0.27, 0.52, 0.19, 0.24), disc(0.73, 0.52, 0.19, 0.24)], round: [disc(0.5, 0.5, 0.36, 0.44, 20)], hex: [disc(0.29, 0.5, 0.22, 0.32, 6), disc(0.71, 0.5, 0.22, 0.32, 6)], slit: [rnd(0.1, 0.55, 0.9, 0.82, 0.05, 0.1, 3)], strip: [rnd(0.02, 0.25, 0.98, 0.75, 0.03, 0.1, 2)], four: [rnd(0.04, 0.06, 0.48, 0.94, 0.05, 0.07, 1), rnd(0.52, 0.06, 0.96, 0.94, 0.05, 0.07, 1)],
+  four1: [[[0.04, 0.06], [0.48, 0.06], [0.48, 0.94], [0.04, 0.94]], [[0.52, 0.06], [0.96, 0.06], [0.96, 0.94], [0.52, 0.94]]],
 };
 const TRI = {};
 function plan(key) { // the panel round its openings: its corners and triangles
@@ -35,16 +36,15 @@ function plan(key) { // the panel round its openings: its corners and triangles
 const A = (l, c, r = 0.5, m = 0.2, t = 3, g = 0.42) => [l, c, r, m, t, g];
 const alt = (k, n, a, b) => (((k % n) + n) % n === 0 ? a : b);
 const STYLE = {
-  [HANGAR]: { low: (k) => alt(k, 3, A(L.hazard, '#ffffff', 0.6, 0, 3, 0.3), A(L.greeb, '#c8d0dc', 0.6, 0.3, 4)), mid: () => A(L.panel, '#c8d4e0', 0.5, 0.25, 4), top: (k, i) => alt(k + i, 4, A(L.vent, '#b8c4d4', 0.5, 0.4, 3, 0.36), A(L.panel, '#a8b4c4', 0.5, 0.3, 4, 0.36)), win: (k, i) => (i === 1 ? alt(k, 2, 'wide', 'none') : i === 6 ? alt(k, 3, 'strip', 'none') : 'none'), rib: ['#ffc21c', 0.55, 0.9, L.hazard], light: '#ffc890', floor: [L.floor, 6, 0.34, 0.45], bay: 8 },
+  [HANGAR]: { low: (k) => alt(k, 3, A(L.hazard, '#ffffff', 0.6, 0, 3, 0.3), A(L.greeb, '#c8d0dc', 0.6, 0.3, 4)), mid: () => A(L.panel, '#c8d4e0', 0.5, 0.25, 4), top: (k, i) => alt(k + i, 4, A(L.vent, '#b8c4d4', 0.5, 0.4, 3, 0.36), A(L.panel, '#a8b4c4', 0.5, 0.3, 4, 0.36)), win: (k, i) => (i === 1 ? alt(k, 2, 'wide', 'none') : i === 6 ? alt(k, 3, 'strip', 'none') : 'none'), rib: (k) => (((k % 3) + 3) % 3 ? ['#dfe6f0', 0.45, 0.8, L.panel] : ['#ffc21c', 0.55, 1.0, L.hazard]), light: '#ffc890', floor: [L.floor, 6, 0.34, 0.45], bay: 8 },
   [LIVING]: { low: (k) => alt(k, 2, A(L.books, '#ffffff', 0.8, 0, 4.2), A(L.panelW, '#ff9a7a', 0.6, 0, 4)), mid: () => A(L.panelW, '#fff0dc', 0.6, 0, 4), top: (k, i) => (i < 5 ? A(L.quilt, '#ffe8d0', 0.8, 0, 3.4, 0.4) : A(L.panelW, i % 2 ? '#fff4e4' : '#a8dcd4', 0.6, 0, 4, 0.4)), win: (k, i) => (i === 1 ? 'two' : i === 5 ? alt(k, 3, 'round', 'none') : 'none'), rib: ['#ffffff', 0.4, 0.8, 0], light: '#ffd8a0', floor: [L.floor, 6, 0.36, 0.4], bay: 8 },
   [GREEN]: { low: (k) => alt(k, 2, A(L.ferns, '#ffffff', 0.9, 0, 4), A(L.panelW, '#f0fff0', 0.5, 0, 4)), mid: () => A(0, '#e8f4ec', 0.4, 0.1), top: () => A(0, '#dcf0e4', 0.4, 0.1), win: (k, i) => (i === 0 || i === 2 ? 'none' : 'four'), rib: ['#f4fff4', 0.35, 0.5, 0], light: '#e0a0ff', floor: [L.floor, 6, 0.34, 0.6], bay: 8 },
-  [LAB]: { low: (k) => alt(k, 3, A(L.panelW, '#9adcec', 0.4, 0.05, 4), A(L.panelW, '#ffffff', 0.4, 0.05, 4)), mid: () => A(L.panelW, '#f0faff', 0.4, 0.05, 4), top: (k, i) => (i === 4 ? A(L.vent, '#e0f0f8', 0.4, 0.2, 3) : A(L.panelW, '#ffffff', 0.4, 0.05, 4)), win: (k, i) => (i === 1 ? alt(k, 3, 'none', 'hex') : i === 6 ? alt(k, 2, 'wide', 'none') : 'none'), rib: ['#ffffff', 0.4, 0.7, 0], light: '#9aeaff', floor: [L.floor, 6, 0.4, 0.7], bay: 8 },
+  [LAB]: { low: (k) => alt(k, 3, A(L.panelW, '#9adcec', 0.4, 0.05, 4), A(L.panelW, '#ffffff', 0.4, 0.05, 4)), mid: () => A(L.panelW, '#f0faff', 0.4, 0.05, 4), top: (k, i) => (i === 4 ? A(L.vent, '#e0f0f8', 0.4, 0.2, 3) : A(L.panelW, '#ffffff', 0.4, 0.05, 4)), win: (k, i) => (i === 1 ? alt(k, 3, 'none', 'hex') : i === 6 ? alt(k, 2, 'wide', 'none') : 'none'), rib: ['#2aa0c8', 0.4, 0.7, 0], light: '#c0f0ff', floor: [L.floor, 6, 0.4, 0.7], bay: 8 },
   [ROBOT]: { low: (k) => alt(k, 2, A(L.greeb, '#b8a890', 0.6, 0.35, 4), A(L.vent, '#8a8a90', 0.5, 0.4, 4)), mid: (k) => alt(k, 4, A(L.chip, '#d8e8d8', 0.5, 0.1, 6.6, 0.4), A(L.panel, '#8a8e98', 0.5, 0.35, 4)), top: (k, i) => (i % 3 ? A(L.panel, '#6a7080', 0.5, 0.4, 4, 0.34) : A(L.greeb, '#9a8a78', 0.55, 0.4, 4, 0.36)), win: (k, i) => (i === 1 ? alt(k, 4, 'none', 'slit') : i === 5 ? alt(k, 2, 'wide', 'none') : 'none'), rib: ['#ff9a1c', 0.5, 0.95, L.steel], light: '#ffb84a', floor: [L.floor, 6, 0.32, 0.4], bay: 8 },
   [RING]: { low: () => A(L.panel, '#5a5ac8', 0.35, 0.4, 4), mid: (k) => alt(k, 2, A(L.hexg, '#8a6af0', 0.4, 0.2, 5, 0.7), A(L.panel, '#6a6ae0', 0.35, 0.4, 4)), top: (k, i) => (i === 5 ? A(L.lines, '#5ad0ff', 0.4, 0.2, 6, 0.8) : A(L.panel, '#5a50c0', 0.35, 0.4, 4, 0.4)), win: (k, i) => (i === 1 ? alt(k, 2, 'none', 'round') : i === 3 || i === 7 ? 'four' : 'none'), rib: ['#3a3a8a', 0.3, 0.8, 0], light: '#ff7af0', floor: [L.floor, 6, 0.32, 0.75], bay: 8 },
   [REACTOR]: { low: (k) => alt(k, 2, A(L.pipe, '#b08a70', 0.5, 0.4, 3.4), A(L.greeb, '#a8887a', 0.6, 0.35, 4)), mid: (k) => alt(k, 3, A(L.plasma, '#ffb060', 0.5, 0, 6.6, 1.5), A(L.panel, '#8a7874', 0.55, 0.4, 4)), top: (k, i) => (i === 4 ? A(L.pipe, '#c86a4a', 0.5, 0.4, 3.4) : A(L.panel, '#6a5a5c', 0.55, 0.4, 4, 0.36)), win: (k, i) => (i === 1 ? alt(k, 3, 'none', alt(k, 2, 'round', 'none')) : i === 6 ? alt(k, 2, 'strip', 'none') : 'none'), rib: ['#5a5e6a', 0.5, 1.0, L.steel], light: '#ff9a4a', floor: [L.floor, 6, 0.3, 0.45], bay: 8 },
   [CONTROL]: { low: (k) => alt(k, 2, A(L.vent, '#6a8ac8', 0.45, 0.35, 4), A(L.panel, '#5a78b8', 0.4, 0.35, 4)), mid: () => A(L.panel, '#6a88c8', 0.4, 0.35, 4), top: (k, i) => (i > 6 ? A(L.circ, '#5ab8ff', 0.4, 0.2, 7, 0.9) : A(L.panel, '#4a64a0', 0.4, 0.35, 4, 0.4)), win: (k, i) => (i === 1 ? 'full' : i === 3 || i === 4 || i === 5 ? 'four' : 'none'), rib: ['#2a3a6a', 0.35, 0.7, 0], light: '#7ac0ff', floor: [L.floor, 6, 0.34, 0.8], bay: 8 },
 };
-export const RIBW = (z) => STYLE[z].rib[2];
 
 /** a panel over four corners (P(u, v) gives a point), its openings with the thickness of the wall */
 function panel(B, P, key, uv, col, N, depth) {
@@ -59,7 +59,7 @@ function panel(B, P, key, uv, col, N, depth) {
 /** the walls and the vault of a hall between a and b */
 function hall(B, C, z, a, b, low) {
   const S = STYLE[z], F = ZONES[z].floor, n = Math.max(1, Math.round((b - a) / S.bay)), li = new THREE.Color(S.light), W = (s, d, y) => { const p = C.toWorld(s, d); return new V3(p.x, F + y, p.z); };
-  const m = PROFILE.length - 1, rib = S.rib, rc = new THREE.Color(rib[0]);
+  const m = PROFILE.length - 1;
   for (let k = 0; k < n; k++) {
     const s0 = a + ((b - a) * k) / n, s1 = a + ((b - a) * (k + 1)) / n, K = Math.round(s0 / S.bay);
     for (const e of [-1, 1]) for (let i = 0; i < m; i++) {
@@ -69,14 +69,16 @@ function hall(B, C, z, a, b, low) {
       const [l, c, r, mt, t, g] = pn, base = new THREE.Color(c), L0 = Q[0].distanceTo(Q[1]);
       B.p(l, '#ffffff', r, mt, g * (low ? 1.12 : 1));
       const col = (x, y) => { const edge = Math.abs(x - 0.5) * 2, h = y0 + (y1 - y0) * y, w = 0.42 + 0.62 * edge ** 3 + (i === 0 ? 0.35 * (1 - y) : 0) + (i > 5 ? 0.1 * (i - 5) : 0) - (h > 12 && h < 20 ? 0.08 : 0); return [base.r * (0.5 + 0.5 * li.r) * w, base.g * (0.5 + 0.5 * li.g) * w, base.b * (0.5 + 0.5 * li.b) * w].map((v) => Math.round(255 * Math.sqrt(Math.min(1, v)))); };
-      const i0 = B.ni; panel(B, P, key, (x, y) => [((sw ? s1 + (s0 - s1) * x : s0 + (s1 - s0) * x) * (sw ? -1 : 1)) / t, (y0 + y * len) / t], col, N, low ? 0.35 : 0.55); void L0;
-      if (flip) for (let j = i0; j < i0 + plan(key).tri.length * 3; j += 3) { const w = B.I[j + 1]; B.I[j + 1] = B.I[j + 2]; B.I[j + 2] = w; }
+      const i0 = B.ni; panel(B, P, low === true && key === 'four' ? 'four1' : key, (x, y) => [((sw ? s1 + (s0 - s1) * x : s0 + (s1 - s0) * x) * (sw ? -1 : 1)) / t, (y0 + y * len) / t], col, N, low ? 0 : 0.55); void L0;
+      if (flip) for (let j = i0; j < i0 + plan(low === true && key === 'four' ? 'four1' : key).tri.length * 3; j += 3) { const w = B.I[j + 1]; B.I[j + 1] = B.I[j + 2]; B.I[j + 2] = w; }
     }
     // the rib at the head of this bay: an arch, 0.5 m deep, with a line of light in it
-    ribAt(B, C, z, s0, F, rib, rc, li, low);
+    ribAt(B, C, z, s0, F, ribOf(z, K), li, low);
   }
 }
-function ribAt(B, C, z, s, F, rib, rc, li, low) {
+const ribOf = (z, k) => { const r = STYLE[z].rib; return typeof r === 'function' ? r(k) : r; };
+function ribAt(B, C, z, s, F, rib, li, low) {
+  const rc = new THREE.Color(rib[0]);
   const f = C.frame(s), n = PROFILE.length, w = rib[2] / 2, dp = 0.62, dir = [f.tx, f.tz], side = C.toWorld(s, 1), o = C.toWorld(s, 0), sx = side.x - o.x, sz = side.z - o.z; const P = []; for (let k = 0; k < n * 2 - 1; k++) { const i = k < n ? k : 2 * (n - 1) - k, e = k < n ? 1 : -1, [d, y] = PROFILE[i], a = y <= HALL.wall ? 0 : Math.atan2((y - HALL.wall) / (HALL.top - HALL.wall), d / WALL), nd = -Math.cos(a) * e, ny = -Math.sin(a); P.push([d * e, y, nd, ny]); }
   const at = (d, y, h) => [o.x + sx * d + dir[0] * h, F + y, o.z + sz * d + dir[1] * h], tone = (y) => 0.55 + 0.45 * (y < 2 ? 1 : y > 24 ? 0.9 : 0.5);
   B.p(rib[3], '#ffffff', rib[1], 0.25, 0.5); const V = (d, y, h, nx, ny, nh, u, v) => { const t = tone(y); B.col = [rc.r * (0.5 + 0.5 * li.r) * t, rc.g * (0.5 + 0.5 * li.g) * t, rc.b * (0.5 + 0.5 * li.b) * t].map((e) => Math.round(255 * Math.sqrt(Math.min(1, e)))); const p = at(d, y, h); return B.v(p[0], p[1], p[2], sx * nx + dir[0] * nh, ny, sz * nx + dir[1] * nh, u, v); };
@@ -179,7 +181,7 @@ export function buildGround(C, world) {
       for (let i = 0; i < m; i++) for (let o = 0; o + 1 < K; o++) { const p = i * K + o; B.q(p, p + 1, p + K + 1, p + K); }
       { const I = B.I, X = B.P, i0 = I[0] * 3, i1 = I[1] * 3, i2 = I[2] * 3, ny = (X[i1 + 2] - X[i0 + 2]) * (X[i2] - X[i0]) - (X[i1] - X[i0]) * (X[i2 + 2] - X[i0 + 2]); if (ny < 0) for (let i = 0; i < B.ni; i += 3) { const w = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = w; } }
       out.push({ geo: B.geometry(), mat: fm, a, b, z, far: 300 });
-      B.reset(); B.base(0, 0, 0, 0); B.at(); hall(B, C, z, a, b, low); if (j === n - 1 && !OUT.has(z + 1)) ribAt(B, C, z, b - 0.4, fl, STYLE[z].rib, new THREE.Color(STYLE[z].rib[0]), new THREE.Color(STYLE[z].light), low); out.push({ geo: B.geometry(), mat: hm, a, b, z, far: 300, noShade: true });
+      for (const plain of low ? [true] : [false, true]) { B.reset(); B.base(0, 0, 0, 0); B.at(); hall(B, C, z, a, b, plain); if (j === n - 1 && !OUT.has(z + 1)) ribAt(B, C, z, b - 0.4, fl, ribOf(z, 1), new THREE.Color(STYLE[z].light), plain); out.push({ geo: B.geometry(), mat: hm, a, b, z, far: 300, noShade: true, lod: low ? 0 : plain ? 2 : 1 }); }
     }
   });
   // the bulkheads (each belongs to both places), and the shells seen from outside

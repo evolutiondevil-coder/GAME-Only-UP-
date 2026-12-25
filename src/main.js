@@ -1595,7 +1595,7 @@ function handleEvent(e) {
     case 'land': {
       if (e.impact > 3) { sound.land(e.impact / 26); view.onLand(e.impact); }
       if (JLIKE) comboHit(e.c.id);
-      if (FUNFAIR && e.c.type === 'car' && G.mode !== 'practice') ach.unlock('fa_ride');
+      if ((FUNFAIR || STATION) && e.c.type === 'car' && G.mode !== 'practice') ach.unlock(LK + 'ride');
       if (e.impact > 16) vibrate(Math.min(60, e.impact * 2));
       if (SKY && e.impact > 16) addShake(SKY_CFG.SHAKE.LAND * Math.min(1.4, e.impact / 24));
       if (e.drop >= 30 && G.mode !== 'practice') ach.unlock('freefall');
@@ -1771,6 +1771,7 @@ function physicsStep(dt) {
         else if (SHOP) { if (z === 1) ach.unlock('mk_in'); else if (z === 6) ach.unlock('mk_half'); else if (z === 9) ach.unlock('mk_tills'); else if (z === 11) ach.unlock('mk_roof'); }
         else if (LIVRE) { if (z === 1) ach.unlock('bk_in'); else if (z === 4) ach.unlock('bk_ink'); else if (z === 5) ach.unlock('bk_half'); else if (z === 7) ach.unlock('bk_space'); else if (z === 9) ach.unlock('bk_last'); }
         else if (FUNFAIR) { if (z === 1) ach.unlock('fa_in'); else if (z === 5) ach.unlock('fa_half'); else if (z === 7) ach.unlock('fa_splash'); else if (z === 9) ach.unlock('fa_last'); }
+        else if (STATION) { if (z === 1) ach.unlock('st_in'); else if (z === 5) ach.unlock('st_half'); else if (z === 7) ach.unlock('st_splash'); else if (z === 9) ach.unlock('st_last'); }
         else if (!RIVER) ach.unlock('z' + (z + 1));
         else if (z === 2) ach.unlock('rv_mill');
         else if (z === 3) ach.unlock('rv_forest');
@@ -2867,6 +2868,7 @@ function openHelp(from = 'scr-title') {
     ...(SHOP ? [['jump', 'hShopT', 'hShopD']] : []),
     ...(LIVRE ? [['jump', 'hBookT', 'hBookD']] : []),
     ...(FUNFAIR ? [['jump', 'hFairT', 'hFairD']] : []),
+    ...(STATION ? [['jump', 'hStationT', 'hStationD']] : []),
     ['goal', 'hGoalT', 'hGoalD'],
     ['trophy', 'helpPtsT', 'helpPts'],
     ['pin', 'hPracT', 'hPracD'],
@@ -2886,7 +2888,7 @@ function closeHelp() {
 }
 
 // ---------------------------------------------------------------- about the game (a tap on the logo)
-const ABOUT_MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle', 'town', 'peak', 'market', 'book', 'fair', 'gym'];
+const ABOUT_MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle', 'town', 'peak', 'market', 'book', 'fair', 'station', 'gym'];
 const MAP_KEY = { tower: 'mapTower', city: 'mapCity', river: 'mapRiver', sky: 'mapSky', house: 'mapHouse', volcano: 'mapVolcano', jungle: 'mapJungle', town: 'mapTown', peak: 'mapPeak', market: 'mapMarket', book: 'mapBook', fair: 'mapFair', station: 'mapStation', gym: 'mapGym' };
 // the version: the Android app's own, or the one the release was built as (none in a local build)
 const gameVersion = () => appVersion() || (typeof __VERSION__ === 'string' ? __VERSION__ : '');

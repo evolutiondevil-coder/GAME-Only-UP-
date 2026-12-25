@@ -8,7 +8,7 @@ import { HEROES } from './characters.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-export const BOARD_MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle', 'town', 'peak', 'market', 'book', 'fair', 'gym'];
+export const BOARD_MAPS = ['tower', 'city', 'river', 'sky', 'house', 'volcano', 'jungle', 'town', 'peak', 'market', 'book', 'fair', 'station', 'gym'];
 const NAME = { tower: 'mapTower', city: 'mapCity', river: 'mapRiver', sky: 'mapSky', house: 'mapHouseS', volcano: 'mapVolcanoS', jungle: 'mapJungleS', town: 'mapTownS', peak: 'mapPeakS', market: 'mapMarketS', book: 'mapBookS', fair: 'mapFairS', station: 'mapStationS', gym: 'mapGymS' };
 export const mapName = (t, m) => t(NAME[m] || m);
 const KEEP = 60000;

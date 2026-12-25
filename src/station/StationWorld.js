@@ -22,7 +22,7 @@ const V3 = THREE.Vector3;
 // ---------------------------------------------------------------- the light. sun, how strong, surroundings, haze, how thick, exposure; where the sun stands against the way on (degrees), how high
 const AIR = {
   [HANGAR]: ['#ffe4c4', 1.9, 0.95, '#1c222c', 0.0022, 0.92, -50, 52], [LIVING]: ['#ffe0bc', 1.8, 1.0, '#33261f', 0.0022, 0.9, 40, 56], [GREEN]: ['#ffeef8', 1.9, 1.0, '#2a2038', 0.0026, 0.92, -40, 54], [LAB]: ['#eafaff', 1.8, 1.0, '#1c2c38', 0.0020, 0.88, 44, 56], [SPACE]: ['#fff6e8', 3.4, 0.6, '#04060c', 0.0004, 0.9, -46, 34],
-  [ROBOT]: ['#ffdcac', 1.8, 0.95, '#241c14', 0.0024, 0.94, 42, 54], [RING]: ['#f0dcff', 1.7, 1.0, '#1c1438', 0.0024, 0.95, -40, 56], [REACTOR]: ['#ffc898', 1.7, 0.95, '#28140e', 0.0030, 0.95, 40, 56], [CONTROL]: ['#dce8ff', 1.8, 1.0, '#101c38', 0.0022, 0.93, -44, 52], [MAST]: ['#f6f0ff', 3.2, 0.65, '#06050e', 0.0003, 0.92, 40, 30],
+  [ROBOT]: ['#ffdcac', 1.8, 0.95, '#241c14', 0.0024, 0.94, 42, 54], [RING]: ['#f0dcff', 1.7, 1.0, '#1c1438', 0.0024, 0.95, -40, 56], [REACTOR]: ['#ffc898', 1.7, 0.95, '#28140e', 0.0030, 0.95, 40, 56], [CONTROL]: ['#dce8ff', 1.8, 1.0, '#101c38', 0.0022, 0.93, -44, 52], [MAST]: ['#f6f0ff', 3.2, 0.65, '#06050e', 0.0003, 0.92, 128, 38],
 };
 const headAt = (s) => BENDS.reduce((h, [m, l, w]) => { const t = Math.max(0, Math.min(1, (s - m + l / 2) / l)); return h + w * t; }, 0);
 export const SUN_SIGN = -1;
@@ -47,7 +47,7 @@ const KIT = {
     if (out) { box(s, 90, 90, 90, 0, 0, 0, ROOM[z], 1, THREE.BackSide); box(s, 80, 2, 80, 0, -34, 0, '#3a7ae0', 1.5); box(s, 12, 12, 1, -14, 24, 30, '#fff4e0', 26); for (let k = 0; k < 30; k++) { const a = k * 2.4, y = -14 + (k * 11) % 44, r = 34; box(s, 0.8, 0.8, 0.8, Math.cos(a) * r, y, Math.sin(a) * r, '#ffffff', 5); } return s; }
     box(s, 60, 34, 60, 0, 11, 0, ROOM[z], 0.62, THREE.BackSide); box(s, 60, 0.2, 60, 0, -5, 0, '#20242c', 0.8); for (const x of [-9, 9]) for (let k = 0; k < 4; k++) box(s, 1.6, 0.3, 7, x, 23, -20 + k * 13, LIGHT[z], 11); for (let k = 0; k < 10; k++) { const a = k * TAU / 10; box(s, 1, 9, 1, Math.cos(a) * 25, 6, Math.sin(a) * 25, LIGHT[z], 3.4); } box(s, 0.5, 12, 22, 28, 10, 4, '#a8c8ff', 2.2); return s;
   },
-  hemi(h, s) { const z = s.z; if (z !== undefined && OUT.has(z)) { h.color.set('#8ea0c8'); h.groundColor.set('#3a6ac8'); h.intensity = 0.55; return; } h.color.copy(s.fogC).lerp(new THREE.Color('#e4ecff'), 0.6).multiplyScalar(1.5); h.groundColor.copy(s.fogC).lerp(new THREE.Color('#c0b8b0'), 0.4); h.intensity = 1.0; },
+  hemi(h, s) { const z = s.z; if (z !== undefined && OUT.has(z)) { h.color.set('#8ea0c8'); h.groundColor.set('#3a6ac8'); h.intensity = 0.85; return; } h.color.copy(s.fogC).lerp(new THREE.Color('#e4ecff'), 0.6).multiplyScalar(1.5); h.groundColor.copy(s.fogC).lerp(new THREE.Color('#c0b8b0'), 0.4); h.intensity = 1.0; },
 };
 
 export class StationWorld extends TrailWorld {
@@ -81,9 +81,9 @@ export class StationWorld extends TrailWorld {
     this.gateK = { value: 0 };
     const pm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT: this.uTime, uK: this.gateK }, vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform float uT, uK; varying vec2 vP; float h(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); } float n(vec2 p) { vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(p), h(p + vec2(1.0, 0.0)), f.x), mix(h(p + vec2(0.0, 1.0)), h(p + vec2(1.0, 1.0)), f.x), f.y); }
-void main() { float r = length(vP) / ${R.toFixed(1)}, a = atan(vP.y, vP.x), sw = a * 0.955 + 3.0 / (r + 0.24) - uT * 0.8; vec2 q = vec2(cos(sw), sin(sw)) * (1.2 + 3.0 * r); float w = n(q * 1.7 + 9.0) * 0.6 + n(q * 4.1 - uT * 0.3) * 0.4; float open = smoothstep(r - 0.12, r + 0.12, uK * 1.15);
+void main() { float r = length(vP) / ${R.toFixed(1)}, a = atan(vP.y, vP.x), sw = a + 3.0 / (r + 0.24) - uT * 0.8; vec2 q = vec2(cos(sw), sin(sw)) * (1.2 + 3.0 * r); float w = n(q * 1.7 + 9.0) * 0.6 + n(q * 4.1 - uT * 0.3) * 0.4; float open = smoothstep(r - 0.12, r + 0.12, uK * 1.15);
   vec3 c = mix(vec3(0.12, 0.1, 0.62), vec3(0.3, 0.85, 1.0), w) * (0.35 + 1.1 * w * w); c += vec3(0.9, 0.85, 1.0) * pow(max(0.0, 1.0 - r * 1.5), 3.0) * 1.4; c += vec3(0.6, 0.5, 1.0) * smoothstep(0.86, 1.0, r) * 0.9; c += vec3(1.0) * exp(-abs(r - uK * 1.15) * 26.0) * step(0.02, uK) * step(uK, 0.98) * 1.6; float st = step(0.985, h(q * 26.0)) * (0.5 + 0.5 * sin(uT * 5.0 + a * 40.0)); c += st * 1.6;
-  gl_FragColor = vec4(c * open * smoothstep(0.0, 0.05, uK), 1.0);
+  gl_FragColor = vec4(c * 0.72 * open * smoothstep(0.0, 0.05, uK), 1.0);
   #include <colorspace_fragment>
 }` });
     const portal = new THREE.Mesh(new THREE.CircleGeometry(R - 0.1, 64), pm); portal.position.set(f.tx * G, G * 0.62, f.tz * G); portal.rotation.y = yaw; portal.renderOrder = 3; group.add(portal);
@@ -115,6 +115,7 @@ void main() { float r = length(vP) / ${R.toFixed(1)}, a = atan(vP.y, vP.x), sw =
   updateMore(dt, s) {
     this.doorDt = dt;
     for (const d of this.doors) { const v = Math.abs(s - d.s) < 330 && (this.seen[d.k] || this.seen[d.k - 1]); d.g.visible = v; if (d.go && !d.was && this.onDoor) this.onDoor(d); d.was = d.go; if (d.o !== d.go) { d.o = d.go > d.o ? Math.min(1, d.o + dt / 0.9) : Math.max(0, d.o - dt / 0.9); const e = d.o * d.o * (3 - 2 * d.o); d.leaves.forEach((m, i) => { m.position.x = (i ? 1 : -1) * e * (DOOR.r + 0.2); m.visible = e < 0.999; }); } }
+    for (const e of this.grounds) if (e.lod && e.m.visible) { const near = s > e.a - 74 && s < e.b + 74; e.m.visible = near === (e.lod === 1); }
     this.dome.tick(this.time, this.renderer.getPixelRatio()); this.dust.material.uniforms.uC.value.copy(this.dustC[this.zone]);
     const k = Math.max(0, Math.min(1, ((this.sHero || 0) - S_END + 74) / 60)); this.gateK.value += (k * k * (3 - 2 * k) - this.gateK.value) * Math.min(1, dt * 1.6);
   }

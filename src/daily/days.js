@@ -132,10 +132,10 @@ export function acceptDays(s, days, today) {
 
 // ------------------------------------------------------------ the task of the day (the same for everyone)
 const MAPS = ['peak', 'jungle', 'tower', 'river', 'sky', 'city', 'house', 'volcano', 'town', 'gym'];
-// (the supermarket, the book and the fair join them from these blocks of ten days on: the days before keep the task they had)
-const WITH_MARKET = 2082, WITH_BOOK = 2083, WITH_FAIR = 2084;
-export const FIND_MAPS = ['peak', 'jungle', 'town', 'volcano', 'sky', 'market', 'book', 'fair'];
-const SWING_MAPS = ['peak', 'jungle', 'town', 'market', 'book', 'fair'];
+// (the supermarket, the book, the fair and the station join them from these blocks of ten days on: the days before keep the task they had)
+const WITH_MARKET = 2082, WITH_BOOK = 2083, WITH_FAIR = 2084, WITH_STATION = 2085;
+export const FIND_MAPS = ['peak', 'jungle', 'town', 'volcano', 'sky', 'market', 'book', 'fair', 'station'];
+const SWING_MAPS = ['peak', 'jungle', 'town', 'market', 'book', 'fair', 'station'];
 const GOALS = {
   dist: [600, 800, 1000], find: [2, 3], clean: [20, 30], trick: [5, 8], flag: [4, 6], series: [15, 22], nofall: [250, 400], swing: [3, 5],
 };
@@ -144,7 +144,7 @@ const hash = (n) => { let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); h ^= h >>> 
 export function taskOf(day) {
   // (ten days, each on another map: shuffled anew every ten, no map twice in a row)
   const order = (block) => {
-    const a = [...MAPS, ...(block >= WITH_MARKET ? ['market'] : []), ...(block >= WITH_BOOK ? ['book'] : []), ...(block >= WITH_FAIR ? ['fair'] : [])];
+    const a = [...MAPS, ...(block >= WITH_MARKET ? ['market'] : []), ...(block >= WITH_BOOK ? ['book'] : []), ...(block >= WITH_FAIR ? ['fair'] : []), ...(block >= WITH_STATION ? ['station'] : [])];
     for (let i = a.length - 1; i > 0; i--) { const j = hash(block * 64 + i) % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   };

@@ -50,7 +50,7 @@ export const lamp = (B, x, y, z, col = '#ffffff', r = 0.1, s = 1.1, ph = 0) => {
 // ---------------------------------------------------------------- what holds things up
 /** a small engine under a thing that floats, its flame down */
 export function thruster(B, D, y, r = 0.4, col = '#7ae0ff', x = 0, z = 0) {
-  const S = D ? 12 : 7; B.p(0, '#c8ced8', 0.3, 0.7).at(x, y, z).lathe([[r * 0.9, -r * 1.1], [r * 0.62, -r * 0.5], [r * 0.7, 0]], S); B.p(0, '#2a2e38', 0.5, 0.4).at(x, y - r * 1.08, z).disc(r * 0.86, 0, S, -1); B.p(0, col, 0.4, 0, 3).at(x, y, z).lathe([[0.02, -r * 2.8], [r * 0.34, -r * 1.7], [r * 0.6, -r * 1.12]], D ? 9 : 6); B.lamp(0, -r * 1.6, 0, col, r * 4.6); B.at();
+  const S = D ? 12 : 7; B.p(0, '#c8ced8', 0.3, 0.7).at(x, y, z).lathe([[r * 0.9, -r * 1.1], [r * 0.62, -r * 0.5], [r * 0.7, 0]], S); B.p(0, '#2a2e38', 0.5, 0.4).at(x, y - r * 1.08, z).disc(r * 0.86, 0, S, -1); B.p(0, col, 0.4, 0, 1.5).at(x, y, z).lathe([[0.02, -r * 2.8], [r * 0.34, -r * 1.7], [r * 0.6, -r * 1.12]], D ? 9 : 6); B.lamp(0, -r * 1.6, 0, col, r * 2.8); B.at();
 }
 /** a pole of the place, from the floor up to y1 (outside there is no floor: a small engine) */
 export function post(B, z, D, y0, y1, w = 0.34, x = 0, zz = 0) {

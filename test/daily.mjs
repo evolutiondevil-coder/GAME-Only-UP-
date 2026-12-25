@@ -13,6 +13,7 @@ import { generatePeak } from '../src/peak/peakLevel.js';
 import { generateMarket } from '../src/market/marketLevel.js';
 import { generateBook } from '../src/book/bookLevel.js';
 import { generateFair } from '../src/fair/fairLevel.js';
+import { generateStation } from '../src/station/stationLevel.js';
 import { generateJungle } from '../src/jungle/jungleLevel.js';
 import { generateTown } from '../src/town/townLevel.js';
 import { generateVolcano } from '../src/volcano/volcanoLevel.js';
@@ -47,7 +48,7 @@ for (let d = 20000; d < 22000; d++) {
   if (k.kind === 'find') ok(FIND_MAPS.includes(k.map) && otherTask(k).kind === 'dist', 'има какво да се намери');
   for (const L of ['bg', 'en']) { const key = k.kind === 'find' ? 'dt_find_' + k.map : 'dt_' + k.kind; setLang(L); if (!t(key).includes('{n}')) ok(false, `текст ${L} ${key}`); }
 }
-const have = { fair: generateFair().idols, book: generateBook().idols, market: generateMarket().idols, peak: generatePeak().idols, jungle: generateJungle().idols, town: generateTown().idols, volcano: generateVolcano().crystals, sky: generateSky().probes };
+const have = { station: generateStation().idols, fair: generateFair().idols, book: generateBook().idols, market: generateMarket().idols, peak: generatePeak().idols, jungle: generateJungle().idols, town: generateTown().idols, volcano: generateVolcano().crystals, sky: generateSky().probes };
 for (const m of FIND_MAPS) ok(have[m].length === FINDS[m][1], `${m}: в картата са ${have[m].length}, в задачите ${FINDS[m][1]}`);
 
 // ---------------------------------------------------------------- целите за деня
