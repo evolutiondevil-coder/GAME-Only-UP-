@@ -112,13 +112,13 @@ function build(T) {
   }
   // (a few firs higher up, on the bare stone)
   for (let i = 0, k = 0; i < 60 && k < 7; i++) { const y = rnd(T.bands[1] + 0.8, T.bands[2] + 0.4), a = rnd(0, TAU), s = rnd(0.45, 0.65); if (!free(a, y, 1.75 * s)) continue; k++; fir(group(o, Math.sin(a) * (rad(y) - 0.42), y - 0.2, Math.cos(a) * (rad(y) - 0.42)), 0, 0, s, T.fir, true); }
-  // (in front of the first steps nothing tall)
+  // (in front of the first steps, and of the hero who waits before them, nothing tall)
   for (let i = 0; i < 9; i++) {
-    const a = 1.55 + i * 0.55, r = rnd(8.45, 8.75), t = group(o, Math.sin(a) * r, 0.05, Math.cos(a) * r);
+    const a = 1.4 + i * 0.5, r = rnd(8.45, 8.75), t = group(o, Math.sin(a) * r, 0.05, Math.cos(a) * r);
     if (T.flakes ? i % 2 : i % 3 === 1) put(t, rock(i % 5, 1, 0.16), flat(T.rock[i % 3]), 0, 0.12, 0, 0, i, 0, rnd(0.24, 0.42)); else if (T.flakes) fir(t, 0, 0, rnd(0.7, 0.95), T.fir, true); else palm(t, 0, 0, rnd(0.95, 1.3));
   }
   if (T.flakes) {   // (a snowman waits at the foot of the road)
-    const t = group(o, Math.sin(-0.42) * 8.4, 0.1, Math.cos(-0.42) * 8.4, -0.3, 1.1), w = M('#ffffff', 0.95), k = M('#26304a', 0.7);
+    const t = group(o, Math.sin(-0.66) * 8.4, 0.1, Math.cos(-0.66) * 8.4, -0.3, 1.1), w = M('#ffffff', 0.95), k = M('#26304a', 0.7);
     put(t, ball(0.46, 18), w, 0, 0.36, 0); put(t, ball(0.33, 16), w, 0, 0.96, 0); put(t, ball(0.24, 16), w, 0, 1.42, 0); put(t, cone(0.05, 0.26, 8), M('#ff8a2b'), 0, 1.42, 0.33, Math.PI / 2);
     for (const s of [-1, 1]) put(t, ball(0.03, 8), k, s * 0.085, 1.49, 0.21); put(t, cyl(0.17, 0.17, 0.2, 16), k, 0, 1.7, 0); put(t, cyl(0.27, 0.27, 0.035, 18), k, 0, 1.61, 0); put(t, tor(0.22, 0.055, 20, 7), M('#ff4d5e', 0.8), 0, 1.2, 0, Math.PI / 2);
   }

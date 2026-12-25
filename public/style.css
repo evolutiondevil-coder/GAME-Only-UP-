@@ -483,7 +483,7 @@ body.big-text .ach-list { grid-template-columns: repeat(2, 1fr); }
 .mp-code-in { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .mp-code-in input { width: 100%; text-align: center; letter-spacing: 2px; }
 .mp-code-in .btn { min-height: 44px; letter-spacing: 1px; }
-.mp-roomview { display: grid; grid-template-columns: 0.95fr 1.05fr; gap: 14px; }
+.mp-roomview { display: grid; grid-template-columns: 0.78fr 1.22fr; gap: 14px; }
 .mp-roomview.hidden { display: none; }
 .mp-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .mp-codebox { display: flex; flex-direction: column; align-items: center; padding: 8px 10px; border-radius: 14px;
@@ -510,13 +510,13 @@ body.big-text .ach-list { grid-template-columns: repeat(2, 1fr); }
 .mp-mode button i { font-style: normal; font-size: 18px; }
 .mp-mode button:disabled { cursor: default; }
 .mp-mode button:disabled:not(.on) { opacity: 0.45; }
-.mp-desc { font-size: 12px; line-height: 1.35; opacity: 0.8; min-height: 3.9em; padding: 0 4px; }
+.mp-desc { font-size: 12px; line-height: 1.35; opacity: 0.8; min-height: 2.7em; padding: 0 4px; }
 .mp-maprow { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .mp-maprow > b { font-size: 13px; color: var(--cyan); }
-.mp-maps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: 100%; }
-.mp-maps button { display: flex; flex-direction: column; align-items: center; padding: 4px 2px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04); cursor: pointer; line-height: 1.1; }
-.mp-maps button b { font-size: 12px; } .mp-maps button small { font-size: 10px; opacity: 0.7; }
+.mp-maps { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; }
+.mp-maps button { flex: 1 1 auto; display: flex; align-items: baseline; justify-content: center; gap: 4px; padding: 6px 7px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04); cursor: pointer; line-height: 1.1; white-space: nowrap; }
+.mp-maps button b { font-size: 12px; } .mp-maps button small { font-size: 10px; opacity: 0.75; }
 .mp-maps button.on { background: rgba(255, 43, 214, 0.35); border-color: rgba(255, 43, 214, 0.8); }
 #mp-pw-row.dis { opacity: 0.5; pointer-events: none; }
 .mp-wait { margin: 0; text-align: center; font-size: 13px; opacity: 0.8; padding: 8px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); }
@@ -1422,7 +1422,7 @@ i.dn { border: calc(3.5 * var(--u)) solid transparent; border-top-color: current
 .sky .hero-looks .ic { width: calc(22 * var(--u)); height: calc(22 * var(--u)); color: var(--hot); }
 .hero-go { position: absolute; right: var(--r); bottom: calc(var(--b) + 1 * var(--u)); }
 .hero-go.chosen { background: #16a862; box-shadow: 0 calc(5 * var(--u)) 0 #0c7a45, 0 calc(11 * var(--u)) calc(20 * var(--u)) rgba(12, 122, 69, 0.32); }
-.hero-hint { position: absolute; left: 50%; bottom: calc(var(--b) + 88 * var(--u)); transform: translateX(-50%); display: flex; align-items: center; gap: calc(6 * var(--u)); padding: calc(6 * var(--u)) calc(11 * var(--u)); border-radius: 99px; background: rgba(18, 40, 74, 0.86); color: #fff; font-size: calc(10.5 * var(--u)); font-weight: 600; white-space: nowrap; pointer-events: none; transition: opacity .5s; }
+.hero-hint { position: absolute; left: 50%; bottom: calc(var(--b) + var(--hp, calc(82 * var(--u))) + 7 * var(--u)); transform: translateX(-50%); display: flex; align-items: center; gap: calc(6 * var(--u)); padding: calc(6 * var(--u)) calc(11 * var(--u)); border-radius: 99px; background: rgba(18, 40, 74, 0.86); color: #fff; font-size: calc(10.5 * var(--u)); font-weight: 600; white-space: nowrap; pointer-events: none; transition: opacity .5s; }
 .hero-hint.gone { opacity: 0; }
 .hero-zoom { position: absolute; z-index: 2; display: none; align-items: center; justify-content: center; gap: 6px; min-width: 74px; min-height: 40px; padding: 6px 13px; border-radius: 999px; background: rgba(18, 40, 74, 0.86); color: #fff; font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; }
 .hero-zoom.on { display: flex; } .sky .hero-zoom .ic { width: 17px; height: 17px; }
@@ -1456,7 +1456,7 @@ i.dn { border: calc(3.5 * var(--u)) solid transparent; border-top-color: current
   .hero-tr .hv { margin-right: auto; }
   .hero-plate { left: var(--l); right: var(--r); transform: none; justify-content: space-between; bottom: calc(var(--b) + 68 * var(--u)); }
   .hero-plate .pl { flex: 1; }
-  .hero-hint { bottom: calc(var(--b) + 166 * var(--u)); }
+  .hero-hint { bottom: calc(var(--b) + var(--hp, calc(90 * var(--u))) + 76 * var(--u)); }
   .pop.hero-faces { top: calc(var(--t) + 92 * var(--u)); }
   .looks { left: calc(8 * var(--u) + var(--sal)); width: auto; top: 52%; }
   #scr-heroes.looks-on .hero-hint { left: 50%; bottom: calc(48% + 8px); max-width: 88vw; }
@@ -1576,6 +1576,9 @@ body > #day-toast.show { opacity: 1; transform: translate(-50%, 0); }
 /* (told over the mountain, not over its panel) */
 @media (orientation: landscape) { body:has(#scr-day.on) :is(#ach-toast, #lvl-toast) { left: calc(50vw + min(390px, 48vw) / 2); } }
 @media (orientation: portrait) { body:has(#scr-day.on) #ach-toast { bottom: calc(56% + var(--sab)); } }
+/* (over the islands and the heroes: high in the sky, off the card with the map's name) */
+body:has(:is(#scr-title, #scr-heroes).on) #ach-toast.low { top: calc(21vh + var(--sat)); bottom: auto; width: max-content; max-width: 88vw; opacity: 0; transform: translate(-50%, -24px); transition: transform .35s, opacity .25s; }
+body:has(:is(#scr-title, #scr-heroes).on) #ach-toast.low.show { opacity: 1; transform: translate(-50%, 0); }
 body:has(#scr-day.on) :is(#ach-toast, #lvl-toast) { width: max-content; max-width: 88vw; opacity: 0; transition: transform .35s, opacity .25s; } body:has(#scr-day.on) :is(#ach-toast, #lvl-toast).show { opacity: 1; }
 
 /* the goals of the day in one small row (the pause) */

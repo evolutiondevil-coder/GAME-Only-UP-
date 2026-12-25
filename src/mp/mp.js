@@ -336,7 +336,7 @@ export class MP {
     }
     if (this.isHost && !this.ses.room) {
       // (a new room is for the map picked on the start screen: loaded first, then back in the room)
-      const p = this.api.picked();
+      const p = this.api.chosen();
       if (p.map !== this.api.MAP || (hasWorlds(p.map) && p.world !== this.api.WORLD)) { this.api.loadMap(p.map, p.world); return; }
       this.fixRoom();
     }

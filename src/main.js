@@ -161,6 +161,7 @@ document.body.classList.toggle('menu-big', settings.menuSize === 'big');
 // (One earlier version had the city in neon only: a choice of it made then
 // keeps its neon look.)
 if (settings.map === 'city' && !settings.cityV) { settings.world = 'neon'; settings.cityV = 1; saveSettings(); }
+settings.cityV = 1;   // (a city picked from now on has the look its switch shows)
 // The fourth map, the sky road (an Only Up climb through the sky), is realistic
 // only and lives in its own modules (src/sky): here it is only wired in.
 // The fifth, the giant's house (a tiny hero climbs from the kitchen floor to the
@@ -2732,7 +2733,8 @@ function fitUI() {
     // a row that runs past the box (a long label, big system fonts) counts too
     const w = Math.max(r.width, el.scrollWidth);
     let k = Math.min(1, aw / w, ah / r.height);
-    if (k < 0.62) { k = 0.62; el.style.maxHeight = (ah / k) + 'px'; el.classList.add('scroll'); }
+    // (big text zooms the box: its own height is in its own, bigger, units)
+    if (k < 0.62) { k = 0.62; el.style.maxHeight = (ah / k / (parseFloat(getComputedStyle(el).zoom) || 1)) + 'px'; el.classList.add('scroll'); }
     if (Math.abs(k - 1) > 0.001) el.style.transform = `scale(${k})`;
   });
 }
@@ -3343,6 +3345,8 @@ function heroFrameNow() {
 }
 /** the hero screen left: the chosen hero again, in their looks */
 function heroBack() { profile.hero = settings.hero; menuW.lineUp(settings.hero); menuW.dress(settings.hero, profile.look); }
+// (the hint stands right over the hero's card, however tall its words make it)
+if (window.ResizeObserver) new ResizeObserver(() => { const h = $('hero-plate').offsetHeight; if (h) $('scr-heroes').style.setProperty('--hp', h + 'px'); }).observe($('hero-plate'));
 /** how to turn the hero and see it close, for a few seconds (then its room is the hero's) */
 function heroHint() {
   $('hero-hint').querySelector('span').textContent = t(isTouch ? 'heroDrag' : 'heroDragDesk');
@@ -3513,7 +3517,7 @@ window.__androidBack = () => {
 };
 // ---------------------------------------------------------------- multiplayer
 const mp = new MP({
-  MAP, WORLD, picked: () => ({ map: settings.map, world: lookOf(settings.map) }),   // (a new room opens on the picked map)
+  MAP, WORLD, chosen: () => ({ map: settings.map, world: lookOf(settings.map) }),   // (a new room opens on the picked map)
   level, cols, scene, player, G, settings, saveSettings, store, sound, ach, recorder, pkSpots, realShadows,
   SUMMIT, levelVersion: LEVEL_VERSION, t, getLang, toast, vibrate, fmtTime, showScreen, fitUI, progNow, updatePwHud,
   worldTime: () => world.time,
