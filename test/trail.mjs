@@ -8,8 +8,10 @@ import { PHYS } from '../src/config.js';
 import { Near } from '../src/near.js';
 import { generateFair, FAIR_ZONES, GREAT } from '../src/fair/fairLevel.js';
 import { T as FAIR_T } from '../src/fair/fairSteps.js';
+import { generateStation, STATION_ZONES } from '../src/station/stationLevel.js';
+import { T as STATION_T } from '../src/station/stationSteps.js';
 
-const MAPS = { fair: { gen: generateFair, zones: FAIR_ZONES, T: FAIR_T, kinds: 130 } };
+const MAPS = { fair: { gen: generateFair, zones: FAIR_ZONES, T: FAIR_T, kinds: 130 }, station: { gen: generateStation, zones: STATION_ZONES, T: STATION_T, kinds: 135 } };
 const only = process.argv.slice(2);
 let bad = 0;
 

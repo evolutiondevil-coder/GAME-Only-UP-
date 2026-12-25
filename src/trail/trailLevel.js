@@ -42,7 +42,7 @@ const boundFor = ({ T, tall = -1 }) => (c) => {
   if (c.foot !== undefined) b.y0 = Math.min(b.y0, c.foot);   // (what holds it up)
   if (c.kind === 'lift') { b.r = Math.max(b.r, c.fr + 0.2); b.y1 = Math.max(b.y1, c.fy1 + HEADROOM); }
   if (c.kind === 'boost') b.y1 += 1.5;
-  if (c.zone === tall) b.y1 += 1.5;      // (one jumps higher there)
+  if (tall.has ? tall.has(c.zone) : c.zone === tall) b.y1 += 1.5;      // (one jumps higher there)
   if (c.kind === 'page') { b.x = c.ax; b.z = c.az; b.r = c.wr + c.br; b.y0 = c.ay - (c.under ? c.wr + 1.2 : 0.3); b.y1 = c.ay + (c.under ? 1.5 : c.wr + HEADROOM); }
   if (c.kind === 'orbit') { b.x = c.ox; b.z = c.oz; b.r = c.or + c.br; }
   if (T[c.type] && T[c.type].sup === 'hang') b.y1 = Math.max(b.y1, c.y + c.hy + 6);   // (its strings)
@@ -141,6 +141,7 @@ function buildTrail(def, seed, opts) {
   const start = add(collider({ shape: 'cyl', r: 3.2, hy: startTop / 2, x: f0.x, y: startTop / 2, z: f0.z, kind: 'checkpoint', type: 'start', cp: 0, zone: 0, pattern: PAT.CHECK }));
   checkpoints.push({ id: start.id, x: start.x, y: startTop, z: start.z, zone: 0, nx: 0, nz: 0 });
   path.push({ ids: [start.id], type: 'checkpoint', entry: start.id, exit: start.id });
+  if (def.before) def.before({ course, add });       // (what is there before the way: the way is laid round it)
 
   let cur = cursorOf(start), curIds = new Set([start.id]);
   let prevLoose = false, afterBounce = false, steps = 0, cpNextS = J.CP_EVERY, lastTypes = [];

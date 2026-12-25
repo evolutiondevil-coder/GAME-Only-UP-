@@ -1,6 +1,6 @@
 // Simulates a simple bot on every consecutive pair of path platforms and
 // checks that each jump is possible with a SINGLE jump (double jump is spare).
-//   node test/reach.mjs [--map=river|city|sky|house|volcano|jungle|town|gym|peak|market|book|fair] [--double] [--run=0.88 --acc=0.75]
+//   node test/reach.mjs [--map=river|city|sky|house|volcano|jungle|town|gym|peak|market|book|fair|station] [--double] [--run=0.88 --acc=0.75]
 // (sky: the side paths of a map, level.alts, are tested too)
 // (jungle: a step over lianas is flown letting go early, in the middle and late,
 //  and at least two of the three must land; a zip line is walked into and ridden)
@@ -18,13 +18,14 @@ import { generatePeak } from '../src/peak/peakLevel.js';
 import { generateMarket } from '../src/market/marketLevel.js';
 import { generateBook } from '../src/book/bookLevel.js';
 import { generateFair } from '../src/fair/fairLevel.js';
+import { generateStation } from '../src/station/stationLevel.js';
 import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setFields, fieldAt, setHolds, setLand } from '../src/physics.js';
 import { Near } from '../src/near.js';
 import { PHYS } from '../src/config.js';
 
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.split('=')[1] : d; };
 const MAP = arg('map', 'tower');
-const level = MAP === 'river' ? generateRiver() : MAP === 'city' ? generateCity() : MAP === 'sky' ? generateSky({ check: true }) : MAP === 'house' ? generateHouse({ check: true }) : MAP === 'volcano' ? generateVolcano({ check: true }) : MAP === 'jungle' ? generateJungle({ check: true }) : MAP === 'town' ? generateTown({ check: true }) : MAP === 'gym' ? generateGym({ check: true }) : MAP === 'peak' ? generatePeak({ check: true }) : MAP === 'market' ? generateMarket({ check: true }) : MAP === 'book' ? generateBook({ check: true }) : MAP === 'fair' ? generateFair({ check: true }) : generateLevel();
+const level = MAP === 'river' ? generateRiver() : MAP === 'city' ? generateCity() : MAP === 'sky' ? generateSky({ check: true }) : MAP === 'house' ? generateHouse({ check: true }) : MAP === 'volcano' ? generateVolcano({ check: true }) : MAP === 'jungle' ? generateJungle({ check: true }) : MAP === 'town' ? generateTown({ check: true }) : MAP === 'gym' ? generateGym({ check: true }) : MAP === 'peak' ? generatePeak({ check: true }) : MAP === 'market' ? generateMarket({ check: true }) : MAP === 'book' ? generateBook({ check: true }) : MAP === 'fair' ? generateFair({ check: true }) : MAP === 'station' ? generateStation({ check: true }) : generateLevel();
 if (level.genMs !== undefined) console.log('generated in', level.genMs, 'ms');
 if (level.problems && level.problems.length) { console.log('LAYOUT PROBLEMS:\n  ' + level.problems.join('\n  ')); process.exit(1); }
 const cols = level.colliders;
