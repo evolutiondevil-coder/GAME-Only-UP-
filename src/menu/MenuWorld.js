@@ -12,6 +12,7 @@ import { Kit, M, flat, put, group, cyl, rock } from './kit.js';
 import { ORDER, STAND, buildIsland } from './islands.js';
 import { islandMaterial, makeSky, cloudMaterial, Clouds, drawMenu } from './air.js';
 import { Steps, TOPS, TOP } from './steps.js';
+import { HeroPics, cutOut, CELL, FOOT, LIST } from './heroPics.js';
 
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (t) => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
 const N = ORDER.length, mod = (i, n) => ((i % n) + n) % n;
@@ -77,14 +78,63 @@ export class Member {
   dispose() {
     const v = this.view;
     this.space.parent.remove(this.space);
-    this.space.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) for (const m of [].concat(o.material)) m.dispose(); if (o.skeleton) o.skeleton.dispose(); });
+    this.space.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) for (const m of [].concat(o.material)) m.dispose(); if (o.customDepthMaterial) o.customDepthMaterial.dispose(); if (o.skeleton) o.skeleton.dispose(); });
     v.shadow.material.map.dispose();
   }
 }
 
+// what a hero wears that is seen in its picture
+const wears = (l) => [l.outfit, l.hat, l.back].join(), PLAIN = 'own,none,none';
+const KEEP = 2;          // models kept besides the chosen hero's (the ones shown last)
+// (in place of a model that is not there yet)
+const NOBODY = { cheer: -1, hatObj: null, shadow: {}, onJump() {}, onLand() {}, previewCheer() {} };
+
+/** a hero's place in the menu: always its picture; its model only while it is the chosen one (and a moment after) */
+class Spot {
+  constructor(W, id) {
+    const I = LIST[id];
+    this.W = W; this.id = id; this.quad = I.quad; this.high = I.high; this.top = I.quad ? 0.62 : 1.75;
+    this.pic = W.pics.stand(id, W.scene); this.pic.id = id; this.pic.look = PLAIN;
+    this.real = null; this.ready = false; this.want = true; this.on = false; this.k = 1; this.used = 0; this.side = -1; this.born = 1;
+    this.key = PLAIN; this.wait = 0; this.busy = false;
+    this.s = { x: 0, y: 0, z: 0, facing: 0, vx: 0, vy: 0, vz: 0, grounded: true };
+    this.dress(W.o.lookOf(id));
+  }
+  get there() { return !!this.real && this.ready; }
+  get view() { return this.there ? this.real.view : NOBODY; }
+  /** the picture is of the hero as it is dressed now */
+  get alike() { return this.pic.look === this.key; }
+  dress(look) {
+    this.look = look;
+    if (this.real) this.real.dress(look);
+    const key = wears(look), P = this.pic, pics = this.W.pics;
+    if (key === this.key) return;
+    this.key = key;
+    if (key === P.look) return;
+    if (key === PLAIN) { pics.own(P, PLAIN, null); return; }
+    this.busy = true;
+    pics.load(this.id, key).then((q) => { this.busy = false; if (q && this.key === key && !this.alike) pics.own(P, key, q.img, q.fill); });
+  }
+  show(on) { this.on = on; if (!on) { this.pic.g.visible = false; if (this.real) this.real.space.visible = false; } }
+  cast(on) { if (this.real) this.real.cast(on); }
+  update(dt, x, y, z, yaw, size, o = null) {
+    const s = this.s, P = this.pic, u = P.u, go = this.there && this.want;
+    s.x = x / size; s.y = y / size; s.z = z / size; s.facing = yaw;
+    // (the model is under the picture before the picture goes, and the other way round)
+    this.k = clamp(this.k + (go ? -dt : dt) / 0.18); if (go && this.k >= 1) this.k = 0.999;
+    if (this.real) { const v = this.on && this.ready && this.k < 1; this.real.space.visible = v; if (v) this.real.update(dt, x, y, z, yaw, size, o); }
+    const v = this.on && this.k > 0 && (this.W.pics.ready || P.look !== PLAIN); P.g.visible = v;
+    if (!v) return;
+    const h = (this.high * size) / P.fill;
+    P.g.position.set(x, y, z); u.uC.value.set((h * CELL[0]) / CELL[1], h); u.uPull.value = 0.9 * size; u.uFlip.value = this.side < 0 ? 1 : -1; u.uA.value = smooth(this.k);
+    P.d.visible = this.k > 0.5 && (!o || o.grounded); P.d.scale.setScalar(size);
+  }
+  drop() { if (this.real) { this.real.dispose(); this.real = null; this.ready = false; this.k = 1; } }
+}
+
 export class MenuWorld {
   /**
-   * renderer: the game's; o: { quality, hero: id, lookOf(id), heroes: [ids],
+   * renderer: the game's; o: { quality, hero: id, lookOf(id), heroes: [ids], pics: the image with the heroes' pictures,
    *   neon(map): the island's night look, onPick(map): the hero is on the way to another island }
    */
   constructor(renderer, o) {
@@ -121,11 +171,12 @@ export class MenuWorld {
     this.hop = null; this.face = 0.42; this.still = 9; this.tall = false;
 
     // the hero, and what goes with it (a pet, the sparkles, the wing it tries on)
-    this.crew = new Map(); this.fan = 1;
+    this.pics = new HeroPics(o.pics);
+    this.crew = new Map(); this.fan = 1; this.due = -1; this.rest = 0; this.shot = null;
     this.aura = new THREE.Group(); this.scene.add(this.aura);
     this.fx = new Sparkles(this.aura, 500); this.pet = new Pet(this.aura); this.wing = new EffectsView(this.aura);
     this.stage = null; this.mode = 'home'; this.intro = 0;
-    this.lead = this.member(o.hero);
+    this.lead = this.spot(o.hero); this.make(this.lead, true);
     this.wing.hero = this.lead.view;
   }
 
@@ -176,22 +227,76 @@ export class MenuWorld {
   }
 
   // ------------------------------------------------------------ the heroes
-  member(id) {
+  spot(id) {
     let m = this.crew.get(id);
-    if (!m) { m = new Member(this.scene, id, this.o.lookOf(id), this.shadows, this.lite); m.born = 0; this.crew.set(id, m); }
+    if (!m) { m = new Spot(this, id); this.crew.set(id, m); }
     return m;
+  }
+  /** a hero's model is made; now: it has to be there at once, else it is made ready in the background and its picture stands for it */
+  make(sp, now = false) {
+    if (sp.real) return;
+    const m = sp.real = new Member(this.scene, sp.id, sp.look, this.shadows, this.lite);
+    m.space.visible = false; sp.ready = now; sp.used = this.t;
+    if (!now) this.prepare(m, sp === this.lead).then(() => { if (sp.real === m) sp.ready = true; });
+    // (the ones shown longest ago are let go)
+    const old = [...this.crew.values()].filter((q) => q.there && q !== this.lead && q !== sp && !q.from && q !== this.shot).sort((a, b) => b.used - a.used);
+    for (const q of old.slice(KEEP - 1)) q.drop();
+  }
+  /** its programs, for the picture and for its shadow: the browser makes them beside the game where it can */
+  prepare(m, cast) {
+    const r = this.r, jobs = [];
+    m.cast(cast);
+    this.drawn(() => {
+      jobs.push(r.compileAsync(m.space, this.cam, this.scene));
+      const map = this.shadows && this.sun.shadow.map; if (!map) return;
+      const was = r.getRenderTarget(), list = [];
+      m.space.traverse((o) => { if (o.isMesh && o.customDepthMaterial) list.push([o, o.material]); });
+      for (const [o, k] of list) { const d = o.customDepthMaterial; d.side = k.shadowSide !== null ? k.shadowSide : k.side === THREE.FrontSide ? THREE.BackSide : k.side === THREE.BackSide ? THREE.FrontSide : k.side; o.material = d; }
+      r.toneMapping = THREE.NoToneMapping; r.setRenderTarget(map);
+      jobs.push(r.compileAsync(m.space, this.sun.shadow.camera, this.scene));
+      r.setRenderTarget(was);
+      for (const [o, k] of list) o.material = k;
+    });
+    return Promise.all(jobs).catch(() => { /* made when it is first drawn */ });
   }
   /** who the hero is, and all of their looks */
   dress(id, look) {
-    const m = this.member(id);
-    m.dress(look);
-    if (m !== this.lead) { this.lead = m; this.wing.hero = m.view; }
-    for (const q of this.crew.values()) q.space.visible = q === m || this.mode === 'team';
+    const m = this.spot(id);
+    m.dress(look); m.want = true; m.used = this.t;
+    this.lead = m; this.rest = 0;
+    // (a model not there yet: made when the hero has landed, so going through them quickly makes none)
+    this.due = m.real ? -1 : this.mode === 'team' ? 0.64 : 0;
+    for (const q of this.crew.values()) q.show(q === m || this.mode === 'team');
     this.pet.set(look.pet); this.wing.setChute(look.chute); this.wing.setWing(look.wing);
     this.look = look;
   }
   /** the heroes' memory is let go (a climb begins) */
-  freeCrew() { for (const [id, m] of this.crew) if (m !== this.lead) { m.dispose(); this.crew.delete(id); } if (this.stage) this.stage.on = null; }
+  freeCrew() { for (const m of this.crew.values()) if (m !== this.lead) m.drop(); if (this.stage) this.stage.on = null; this.pics.sleep(); }
+  /**
+   * a picture of a hero's model alone, on nothing: a canvas w × h; fill: how much of its height the hero takes.
+   * Drawn in the corner of the canvas before the frame itself, which then covers it.
+   */
+  snap(M, w, h, fill, yaw, high) {
+    const r = this.r, S = this.scene, hid = [], bg = S.background, pr = r.getPixelRatio(), vp = r.getViewport(new THREE.Vector4()), sc = r.getScissor(new THREE.Vector4()), st = r.getScissorTest(), H = high / fill, D = 11;
+    const cam = this.eye || (this.eye = new THREE.PerspectiveCamera(20, 1, 1, 40)), my = H * (0.5 - FOOT);
+    cam.fov = (Math.atan(H / 2 / Math.hypot(D, D * 0.115)) * 360) / Math.PI; cam.aspect = w / h; cam.position.set(0, my + D * 0.115, D); cam.lookAt(0, my, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    for (const c of S.children) if (!c.isLight && c !== M.space && c.visible) { c.visible = false; hid.push(c); }
+    const vis = M.space.visible, cast = M.casts, col = new THREE.Color();
+    M.space.visible = true; M.cast(false); M.view.useBlob = false; M.update(1e-4, 0, 0, 0, yaw, 1);
+    const p = cutOut(r.getContext(), w, h, (c) => {
+      S.background = col.set(c); r.setScissorTest(true); r.setViewport(0, 0, w / pr, h / pr); r.setScissor(0, 0, w / pr, h / pr);
+      this.drawn(() => r.render(S, cam));
+    });
+    S.background = bg; r.setViewport(vp); r.setScissor(sc); r.setScissorTest(st);
+    M.casts = undefined; M.cast(cast); M.space.visible = vis; for (const c of hid) c.visible = true;
+    return p;
+  }
+  /** a dressed hero's own picture, from its model */
+  shoot(sp) {
+    const c = this.r.domElement, k = Math.min(1, c.width / CELL[0], c.height / CELL[1]), w = Math.round(CELL[0] * k), h = Math.round(CELL[1] * k), key = sp.key, fill = LIST[sp.id].fill * (sp.quad ? 0.68 : 0.76);   // (room for a hat)
+    this.shot = sp;
+    this.snap(sp.real, w, h, fill, sp.quad ? 0.45 : 0.2, sp.high).then((img) => { if (sp.key === key) { this.pics.own(sp.pic, key, img, fill); this.pics.save(sp.id, key, fill, img); } }, () => { sp.wait = -1e9; }).finally(() => { this.shot = null; });
+  }
 
   // ------------------------------------------------------------ a frame
   /** the contact k of the hero's way (an island's front, or a step): its place now */
@@ -212,6 +317,8 @@ export class MenuWorld {
     const t = this.t, tall = W / H < 1;
     if (tall !== this.tall || !this.P) { this.tall = tall; this.P = tall ? RING.tall : RING.wide; }
     this.intro *= Math.exp(-dt * 4.2); if (this.intro < 0.002) this.intro = 0;
+    this.pics.uT.value = t % 1000;
+    if (this.due >= 0 && (this.due -= dt) <= 0) { this.due = -1; this.make(this.lead); }
     if (this.mode === 'team') this.teamFrame(dt, W, H, team); else this.homeFrame(dt, W, H);
     this.clouds.update(t, -this.f * 2.2);
     this.fx.setView(this.cam, this.r.domElement.height * (team && team.zoom ? team.zoom.z : 1)); this.fx.update(dt);
@@ -278,7 +385,7 @@ export class MenuWorld {
     if (mode === this.mode) return;
     this.mode = mode; this.intro = 1;
     this.home.visible = mode === 'home';
-    if (mode === 'team') this.teamOpen(); else { if (this.stage) this.stage.g.visible = false; for (const m of this.crew.values()) m.space.visible = m === this.lead; this.hop = null; this.at = this.cur * HOPS; this.f = this.cur; this.fv = 0; this.face = 0.42; }
+    if (mode === 'team') this.teamOpen(); else { if (this.stage) this.stage.g.visible = false; for (const m of this.crew.values()) m.show(m === this.lead); this.lead.want = true; this.lead.from = null; this.lead.side = -1; if (!this.lead.real) this.due = 0; this.hop = null; this.at = this.cur * HOPS; this.f = this.cur; this.fv = 0; this.face = 0.42; }
     this.pet.on = false;
   }
   teamOpen() {
@@ -296,9 +403,10 @@ export class MenuWorld {
     const S = this.stage;
     S.g.visible = true;
     // the chosen one in the middle; the others in their order, up the left side, then up the right
-    S.on = this.o.heroes.filter((h) => h !== this.lead.id); S.lead = this.lead.id; S.wait = 0.12;
-    for (const m of this.crew.values()) { m.space.visible = true; m.from = null; }
-    this.lead.space.visible = true; this.pose = 0.55;
+    S.on = this.o.heroes.filter((h) => h !== this.lead.id); S.lead = this.lead.id; this.rest = 0;
+    this.pics.warm(this.r);
+    this.lead.show(true); this.lead.from = null; this.lead.want = true;
+    S.on.forEach((id, i) => { const m = this.spot(id); m.dress(this.o.lookOf(id)); m.show(true); m.from = null; m.want = false; m.k = 1; m.born = -0.12 * (i % Math.ceil(S.on.length / 2)) - 0.1; });
   }
   /** the i-th step beside the stage: x, y, z */
   side(i, out) {
@@ -306,25 +414,33 @@ export class MenuWorld {
     if (this.tall) { const c = k % 2, r = k >> 1; return out.set(s * (1.72 + c * 1.12), 1.2 + r * 2.3 + c * 1.12, -12.5 - r * 1.2 - c * 0.5); }
     return out.set(s * (3.3 + k * 1.12 * this.fan), -0.35 + k * 0.62, -0.6 - k * 1.5);
   }
-  /** another hero comes to the middle, the one there goes to its step */
+  /** another hero comes to the middle, the one there goes to its step -> the side it came from (-1 left, 1 right; 0: nobody moved) */
   lineUp(id) {
-    const S = this.stage; if (!S || !S.on || S.lead === id) return;
-    const i = S.on.indexOf(id), old = this.crew.get(S.lead); if (i < 0) return;
+    const S = this.stage; if (!S || !S.on || S.lead === id) return 0;
+    const i = S.on.indexOf(id), old = this.crew.get(S.lead); if (i < 0) return 0;
     S.on[i] = S.lead; S.lead = id;
-    const m = this.member(id); m.space.visible = true; if (!m.pos) m.pos = this.side(i, new THREE.Vector3()).clone();
+    const m = this.spot(id); m.show(true); if (!m.pos) m.pos = this.side(i, new THREE.Vector3()).clone();
     for (const q of [m, old]) { q.from = q.pos ? q.pos.clone() : null; q.size0 = q.size1 || 1; q.move = 0; q.born = 1; q.view.onJump(); }
+    return m.side;
   }
   /** t: { R: { cx, cy, w, h } the free part of the screen, yaw: how the chosen one is turned, zoom: HeroZoom or null, up: how high the picture has to reach (a paraglider) } */
   teamFrame(dt, W, H, T) {
     const S = this.stage, t = this.t;
     this.fan = clamp((W / H - 0.86) / 1.27, 0.45, 1.1);
-    // the others come one after another (each takes a moment to be made)
-    if ((S.wait -= dt) <= 0) { S.wait = 0.03; const id = S.on.find((h) => !this.crew.has(h)); if (id) this.member(id).born = 0; }
     const lead = this.lead;
+    // A model that went aside: a picture of it as it is dressed, if there is none yet; then the picture stands there.
+    // When nothing happens for a while, the same for the dressed ones who have none (one at a time; kept for the next time).
+    this.rest = lead.there && !T.zoom?.pinch ? this.rest + dt : 0;
+    if (!this.shot) for (const id of S.on) {
+      const m = this.crew.get(id);
+      if (m.from || m.born < 1) continue;
+      if (m.there) { if (m.alike) m.want = false; else if (!m.busy && (m.wait += dt) > 0.25) { m.wait = 0; this.shoot(m); break; } }
+      else if (!m.alike && !m.busy && !m.real && this.rest > 2.5 && m.wait >= 0 && this.beside()) { this.rest = 1; this.make(m); break; }
+    }
     S.on.forEach((id, i) => {
       this.side(i, _v); const bob = 0.05 * Math.sin(t * 0.9 + i * 1.3); _v.y += bob;
       S.steps.set(i, _v.x, _v.y, _v.z, i, this.tall ? 0.72 : 1);
-      const m = this.crew.get(id); if (m) this.crewFrame(m, dt, _v.x, _v.y + 0.035, _v.z, -Math.sign(_v.x) * (m.quad ? 0.75 : 0.42), this.size(m, 'side'), null);
+      const m = this.crew.get(id); m.side = Math.sign(_v.x); this.crewFrame(m, dt, _v.x, _v.y + 0.035, _v.z, -Math.sign(_v.x) * (m.quad ? 0.75 : 0.42), this.size(m, 'side'), null);
     });
     S.steps.done();
     const size = this.size(lead, 'lead');
@@ -341,8 +457,11 @@ export class MenuWorld {
     else cam.setViewOffset(W, H, W / 2 - R.cx, H / 2 - R.cy, W, H);
     cam.updateMatrixWorld();
   }
+  /** can this browser make programs beside the game */
+  beside() { return this.par ?? (this.par = !!this.r.extensions.get('KHR_parallel_shader_compile')); }
   crewFrame(m, dt, x, y, z, yaw, size, T) {
     if (!m.pos) m.pos = new THREE.Vector3();
+    if (m.born < 0) { m.born += dt; if (m.born < 0) { m.pos.set(x, y, z); m.size1 = size; m.show(false); return; } m.show(true); }
     m.cast(m === this.lead);
     const p = m.pos, o = { vx: 0, vy: 0, vz: 0, grounded: true, under: 0, glide: !!(T && T.glide && !m.quad) };
     if (m.move < 1 && m.from) {
@@ -371,6 +490,8 @@ export class MenuWorld {
   /** the wing or the paraglider over the chosen one (tried on), for this frame */
   wingFrame(dt, show, showing) {
     const g = this.wing.glider, k = 1 / this.aura.scale.x;
+    if (!this.lead.there) { g.visible = false; this.wing.gliderK = 0; return; }
+    this.wing.hero = this.lead.view;
     this.wing.update(dt, this.t, this.lead.s, show, this.lead.top, null, showing);
     // (hung where the hands are in the world; the aura has the measure of the hero)
     if (g.visible) g.position.addScaledVector(gliderAnchor(this.lead.view, _v), k - 1);

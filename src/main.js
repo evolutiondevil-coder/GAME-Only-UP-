@@ -2362,7 +2362,7 @@ function makeMenuWorld() {
   if (menuW) return menuW;
   menuW = new MenuWorld(renderer, {
     quality: MINQ ? 'min' : settings.quality, gain: WORLD === 'real' ? 1 / LOOK.lift : 1,
-    hero: settings.hero, heroes: HEROES.map((h) => h.id), lookOf: (id) => profile.lookOf(id),
+    hero: settings.hero, heroes: HEROES.map((h) => h.id), lookOf: (id) => profile.lookOf(id), pics: asset('img/heroes/all.webp'),
     neon: (map) => lookOf(map) === 'neon', onPick: (map) => title.pick(map), onLand: () => { if (titleOn) sound.land(3); },
   });
   menuW.choose(settings.map, true);
@@ -3229,7 +3229,8 @@ function showHero(i) {
   const h = HEROES[G.heroIdx];
   // (each hero in their own looks; the one before goes back to its step)
   profile.hero = h.id;
-  menuW.lineUp(h.id);
+  const side = menuW.lineUp(h.id);
+  if (side) Object.assign(heroSpin, { yaw: -side * 0.3, vel: 0, idle: 0 });   // (it comes facing the way it stood)
   menuW.dress(h.id, profile.look);
   const L = getLang();
   heroFaces();
