@@ -16,8 +16,8 @@ import { MarketWorld, Stream, MOVERS } from '../market/MarketWorld.js';
 import { cableY } from '../jungle/jungleHolds.js';
 import { trailMaterial, haloMaterial, Kit } from './trailMesh.js';
 
-const V3 = THREE.Vector3, tM = new THREE.Matrix4(), TAU = Math.PI * 2, U = Math.PI / 2;
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, k) => a + (b - a) * k;
+const V3 = THREE.Vector3, tM = new THREE.Matrix4();
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const KINDS = new Set([...MOVERS, 'page', 'ship', 'disc', 'car', 'fold']);
 
 class TrailStream extends Stream {
@@ -52,7 +52,7 @@ export class TrailWorld extends MarketWorld {
     this.u = { tex: this.tex, time: this.uTime, hero: { value: new V3() }, wake: { value: new V3(...K.WAKE) }, px: { value: 400 }, far: { value: K.HALO_FAR || 0.004 } };
     this.matStep = trailMaterial(this.u, { rim: true, lite: this.low, fx: K.fx, key: K.map });
     this.matSide = trailMaterial(this.u, { lite: this.low, fx: K.fx, key: K.map });
-    this.halo = haloMaterial(this.u);
+    this.halo = haloMaterial(this.u, { most: this.low ? 120 : 200 });
     this.B = new Kit(); this.B.halo = this.halo;
     this.buildRoof();
     this.scenePlan = K.plan(this.C, this.roofAt, this);
@@ -93,7 +93,7 @@ export class TrailWorld extends MarketWorld {
   // ------------------------------------------------------------------ what stands still
   buildStretches() {
     const { C, level, K } = this, Z = K.ZONES, E = K.S_END, S = this.stream = new TrailStream(this.scene, this.quality, new Kit()), q = this.quality, SIDE = K.SIDE[q] || K.SIDE.medium, self = this; S.B.halo = this.halo;
-    const near = { low: 34, medium: 60, high: 104 }[q] || 60, nearSide = { low: 60, medium: 120, high: 180 }[q] || 120, cut = (a, b, len) => { const n = Math.max(1, Math.round((b - a) / len)); return Array.from({ length: n }, (_, k) => [a + ((b - a) * k) / n, a + ((b - a) * (k + 1)) / n]); };
+    const near = { low: 34, medium: 58, high: 104 }[q] || 58, nearSide = { low: 60, medium: 92, high: 170 }[q] || 92, cut = (a, b, len) => { const n = Math.max(1, Math.round((b - a) / len)); return Array.from({ length: n }, (_, k) => [a + ((b - a) * k) / n, a + ((b - a) * (k + 1)) / n]); };
     const cols = Z.map(() => []), deco = Z.map(() => []), last = Z.length - 1;
     for (const c of level.colliders) if (c.render !== false && !c.dynamic && c.kind !== 'ground' && c.type !== 'decor') cols[K.zoneAt(c.s)].push(c);
     for (const o of level.decor) deco[K.zoneAt(o.s)].push(o);
@@ -103,9 +103,9 @@ export class TrailWorld extends MarketWorld {
       for (const [a, b] of cut(a0, b0, 52)) {
         const on = (o) => o.s >= a - (a === a0 ? 99 : 0) && o.s < b + (b === b0 ? 99 : 0), cs = cols[z].filter(on), ds = deco[z].filter(on);
         S.add({ a, b, z, mat: this.matStep, cast: true, range: this.drawDist(), near, step: true, make: function* (B, D) {
-          let i = 0;
+          let i = 0; B.coarse = !D;
           for (const c of cs) { self.still(B, c, D); if (++i % 3 === 0) yield; }
-          for (const o of ds) { B.base(o.x, o.y, o.z, o.yaw || 0); K.decorFor(B, o, D); if (++i % 3 === 0) yield; }
+          for (const o of ds) { B.base(o.x, o.y, o.z, (o.yaw || 0) + (K.FACE || 0)); K.decorFor(B, o, D); if (++i % 3 === 0) yield; }
           yield; K.extras(B, level, C, D, a === a0 && !z ? -1e9 : a, b === b0 && z === last ? 1e9 : b, self); B.base(0, 0, 0); yield;
         } });
       }
@@ -113,7 +113,7 @@ export class TrailWorld extends MarketWorld {
       const items = this.scenePlan.items.filter((e) => e.z === z), over = z === last ? E + 200 : b0;
       for (const [a, b] of cut(z ? zone.s0 : -160, over, 60)) {
         const list = items.filter((e) => e.s >= a && e.s < b); if (!list.length) continue;
-        S.add({ a, b, z, mat: this.matSide, range: SIDE, near: nearSide, side: true, lit: true, make: function* (B, D) { for (const e of list) { B.base(e.x, e.y, e.zz, e.yaw); B.shade(1).rim('#ffffff'); e.make(B, D && !self.low); yield; } } });
+        S.add({ a, b, z, mat: this.matSide, range: SIDE, near: nearSide, side: true, lit: true, make: function* (B, D) { B.coarse = !D || self.low; for (const e of list) { B.base(e.x, e.y, e.zz, e.yaw); B.shade(1).rim('#ffffff'); e.make(B, D && !self.low); yield; } } });
       }
     });
   }
@@ -143,7 +143,7 @@ export class TrailWorld extends MarketWorld {
     for (const q of this.scenePlan.rides) this.moving.push({ side: q, make: q.make, s: q.s, x: q.x, y: q.y + (q.up || 0), z: q.zz, r: q.r, z0: q.z, mesh: null });
   }
   meshOf(make, mat = this.matStep) { const B = this.B; B.reset(); make(B); const m = new THREE.Mesh(B.geometry(), mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; const h = B.halos(); if (h) { h.frustumCulled = false; m.add(h); } return m; }
-  near(e, s, R, frus) { const D = e.side ? this.sideDist : e.far ? 420 : R, had = e.g, ok = super.near(e, s, D, frus); if (had && !e.g) had.traverse((o) => { if (o.isPoints) o.geometry.dispose(); }); return ok; }
+  near(e, s, R, frus) { const D = e.side ? this.sideDist * (e.side.far ? 1.4 : 1) : e.far ? 420 : R, had = e.g, ok = super.near(e, s, D, frus); if (had && !e.g) had.traverse((o) => { if (o.isPoints) o.geometry.dispose(); }); return ok; }
   raise(e) {
     const K = this.K;
     if (e.side) { // (some of them of two parts: what stands and what turns)
@@ -273,4 +273,3 @@ void main() { vec2 q = gl_PointCoord - 0.5; float c = cos(vS.z * 0.7), s = sin(v
   see() { this.seen.fill(true); }
   updateMore() {}
 }
-void lerp; void TAU; void U;

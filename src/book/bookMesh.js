@@ -210,7 +210,7 @@ export class Paper extends Mesher {
     if (!o.noB) this.rings([[r0 - bb * 0.6, y0, 0.3, -1], [at(y0 + bb), y0 + bb, 1, -0.2]], seg);
     this.set(st); if (o.top) this.p(...o.top);
     this.disc(r1 - bb * 0.6, y1, seg, 1, { f: o.f, t: o.t });
-    if (!o.noB) { this.set(this.ed); this.disc(r0 - bb * 0.6, y0, seg, -1, { t: 2 }); }
+    if (!o.noB) { if (o.bot) this.p(...o.bot); else this.set(this.ed); this.disc(r0 - bb * 0.6, y0, seg, -1, o.bot ? { f: o.f, t: o.t } : { t: 2 }); }
     this.set(st); return this;
   }
   /** cut out of card, standing (in the plane one looks at from +z), the outline times (sx, sy) (a negative one: mirrored), th thick. o.back: what its back is made of; o.t: metres a picture covers, else o.f: the cell laid over the whole of it; o.one: no back; o.shift: how far (x, y) it is moved */

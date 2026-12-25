@@ -13,7 +13,7 @@ import { ZONES, S_END, HW, fairZoneAt, GATE, SWEET, CAROUSEL, GAMES, BUMPER, GHO
 
 const V3 = THREE.Vector3;
 // what a place lies on: [picture, metres of it, how light, wet]
-const FLOOR = { [GATE]: [L.cobble, 4.4, 0.34, 0.5], [SWEET]: [L.swtile, 5.2, 0.24, 0.4], [CAROUSEL]: [L.cobble, 4.0, 0.34, 0.5], [GAMES]: [L.planks, 5, 0.24, 0.45], [BUMPER]: [L.asph, 5, 0.5, 0.65], [GHOST]: [L.earth, 6, 0.5, 0.4], [FUN]: [L.checker, 9, 0.2, 0.45], [SPLASH]: [L.water, 7, 0.4, 1], [COASTER]: [L.asph, 5, 0.5, 0.6], [WHEEL]: [L.cobble, 4.6, 0.32, 0.55] };
+const FLOOR = { [GATE]: [L.cobble, 4.4, 0.34, 0.5], [SWEET]: [L.swtile, 5.2, 0.24, 0.4], [CAROUSEL]: [L.cobble, 4.0, 0.34, 0.5], [GAMES]: [L.planks, 5, 0.24, 0.45], [BUMPER]: [L.asph, 5, 0.5, 0.65], [GHOST]: [L.earth, 6, 0.5, 0.4], [FUN]: [L.checker, 9, 0.2, 0.45], [SPLASH]: [L.water, 7, 0.34, 1], [COASTER]: [L.asph, 5, 0.5, 0.6], [WHEEL]: [L.cobble, 4.6, 0.32, 0.55] };
 
 /** the light on the ground, by a grid of cells */
 class Pools {
@@ -37,7 +37,7 @@ float gN(vec2 p) { vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mi
   float an = atan(gv.x, gv.z), st = gN(vec2(an * 34.0, log2(gd + 1.0) * 2.4 + 7.0)); st = 0.35 + 1.5 * st * st;`)
       .replace('float roughnessFactor = clamp(vMat.y, 0.06, 1.0);', 'float roughnessFactor = mix(0.85, 0.13, wet);')
       .replace('float metalnessFactor = vMat.z;', 'float metalnessFactor = 0.0;')
-      .replace('totalEmissiveRadiance = diffuseColor.rgb * shine;', 'vec3 pool = vCol.rgb * (0.35 + 0.65 * vWake); totalEmissiveRadiance = pool * (tx.rgb * 0.85 * (1.0 - 0.6 * wet) + wet * st * 0.62 * smoothstep(1.0, 7.0, gd));');
+      .replace('totalEmissiveRadiance = diffuseColor.rgb * shine;', 'vec3 pool = vCol.rgb * (0.35 + 0.65 * vWake); totalEmissiveRadiance = pool * (tx.rgb * min(0.85, 0.2 + vMat.z * 1.6) * (1.0 - 0.6 * wet) + wet * st * 0.62 * smoothstep(1.0, 7.0, gd));');
   };
   m.customProgramCacheKey = () => 'fairground' + (low ? 'L' : 'S');
   return m;
@@ -57,6 +57,8 @@ export function buildGround(C, world) {
       for (let i = 0; i < m; i++) for (let o = 0; o + 1 < K; o++) { const p = i * K + o; B.q(p, p + 1, p + K + 1, p + K); }
       // (up is up, whichever way round it was laid)
       { const I = B.I, X = B.P, i0 = I[0] * 3, i1 = I[1] * 3, i2 = I[2] * 3, ny = (X[i1 + 2] - X[i0 + 2]) * (X[i2] - X[i0]) - (X[i1] - X[i0]) * (X[i2 + 2] - X[i0 + 2]); if (ny < 0) for (let i = 0; i < B.ni; i += 3) { const w = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = w; } }
+      // (the wall of the terrace, a little behind the painted one of the gate: seen from far off)
+      if (!j && z) { const H = q.floor - ZONES[z - 1].floor, w = [-126, -63, 0, 63, 126], i0 = B.nv; B.p(l, [255, 255, 255], 0.2, k * 0.5, 1); B.col = [40, 34, 48]; for (const d of w) for (const y of [-H, 0]) { const p = C.toWorld(a + 0.7, d); B.v(p.x, q.floor + y, p.z, -p.tx, 0, -p.tz, d / t, y / t); } for (let i = 0; i < w.length - 1; i++) { const o = i0 + i * 2; B.q(o, o + 1, o + 3, o + 2); B.q(o, o + 2, o + 3, o + 1); } }
       out.push({ geo: B.geometry(), mat, a, b, z, far: 430 });
     }
   });

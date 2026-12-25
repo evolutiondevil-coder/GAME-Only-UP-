@@ -29,7 +29,7 @@ const box = (s, w, h, d, x, y, z, c, e = 1, side = THREE.FrontSide) => { const m
 const ENV = [['#ffc870', '#ff6a4a', '#ffe9b0'], ['#ff8ac0', '#ffe08a', '#8ae0f0'], ['#ffd080', '#ff8a5a', '#8ab0ff'], ['#5affd0', '#ffd23a', '#ff6a5a'], ['#ffe04a', '#5ac8ff', '#ff5a4a'], ['#8aff5a', '#c88aff', '#ffb03a'], ['#e06aff', '#5ae0ff', '#ffd23a'], ['#5ae0ff', '#ffe08a', '#ff8a6a'], ['#ff8a4a', '#ffd080', '#8ab8ff'], ['#ffd890', '#8a8aff', '#ff7ab0']];
 
 const KIT = {
-  LANG, KEYS, DRAW: FAIR.DRAW, SIDE: FAIR.SIDE, ZONES, S_END, zoneAt: fairZoneAt, WAKE: [46, 118, 0.34], HALO_FAR: 0.0045, IDOLS: 1, IDOL_C: 0xffcf55, MAST: 0, BAR: FAIR.ZIP.BAR, PLANKS: 2, map: 'fair', fx: FX,
+  LANG, KEYS, DRAW: FAIR.DRAW, SIDE: FAIR.SIDE, ZONES, S_END, zoneAt: fairZoneAt, WAKE: [46, 118, 0.34], HALO_FAR: 0.0045, IDOLS: 1, IDOL_C: 0xffcf55, MAST: 0, FACE: Math.PI, BAR: FAIR.ZIP.BAR, PLANKS: 2, map: 'fair', fx: FX,
   texture: fairTexture, sky: nightDome, plan: (C, roofAt) => planScene(C, roofAt), ground: buildGround,
   partsFor, pieceFor, moverFor, padFor, ghostFor, armFor, bogieFor, rimFor, ropeFor, cableFor, handleFor, idolFor, decorFor, extras,
   WHIRL: (z) => WHIRL[z] || [L.confet, 4, '#ffffff', 1.1, 0],
@@ -63,7 +63,7 @@ export class FairWorld extends TrailWorld {
   }
   // ---------------------------------------------------------------- fireworks over the last place: one draw, all of it worked out in the shader
   buildMore() {
-    const N = this.low ? 6 : 10, K = this.low ? 60 : 120, n = N * K, a = new Float32Array(n * 4), g = new THREE.BufferGeometry(), w = this.level.features.wheels.find((q) => q.great);
+    const N = this.low ? 6 : 10, K = this.low ? 72 : 150, n = N * K, a = new Float32Array(n * 4), g = new THREE.BufferGeometry(), w = this.level.features.wheels.find((q) => q.great);
     for (let i = 0; i < n; i++) { const y = 1 - 2 * ((i % K) + 0.5) / K, r = Math.sqrt(1 - y * y), e = (i % K) * 2.39996; a.set([Math.cos(e) * r, y, Math.sin(e) * r, Math.floor(i / K) + ((i * 0.618) % 1) * 0.98], i * 4); }
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('seed', new THREE.BufferAttribute(a, 4)); g.boundingSphere = new THREE.Sphere(new V3(), 1e5);
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: this.uTime, uPx: this.u.px, uAt: { value: new V3() }, uK: { value: 0 } },
@@ -73,8 +73,8 @@ void main() { float b = floor(seed.w), q = fract(seed.w), P = 4.2 + 1.6 * h(b), 
   float up = 1.1, k = max(0.0, t - up), kind = h(id + 5.0), R = 11.0 + 13.0 * h(id + 4.0); vec3 d = seed.xyz; if (kind > 0.72) { d.y *= 0.12; d = normalize(d); } else if (kind < 0.24) R *= 0.6 + 0.4 * step(0.5, q); float e = 1.0 - exp(-k * 2.3);
   vec3 p = uAt + o + d * R * e * (0.88 + 0.12 * q); p.y -= 2.6 * k * k * (0.7 + 0.3 * q); float a = (1.0 - smoothstep(1.3, 2.9, k)) * (0.65 + 0.35 * sin(uT * 30.0 + seed.w * 700.0) * step(1.2, k));
   if (t < up) { float f = t / up; p = uAt + vec3(o.x, mix(4.0, o.y, 1.0 - (1.0 - f) * (1.0 - f)), o.z) - vec3(0.0, q * 5.0 * (1.0 - f), 0.0); a = 0.5 * (1.0 - q); }
-  float c = h(id + 7.0) + (kind > 0.45 ? step(0.5, q) * 0.4 : 0.0); vC = mix(0.55 + 0.45 * cos(6.2832 * (c + vec3(0.0, 0.33, 0.67))), vec3(1.0, 0.9, 0.7), exp(-k * 5.0)) * a * uK * 1.5;
-  vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(1.5, (t < up ? 0.5 : 1.0) * uPx / max(1.0, -mv.z)); if (a * uK < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
+  float c = h(id + 7.0) + (kind > 0.45 ? step(0.5, q) * 0.4 : 0.0); vC = mix(0.55 + 0.45 * cos(6.2832 * (c + vec3(0.0, 0.33, 0.67))), vec3(1.0, 0.9, 0.7), exp(-k * 5.0)) * a * uK * 2.4;
+  vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(3.0, (t < up ? 0.8 : 1.7) * uPx / max(1.0, -mv.z)); if (a * uK < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
       fragmentShader: 'varying vec3 vC; void main() { float r = 1.0 - min(1.0, length(gl_PointCoord - 0.5) * 2.0); gl_FragColor = vec4(vC * (r * r * 0.8 + 1.6 * pow(r, 6.0)), 1.0); }' });
     this.works = new THREE.Points(g, m); this.works.frustumCulled = false; this.works.renderOrder = 6; this.works.visible = false; this.scene.add(this.works); this.worksAt = w ? new V3(w.x, w.y - 18, w.z) : new V3();
     m.uniforms.uAt.value.copy(this.worksAt);

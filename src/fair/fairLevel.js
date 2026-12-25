@@ -14,7 +14,7 @@ export { S_END, FAIR_ZONES, FAIR_STATIC };
 export const GREAT = { R: 15, n: 14, turn: 52, hx: 1.25, hz: 0.95 };
 
 const DEF = {
-  map: 'fair', name: 'fair', CFG: FAIR, course: () => new TrailCourse({ BENDS, S_END, floorAt, wayAt, hwAt: () => HW }), ZONES, S_END, zoneAt: fairZoneAt, arms: true,
+  map: 'fair', name: 'fair', CFG: FAIR, course: () => new TrailCourse({ BENDS, S_END, floorAt, wayAt, hwAt: () => HW }), ZONES, S_END, zoneAt: fairZoneAt, arms: true, posts: { rope: 0.21, zip: 0.17, lift: 0.17, bridge: 0.1 },
   T, STEPS: FAIR_ZONES, PLAIN, LOOSE, STATIC: FAIR_STATIC, PIECES, SPRING, FLY: new Set([]), route: [7000, 9200], plan: { end: 120 },
   // the great wheel: thirty metres up in one of its cabins, and over to the platform beside its top
   finish(A) {

@@ -24,7 +24,7 @@ export class CameraRig {
     this.liftV = 0; this.need = 0; this.needT = 0;
     // what the way winds up round: { x, z, r, reach, y0, y1, turn (1 / -1: the way up goes with / against the angle) }
     this.towers = null;
-    this.aside = 0; this.asideT = 0;
+    this.wire = false; this.wireK = 0; this.aside = 0; this.asideT = 0;
   }
 
   // Place camera behind a position, looking along heading (radians, same convention as player facing).
@@ -100,11 +100,15 @@ export class CameraRig {
     this.tz += (pz - this.tz) * kxz;
     this.ty += (py + this.lookH - this.ty) * ky;
 
+    // under a wire: a little to the side of it, or it runs right through the picture
+    this.wireK += ((this.wire ? 1 : 0) - this.wireK) * (1 - Math.exp(-dt * 3));
+    const yaw = this.yaw + this.wireK * 0.36;
+
     // free distance behind the hero at a pitch (land: up to the land and the walls alone)
     const maxT = this.dist + 0.4;
     let land = maxT;
     const free = (pitch) => {
-      const c = Math.cos(pitch), dx = Math.sin(this.yaw) * c, dy = Math.sin(pitch), dz = Math.cos(this.yaw) * c;
+      const c = Math.cos(pitch), dx = Math.sin(yaw) * c, dy = Math.sin(pitch), dz = Math.cos(yaw) * c;
       const hit = raycast(cols, this.tx, this.ty, this.tz, dx, dy, dz, maxT);
       land = this.block ? this.block(this.tx, this.ty, this.tz, dx, dy, dz, maxT) : maxT;
       return Math.min(hit, land);
@@ -113,7 +117,7 @@ export class CameraRig {
     const feetY = this.ty - this.lookH + 0.45;
     const seen = (pitch, h) => {
       const d = Math.max(0.5, Math.min(this.dist, h - 0.4)), c = Math.cos(pitch);
-      let vx = Math.sin(this.yaw) * c * d, vy = this.ty + Math.sin(pitch) * d - feetY, vz = Math.cos(this.yaw) * c * d;
+      let vx = Math.sin(yaw) * c * d, vy = this.ty + Math.sin(pitch) * d - feetY, vz = Math.cos(yaw) * c * d;
       const L = Math.hypot(vx, vy, vz);
       vx /= L; vy /= L; vz /= L;
       let t = raycast(cols, this.tx, feetY, this.tz, vx, vy, vz, L);
@@ -143,7 +147,7 @@ export class CameraRig {
     this.lift = Math.max(0, this.need + (off + tmp) * ex);
     const pitch = Math.min(Math.max(1.3, this.pitch), this.pitch + this.lift);
     const cp = Math.cos(pitch);
-    const dx = Math.sin(this.yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(this.yaw) * cp;
+    const dx = Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = Math.cos(yaw) * cp;
     let hit = free(pitch);
     // on its way up over a step that hides the hero: no need to rush in and out again
     if (clear && this.lift < need - 0.04 && land >= maxT - 0.01) hit = Math.max(hit, near + 0.4);

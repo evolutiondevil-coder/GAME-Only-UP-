@@ -339,7 +339,8 @@ input[type=range] { width: 100%; accent-color: var(--pink); height: 28px; }
 @keyframes pulse { 50% { transform: scale(1.5); opacity: 0.5; } }
 /* how to play */
 .help-panel { max-height: 100%; }
-.help-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; overflow-y: auto; min-height: 0; flex: 1; padding-right: 2px; touch-action: pan-y; }
+.help-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; min-height: 0; flex: 1; padding-right: 2px; touch-action: pan-y; }
+@media (orientation: portrait) { .help-list { grid-template-columns: minmax(0, 1fr); } }
 .help-item { display: grid; grid-template-columns: 40px 1fr; gap: 2px 10px; align-items: start; padding: 9px 10px; border-radius: 12px;
   background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.07); }
 .help-item .ic { grid-row: span 2; width: 40px; height: 40px; padding: 8px; border-radius: 11px; background: rgba(41, 246, 255, 0.12); color: var(--cyan); stroke-width: 1.8; }

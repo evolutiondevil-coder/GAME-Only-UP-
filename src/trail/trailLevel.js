@@ -13,6 +13,7 @@
 //   two zones; route: [least, most] metres.
 // Built from a fixed seed; every swing, flight and throw is laid out by flying
 // the hero along it with the game's own physics.
+import { standPosts } from './trailPosts.js';
 import { mulberry32 } from '../rng.js';
 import { PAT, TAU, PHYS } from '../config.js';
 import { collider, extentAlong, boundOf, cursorOf, thinCheckpoints, attach } from '../level.js';
@@ -978,6 +979,7 @@ function buildTrail(def, seed, opts) {
     idols.push(...[...inAir, ...side].sort((a, b) => a.s - b.s));
   }
 
+  const tight = def.posts ? standPosts({ cols, ropes, zips, bridges: bridgeList, feat, solidPost, footAt }, def.posts) : [];
   // ------------------------------------------------------------ small things that stand up from the page beside the way (solid, all of them)
   const decor = [];
   {
@@ -1016,7 +1018,7 @@ function buildTrail(def, seed, opts) {
     course, routeLen, stepOf, ropes, zips, monkeys: [], holds: new Holds(ropes, zips), fields, idols, dives: [],
     bridges: bridgeList.map((b) => ({ planks: b.ids, ...b })),
     features: { ...feat, goal: { x: goal.x, y: goal.y + goal.hy, z: goal.z } },
-    decor, zones: STEPS, staticTypes: STATIC, problems, backs,
+    decor, tight, zones: STEPS, staticTypes: STATIC, problems, backs,
     // how heavy one is at a place (among the planets: about half)
     gravity: (() => { let h = -1; return (x, z) => { const p = course.project(x, z, h); h = p.i; return gravAt(p.s); }; })(),
     // the folded strips open out as the hero comes near

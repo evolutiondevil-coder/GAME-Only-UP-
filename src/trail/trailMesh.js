@@ -79,10 +79,11 @@ export function haloMaterial(u, o = {}) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: u.time, uHero: u.hero, uWake: u.wake, uPx: u.px, uFar: u.far },
     vertexShader: `attribute vec4 aC; attribute float aS; uniform float uT, uPx, uFar; uniform vec3 uHero, uWake; varying vec3 vC;
-void main() { vec4 wp = modelMatrix * vec4(position, 1.0), mv = viewMatrix * wp; float d = -mv.z;
-  float w = mix(1.0, uWake.z, smoothstep(uWake.x, uWake.y, distance(wp.xyz, uHero))), k = aC.w < 0.004 ? 1.0 : 0.28 + 0.9 * step(0.5, fract(aC.w * 7.0 + uT * 0.8 + aC.w));
-  vC = aC.rgb * aC.rgb * w * k * exp(-d * uFar); gl_Position = projectionMatrix * mv; gl_PointSize = min(aS * uPx / max(0.5, d), ${(o.most || 220).toFixed(1)}); if (dot(vC, vC) < 0.0004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
-    fragmentShader: `varying vec3 vC; void main() { vec2 q = gl_PointCoord - 0.5; float r = 1.0 - min(1.0, length(q) * 2.0), a = r * r * (0.42 + 0.9 * r * r * r); gl_FragColor = vec4(vC * a, 1.0);
+void main() { vec4 wp = modelMatrix * vec4(position, 1.0), mv = viewMatrix * wp; float d = -mv.z, S = abs(aS); if (aS > 0.0) mv.xyz *= 1.0 - min(S * 0.42, d * 0.45) / max(d, 0.1);   // (nearer than what it hangs on, or its round light would be cut in two; one behind a sign, aS < 0, stays there)
+ 
+  float w = mix(1.0, uWake.z, smoothstep(uWake.x, uWake.y, distance(wp.xyz, uHero))) * smoothstep(0.5, 3.4, d), k = aC.w < 0.004 ? 1.0 : 0.28 + 0.9 * step(0.5, fract(aC.w * 7.0 + uT * 0.8 + aC.w));
+  vC = aC.rgb * aC.rgb * w * k * exp(-d * uFar); gl_Position = projectionMatrix * mv; gl_PointSize = min(S * uPx / max(0.5, d), ${(o.most || 220).toFixed(1)}); if (dot(vC, vC) < 0.0004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
+    fragmentShader: `varying vec3 vC; void main() { vec2 q = gl_PointCoord - 0.5; float r = 1.0 - min(1.0, length(q) * 2.0), a = r * r * (0.32 + 0.72 * r * r * r); gl_FragColor = vec4(vC * a, 1.0);
   #include <colorspace_fragment>
 }`,
   });
@@ -90,7 +91,13 @@ void main() { vec4 wp = modelMatrix * vec4(position, 1.0), mv = viewMatrix * wp;
 
 // ---------------------------------------------------------------- the workshop
 export class Kit extends Paper {
-  constructor() { super(); this.halo = null; }
+  constructor() { super(); this.halo = null; this.coarse = false; }
+  // what stands far off (coarse) is made of fewer sides; a small ball never needs many
+  rings(list, seg, o) { return super.rings(list, this.coarse ? Math.min(seg, 9) : seg, o); }
+  disc(r, y, seg, up, o) { return super.disc(r, y, this.coarse ? Math.min(seg, 9) : seg, up, o); }
+  ball(rx, ry, rz, seg = 14, rows = 8, o) { const s = Math.max(rx, ry, rz) < 0.5; return super.ball(rx, ry, rz, Math.min(seg, this.coarse ? (s ? 5 : 8) : s ? 8 : 99), Math.min(rows, this.coarse ? (s ? 3 : 5) : s ? 5 : 99), o); }
+  tube(pts, r, seg = 6, o) { return super.tube(pts, r, this.coarse ? Math.min(seg, 4) : seg, o); }
+  ring(R, r, seg = 20, s2 = 6, o) { return super.ring(R, r, this.coarse ? Math.min(seg, 12) : seg, this.coarse ? Math.min(s2, 5) : s2, o); }
   reset() { this.lamps = []; return super.reset(); }
   v(x, y, z, nx, ny, nz, u, v) { return Mesher.prototype.v.call(this, x, y, z, nx, ny, nz, u, v); }
   geometry() { return Mesher.prototype.geometry.call(this); }

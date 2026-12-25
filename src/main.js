@@ -1589,6 +1589,7 @@ function handleEvent(e) {
     case 'land': {
       if (e.impact > 3) { sound.land(e.impact / 26); view.onLand(e.impact); }
       if (JLIKE) comboHit(e.c.id);
+      if (FUNFAIR && e.c.type === 'car' && G.mode !== 'practice') ach.unlock('fa_ride');
       if (e.impact > 16) vibrate(Math.min(60, e.impact * 2));
       if (SKY && e.impact > 16) addShake(SKY_CFG.SHAKE.LAND * Math.min(1.4, e.impact / 24));
       if (e.drop >= 30 && G.mode !== 'practice') ach.unlock('freefall');
@@ -2516,6 +2517,7 @@ function frame(now) {
     rig.lookH = view.rig.lookH || 1.45;
     if (G.cele) celeCamera(dt);
     if (RIVER) world.camSolid.hint = camHint;
+    rig.wire = !!player.hold && player.hold.kind === 'zip';
     rig.update(dt, rx, ry, rz, player.vy, nearby.at(rx, ry, rz));
     // a light shake (hard landings on the sky road): the camera only moves, it does not turn
     if (shakeK > 0.001) {
