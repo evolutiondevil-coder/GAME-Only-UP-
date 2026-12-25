@@ -1,0 +1,30 @@
+# Играта като пакет (.zip) за сайтове за уеб игри: itch.io, CrazyGames...
+# Отделно от играта за телефон: пуска се само на ръка (Actions → Web package → Run
+# workflow), не прави издание и телефонът не разбира за него. Готовият zip е на
+# страницата на изпълнението, в „Artifacts“.
+name: Web package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Zip
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL || 'wss://climbway-rooms.climbway-3913mv.workers.dev' }}
+        run: node tools/portal/build.mjs TheClimbway-web.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TheClimbway-web
+          path: TheClimbway-web.zip

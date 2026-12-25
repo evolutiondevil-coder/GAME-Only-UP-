@@ -1637,6 +1637,3 @@ body.desk #bag-btn { top: calc(70px + var(--sat)); } body.desk #bag-tray { top: 
 }
 /* thin scroll bars, in the colours of the window */
 body.desk * { scrollbar-width: thin; scrollbar-color: rgba(140, 170, 210, 0.55) transparent; }
-
-/* ---------- on a site for web games (src/portal.js): no accounts, no leaderboard, no Wi-Fi tab ---------- */
-html[data-portal] :is(#btn-top, #btn-acc, #set-acc-row, #mp-tabs) { display: none !important; }

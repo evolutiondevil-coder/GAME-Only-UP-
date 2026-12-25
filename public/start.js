@@ -3,34 +3,9 @@
 // the page is drawn while it runs, so it is loaded only once the loading
 // screen, with its pictures, has been put on the screen.
 (function () {
-  // A browser that keeps no memory for a game inside another site's page (a private
-  // window): the page's own name holds it instead. It outlives the loading of another
-  // map, not the closing of the page.
-  function memory(kind) {
-    try { window[kind].getItem('x'); return; } catch (e) { /* not allowed */ }
-    var all;
-    try { all = JSON.parse(window.name); } catch (e) { /* the first time */ }
-    if (!all || typeof all !== 'object' || !all.climbway) all = { climbway: 1 };
-    var m = all[kind] = all[kind] || {};
-    var keep = function () {
-      var o = {};
-      try { o = JSON.parse(window.name) || {}; } catch (e) { /* the first time */ }
-      if (!o.climbway) o = { climbway: 1 };
-      o[kind] = m; window.name = JSON.stringify(o);
-    };
-    try {
-      Object.defineProperty(window, kind, { configurable: true, value: {
-        getItem: function (k) { return Object.prototype.hasOwnProperty.call(m, k) ? m[k] : null; },
-        setItem: function (k, v) { m[k] = String(v); keep(); },
-        removeItem: function (k) { delete m[k]; keep(); },
-      } });
-    } catch (e) { /* then nothing is kept */ }
-  }
-  memory('localStorage'); memory('sessionStorage');
   var started = false;
-  // (on a site for web games the language is the browser's: src/portal.js)
-  var en = document.documentElement.hasAttribute('data-portal') && !/^bg\b/i.test(navigator.language || '');
-  try { var l = JSON.parse(localStorage.getItem('neonspire.settings') || '{}').lang; if (l) en = l === 'en'; } catch (e) { /* no storage */ }
+  var en = false;
+  try { en = JSON.parse(localStorage.getItem('neonspire.settings') || '{}').lang === 'en'; } catch (e) { /* no storage */ }
   // on the way to a climb on another map: its name under the logo
   try { var w = JSON.parse(sessionStorage.getItem('neonspire.play') || 'null'); if (w && w.name) document.getElementById('boot-map').textContent = w.name; } catch (e) { /* no storage */ }
   // Something stopped the game before its menu: say what on the loading screen

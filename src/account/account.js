@@ -25,7 +25,6 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export class Account {
   /**
    * o.url      the server (none: the account is only on this phone)
-   * o.off      no accounts at all (a site for web games: src/portal.js)
    * o.flush()  the game saves what it has in memory
    * o.apply()  the game reads its progress again (after a merge brought more)
    * o.changed() the account's state changed (for the menus)
@@ -65,7 +64,7 @@ export class Account {
   get role() { return this.s.role || ''; }
   /** banned now: { until (0: for good), why } | null */
   get ban() { const b = this.s.ban; return b && (!b.until || b.until > Date.now()) ? b : null; }
-  get needsNick() { return !this.o.off && (!this.nick || this.err === 'taken' || this.gone); }
+  get needsNick() { return !this.nick || this.err === 'taken' || this.gone; }
   save() { baseStore.save(KEY, this.s); if (this.o.changed) this.o.changed(); }
 
   // ------------------------------------------------------------ the progress on this phone

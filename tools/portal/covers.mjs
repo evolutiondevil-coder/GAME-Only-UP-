@@ -1,11 +1,11 @@
 // The covers and the pictures for the sites for web games (art/store/), taken from the
-// game itself. Run after `npm run build && node tools/portal.mjs`:
-//   node tools/covers.mjs <unzipped game's folder> covers | cover-630x500 | <map>:<checkpoint> ...
+// game itself. Run after `npm run portal`:
+//   node tools/portal/covers.mjs <unzipped game's folder> covers | cover-630x500 | <map>:<checkpoint> ...
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, extname } from 'node:path';
 const { chromium } = createRequire('/tmp/x.cjs')('playwright');
-const [dir, ...jobs] = process.argv.slice(2), OUT = new URL('../art/store/', import.meta.url).pathname;
+const [dir, ...jobs] = process.argv.slice(2), OUT = new URL('../../art/store/', import.meta.url).pathname;
 const TYPE = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 async function open(w, h, set) {
