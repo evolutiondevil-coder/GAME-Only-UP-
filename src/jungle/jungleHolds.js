@@ -34,15 +34,19 @@ export class Holds {
   grab(p) {
     if (this.off) return false;
     if (p.holdCool > 0) p.holdCool -= PHYS.DT;
+    if (p.grounded) p.footY = p.y;
+    if (p.grounded && !(p.holdCool > 0)) p.lastHold = null;       // (on firm ground again: every hold is as good as new)
     const hand = p.y + SW.HAND;
     if (!p.grounded) {
       for (let i = 0; i < this.ropes.length; i++) {
         const r = this.ropes[i];
         if (p.holdCool > 0 && p.lastHold === r) continue;
         const dx = p.x - r.x, dz = p.z - r.z;
-        if (dx * dx + dz * dz > SW.CATCH_R * SW.CATCH_R) continue;
+        // (wide: a rope the hero reaches out for; not the one he has just let go of)
+        const wide = r.wide && p.lastHold !== r, cr = wide ? r.wide : SW.CATCH_R;
+        if (dx * dx + dz * dz > cr * cr) continue;
         const ye = r.y - r.L;
-        if (hand < ye - SW.CATCH_LOW || hand > ye + SW.CATCH_HIGH) continue;
+        if (hand < ye - (wide ? 0.9 : SW.CATCH_LOW) || hand > ye + (wide ? 3.6 : SW.CATCH_HIGH)) continue;
         this.catchRope(p, r);
         return true;
       }
@@ -52,14 +56,14 @@ export class Holds {
       if (p.holdCool > 0 && p.lastHold === z) continue;
       const dx = p.x - z.ax, dz = p.z - z.az;
       const along = dx * z.ux + dz * z.uz, t = along / z.L;
-      // (wide: a handle for whoever comes to the edge of its deck, or jumps about there)
-      const wide = z.wide && p.lastHold !== z ? z.wide : 0;
-      if (along < (z.wide ? -1.1 : -Math.min(0.6, 0.02 * z.L)) || t > 0.9) continue;   // (a long cable: not from metres behind its start)
+      // (wide: a handle for whoever comes to the edge of its deck, or jumps about there; not for one still on his way up to it)
+      const easy = z.wide && p.lastHold !== z && Math.abs(p.footY - (z.ay - ZP.HANG)) < 0.6 ? z.wide : 0;
+      if (along < (easy ? -1.1 : -Math.min(0.6, 0.02 * z.L)) || t > 0.9) continue;   // (a long cable: not from metres behind its start)
       const side = -dx * z.uz + dz * z.ux;
-      if (Math.abs(side) > (z.wide && t < 0.1 ? z.wide : wide ? 1.4 : ZP.CATCH_R)) continue;
+      if (Math.abs(side) > (easy && t < 0.1 ? easy : easy ? 1.4 : ZP.CATCH_R)) continue;
       // the handle: at the start a walk into it takes it, further on a jump at the cable
       const want = cableY(z, Math.max(0, t)) - ZP.HANG;
-      if (p.grounded ? (t > 0.08 || Math.abs(p.y - want) > 0.45 || p.vx * z.ux + p.vz * z.uz < (z.wide ? 0.25 : 0.5)) : Math.abs(p.y - want) > (wide ? 1.3 : 0.6)) continue;
+      if (p.grounded ? (t > 0.08 || Math.abs(p.y - want) > 0.45 || p.vx * z.ux + p.vz * z.uz < (easy ? 0.25 : 0.5)) : (easy ? p.y - want > 1.6 || p.y - want < -0.45 : Math.abs(p.y - want) > 0.6)) continue;
       this.catchZip(p, z, Math.max(0, t), side);
       return true;
     }
@@ -80,7 +84,7 @@ export class Holds {
     const lo = 1 - COS_MIN, hi = 1 - COS_MAX;
     const want = Math.max(lo, Math.min(hi, e));
     w = sg * Math.sqrt(Math.max(0, (want - (1 - Math.cos(th))) * 2 * SW.G / R));
-    p.hold = { kind: 'swing', o: r, R, th, w, side, sy: p.y, t: 0 };
+    p.hold = { kind: 'swing', o: r, R, th, w, side, sy: p.y, t: 0, in: r.wide ? 0.2 : 0.12 };
     p.grounded = false; p.ground = null; p.gliding = false; p.boost = 0; p.fling = 0; p.jumpHold = false;
     p.airJumps = (p.mods && p.mods.airJumps !== undefined) ? p.mods.airJumps : PHYS.AIR_JUMPS;
     p.events.push({ t: 'catch', r });
@@ -125,7 +129,7 @@ export class Holds {
     p.z = r.z + r.uz * R * sn + nz * h.side;
     const y = r.y - R * cs - SW.HAND;
     // (the first moment: from where the hands caught it)
-    const bl = Math.max(0, 1 - h.t / 0.12);
+    const bl = Math.max(0, 1 - h.t / h.in);
     p.y = y + (h.sy - y) * bl * bl;
     const v = h.w * R;
     p.vx = r.ux * v * cs; p.vz = r.uz * v * cs; p.vy = v * sn;

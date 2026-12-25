@@ -1008,6 +1008,7 @@ function buildTrail(def, seed, opts) {
 
   // the handles are easy to take hold of: whoever comes to the edge of the deck has them
   for (const z of zips) z.wide = 2.2;
+  for (const r of ropes) r.wide = 2.2;
   // the pages, and the arms that swing over: they lie on the far side, and come when the hero does
   const pages = cols.filter((c) => c.kind === 'page' && !c.under);
   for (const c of pages) Object.assign(c, { called: true, pe: 1, want: 1, from: 1, stood: 0, off: 9 });

@@ -114,6 +114,8 @@ const KNOT = 4.0;
 export function hang(B, D, z, w, y, v = 0) {
   const P = PAL[z], V = Math.floor(v * 97), S = D ? 12 : 7, rows = D ? 7 : 5;
   B.p(0, '#e8dcc0', 0.8); for (const s of [-1, 1]) B.at(s * w, y + KNOT / 2, 0).cyl(0.035, 0.035, KNOT, 0, 4, { noB: 1 });
+  // (how it holds the step: the cable goes into a clasp that is bolted round the edge, and a bar runs through under it from one to the other)
+  B.p(...GOLD); for (const s of [-1, 1]) { B.at(s * w, 0, 0).slab(0.13, y * 2 + 0.2, 0.42, 0.02); B.at(s * (w - 0.15), y + 0.022, 0).slab(0.34, 0.044, 0.34, 0.01); B.at(s * w, y + 0.2, 0).cyl(0.05, 0.085, 0.24, 0.02, 7); } B.at(0, -y - 0.07, 0).slab(w * 2 + 0.1, 0.09, 0.26, 0.02); B.at();
   B.p(L.planks, '#d8a870', 0.7).at(0, y + KNOT, 0, 0, 0, U).cyl(0.075, 0.075, w * 2 + 0.5, 0.02, D ? 8 : 5);
   if (z === BUMPER || z === COASTER) { // a small airship
     const Y = y + KNOT + 1.25, c = z === BUMPER ? '#ffc62c' : '#e8442c'; B.p(z === BUMPER ? L.strY : L.strR, '#ffffff', 0.45).at(0, Y, 0, 0, U).ball(0.85, 1.75, 0.8, S + 4, rows + 2, { nu: 2 }); B.p(0, c, 0.5); for (const a of [0, U, Math.PI, -U]) B.at(Math.cos(a) * 0.62, Y + Math.sin(a) * 0.62, -1.5, 0, 0, a).box(0.7, 0.06, 0.6, 0.02); B.p(...DARK).at(0, Y - 0.86, 0.1).box(0.4, 0.3, 0.8, 0.06); B.p(0, '#fff0b0', 0.4, 0, 2.4).at(0, Y - 0.86, 0.52).box(0.26, 0.14, 0.03, 0.01); B.lamp(0, 0, 0.05, '#ffd890', 0.9);

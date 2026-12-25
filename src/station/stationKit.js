@@ -102,6 +102,8 @@ export const KNOT = 4.0;
 export function hang(B, D, z, w, y, v = 0) {
   const P = PAL[z], C = pick(P, Math.floor(v * 97)), S = D ? 14 : 8, Y = y + KNOT + 0.55;
   B.p(0, '#c8ced8', 0.4, 0.5); for (const s of [-1, 1]) B.at(s * w, y + KNOT / 2, 0).cyl(0.035, 0.035, KNOT, 0, 4, { noB: 1 });
+  // (how it holds the step: the cable goes into a clasp that is bolted round the edge, and a bar runs through under it from one to the other)
+  B.p(...IRON); for (const s of [-1, 1]) { B.at(s * w, 0, 0).slab(0.13, y * 2 + 0.2, 0.42, 0.02); B.at(s * (w - 0.15), y + 0.022, 0).slab(0.34, 0.044, 0.34, 0.01); B.at(s * w, y + 0.2, 0).cyl(0.05, 0.085, 0.24, 0.02, 7); } B.at(0, -y - 0.07, 0).slab(w * 2 + 0.1, 0.09, 0.26, 0.02); B.at();
   B.p(...IRON).at(0, y + KNOT, 0, 0, 0, U).cyl(0.08, 0.08, w * 2 + 0.4, 0.02, D ? 8 : 5);
   B.rim('#ffffff').p(0, '#f4f6fa', 0.3, 0.1).at(0, Y, 0).ball(0.62, 0.42, 0.9, S, D ? 8 : 5); B.p(0, C, 0.35, 0.1).at(0, Y + 0.16, 0).ball(0.46, 0.36, 0.7, S, D ? 7 : 4); B.p(0, '#101420', 0.15, 0.3).at(0, Y - 0.02, -0.74).ball(0.34, 0.22, 0.2, 10, 6); for (const s of [-1, 1]) lamp(B, s * 0.13, Y, -0.94, LIGHT[z], 0.06, 0.9);
   B.p(...IRON).at(0, y + KNOT + 0.2, 0).cyl(0.12, 0.16, 0.34, 0.02, 8);

@@ -1113,6 +1113,13 @@ function syncPointBtn() {
   const show = G.state === 'playing' && touchUI && (G.mode === 'practice' || ((G.mode === 'normal' || G.mode === 'mp') && pwOn() && (G.fx.n.flag || 0) > 0));
   $('pcp-btn').classList.toggle('hidden', !show);
 }
+/** how far along the way the player's own point stands (one of an older save: by the step it stands on) */
+function pointProg(p) {
+  if (Number.isFinite(p.prog)) return p.prog;
+  let best = 0, bd = Infinity;
+  for (const st of level.path) for (const id of st.ids) { const c = cols[id], d = (c.x - p.x) ** 2 + (c.z - p.z) ** 2 + 4 * (c.y + c.hy - p.y) ** 2; if (d < bd) { bd = d; best = st.R; } }
+  return (p.prog = best || 0);
+}
 function respawnPoint() {
   if (G.pcp && G.mode !== 'hardcore') return G.pcp;
   const c = level.checkpoints[G.cp];
@@ -1626,8 +1633,9 @@ function handleEvent(e) {
       else if (c.kind === 'checkpoint' && hasCP() && c.cp > G.cp) {
         G.cp = c.cp; G.low = null;
         G.cpsHit++;
-        // a new flag replaces the player's own point (a pocket flag only when it is not higher)
-        if (G.pcp && (G.mode === 'practice' || c.y + c.hy >= G.pcp.y - 0.5)) { G.pcp = null; syncFlag(); }
+        // a new flag replaces the player's own point (a pocket flag only when that is not further on: by the way
+        // gone, not by the height, as a way goes down here and there too)
+        if (G.pcp && (G.mode === 'practice' || level.checkpoints[c.cp].dist >= pointProg(G.pcp) - 0.5)) { G.pcp = null; syncFlag(); }
         world.setCheckpointState(G.cp, true);
         sound.checkpoint();
         toast(t('checkpoint'));
@@ -2995,7 +3003,8 @@ function placePoint() {
   if (pocket && !((G.fx.n.flag || 0) > 0)) return;
   const g = player.ground;
   if (!player.grounded || !g || g.dynamic || g.kind === 'crumble') { toast(t('pointBad'), true); vibrate(25); return; }
-  G.pcp = { x: player.x, y: player.y, z: player.z, facing: player.facing };
+  if (pocket && G.prog < level.checkpoints[G.cp].dist - 0.5) { toast(t('pointBehind'), true); vibrate(25); return; }   // (it would only take one further back)
+  G.pcp = { x: player.x, y: player.y, z: player.z, facing: player.facing, prog: G.prog };
   syncFlag();
   if (pocket) { consume(G.fx, 'flag'); syncPointBtn(); updatePwHud(); toast(t('flagSet')); } else {
     ach.add('points');
