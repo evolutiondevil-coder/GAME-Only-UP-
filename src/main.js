@@ -83,6 +83,7 @@ import { t, setLang, getLang, applyI18n, setVariant } from './i18n.js';
 import * as baseStore from './storage.js';
 import { canUpdate, initUpdater, checkForUpdate, appVersion, updaterOpen, updaterBack } from './updater.js';
 import { supportLinks, openLink } from './support.js';
+import { PORTAL, portalLang } from './portal.js';
 import { defaultLayout, sanitizeLayout, applyLayout, LayoutEditor } from './layout.js';
 import { GhostRecorder, GhostView, encode, HZ as GHOST_HZ } from './ghost.js';
 import { Achievements, ACH } from './achievements.js';
@@ -123,7 +124,7 @@ deskFit();
 const DEFAULTS = {
   // (medium on computers too: high is heavy for a weak graphics card; it is one tap away in the settings)
   sens: 1, camDist: 4.2, invertY: false, quality: 'medium', autoQ: false,
-  sfx: true, music: true, vibrate: true, guide: true, lang: 'bg', mode: 'normal',
+  sfx: true, music: true, vibrate: true, guide: true, lang: PORTAL ? portalLang(navigator.languages || [navigator.language]) : 'bg', mode: 'normal',
   world: 'real', map: 'tower', hero: 'alex', autoCam: true,
   ghost: true, splits: true, practiceSpeed: 1, contrast: false, bigText: false, vib: 0.6, seenHelp: false, cfgV: 4,
   powerups: true, shake: true, autoUpdate: true, fps: false, mpName: '', mpMode: 'race', ghostPick: 'me',
@@ -136,7 +137,7 @@ if (stored.vib === undefined && stored.vibrate === false) settings.vib = 0; // o
 // older versions kept the camera farther back by default: bring it closer once
 if (!(stored.cfgV >= 2)) { if (!(stored.camDist < 6.4) || stored.camDist === undefined) settings.camDist = DEFAULTS.camDist; settings.cfgV = 2; }
 // the game starts in Bulgarian (earlier versions followed the phone's language)
-if (!(stored.cfgV >= 3)) { settings.lang = 'bg'; settings.cfgV = 3; }
+if (!(stored.cfgV >= 3)) { settings.lang = DEFAULTS.lang; settings.cfgV = 3; }
 // the graphics no longer change on their own (they made the picture coarse and
 // the view short): as before, "medium" unless the player chose more; "Auto" is
 // still there in the settings, for whoever picks it
@@ -539,10 +540,11 @@ const score = new Score(cols.length, stepOrder);
 const profile = new Profile(baseStore, settings.hero);
 // ---------------------------------------------------------------- the account
 // (the nickname, and the progress kept in the cloud: src/account/account.js)
-const accURL = (() => { const q = /[?&]acc=([^&]+)/.exec(location.search); return q ? decodeURIComponent(q[1]) : accountsURL(ONLINE_URL); })();
+const accURL = (() => { const q = /[?&]acc=([^&]+)/.exec(location.search); return q ? decodeURIComponent(q[1]) : PORTAL ? '' : accountsURL(ONLINE_URL); })();
 // (a test may name its own server and Google client: ?acc=...&gcid=...)
 const accParam = (k) => { const q = new RegExp('[?&]' + k + '=([^&]+)').exec(location.search); return q ? decodeURIComponent(q[1]) : ''; };
 const account = new Account({
+  off: PORTAL,
   url: accURL,
   googleClient: accParam('gcid'),
   flush: () => { statFlush(); if (ach.dirty) ach.save(); if (profile.dirty) profile.save(); if (recDirty) saveRecords(); daily.flush(true); },
@@ -967,6 +969,7 @@ const lookOf = (map) => (MAPS[map].two && settings.world === 'neon' ? 'neon' : '
 const isHere = () => settings.map === MAP && lookOf(MAP) === WORLD;
 const PLAY_KEY = 'neonspire.play';
 function play(kind, slot = 0) {
+  if (PORTAL && !settings.played) { settings.played = true; saveSettings(); }
   if (isHere()) {
     if (kind === 'slot') continueGame(loadSlot(slot)); else if (kind === 'continue') continueGame(); else { store.remove('run'); newGame(); }
     return;
@@ -3633,7 +3636,8 @@ function boot() {
     if (d !== dayWas || account.nick !== dayNick || (daily.waits && now - dayAt > (daily.state === 'offline' ? 60000 : 20000))) { dayWas = d; dayNick = account.nick; dayAt = now; daily.visit(); }
     // (the server's word first, when it comes quickly)
     if (bootGone && G.state === 'menu' && !dayUI.telling) { dayUI.awards(); if (lvQueue.length && !lvBusy && !daily.news) nextLevelToast(); }
-    if (bootGone && daily.news && (!daily.busy || now - dayAt > 4000)) dayUI.auto();
+    // (on a site for web games a new player sees the game first, the days after a climb)
+    if (bootGone && daily.news && (!PORTAL || settings.played) && (!daily.busy || now - dayAt > 4000)) dayUI.auto();
   }, 700);
   // back into a multiplayer room after the page was reloaded for its map
   mp.resume();

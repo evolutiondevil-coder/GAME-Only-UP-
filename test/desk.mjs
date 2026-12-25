@@ -76,4 +76,10 @@ const boxes = new Set([...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , d]
 const states = [...css.matchAll(/#(?:combo|mp-countdown|pw-toast|toast|hint|zone-banner|split)((?:\.[\w-]+)+)/g)].flatMap((m) => m[1].slice(1).split('.'));
 ok(states.length > 5 && boxes.has('pop') && boxes.has('go'), 'the state names are found');
 for (const c of new Set(states)) ok(!boxes.has(c), `.${c} is only a state, not a box of its own`);
+
+// ---------------------------------------------------------------- on a site for web games
+const { PORTAL, portalLang } = await import('../src/portal.js');
+ok(!PORTAL && portalLang(['bg-BG']) === 'bg' && portalLang(['en-US', 'bg']) === 'en' && portalLang(['de']) === 'en' && portalLang([undefined]) === 'en', 'its language there: the browser\'s');
+const { Account } = await import('../src/account/account.js');
+ok(new Account({}).needsNick && !new Account({ off: true }).needsNick, 'no name is asked for there');
 console.log(`desk: ${n} checks, ${ids.length} heroes with pictures`);
