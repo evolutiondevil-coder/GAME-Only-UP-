@@ -717,18 +717,13 @@ function comboEnd() {
   if (combo.n >= JCFG.COMBO.MIN) comboShow(0);
   combo.n = 0; combo.last = null; combo.idle = 0;
 }
-// the combo's counter on the screen (at the top, next to the points)
-let comboEl = null;
+// the combo's counter on the screen: words only, under the points
 function comboShow(n) {
-  if (!comboEl) {
-    comboEl = document.createElement('div');
-    comboEl.id = 'combo';
-    document.querySelector('#hud .hud-tr').appendChild(comboEl);   // at the top, left of the points
-  }
+  const el = $('combo');
   if (n) {
-    comboEl.innerHTML = `<small>${t('combo')}</small>×${n}`;
-    comboEl.classList.remove('pop'); void comboEl.offsetWidth; comboEl.classList.add('pop', 'on');
-  } else comboEl.classList.remove('on');
+    el.innerHTML = `<small>${t('combo')}</small> ×${n}`;
+    el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit', 'on');
+  } else el.classList.remove('on');
 }
 function checkProbes() {
   const px = player.x, py = player.y + 0.6, pz = player.z, R = SKY_CFG.PROBE_R;
@@ -1481,7 +1476,7 @@ function mpHitToast(k, who) {
   el.querySelector('small').textContent = t('hit_' + k);
   el.classList.add('show');
   clearTimeout(pwToastTimer);
-  pwToastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  pwToastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
 // ---------------------------------------------------------------- the finish
@@ -2055,17 +2050,18 @@ function updatePwHud() {
 }
 
 let pwToastTimer = 0;
-const pwToldOf = new Set();   // (what a power does is told the first time it is taken in a session; then only its name)
+const pwToldOf = new Set();   // (two or three words on a power the first time it is taken in a session; then only its name)
 function pwToast(id) {
   const p = POWER[id], el = $('pw-toast'), first = !pwToldOf.has(id);
   pwToldOf.add(id);
   el.style.setProperty('--c', p.color);
   el.querySelector('img').src = iconURL(id);
   el.querySelector('b').textContent = t('pw_' + id);
-  el.querySelector('small').textContent = first ? t('pw_' + id + '_d') : '';
+  // (what to press: the finger's button or the key)
+  el.querySelector('small').textContent = !first ? '' : t('pw_' + id + (desk && !input.usedTouch && (id === 'glide' || id === 'flag') ? '_k' : '_s'));
   el.classList.add('show');
   clearTimeout(pwToastTimer);
-  pwToastTimer = setTimeout(() => el.classList.remove('show'), first ? 3000 : 1600);
+  pwToastTimer = setTimeout(() => el.classList.remove('show'), first ? 2200 : 1500);
 }
 
 // What the screen shows during a run is written only when it changes: the same
@@ -2140,7 +2136,7 @@ function scoreHud(force = false) {
 // a few words beside the points: what they were for
 function scPop(html, cls = '') {
   const box = $('sc-pops');
-  while (box.children.length >= 4) box.firstChild.remove();
+  while (box.children.length >= 3) box.firstChild.remove();
   const el = document.createElement('div');
   el.className = 'scp ' + cls;
   el.innerHTML = html;
@@ -2160,9 +2156,9 @@ function scoreEvent(e) {
   } else if (e.t === 'end') {
     if (e.n >= 5) { scPop(`${t('scEnd')} <b>${e.n}</b>`, 'end'); if (e.why === 'time') sound.seriesEnd(); }
   } else if (e.t === 'trick') {
-    // the tricks of one jump: "Skip ×2 + Flight", a combo when there are more
+    // the tricks of one jump: "Skip ×2 + Flight"
     const names = e.parts.map((k) => (k.startsWith('skip') && k.length > 4 ? `${t('tkSkip')} ×${k.slice(4)}` : t('tk' + k[0].toUpperCase() + k.slice(1))));
-    scPop(`<b>+${fmtPts(e.v)}</b> ${e.parts.length > 1 ? t('tkCombo') + ' ' : ''}${names.join(' + ')}`, 'trick');
+    scPop(`<b>+${fmtPts(e.v)}</b> ${names.join(' + ')}`, 'trick');
     sound.trick(e.parts.length);
     ach.add('tricks');
     vibrate(e.parts.length > 1 ? [10, 25, 10] : 12);
@@ -3575,7 +3571,7 @@ window.__appResume = () => { if (sound.ctx && !document.hidden) sound.resume(); 
 
 // Test hook, only with ?debug in the URL (used by the automated browser tests).
 if (/[?&]debug\b/.test(location.search)) {
-  window.__ns = { heroSpin, heroZoom, mp, get menuW() { return menuW; }, get title() { return title; }, play, showHero: (i) => showHero(i), applyLookDbg: () => applyLook(), glidePrev: () => { lookPrev = 3; }, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, daily, pet, taskDone, get dayUI() { return dayUI; }, get composer() { return composer; } };
+  window.__ns = { comboShow, scoreEvent, pwToast, heroSpin, heroZoom, mp, get menuW() { return menuW; }, get title() { return title; }, play, showHero: (i) => showHero(i), applyLookDbg: () => applyLook(), glidePrev: () => { lookPrev = 3; }, groundAt: (x, y, z) => groundBelow(cols, x, y, z), voidAt: (x, z) => (CITY ? voidLevel(x, z) : -Infinity), step: (n) => { for (let i = 0; i < n && G.state === 'playing'; i++) { copyPrev(); physicsStep(PHYS.DT); } }, G, player, level, course, MAP, spawnAt, records, settings, placePlayer, renderer, world, rig, camera, view, sound, ghost, recorder, ach, input, scene, pkSpots, pickups, fxView, newGame, continueGame, placePoint, snapshot, score, profile, sparkles, wearHat, daily, pet, taskDone, get dayUI() { return dayUI; }, get composer() { return composer; } };
 }
 
 // ---------------------------------------------------------------- boot

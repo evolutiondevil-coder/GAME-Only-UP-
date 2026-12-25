@@ -1461,7 +1461,7 @@ export class MP {
         if (n > 3) { cd.textContent = this.t('mpGo_' + this.run.mode); cls = 'mode'; }
         else if (n > 0) { cd.textContent = String(n); cls = 'n'; this.api.sound.click(); }
         else {
-          cd.textContent = this.t('mpGo'); cls = 'go';
+          cd.textContent = this.t('mpGo'); cls = 'begin';
           this.api.sound.checkpoint(); this.api.vibrate(30); this.api.zoneBanner();
           if (this.ses.players.size >= 2) this.api.ach.unlock('mp_play');
         }

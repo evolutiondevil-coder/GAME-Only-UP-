@@ -56,4 +56,24 @@ ok([4, 5].includes(go(2, D)), 'down to the one in the middle');
 ok(go(3, R) === 4 && go(4, R) === 5 && go(6, L) === 5, 'left and right in a row');
 ok(go(3, L) === -1 && go(6, R) === -1 && go(0, U) === -1 && go(3, D) === -1, 'nothing past the end');
 ok(go(6, U) === 2, 'up from the corner');
+
+// ---------------------------------------------------------------- what the screen says in a climb
+// a capsule's few words are on for two seconds: they must be read at a glance
+const { t, setLang } = await import('../src/i18n.js');
+const { POWERS } = await import('../src/powerups.js');
+for (const l of ['bg', 'en']) {
+  setLang(l);
+  for (const p of POWERS.filter((x) => !x.hit)) for (const k of ['_s', ...(p.id === 'glide' || p.id === 'flag' ? ['_k'] : [])]) {
+    const s = t('pw_' + p.id + k);
+    ok(!s.startsWith('pw_') && s.length <= 22 && s.split(' ').length <= 4, `${l} ${p.id}${k}: "${s}" is short`);
+  }
+}
+// the state names of what is on the screen in a climb: none is also a part of the menu
+// (.pop, the menu's white card, once put the combo's counter in a box)
+const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const boxes = new Set([...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , d]) => /background|padding|position/.test(d))
+  .flatMap(([, sel]) => sel.split(',').map((x) => /^\s*\.([\w-]+)\s*$/.exec(x)).filter(Boolean).map((m) => m[1])));
+const states = [...css.matchAll(/#(?:combo|mp-countdown|pw-toast|toast|hint|zone-banner|split)((?:\.[\w-]+)+)/g)].flatMap((m) => m[1].slice(1).split('.'));
+ok(states.length > 5 && boxes.has('pop') && boxes.has('go'), 'the state names are found');
+for (const c of new Set(states)) ok(!boxes.has(c), `.${c} is only a state, not a box of its own`);
 console.log(`desk: ${n} checks, ${ids.length} heroes with pictures`);
