@@ -85,7 +85,7 @@ function ribAt(B, C, z, s, F, rib, li, low) {
   let run = 0; for (let k = 0; k + 1 < P.length; k++) {
     const [d0, y0, a0, b0] = P[k], [d1, y1, a1, b1] = P[k + 1], l = Math.hypot(d1 - d0, y1 - y0), u0 = run / 2, u1 = (run += l) / 2, I = (d, a) => d + a * dp, J = (y, b) => y + b * dp;
     for (const [h0, h1] of [[-w, w]]) { const i = B.n; V(I(d0, a0), J(y0, b0), h0, a0, b0, 0, u0, 0); V(I(d0, a0), J(y0, b0), h1, a0, b0, 0, u0, w); V(I(d1, a1), J(y1, b1), h1, a1, b1, 0, u1, w); V(I(d1, a1), J(y1, b1), h0, a1, b1, 0, u1, 0); B.q(i, i + 1, i + 2, i + 3); face(B, i, a0, b0, sx, sz, 0, dir); }
-    if (!low || k % 2 === 0) for (const h of [-w, w]) { const i = B.n, q = Math.sign(h); V(d0, y0, h, 0, 0, q, u0, 0); V(I(d0, a0), J(y0, b0), h, 0, 0, q, u0, 0.3); V(I(d1, a1), J(y1, b1), h, 0, 0, q, u1, 0.3); V(d1, y1, h, 0, 0, q, u1, 0); B.q(i, i + 1, i + 2, i + 3); face(B, i, 0, 0, sx, sz, q, dir); }
+    for (const h of [-w, w]) { const i = B.n, q = Math.sign(h); V(d0, y0, h, 0, 0, q, u0, 0); V(I(d0, a0), J(y0, b0), h, 0, 0, q, u0, 0.3); V(I(d1, a1), J(y1, b1), h, 0, 0, q, u1, 0.3); V(d1, y1, h, 0, 0, q, u1, 0); B.q(i, i + 1, i + 2, i + 3); face(B, i, 0, 0, sx, sz, q, dir); }
   }
   // its light
   const m = B.m; void m; B.p(0, '#ffffff', 0.4, 0, 3); const lc = LIGHT[z]; const c = new THREE.Color(lc), cc = [c.r, c.g, c.b].map((e) => Math.round(255 * Math.sqrt(e)));
@@ -169,7 +169,7 @@ export function buildGround(C, world) {
   const low = world.low, P = new Pools(), { level, scenePlan } = world, out = [], tmp = [0, 0, 0], B = new Kit(), fm = floorMaterial(world.u, low), hm = world.matSide;
   for (const e of scenePlan.items) if (e.glow) P.add(e.x, e.zz, e.glow[0], e.glow[1], e.glow[2]);
   for (const c of level.colliders) if (!c.dynamic && c.s !== undefined && c.kind !== 'ground' && c.type !== 'bulkhead') { const h = c.y - C.W(c.s), z = c.zone === undefined ? stationZoneAt(c.s) : c.zone; if (OUT.has(z)) continue; if (c.type === 'decor') P.add(c.x, c.z, LIGHT[z], 7.5, 0.6); else if (h < 9 && c.render !== false) P.add(c.x, c.z, c.type === 'checkpoint' ? '#8dffc6' : Math.round((c.v || 0) * 37) % 3 ? LIGHT[z] : PAL[z][Math.round((c.v || 0) * 91) % 5], 4.5 + h * 0.35, 0.6 / (1 + (h / 4.5) ** 2)); }
-  const step = low ? 3.87 : 2.9, DS = []; for (let d = -WALL; d <= WALL + 0.01; d += step) DS.push(Math.min(WALL, d)); const K = DS.length;
+  const step = low ? 3.87 : 2.9, across = Math.round((WALL * 2) / step), DS = Array.from({ length: across + 1 }, (_, i) => -WALL + (WALL * 2 * i) / across), K = DS.length; // (from wall to wall, whatever the step)
   ZONES.forEach((q, z) => {
     if (OUT.has(z)) return;
     const a0 = z ? q.s0 : BACK, b0 = ZONES[z + 1].s0, [l, t, k, wet] = STYLE[z].floor, n = Math.max(1, Math.round((b0 - a0) / 118)), fl = q.floor;
