@@ -1,6 +1,6 @@
 // Simulates a simple bot on every consecutive pair of path platforms and
 // checks that each jump is possible with a SINGLE jump (double jump is spare).
-//   node test/reach.mjs [--map=river|city|sky|house|volcano|jungle|town|gym|peak|market|book] [--double] [--run=0.88 --acc=0.75]
+//   node test/reach.mjs [--map=river|city|sky|house|volcano|jungle|town|gym|peak|market|book|fair] [--double] [--run=0.88 --acc=0.75]
 // (sky: the side paths of a map, level.alts, are tested too)
 // (jungle: a step over lianas is flown letting go early, in the middle and late,
 //  and at least two of the three must land; a zip line is walked into and ridden)
@@ -17,13 +17,14 @@ import { generateGym } from '../src/gym/gymLevel.js';
 import { generatePeak } from '../src/peak/peakLevel.js';
 import { generateMarket } from '../src/market/marketLevel.js';
 import { generateBook } from '../src/book/bookLevel.js';
+import { generateFair } from '../src/fair/fairLevel.js';
 import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setFields, fieldAt, setHolds, setLand } from '../src/physics.js';
 import { Near } from '../src/near.js';
 import { PHYS } from '../src/config.js';
 
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.split('=')[1] : d; };
 const MAP = arg('map', 'tower');
-const level = MAP === 'river' ? generateRiver() : MAP === 'city' ? generateCity() : MAP === 'sky' ? generateSky({ check: true }) : MAP === 'house' ? generateHouse({ check: true }) : MAP === 'volcano' ? generateVolcano({ check: true }) : MAP === 'jungle' ? generateJungle({ check: true }) : MAP === 'town' ? generateTown({ check: true }) : MAP === 'gym' ? generateGym({ check: true }) : MAP === 'peak' ? generatePeak({ check: true }) : MAP === 'market' ? generateMarket({ check: true }) : MAP === 'book' ? generateBook({ check: true }) : generateLevel();
+const level = MAP === 'river' ? generateRiver() : MAP === 'city' ? generateCity() : MAP === 'sky' ? generateSky({ check: true }) : MAP === 'house' ? generateHouse({ check: true }) : MAP === 'volcano' ? generateVolcano({ check: true }) : MAP === 'jungle' ? generateJungle({ check: true }) : MAP === 'town' ? generateTown({ check: true }) : MAP === 'gym' ? generateGym({ check: true }) : MAP === 'peak' ? generatePeak({ check: true }) : MAP === 'market' ? generateMarket({ check: true }) : MAP === 'book' ? generateBook({ check: true }) : MAP === 'fair' ? generateFair({ check: true }) : generateLevel();
 if (level.genMs !== undefined) console.log('generated in', level.genMs, 'ms');
 if (level.problems && level.problems.length) { console.log('LAYOUT PROBLEMS:\n  ' + level.problems.join('\n  ')); process.exit(1); }
 const cols = level.colliders;
@@ -83,8 +84,14 @@ function setAt(c, which) {
   if (c.kind === 'page') {
     // the page lies on this side (A), or on that one (B)
     const k = (which === 'B' ? 1 : -1) * Math.cos(c.a0) * c.wr;
-    c.x = c.ax + c.wnx * k; c.z = c.az + c.wnz * k; c.y = c.ay + Math.sin(c.a0) * c.wr;
+    c.x = c.ax + c.wnx * k; c.z = c.az + c.wnz * k; c.y = c.ay + (c.under ? -1 : 1) * Math.sin(c.a0) * c.wr;
     c.px = c.x; c.py = c.y; c.pz = c.z;
+  }
+  if (c.kind === 'ride') {
+    // a car on its track: where it waits for one (A), where it lets one off (B)
+    const R = c.track, i = Math.round((which === 'B' ? R.sB : R.sA) / R.ds) % R.n * 3;
+    c.x = R.P[i]; c.y = R.P[i + 1] + R.up; c.z = R.P[i + 2]; c.yaw = Math.atan2(R.P[(i + 3) % (R.n * 3)] - c.x, R.P[(i + 5) % (R.n * 3)] - c.z);
+    c.px = c.x; c.py = c.y; c.pz = c.z; c.pyaw = c.yaw;
   }
   if (c.kind === 'wheel') {
     // turn the whole wheel so this step is at the bottom (A) or the top (B)

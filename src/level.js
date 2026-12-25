@@ -446,6 +446,19 @@ export function generateLevel(seed = LEVEL_SEED) {
   return { colliders: cols, dynamic, checkpoints, path, goal, summitY: goal.y + goal.hy };
 }
 
+// How far along its track a car is (m): track { L round, sA, sB where it waits,
+// wait, go, back: seconds of each }, u: how many times it has gone round.
+const eased = (k, a = 0.22) => (k <= 0 ? 0 : k >= 1 ? 1 : k < a ? (k * k) / (2 * a * (1 - a)) : k > 1 - a ? 1 - (1 - k) ** 2 / (2 * a * (1 - a)) : (k - a / 2) / (1 - a));
+export function rideAt(R, u) {
+  let t = (u - Math.floor(u)) * (2 * R.wait + R.go + R.back);
+  if (t < R.wait) return R.sA;
+  t -= R.wait;
+  if (t < R.go) return R.sA + (R.sB - R.sA) * eased(t / R.go);
+  t -= R.go;
+  if (t < R.wait) return R.sB;
+  return (R.sB + (R.L - R.sB + R.sA) * eased((t - R.wait) / R.back)) % R.L;
+}
+
 // Advance every moving / timed platform to absolute time T.
 // stable > 0: the stabiliser power-up holds blinking platforms in place (they
 // warn in its last second if they are about to be off).
@@ -484,7 +497,18 @@ export function updateDynamics(dyn, T, stable = 0) {
         c.turn = e * e * (3 - 2 * e);
         const a = Math.PI - c.a0 - (Math.PI - 2 * c.a0) * c.turn, k = Math.cos(a) * c.wr;
         c.x = c.ax + c.wnx * k; c.z = c.az + c.wnz * k;
-        c.y = c.ay + Math.sin(a) * c.wr;
+        c.y = c.ay + (c.under ? -1 : 1) * Math.sin(a) * c.wr;       // (under: a great swing, it hangs from its axle)
+        break;
+      }
+      case 'ride': {
+        // a car on a track that goes round (the Night Fair, the Space Station): it
+        // waits at A, runs over the hills to B, waits, and comes back to A
+        const R = c.track, q = rideAt(R, T / c.period + c.phase), k = q / R.ds, i = Math.floor(k), f = k - i, P = R.P, a = (i % R.n) * 3, b = ((i + 1) % R.n) * 3;
+        c.x = P[a] + (P[b] - P[a]) * f; c.z = P[a + 2] + (P[b + 2] - P[a + 2]) * f;
+        c.y = P[a + 1] + (P[b + 1] - P[a + 1]) * f + R.up;
+        const x = (i + R.n - 3) % R.n * 3, y = (i + 4) % R.n * 3;
+        c.yaw = Math.atan2(P[y] - P[x], P[y + 2] - P[x + 2]);
+        c.at = q;
         break;
       }
       case 'stair': {
