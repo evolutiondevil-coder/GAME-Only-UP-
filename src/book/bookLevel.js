@@ -794,6 +794,13 @@ function buildBook(seed, opts) {
   }
 
   // ------------------------------------------------------------ afterwards
+  // (two piles alike side by side, where nothing else had the height: the second is another thing)
+  for (let i = 1; i + 1 < path.length; i++) {
+    const was = path[i].type, zi = cols[path[i].entry].zone, c = cols[path[i].entry];
+    if (was !== path[i - 1].type || !PLAIN[zi].includes(was) || c.shape !== 'box' || c.chain !== undefined || c.kind !== 'static') continue;
+    const type = PLAIN[zi].find((q) => q !== was && q !== path[i + 1].type && T[q].b && T[q].t);
+    if (type) { const top = c.y + c.hy; path[i].type = c.type = type; c.hy = T[type].t / 2; c.y = top - c.hy; }
+  }
   const goal = cols[checkpoints[checkpoints.length - 1].id];
   for (let i = 0; i + 1 < path.length; i++) {
     const c = cols[path[i].entry];

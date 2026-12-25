@@ -100,8 +100,8 @@ function panels(B, C, a, b, F) {
 // ---------------------------------------------------------------- the sky of card
 // top, mid: the wash; pic: [picture, times round, times up, how strong]; add: it shines (0: it is printed); sun: [size, length of its rays, colour, how it stands out]
 export const SKY = [
-  { top: '#33231a', mid: '#b88a5c', pic: [L.bokeh, 5, 2.1, 0.85], add: 1, picC: '#ffe0b0', sun: [0, 0, '#ffffff', 0] },
-  { top: '#5ab4e4', mid: '#d8f0ea', pic: [L.wash, 5, 1.6, 0.55], add: 0, picC: '#ffffff', sun: [0.085, 0.5, '#ffd84a', 1] },
+  { top: '#33231a', mid: '#b88a5c', pic: [L.bokeh, 8, 2.1, 0.7], add: 1, picC: '#ffe0b0', sun: [0, 0, '#ffffff', 0] },
+  { top: '#5ab4e4', mid: '#d8f0ea', pic: [L.wash, 5, 1.6, 0.38], add: 0, picC: '#ffffff', sun: [0.085, 0.5, '#ffd84a', 1] },
   { top: '#e8683a', mid: '#ffd890', pic: [L.wash, 4, 1.4, 0.6], add: 0, picC: '#fff0d8', sun: [0.15, 0.35, '#ffb02a', 1] },
   { top: '#2a9ac8', mid: '#c4f0ec', pic: [L.arcs, 14, 5, 0.35], add: 0, picC: '#ffffff', sun: [0.1, 0.55, '#fff0a0', 1] },
   { top: '#b8b6b0', mid: '#f6f5f1', pic: [L.hatch, 9, 3, 0.55], add: 0, picC: '#ffffff', sun: [0.11, 0, '#ffffff', 1] },
@@ -109,7 +109,7 @@ export const SKY = [
   { top: '#f49ab4', mid: '#fff0e4', pic: [L.arcs, 12, 4, 0.4], add: 0, picC: '#ffffff', sun: [0.14, 0, '#f0484a', 1] },
   { top: '#0a0a2c', mid: '#3a2a78', pic: [L.nebula, 4, 1.5, 0.95], add: 1, picC: '#ffffff', sun: [0.05, 0.4, '#fff4d8', 1] },
   { top: '#dfe8f4', mid: '#fbfbf8', pic: [L.grid, 10, 3.6, 0.9], add: 0, picC: '#ffffff', sun: [0.09, 0.8, '#ffc83a', 1] },
-  { top: '#c87a34', mid: '#fff0c8', pic: [L.rays, 7, 1.0, 0.4], add: 0, picC: '#ffffff', sun: [0.12, 0.45, '#ffe28a', 1] },
+  { top: '#c87a34', mid: '#fff0c8', pic: [L.wash, 4, 1.4, 0.5], add: 0, picC: '#ffffff', sun: [0.12, 0.45, '#ffe28a', 1] },
 ];
 const V = (c) => { const [r, g, b] = hex(c); return new THREE.Vector3(r / 255, g / 255, b / 255); };
 export function skyDome(tex) {

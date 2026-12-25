@@ -248,7 +248,7 @@ export class BookWorld extends MarketWorld {
     for (const z of this.level.zips) {
       const C = PAL[z.zone], ink = z.zone === INK; this.matNow = this.matOf(z.zone);
       // the way it flies: a line of dashes that somebody drew in the air
-      const line = this.meshOf((B) => { const n = Math.round(z.L / 1.1); B.fold(FOLD.HANG, 0, 0, z.s0 - 20); B.p(0, ink ? '#141414' : '#ffffff', 0.7, 0, ink ? 0 : 0.35); const at = (t) => [z.ax + (z.bx - z.ax) * t, cableY(z, t), z.az + (z.bz - z.az) * t]; for (let k = 0; k < n; k++) { const a = at((k + 0.2) / n), b = at((k + 0.78) / n), dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], h = Math.hypot(dx, dz); B.at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, Math.atan2(dx, dz), -Math.atan2(dy, h)).slab(0.09, 0.05, Math.hypot(h, dy), 0); } B.at(); });
+      const line = this.meshOf((B) => { const n = Math.round(z.L / 0.9); B.fold(FOLD.HANG, 0, 0, z.s0 - 20); B.p(0, ink ? '#141414' : '#ffffff', 0.7, 0, ink ? 0 : 0.35); const at = (t) => [z.ax + (z.bx - z.ax) * t, cableY(z, t), z.az + (z.bz - z.az) * t]; for (let k = 0; k < n; k++) { const a = at((k + 0.2) / n), b = at((k + 0.78) / n), dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], h = Math.hypot(dx, dz); B.at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, Math.atan2(dx, dz), -Math.atan2(dy, h)).slab(0.035, 0.03, Math.hypot(h, dy), 0); } B.at(); });
       line.castShadow = false; line.frustumCulled = true; this.freeze([line]); this.scene.add(line);
       const m = this.meshOf((B) => { // a paper plane over a bar
         const w = 1.5, F1 = 1.9, K = -0.5, P = [0, 0.02, F1], A = [0, K, -1.3];

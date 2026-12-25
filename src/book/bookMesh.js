@@ -182,7 +182,7 @@ export class Paper extends Mesher {
       const n0 = this.n;
       for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         const p = a === 0 ? [s * H[0], j * I[1], -s * i * I[2]] : a === 1 ? [-i * I[0], s * H[1], s * j * I[2]] : [s * i * I[0], j * I[1], s * H[2]];
-        const u = f ? f[0] + (f[2] - f[0]) * (i + 1) / 2 : (a === 0 ? -s * p[2] : a === 1 ? p[0] : s * p[0]) / t + (o.u || 0), v = f ? f[1] + (f[3] - f[1]) * (j + 1) / 2 : (a === 1 ? p[2] : p[1]) / t + (o.v || 0);
+        const u = f ? f[0] + (f[2] - f[0]) * (i + 1) / 2 : (a === 0 ? -s * p[2] : a === 1 ? -s * p[0] : s * p[0]) / t + (o.u || 0), v = f ? f[1] + (f[3] - f[1]) * (j + 1) / 2 : (a === 1 ? p[2] : p[1]) / t + (o.v || 0);
         this.v(...p, a === 0 ? s : 0, a === 1 ? s : 0, a === 2 ? s : 0, u, v);
       }
       this.q(n0, n0 + 1, n0 + 2, n0 + 3);
@@ -255,6 +255,8 @@ export class Paper extends Mesher {
     }
     return this;
   }
+  /** (a picture in metres on a top is the right way round for who comes along +z: what is written on it can be read) */
+  disc(r, y, seg, up = 1, o = {}) { if (!o.t || up < 0) return super.disc(r, y, seg, up, o); const w = r / (0.992 * o.t); return super.disc(r, y, seg, up, { ...o, t: 0, f: [-w, -w, w, w] }); }
   /** a flat lid of n corners */
   lid(r, y, n, up = 1, o = {}) { const P = Array.from({ length: n }, (_, k) => { const e = ((k + (o.a || 0)) / n) * TAU; return [Math.cos(e) * r, y, Math.sin(e) * r]; }); return this.face(up > 0 ? P.reverse() : P, o.f, o.t); }
   /** a strip through points [x, y, z] of a cross-section that goes along `w` (both sides) */
