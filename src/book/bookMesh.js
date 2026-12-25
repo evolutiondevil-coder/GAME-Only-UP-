@@ -210,10 +210,13 @@ export class Paper extends Mesher {
         const [A, B, C] = P, x = (B[1] - A[1]) * (C[2] - A[2]) - (B[2] - A[2]) * (C[1] - A[1]), y = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]), z = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
         if (x * n[0] + y * n[1] + z * n[2] > 0) this.q(i, i + 1, i + 2, i + 3); else this.q(i, i + 3, i + 2, i + 1);
       };
+      const K = []; // (the strips the corners lie between)
       for (const s of [-1, 1]) for (const r of [-1, 1]) {
-        if (!(o.noB && s < 0)) { E([[H[0] * r, I[1] * s, -I[2]], [H[0] * r, I[1] * s, I[2]], [I[0] * r, H[1] * s, I[2]], [I[0] * r, H[1] * s, -I[2]]], [q * r, q * s, 0]); E([[-I[0], I[1] * s, H[2] * r], [I[0], I[1] * s, H[2] * r], [I[0], H[1] * s, I[2] * r], [-I[0], H[1] * s, I[2] * r]], [0, q * s, q * r]); }
+        if (!(o.noB && s < 0)) { K.push([s, r, this.n]); E([[H[0] * r, I[1] * s, -I[2]], [H[0] * r, I[1] * s, I[2]], [I[0] * r, H[1] * s, I[2]], [I[0] * r, H[1] * s, -I[2]]], [q * r, q * s, 0]); E([[-I[0], I[1] * s, H[2] * r], [I[0], I[1] * s, H[2] * r], [I[0], H[1] * s, I[2] * r], [-I[0], H[1] * s, I[2] * r]], [0, q * s, q * r]); }
         E([[H[0] * s, -I[1], I[2] * r], [H[0] * s, I[1], I[2] * r], [I[0] * s, I[1], H[2] * r], [I[0] * s, -I[1], H[2] * r]], [q * s, 0, q * r]);
       }
+      // the corners themselves, between the strips (no hole to look in through)
+      for (const [s, r, i] of K) for (const e of [-1, 1]) { const a = i + (e > 0 ? 1 : 0), b = i + (e > 0 ? 2 : 3), c = K.find((k) => k[0] === s && k[1] === e)[2] + 4 + (r > 0 ? 1 : 0); if (s * r * e > 0) this.t(a, b, c); else this.t(a, c, b); }
       this.set(st);
     }
     return this;

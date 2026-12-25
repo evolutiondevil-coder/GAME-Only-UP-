@@ -28,8 +28,8 @@ const DEF = {
         const c = place('checkpoint', () => aimAhead(8), zoneOpts(LAST, { free: true, forward: true }))[0]; markCheckpoint(c);
         if (!pieces.wheel(LAST, GREAT)) throw new Error('stuck: the great wheel');
         const w = feat.wheels[feat.wheels.length - 1]; w.great = true;
-        const nx = -w.uz, nz = w.ux, y0 = course.W(sOf(w.x, w.z)), h = w.y - y0, off = w.hz + 0.7; w.legs = { off, w: 8.6 };
-        for (const s of [-1, 1]) for (const k of [0.3, 0.55, 0.8, 1]) pieces.solid(w.x - w.ux * off + nx * s * 8.6 * k, w.z - w.uz * off + nz * s * 8.6 * k, 0.42, y0 + h * (1.27 - k), LAST, 'pylon', y0 + h * Math.max(0, 0.98 - k));
+        const nx = -w.uz, nz = w.ux, y0 = course.W(sOf(w.x, w.z)), h = w.y - y0, off = w.hz + 1.0; w.legs = { off, w: 8.6 };
+        for (const s of [-1, 1]) for (const k of [0.3, 0.55, 0.8, 1]) pieces.solid(w.x + w.ux * off + nx * s * 8.6 * k, w.z + w.uz * off + nz * s * 8.6 * k, 0.42, y0 + h * (1.27 - k), LAST, 'pylon', y0 + h * Math.max(0, 0.98 - k));
         break;
       } catch (e) { A.steer(null); if (!/stuck/.test(e.message) || tr > 60) throw e; restore(st); }
     }

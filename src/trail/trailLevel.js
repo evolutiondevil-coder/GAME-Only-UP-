@@ -817,8 +817,8 @@ function buildTrail(def, seed, opts) {
   function bigwheelPiece(zi, { lim, ...o }) {
     const st = snap(); if (!wheelPiece(zi, o)) return null;
     const w = feat.wheels[feat.wheels.length - 1], A = lastCol(), top = A.y + A.hy, sT = sOf(A.x, A.z), nx = -w.uz, nz = w.ux;
-    // (it hangs on one side, where one steps on: the stand is there as well)
-    for (const s of [-1, 1]) for (const k of [0.34, 0.67, 1]) { const y0 = footAt(w.x, w.z), h = w.y - y0, off = w.hz + 0.55, q = w.R * 0.62 * k; w.legs = { off, w: w.R * 0.62 }; solidPost(w.x - w.ux * off + nx * s * q, w.z - w.uz * off + nz * s * q, 0.26, y0 + h * (1.34 - k), zi, 'pylon', y0 + h * Math.max(0, 1 - k - 0.02)); }
+    // (it hangs on its far side, so that nothing is in the way where one steps on: the stand is there as well)
+    for (const s of [-1, 1]) for (const k of [0.34, 0.67, 1]) { const y0 = footAt(w.x, w.z), h = w.y - y0, off = w.hz + 0.85, q = w.R * 0.62 * k; w.legs = { off, w: w.R * 0.62 }; solidPost(w.x + w.ux * off + nx * s * q, w.z + w.uz * off + nz * s * q, 0.26, y0 + h * (1.34 - k), zi, 'pylon', y0 + h * Math.max(0, 1 - k - 0.02)); }
     const want = Math.min(66, Math.max(36, lim - sT - 8));
     for (const len of [want, want - 6, want - 12, want - 18, 34]) {
       if (len < 30) break;

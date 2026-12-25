@@ -5,6 +5,12 @@ import { raycast } from './physics.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** the towers of a map with stairs that wind up round them, as the camera wants them */
+export const windsOf = (level) => level.features.towers.map((t) => {
+  const [a, b] = t.steps.map((id) => level.colliders[id]), top = level.colliders[t.steps[t.steps.length - 1]];
+  return { x: t.x, z: t.z, r: t.r, y0: a.y - 0.7, y1: top.y + top.hy + 0.6, turn: Math.sign((a.x - t.x) * (b.z - t.z) - (a.z - t.z) * (b.x - t.x)) };
+});
+
 export class CameraRig {
   constructor(camera) {
     this.cam = camera;
@@ -24,6 +30,7 @@ export class CameraRig {
     this.liftV = 0; this.need = 0; this.needT = 0;
     // what the way winds up round: { x, z, r, reach, y0, y1, turn (1 / -1: the way up goes with / against the angle) }
     this.towers = null;
+    this.wind = null; this.windOut = 0; this.windV = 0; this.own = false;   // the one he is on, which way out from it was, how fast the view swings, and has the player turned it here
     this.wire = false; this.wireK = 0; this.aside = 0; this.asideT = 0;
   }
 
@@ -48,29 +55,36 @@ export class CameraRig {
     this.pitch = Math.max(-0.45, Math.min(1.25, this.pitch + dPitch));
   }
 
-  // the tower whose winding stairs the hero is on
+  // the tower whose winding stairs the hero is on (once on it, a wide or a high jump does not lose it)
   towerAt(x, y, z) {
-    for (const t of this.towers || []) if (y > t.y0 && y < t.y1) { const d = Math.hypot(x - t.x, z - t.z); if (d < t.r + (t.reach || 2.6) && d > t.r - 0.3) return t; }
+    for (const t of this.towers || []) { const e = t === this.wind ? 1.2 : 0; if (y > t.y0 - e && y < t.y1 + e * 1.2) { const d = Math.hypot(x - t.x, z - t.z); if (d < t.r + (t.reach || 2.6) + e && d > t.r - 0.3) return t; } }
     return null;
   }
 
   // Swing in behind the running hero (touch screens). idle: seconds since the
-  // player last turned the camera. On a tower's stairs the camera stands off
-  // the wall instead, out and a little behind on the way up, and this returns
-  // true: there the stick turns along with it, so holding it leads round.
+  // player last turned the camera. On a tower's stairs the whole view goes
+  // round with the hero instead: what he sees of it stays as it is, and so does
+  // the way the player has turned it. Left alone it stands off the wall, out
+  // and a little behind on the way up; it never goes into the tower. Returns
+  // true there: the stick turns along with it, so holding it leads round.
   follow(dt, x, y, z, vx, vz, grounded, idle) {
     const sp = Math.hypot(vx, vz), t = this.towerAt(x, y, z);
     if (t) {
-      if (sp < 0.8 && idle < 3) return true;
-      const l = Math.hypot(x - t.x, z - t.z) || 1, ox = (x - t.x) / l, oz = (z - t.z) / l;
-      const d = wrap(Math.atan2(ox * 0.8 + oz * t.turn * 0.6, oz * 0.8 - ox * t.turn * 0.6) - this.yaw);
-      // (quicker the further it is behind, never a whip)
-      const v = Math.min(3.2, Math.abs(d) * 4.2);
-      this.yaw += Math.sign(d) * Math.min(Math.abs(d), v * dt);
-      this.pitch += (0.36 - this.pitch) * (1 - Math.exp(-dt * 1.5));
-      this.aside = 0;
+      const out = Math.atan2(this.tx - t.x, this.tz - t.z), l = Math.hypot(this.tx - t.x, this.tz - t.z);
+      if (this.wind !== t) { this.wind = t; this.windOut = out; this.windV = 0; this.own = false; }
+      this.yaw += wrap(out - this.windOut); this.windOut = out; this.aside = 0;
+      if (idle < 0.02) this.own = true;
+      // (0: from straight out; +: from behind on the way up, -: from ahead)
+      let a = wrap(this.yaw - out) * t.turn; const a0 = a, lim = Math.PI - Math.asin(Math.min(0.98, (t.r + 0.5) / Math.max(l, 0.1)));
+      if (this.own && idle > 4 && sp > 0.8 && (a < -0.5 || a > 1.9)) this.own = false;   // (left looking back: it comes round by itself again)
+      const v = !this.own && sp > 0.8 ? Math.max(-1.7, Math.min(1.7, (0.64 - a) * 2.2)) : 0;
+      this.windV += (v - this.windV) * (1 - Math.exp(-dt * (v ? 4 : 12))); a += this.windV * dt;
+      if (Math.abs(a) > lim) a = Math.sign(a) * (lim + (Math.abs(a) - lim) * Math.exp(-dt * 18));
+      this.yaw += (a - a0) * t.turn;
+      if (!this.own) this.pitch += (0.36 - this.pitch) * (1 - Math.exp(-dt * 1.2));
       return true;
     }
+    this.wind = null;
     if (sp < 1.2) return false;
     const back = Math.atan2(-vx, -vz);
     // a cliff right behind: stand beside it, where the hero is seen

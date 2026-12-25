@@ -76,7 +76,7 @@ import { heroDetail, HERO_FX } from './heroes/paint.js';
 import { HeroZoom } from './heroes/zoom.js';
 import { PlayerView } from './playerView.js';
 import { Fireworks } from './fireworks.js';
-import { CameraRig } from './cameraRig.js';
+import { CameraRig, windsOf } from './cameraRig.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { t, setLang, getLang, applyI18n, setVariant } from './i18n.js';
@@ -397,10 +397,7 @@ if (RIVER) {
   rig.towers = level.features.winds;
 }
 // the house: the camera stays on the hero's side of the roof
-if (PEAK_MAP || SHOP || LONG) rig.towers = level.features.towers.map((t) => {
-  const [a, b] = t.steps.map((id) => level.colliders[id]), top = level.colliders[t.steps[t.steps.length - 1]];
-  return { x: t.x, z: t.z, r: t.r, y0: a.y - 0.7, y1: top.y + top.hy + 0.6, turn: Math.sign((a.x - t.x) * (b.z - t.z) - (a.z - t.z) * (b.x - t.x)) };
-});
+if (PEAK_MAP || SHOP || LONG) rig.towers = windsOf(level);
 if (JLIKE) { rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t); rig.seeFeet = true; }
 if (HOUSE || VOLCANO) rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t);
 const sound = new Sound();
@@ -2398,7 +2395,8 @@ function autoCamera(dt, dYaw, c) {
   G.stickWas = stick;
   if (c.dx || c.dy) G.manualT = 0; else G.manualT += dt;
   if (!touchCam || !settings.autoCam) { if (!stick) G.moveYaw = rig.yaw; return; }
-  if (input.camId !== null || G.manualT < 0.5) return;
+  // (on the stairs round a tower the view goes along with him, whether it is being turned or not)
+  if ((input.camId !== null || G.manualT < 0.5) && !rig.towerAt(player.x, player.y, player.z)) return;
   const y0 = rig.yaw;
   if (rig.follow(dt, player.x, player.y, player.z, player.vx, player.vz, player.grounded, G.manualT)) G.yawDebt += rig.yaw - y0;
   // (round a tower the stick turns along with the camera, once the feet are on a step: a jump goes on where it was aimed)

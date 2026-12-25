@@ -182,7 +182,7 @@ export class TrailWorld extends MarketWorld {
       const g = e.g = new THREE.Group(), m = e.mesh = this.meshOf((B) => e.make(B, c)); e.ghost = this.meshOf((B) => K.ghostFor(B, c)); e.ghost.castShadow = false; g.add(m, e.ghost); e.k = 1; return;
     }
     super.raise(e);
-    if (e.wheel) { const w = e.wheel; for (const x of [e.rim]) x.castShadow = !w.great; }
+    if (e.wheel) { const w = e.wheel; for (const x of [e.rim]) x.castShadow = !w.great; e.rim.position.y = -0.2; }   // (its axles run under what one stands on)
     if (c && c.track) { e.bogie = this.meshOf((B) => K.bogieFor(B, c, !this.low)); e.g.add(e.bogie); }
     if (c && c.kind === 'topple') e.mesh.position.set(0, c.hy, c.hz);
   }

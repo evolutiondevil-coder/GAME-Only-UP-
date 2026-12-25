@@ -90,13 +90,13 @@ function launch(B, c, D, F, yw) {
 function gallery(B, c, D) { // the towers one winds up round
   const { r, hy } = c, z = c.zone, H = hy * 2, S = D ? 36 : 18, y0 = -hy, n = Math.max(3, Math.round(H / 2.7)), h = (H - 0.5) / n;
   if (z === LIVING) { // the books of a whole crew, floor over floor
-    for (let k = 0; k < n; k++) { B.p(L.books, k % 2 ? '#ffffff' : '#ffe8d8', 0.75).at(0, y0 + (k + 0.5) * h, 0).rings([[r * 0.93, -h * 0.42, 1, 0], [r * 0.93, h * 0.42, 1, 0]], S, { nu: 7, v1: 1 }); B.rim('#ffffff').p(0, k % 2 ? '#f4ede2' : '#ff9a7a', 0.45).at(0, y0 + k * h + 0.1, 0).drum(r, r, 0.24, 0.05, S, { noB: 1 }); B.at(); neonRing(B, D, r * 0.995, y0 + k * h - 0.06, '#ffd8a0', 0.06, S); B.at(); }
+    for (let k = 0; k < n; k++) { B.p(L.books, k % 2 ? '#ffffff' : '#ffe8d8', 0.75).at(0, y0 + (k + 0.5) * h, 0).rings([[r * 0.93, -h * 0.42, 1, 0], [r * 0.93, h * 0.42, 1, 0]], S, { nu: 7, v1: 1 }); B.rim('#ffffff').p(0, k % 2 ? '#f4ede2' : '#ff9a7a', 0.45).at(0, y0 + k * h + 0.1, 0).drum(r, r, 0.24, 0.05, S); B.at(); neonRing(B, D, r * 0.995, y0 + k * h - 0.06, '#ffd8a0', 0.06, S); B.at(); }
     B.rim('#ffffff').p(0, '#f4ede2', 0.45).drum(r, r, 0.5, 0.08, S, { y: hy - 0.25, t: 2.6, top: [L.tiles, '#ffffff', 0.4] });
   } else if (z === GREEN) { // a tree of green shelves, a column of water inside
     B.p(L.water, '#c8ffff', 0.15, 0, 0.7).at().rings([[r * 0.6, y0, 1, 0], [r * 0.6, hy - 0.5, 1, 0]], S, { nu: 3, v1: H / 3 }); for (let k = 0; k <= n; k++) { const y = Math.min(hy - 0.55, y0 + k * h + 0.2); B.rim('#ffffff').p(L.panelW, '#ffffff', 0.5).at(0, y, 0).drum(r, r, 0.36, 0.08, S, { nu: 5, v1: 0.15, top: [L.ferns, '#ffffff', 0.9], t: 1.8 }); B.at(); neonRing(B, D, r * 0.9, y - 0.2, '#d88aff', 0.05, S); if (D && k < n) for (let j = 0; j < 10; j++) { const a = (j / 10) * TAU + k * 0.4, l = 0.5 + ((j * 7) % 5) * 0.12; B.p(0, pick(['#5ab84a', '#7ac85a', '#3a9a4a', '#a8d86a'], j + k), 0.8).at(Math.cos(a) * r * 0.94, y + 0.26 + l * 0.2, Math.sin(a) * r * 0.94, -a, 0, 0.7).ball(0.12, l * 0.5, 0.2, 7, 4); if (j % 3 === 0) B.p(0, pick(['#e8443c', '#ffb02c', '#c86ae0', '#ffffff'], j + k), 0.4).at(Math.cos(a) * r * 1.0, y + 0.34, Math.sin(a) * r * 1.0).ball(0.13, 0.14, 0.13, 8, 5); } } for (let k = 0; k < 6; k++) { const a = k * TAU / 6; B.p(0, '#ffffff', 0.4, 0.1).at(Math.cos(a) * r * 0.86, 0, Math.sin(a) * r * 0.86).cyl(0.09, 0.09, H - 0.6, 0, D ? 8 : 5, { noB: 1 }); }
     B.rim('#ffffff').p(L.panelW, '#ffffff', 0.5).at().drum(r, r, 0.5, 0.08, S, { y: hy - 0.25, nu: 5, v1: 0.2, t: 2, top: [L.panelW, '#e4f4e4', 0.5] });
   } else { // the reactor: its core shines through between the bands
-    B.p(L.plasma, '#ffffff', 0.4, 0, 1.5).at().rings([[r * 0.88, y0, 1, 0], [r * 0.88, hy - 0.5, 1, 0]], S, { nu: 4, v1: H / 4 }); for (let k = 0; k <= n; k++) { const y = Math.min(hy - 0.7, y0 + k * h + 0.3); B.p(L.panel, k % 2 ? '#8a8e9a' : '#a87050', 0.45, 0.4).at(0, y, 0).drum(r * 0.99, r * 0.99, 0.62, 0.08, S, { nu: 6, v1: 0.26, noB: 1 }); if (k < n) B.lamp(0, h * 0.5, 0, '#ff9a4a', 2.8); } for (let k = 0; k < 8; k++) { const a = k * TAU / 8; B.p(...IRON).at(Math.cos(a) * r * 0.93, 0, Math.sin(a) * r * 0.93, -a).box(0.2, H - 0.8, 0.34, 0.03); }
+    B.p(L.plasma, '#ffffff', 0.4, 0, 1.5).at().rings([[r * 0.88, y0, 1, 0], [r * 0.88, hy - 0.5, 1, 0]], S, { nu: 7, v1: H / 2.5 }); for (let k = 0; k <= n; k++) { const y = Math.min(hy - 0.7, y0 + k * h + 0.3); B.p(L.panel, k % 2 ? '#8a8e9a' : '#a87050', 0.45, 0.4).at(0, y, 0).drum(r * 0.99, r * 0.99, 0.62, 0.08, S, { nu: 6, v1: 0.26 }); if (k < n) B.lamp(0, h * 0.5, 0, '#ff9a4a', 2.8); } for (let k = 0; k < 8; k++) { const a = k * TAU / 8; B.p(...IRON).at(Math.cos(a) * r * 0.93, 0, Math.sin(a) * r * 0.93, -a).box(0.2, H - 0.8, 0.34, 0.03); }
     B.rim('#ffffff').p(L.hazard, '#ffffff', 0.5).at().drum(r, r, 0.5, 0.06, S, { y: hy - 0.25, nu: 6, v1: 0.3, t: 2, top: [L.steel, '#c8ccd4', 0.45, 0.5] });
   }
   B.at();
@@ -138,7 +138,7 @@ export function moverFor(B, c, D, yw = 0, e = null) {
     case 'wheel': { // of the great ring: a capsule; of the gear: a tray
       if (z === RING) { const K = Math.round((c.phase || 0) * 7) + t, col = pick(['#ff6af0', '#5ad0ff', '#a07aff', '#ffffff'], K), h = 0.9; B.rim('#ffffff').p(L.panel, '#c8c8ff', 0.3, 0.35).slab(w, H, d, 0.05, { t: 2.2 }); B.p(0, '#22264a', 0.2, 0.4).at(0, y - h * 0.5, 0).slab(w * 0.86, h, d * 0.86, 0.2); B.p(0, col, 0.2, 0, 1.2).at(0, y - h * 0.5, 0).slab(w * 0.88, 0.22, d * 0.88, 0.05); neonBox(B, hx + 0.004, hz + 0.004, 0, col, 0.1); B.lamp(0, -h, 0, col, 1.9); }
       else { B.p(...deck(z)).slab(w, H, d, 0.05, { t: 2 }); B.p(L.hazard, '#ffffff', 0.5).at(0, y - 0.1, 0).slab(w * 0.97, 0.2, d * 0.97, 0.03, { t: 1.6 }); B.at(); dashBox(B, hx + 0.004, hz + 0.004, 0, LIGHT[z], 0.1); }
-      B.p(...IRON).at(0, y - 0.08, -hz - 0.12).slab(0.34, 0.3, 0.3, 0.03); B.at(); return true;
+      B.p(...IRON).at(0, -0.2, hz - 0.02).slab(0.34, 0.26, 0.24, 0.03); B.at(); return true;
     }
     case 'plate': plate(B, c, D, yw); return true;
     case 'bridge': {
@@ -161,7 +161,7 @@ export function moverFor(B, c, D, yw = 0, e = null) {
 function ship(B, c, D) { // the great swing: a shuttle; the deck is its back
   const { hx, hz, hy } = c, y = -hy; B.rim('#ffffff').p(L.panel, '#ffffff', 0.35, 0.2).slab(hx * 2, hy * 2, hz * 2, 0.05, { t: 2.6 });
   B.at(0, y - 0.55, 0); bar(B, hx * 1.06, 0.62, hz * 1.02, [L.panel, '#e8ecff', 0.3, 0.2], [0, '#22264a', 0.4, 0.3], { c: 0.3, t: 2.8 });
-  B.p(L.panel, '#ffffff', 0.3, 0.15).at(0, y - 0.55, hz * 1.02, 0, U).lathe([[hx * 1.02, 0], [hx * 0.86, 0.8], [hx * 0.46, 1.6], [0.05, 2.0]], D ? 22 : 12, { nu: 4, v1: 1 }); B.p(0, '#0c1424', 0.08, 0.5).at(0, y - 0.18, hz * 1.02 + 0.66, 0, -0.4).ball(hx * 0.6, 0.3, 0.62, D ? 16 : 9, 8);
+  B.p(L.panel, '#ffffff', 0.3, 0.15).at(0, y - 0.42, hz * 0.98).ball(hx * 1.02, 0.68, 1.0, D ? 22 : 12, D ? 12 : 8); B.p(0, '#0c1424', 0.08, 0.5).at(0, y + 0.1, hz * 0.98 + 0.5, 0, 0.42).ball(hx * 0.6, 0.17, 0.4, D ? 16 : 9, 8);   // (its nose: closed, and lower than the deck, for one leaps off over it)
   for (const s of [-1, 1]) { B.p(L.panel, '#8a5af0', 0.3, 0.2).at(s * (hx + 0.7), y - 0.9, -hz * 0.36, 0, 0, s * 0.16).slab(1.5, 0.16, hz * 1.1, 0.05, { t: 2.2 }); B.p(...CHROME).at(s * hx * 0.5, y - 0.55, -hz * 1.02 - 0.3, 0, U).lathe([[0.32, -0.3], [0.46, 0.3]], D ? 16 : 9); lamp(B, s * hx * 0.5, y - 0.55, -hz * 1.02 - 0.42, '#ff8af8', 0.3, 3.2); B.p(...CHROME).at().tube([[s * (hx - 0.06), y - 0.1, 0], [s * (hx + 0.62), y - 0.1, 0]], 0.1, 6); B.p(L.dash, '#5ad0ff', 0.4, 0, 2.6).at(s * (hx * 1.06 + 0.01), y - 0.55, 0, s * U); pic(B, hz * 1.7, 0.16, [0, 0.4, 5, 0.6]); }
   B.p(L.arrow, '#c8b0ff', 0.45).at(); topPic(B, hx * 0.6, hx * 0.6, hy + 0.006); neonBox(B, hx, hz, 0, '#ff6af0', 0.08); B.at();
 }
@@ -233,14 +233,16 @@ export function armFor(B, t, c, D) {
 /** what a car runs on: its frame is the car's, turned with the slope of the track */
 export function bogieFor(B, c, D) { const y = -c.track.up; B.at().rim('#ffffff').p(...IRON).at(0, y / 2 - 0.2, 0).slab(0.5, -y - 0.35, c.hz * 1.3, 0.05); B.at(0, y + 0.28, 0).slab(1.1, 0.12, c.hz * 1.7, 0.03); for (const s of [-1, 1]) for (const e of [-1, 1]) { B.p(0, '#d8dce4', 0.3, 0.7).at(s * 0.44, y + 0.22, e * c.hz * 0.66, 0, 0, U).cyl(0.17, 0.17, 0.14, 0.03, D ? 12 : 7); } B.at(); }
 
-/** a wheel in its own middle, in the plane across the way; it hangs on its near side (-z): the great ring, or a gear */
+/** a wheel in its own middle, in the plane across the way. It stands on the far side of what it carries (+z) and a little lower (HANG): one steps on from in front, and off over its rim. The great ring, or a gear */
 export function rimFor(B, w, D) {
-  const n = w.ids.length, R = w.R + 0.42, zz = -(w.hz + 0.26), ring = w.zone === RING, S = D ? 56 : 28, Q = (a, m, k = zz) => [Math.cos(a) * m, Math.sin(a) * m, k];
+  const n = w.ids.length, R = w.R, zz = w.hz + 0.28, ring = w.zone === RING, S = D ? 56 : 28, Q = (a, m, k = zz) => [Math.cos(a) * m, Math.sin(a) * m, k];
   B.at().rim('#ffffff'); if (ring) { B.p(L.panel, '#8a80f0', 0.3, 0.4).at(0, 0, zz, 0, U).ring(R, 0.2, S, D ? 8 : 5, { nu: 16 }); B.p(0, '#ff6af0', 0.4, 0, 2.6).at(0, 0, zz - 0.21, 0, U).ring(R, 0.045, S, 4); B.p(0, '#5ad0ff', 0.4, 0, 2.2).at(0, 0, zz, 0, U).ring(R * 0.55, 0.07, S, 5); }
-  else { B.p(L.steel, '#ffb060', 0.4, 0.6).at(0, 0, zz).cut(GEAR14, R * 1.06, R * 1.06, 0.18, { t: 2.4 }); B.p(0, '#3a424e', 0.45, 0.4).at(0, 0, zz - 0.1).cut(OCT8, R * 0.72, R * 0.72, 0.04); B.p(0, '#ffb03a', 0.4, 0, 2).at(0, 0, zz - 0.13, 0, U).ring(R * 0.66, 0.03, S, 4); }
-  for (let k = 0; k < n; k++) { const a = -U + (k / n) * TAU, b = a + Math.PI / n; if (ring) { B.p(...CHROME).at().tube([Q(b, 0.5), Q(b, R)], 0.07, D ? 6 : 4, { open: true }); } B.p(...IRON).at().tube([Q(a, R), Q(a, w.R - 0.18), Q(a, w.R - 0.18, -w.hz + 0.1)], 0.09, D ? 6 : 4);
-    if (ring) for (let j = 1; j <= 4; j++) { const q = 0.6 + (j / 4) * (R - 0.7), [x, y] = Q(b, q), C = pick(['#ff6af0', '#5ad0ff', '#a07aff'], j + k); B.p(0, C, 0.4, 0, 2.8).at(x, y, zz - 0.1).ball(0.09, 0.09, 0.05, 6, 4).lamp(0, 0, 0, C, 1.1, 0.05 + ((j + k) % 3) * 0.3); } }
-  B.p(...CHROME).at(0, 0, zz - 0.06, 0, U).cyl(0.6, 0.6, 0.5, 0.08, D ? 22 : 12); B.p(ring ? L.waves : L.rad, ring ? '#ff8af8' : '#ffffff', 0.4, 0, ring ? 1.8 : 0.2).at(0, 0, zz - 0.33, Math.PI); if (ring) pic(B, 0.8, 0.8, [0.08, 0.08, 0.92, 0.92]); B.at();
+  else { // (an open gear: one sees through between its spokes)
+    const m = Math.round(R * TAU / 0.95), s = R > 4 ? 6 : 5; B.p(L.steel, '#ffb060', 0.4, 0.6).at(0, 0, zz, 0, U).ring(R - 0.2, 0.2, S, D ? 8 : 5, { nu: 14 }); for (let k = 0; k < m; k++) { const a = (k / m) * TAU; B.at(Math.cos(a) * (R + 0.03), Math.sin(a) * (R + 0.03), zz, 0, 0, a).slab(0.34, 0.44, 0.3, 0.05, { t: 1.6 }); }
+    for (let k = 0; k < s; k++) { const a = (k / s) * TAU + 0.3, q = (R - 0.2) / 2 + 0.2; B.p(L.hazard, '#ffffff', 0.5).at(Math.cos(a) * q, Math.sin(a) * q, zz, 0, 0, a).slab(R - 0.7, 0.3, 0.16, 0.04, { t: 1.2 }); } B.p(0, '#ffb03a', 0.4, 0, 2.2).at(0, 0, zz - 0.17, 0, U).ring(R - 0.2, 0.05, S, 4); B.p(...IRON).at(0, 0, zz, 0, U).ring(R * 0.42, 0.09, S, 5); }
+  for (let k = 0; k < n; k++) { const a = -U + (k / n) * TAU, b = a + Math.PI / n; if (ring) { B.p(...CHROME).at().tube([Q(b, 0.5), Q(b, R)], 0.07, D ? 6 : 4, { open: true }); } B.p(...IRON).at().tube([Q(a, R), Q(a, R, w.hz * 0.7)], 0.09, D ? 6 : 4);
+    if (ring) for (let j = 1; j <= 4; j++) { const q = 0.6 + (j / 4) * (R - 0.8), [x, y] = Q(b, q), C = pick(['#ff6af0', '#5ad0ff', '#a07aff'], j + k); B.p(0, C, 0.4, 0, 2.8).at(x, y, zz - 0.1).ball(0.09, 0.09, 0.05, 6, 4).lamp(0, 0, 0, C, 1.1, 0.05 + ((j + k) % 3) * 0.3); } }
+  B.p(...CHROME).at(0, 0, zz - 0.06, 0, U).cyl(0.6, 0.6, 0.5, 0.08, D ? 22 : 12); B.p(ring ? L.waves : L.rad, ring ? '#ff8af8' : '#ffffff', 0.4, 0, ring ? 1.8 : 0.2).at(0, 0, zz - 0.33, Math.PI); if (ring) pic(B, 0.8, 0.8, [0.08, 0.08, 0.92, 0.92]); else pic(B, 0.74, 0.74, [0.08, 0.08, 0.92, 0.92]); B.at();
 }
 
 // ---------------------------------------------------------------- what one swings on and glides with
@@ -284,9 +286,9 @@ export function extras(B, level, C, D, s0, s1) {
     for (const s of [-1, 1]) { const x = e.post[s < 0 ? 0 : 1][0]; B.p(L.panel, { [HANGAR]: '#ffb070', [LAB]: '#ffffff', [SPACE]: '#e8ecf2', [ROBOT]: '#ff9a1c', [MAST]: '#a8a0ff' }[z] || pick(PAL[z], 0), 0.4, 0.25).at(s * x, H / 2, 0).slab(0.3, H, 0.4, 0.04, { t: 2 }); B.p(L.dash, LIGHT[z], 0.4, 0, 2.8).at(s * x, H / 2, -0.21, Math.PI, 0, U); pic(B, H * 0.98, 0.16, [0, 0.4, Math.round(H / 2), 0.6]); B.p(...CHROME).at(s * (x - 0.17), H / 2, 0).box(0.05, H, 0.16, 0); const n = Math.round(H / 1.6); for (let k = 0; k < n; k++) B.at(s * x, (k + 0.5) * 1.6, -0.22).lamp(0, 0, 0, LIGHT[z], 1.1); if (out) { B.at(); thruster(B, D, 0.05, 0.36, LIGHT[z], s * x, 0); } }
     { const [[a], [b]] = e.post; B.p(0, pick(PAL[z], 0), 0.4).at((b - a) / 2, H, 0).slab(a + b + 0.7, 0.4, 0.5, 0.06); if (out) B.at((b - a) / 2, 0.1, 0).slab(a + b + 0.3, 0.2, 0.3, 0.04); } B.p(L.signs, '#ffffff', 0.4, 0, 1.6).at(0, H + 0.45, 0, Math.PI); B.slab(2.6, 0.52, 0.12, 0.02, { f: part(10, 2, 6), top: [0, '#101420', 0.6] }); B.at();
   }
-  // under the wheels: the legs they hang on, on the near side
+  // behind the wheels: the legs they hang on (on the far side: the way on is free)
   for (const w of f.wheels) if (on(w.s)) {
-    const F = C.W(w.s), h = w.y - F, off = -(w.legs ? w.legs.off : w.hz + 0.55), q = w.legs ? w.legs.w : Math.min(1.7, w.R * 0.5), z = w.zone; B.base(w.x, F, w.z, yawOf(w)).rim('#ffffff'); const r = w.R > 4 ? 0.26 : 0.18;
+    const F = C.W(w.s), h = w.y - F, off = w.legs ? w.legs.off : w.hz + 0.85, q = w.legs ? w.legs.w : Math.min(1.7, w.R * 0.5), z = w.zone; B.base(w.x, F, w.z, yawOf(w)).rim('#ffffff'); const r = w.R > 4 ? 0.26 : 0.18;
     for (const s of [-1, 1]) { B.p(z === RING ? L.panel : L.hazard, z === RING ? '#8a80f0' : '#ffffff', 0.45, 0.2).at().tube([[0, h, off], [s * q, 0, off]], r, D ? 9 : 5, { t: 1.6 }); B.p(...IRON).at(s * q, 0.16, off).cyl(r * 2.8, r * 2.4, 0.32, 0.04, D ? 12 : 7); }
     B.p(...IRON).at(0, h * 0.5, off).box(q * 1.05, r, r, 0.02); B.at(0, h, (off - w.hz) / 2, 0, U).cyl(r * 1.1, r * 1.1, Math.abs(off) - w.hz + 0.4, 0.03, 10); B.at(0, h, off, 0, U).cyl(r * 2.2, r * 2.2, 0.4, 0.05, D ? 14 : 8); B.at();
   }
