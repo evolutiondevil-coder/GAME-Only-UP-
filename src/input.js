@@ -83,7 +83,7 @@ export class Input {
     window.addEventListener('mouseup', () => { if (!this.keys.has('Space')) this.jumpHeld = false; });
 
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' || e.code === 'KeyP') { if (this.onPause) this.onPause(); return; }
+      if (e.code === 'Escape' || (e.code === 'KeyP' && !/INPUT|TEXTAREA/.test(e.target && e.target.tagName))) { if (!e.repeat && this.onPause) this.onPause(); return; }
       if (!this.enabled) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       if (e.code === 'Space' && !e.repeat) { this.jumpPressed = true; this.jumpHeld = true; }
@@ -100,7 +100,7 @@ export class Input {
     L.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
       if (this.canvas.requestPointerLock && !document.pointerLockElement) {
-        try { const p = this.canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+        this.lockMouse();
       }
       this.mouseDrag = true;
     });
@@ -189,6 +189,11 @@ export class Input {
 
   showJoy(on) { this.joyBase.classList.toggle('active', on); this.joyKnob.classList.toggle('active', on); }
 
+  /** the mouse turns the camera (asked for on a click or a key; the browser may refuse for a moment after Esc: then the first click does it) */
+  lockMouse() {
+    if (!this.canvas.requestPointerLock || document.pointerLockElement) return;
+    try { const p = this.canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+  }
   releaseAll() {
     this.joyId = null; this.camId = null; this.jumpId = null;
     this.joyX = this.joyY = 0; this.jumpHeld = false; this.jumpPressed = false;

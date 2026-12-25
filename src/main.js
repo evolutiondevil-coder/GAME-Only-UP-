@@ -104,6 +104,7 @@ import { MountainView } from './daily/MountainView.js';
 import { MAPS, keyOf } from './maps.js';
 import { MenuWorld } from './menu/MenuWorld.js';
 import { bindTitle } from './menu/titleUI.js';
+import { isTouch, desk, deskFit, bindKeys, deskFocus } from './desk.js';
 import { Profile, COS, KINDS, levelOf, titleOf, wearHat, keepHat, wearBack, wearOutfit, Sparkles, trail, landing, preview as looksPreview, itemOf, OUTFITS } from './cosmetics.js';
 import {
   POWERS, POWER, CLIMB_POWERS, PK_VERSION, PK_RESPAWN, PK_RADIUS, emptyEffects, sanitizeEffects, grant, active, consume, tickEffects,
@@ -111,12 +112,12 @@ import {
 } from './powerups.js';
 
 const $ = (id) => document.getElementById(id);
-const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const isApp = /NeonSpireApp/.test(navigator.userAgent);
 // full screen in a browser (see goFullscreen)
 const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
 const canFS = !isApp && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
-if (isTouch) document.body.classList.add('touch');
+document.body.classList.add(isTouch ? 'touch' : 'desk');
+deskFit();
 
 // ---------------------------------------------------------------- settings
 const DEFAULTS = {
@@ -305,6 +306,7 @@ function pixelRatio() {
 }
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
+  deskFit();
   if (booted) { relayout(); fitUI(); if (document.body.classList.contains('editing')) editor.render(); if ($('scr-about').classList.contains('on')) aboutMore(); }
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(w, h, false);
@@ -416,7 +418,11 @@ else if (VOLCANO) setWind(makeVolcanoWind(level));   // the vents of hot gas
 else setWind(null);
 const input = new Input({ layer: $('touch-layer'), joyBase: $('joy-base'), joyKnob: $('joy-knob'), jumpBtn: $('jump-btn'), canvas });
 const ctlEls = { jump: $('jump-btn'), pause: $('btn-pause'), pcp: $('pcp-btn'), emo: $('emo-btn'), joyBase: $('joy-base'), joyKnob: $('joy-knob') };
-const relayout = () => applyLayout(settings.layout, ctlEls, input);
+const relayout = () => {
+  applyLayout(settings.layout, ctlEls, input);
+  // (a computer: the buttons at the top keep the place and the size of the style sheet)
+  if (desk) for (const el of [ctlEls.pause, ctlEls.emo]) if (el) for (const k of ['left', 'top', 'right', 'bottom', 'width', 'height']) el.style[k] = '';
+};
 const GUIDE_COLOR = WORLD === 'real' ? 0xffffff : 0x29f6ff;
 function applyContrast() {
   view.setContrast(settings.contrast, GUIDE_COLOR);
@@ -1068,6 +1074,7 @@ function startPlaying() {
   const touchUI = isTouch || input.usedTouch;
   $('jump-btn').classList.toggle('hidden', !touchUI);
   $('btn-pause').classList.remove('hidden');
+  if (desk && navigator.userActivation && navigator.userActivation.isActive) input.lockMouse();
   syncPointBtn();
   syncFlag();
   pickups.setVisible(pwOn());
@@ -2716,6 +2723,7 @@ function showScreen(id) {
   $('screens').classList.toggle('on', !!id);
   if (title && !titleOn) title.close();
   fitUI();
+  deskFocus(id);
 }
 
 // Shrink the open menu until it fits the screen (short landscape phones,
@@ -2788,6 +2796,7 @@ function openHelp(from = 'scr-title') {
     ['joy', 'hMoveT', touch ? 'hMoveTouch' : 'hMoveDesk'],
     ['swipe', 'hCamT', touch ? 'hCamTouch' : 'hCamDesk'],
     ['jump', 'hJumpT', touch ? 'hJumpTouch' : 'hJumpDesk'],
+    ...(touch ? [] : [['sliders', 'hKeysT', 'hKeysD']]),
     ['flag', 'hFlagT', 'hFlagD'],
     ['spring', 'hPlatT', 'hPlatD'],
     ...(on === 'sky' ? [['bolt', 'hWeatherT', 'hWeatherD']] : []),
@@ -3005,7 +3014,7 @@ function bindUI() {
   const click = (id, fn) => $(id).addEventListener('click', (e) => { e.preventDefault(); sound.resume(); sound.click(); fn(); });
   title = bindTitle({
     mw: () => menuW, t, tm, settings, save: saveSettings, sound, fmtTime, runOf, progOf, best: mapBest, done: mapDone, play, face: faceOf,
-    active: () => titleOn && G.state === 'menu' && !$('boot').classList.contains('ready'),
+    active: () => titleOn && G.state === 'menu' && $('boot').classList.contains('gone'),
     cheer: () => menuW.lead.view.previewCheer(profile.look.cheer),
   });
   click('btn-continue', () => play('continue'));
@@ -3133,9 +3142,10 @@ function bindUI() {
     else if (G.state === 'paused') {
       if ($('scr-layout').classList.contains('on')) closeLayout(true);
       else if (onPauseSubScreen()) showScreen('scr-pause'); else resume();
-    } else if ($('scr-about').classList.contains('on')) closeAbout();   // Esc on a computer
-    else if (accUI) accUI.back();
+    } else if (G.state === 'menu' || $('scr-win').classList.contains('on')) window.__androidBack();   // Esc on a computer: a window back
   };
+  // the arrows in the windows (the islands, the heroes and the days have their own)
+  bindKeys((id) => /title|day|layout/.test(id) || (id === 'scr-heroes' && !looksOpen && !facesOn));
   input.onAnyInput = () => sound.resume();
 
   document.addEventListener('visibilitychange', () => {
@@ -3172,6 +3182,8 @@ function openSlots(mode) {
     const ok = r && r.v === MAPS[map].v;
     const el = document.createElement('div');
     el.className = 'slot' + (r ? '' : ' empty') + (mode === 'load' && !ok ? ' disabled' : '');
+    el.tabIndex = 0; el.setAttribute('role', 'button');
+    el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === el) { e.preventDefault(); el.click(); } });
     const hero = r && HEROES[heroIndex(r.hero)] ? HEROES[heroIndex(r.hero)].name[getLang()] : '';
     const info = r
       ? `${Math.floor(progOf(map, r))} m · ${map === MAP ? t(zoneKey(ROUTE ? r.zone || 0 : zoneAtY(Math.max(0, r.y)))) + ' · ' : ''}${t(r.mode)} · ${fmtTime(r.time)}<br>${hero} · ${fmtDate(r.date || 0)}${ok ? '' : ' · ' + t('oldSave')}`
@@ -3325,6 +3337,19 @@ function bindHeroDrag() {
     $('hero-hint').classList.add('gone');
   }, { passive: true });
   $('hero-zoom').addEventListener('click', () => { sound.click(); hz.reset(); });
+  if (!desk) return;
+  // a mouse: a hand over the heroes on the steps; the keys: ‹ › another hero, Enter this one
+  let overT = 0;
+  el.addEventListener('pointermove', (e) => {
+    const now = performance.now(); if (hs.drag !== null || now - overT < 60) return; overT = now;
+    const h = !looksOpen && hz.Z < 1.05 && !e.target.closest('button, .plate, .pop') && menuW.hit(e.clientX, e.clientY, innerWidth, innerHeight);
+    el.style.cursor = h && h.side ? 'pointer' : '';
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || looksOpen || facesOn || e.ctrlKey || e.metaKey || e.altKey || !el.classList.contains('on')) return;
+    const id = e.code === 'ArrowLeft' ? 'hero-prev' : e.code === 'ArrowRight' ? 'hero-next' : (e.code === 'Enter' || e.code === 'Space') && !e.target.closest('button') ? 'hero-pick' : '';
+    if (id) { e.preventDefault(); $(id).click(); }
+  });
 }
 // the free part of the screen on the hero screen (CSS pixels): over the plate with
 // the name, or beside (upright: over) the looks

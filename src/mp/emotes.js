@@ -68,11 +68,12 @@ export class Emotes {
     this.renderHands();
     w.classList.add('on');
     // under the button, its right edge under the button's (or above it, near the bottom of the screen)
-    const ww = w.offsetWidth, wh = w.offsetHeight;
+    // (on a computer it is zoomed: its own measure is a smaller one than the screen's)
+    const z = parseFloat(getComputedStyle(w).zoom) || 1, ww = w.offsetWidth * z, wh = w.offsetHeight * z;
     let x = Math.min(innerWidth - ww - 6, Math.max(6, r.right - ww));
     let y = r.bottom + 8;
     if (y + wh > innerHeight - 6) y = Math.max(6, r.top - wh - 8);
-    w.style.left = x + 'px'; w.style.top = y + 'px';
+    w.style.left = x / z + 'px'; w.style.top = y / z + 'px';
   }
 
   close() { this.o.wheel.classList.remove('on'); }

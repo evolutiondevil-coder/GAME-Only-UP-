@@ -142,6 +142,9 @@ export function bindTitle(d) {
     const k = Math.round(h.d); if (k) step(k);
   };
   pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
+  // (a mouse: a hand over an island that can be gone to)
+  let overT = 0;
+  pad.addEventListener('pointermove', (e) => { const now = performance.now(); if (drag || e.pointerType !== 'mouse' || now - overT < 60) return; overT = now; const h = d.mw().hit(e.clientX, e.clientY, innerWidth, innerHeight); pad.style.cursor = h && (h.hero || Math.round(h.d)) ? 'pointer' : ''; });
   let wheel = 0;
   pad.addEventListener('wheel', (e) => { const now = performance.now(), v = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (Math.abs(v) < 4 || now - wheel < 260) return; wheel = now; step(Math.sign(v)); }, { passive: true });
   window.addEventListener('keydown', (e) => {

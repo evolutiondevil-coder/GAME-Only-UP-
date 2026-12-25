@@ -1597,3 +1597,47 @@ body:has(#scr-day.on) :is(#ach-toast, #lvl-toast) { width: max-content; max-widt
 .phrase i { font-style: normal; white-space: nowrap; }
 .phrase b { color: #ffe08a; }
 .phrase s { text-decoration: none; opacity: 0.5; padding: 0 0.16em; }
+
+/* ==================================================================== a computer (body.desk, src/desk.js)
+   A mouse, a keyboard and a big window. The cards in the sky grow with the window (as tall as on a phone held
+   a little farther away); the other windows and the signs in the game are --dz times bigger. */
+kbd { display: none; font: 800 11px/1 var(--ui); }
+body.desk { --dz: 1; }
+@media (orientation: landscape) {
+  body.desk .sky { --u0: max(0.7px, min(100vw / 795, 100vh / 398, 1.584px), min(100vw / 840, 100vh / 425, 4.6px)); --us: 1; }
+  body.desk:is(.menu-big, .big-text) .sky { --us: 1.12; }
+}
+body.desk .panel { zoom: var(--dz); } body.desk.big-text .panel { zoom: calc(1.12 * var(--dz)); }
+body.desk .priv-panel { max-height: calc(92vh / var(--dz)); } body.desk #upd-notes { max-height: calc(32vh / var(--dz)); }
+/* (a wide window: three in a row) */
+@media (min-width: 1200px) { body.desk :is(.ach-panel, .help-panel) { width: 880px; } body.desk :is(.ach-list, .help-list) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* (nothing here for fingers) */
+body.desk :is(#btn-layout, .set:has(#set-vib)) { display: none; }
+/* in a climb */
+body.desk :is(.hud-tl, .hud-tr, #pw-toast, #hint, #progress, #btn-pause, #emo-btn, #emo-wheel, #bag-btn, #bag-tray, #mp-hud, #mp-it, #mp-spirit, #mp-hand, #mp-spec, #fps), body.desk > :is(#ach-toast, #lvl-toast, #day-toast) { zoom: var(--dz); }
+body.desk.big-text :is(.hud-tl, .hud-tr, #hint), body.desk.big-text > #ach-toast { zoom: calc(1.18 * var(--dz)); }
+body.desk #progress { height: calc(42vh / var(--dz)); }
+body.desk #hint { width: max-content; max-width: calc(80vw / var(--dz)); font-size: 14px; }
+body.desk #mp-hud { top: calc(98px + var(--sat)); }
+body.desk .mp-tag b { font-size: calc(13px * var(--dz)); } body.desk .mp-tag small { font-size: calc(10.5px * var(--dz)); }
+body.desk .sub { font-size: 13px; }
+/* which key a button is on */
+body.desk kbd { display: block; padding: 3px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.16); color: inherit; letter-spacing: 0; text-shadow: none; }
+body.desk .go kbd { align-self: center; margin: 0 calc(-4 * var(--u)) 0 calc(4 * var(--u)); padding: calc(4 * var(--u)) calc(6 * var(--u)); border-radius: calc(6 * var(--u)); background: rgba(255, 255, 255, 0.22); font-size: calc(9.5 * var(--u)); font-weight: 800; }
+body.desk .hero-go.chosen kbd { display: none; }
+.help-item { align-content: start; }
+body.desk :is(#btn-pause, #bag-btn) kbd { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); padding: 2px 4px; font-size: 9px; background: #101a33; color: #fff; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35); }
+body.desk #bag-btn { top: calc(70px + var(--sat)); } body.desk #bag-tray { top: calc(70px + var(--sat)); }
+/* the mouse over a button */
+@media (hover: hover) {
+  .wb, .nb, .go, .rb .d, .rb .ring, .plate .ar, .lk, .hface, .btn, .tile, .slot, .chip { transition: transform .1s, background-color .15s, filter .15s, border-color .15s; }
+  .wb:hover, .nb.lt:hover { background: #eef6ff; } .nb:not(.lt):hover { background: rgba(30, 62, 110, 0.95); }
+  .go:hover { filter: brightness(1.07); }
+  .rb:hover :is(.d, .ring), .hface:hover, .lk:hover { transform: translateY(calc(-2 * var(--u))); }
+  .lk:not(.on):hover { background: #e3eef8; } .lk-tabs button:not(.on):hover, .day-tabs button:not(.on):hover { background: #dbe8f4; } .tm-style button:not(.on):hover { color: #fff; background: rgba(255, 255, 255, 0.14); }
+  .day-go:hover { filter: brightness(1.07); } .dw:hover { background: #dfebf7; } .dw { cursor: pointer; }
+  .btn:hover, .tile:hover, .slot:not(.disabled):hover, .chip:hover, .icon-btn:hover { filter: brightness(1.18); }
+  .panel .seg button:not(.on):hover { background-color: rgba(255, 255, 255, 0.09); }
+}
+/* thin scroll bars, in the colours of the window */
+body.desk * { scrollbar-width: thin; scrollbar-color: rgba(140, 170, 210, 0.55) transparent; }

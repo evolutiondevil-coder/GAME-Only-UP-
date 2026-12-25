@@ -412,7 +412,7 @@ export class MenuWorld {
   side(i, out) {
     const half = Math.ceil((this.o.heroes.length - 1) / 2), s = i < half ? -1 : 1, k = i % half;
     if (this.tall) { const c = k % 2, r = k >> 1; return out.set(s * (1.72 + c * 1.12), 1.2 + r * 2.3 + c * 1.12, -12.5 - r * 1.2 - c * 0.5); }
-    return out.set(s * (3.3 + k * 1.12 * this.fan), -0.35 + k * 0.62, -0.6 - k * 1.5);
+    return out.set(s * (3.2 + k * 1.05 * this.fan), -0.4 + k * 0.3, -0.6 - k * 1.7);   // (all of them under the buttons at the top)
   }
   /** another hero comes to the middle, the one there goes to its step -> the side it came from (-1 left, 1 right; 0: nobody moved) */
   lineUp(id) {
