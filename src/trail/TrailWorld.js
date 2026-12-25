@@ -258,7 +258,7 @@ void main() { vec2 q = gl_PointCoord - 0.5; float c = cos(vS.z * 0.7), s = sin(v
     this.stream.update(s, jump ? 110 : 0);
     for (const e of this.stream.list) if (e.mesh) e.mesh.visible = this.seen[e.z];
     if (this.stream.fresh) { this.stream.fresh = false; this.sunShadow.age = 1e6; }
-    for (const e of this.grounds) e.m.visible = s > e.a - (e.far || 360) && s < e.b + (e.far || 360) && this.seen[e.z];
+    for (const e of this.grounds) e.m.visible = s > e.a - (e.far || 360) && s < e.b + (e.far || 360) && (this.seen[e.z] || !!this.seen[e.z2]);
     this.goalGroup.visible = s > E - 420;
     this.left = jump ? 99 : 1; this.sideDist = { low: 170, medium: 240, high: 320 }[this.quality] || 240;
     this.updateMoving(dt, s);

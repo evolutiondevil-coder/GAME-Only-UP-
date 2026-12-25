@@ -67,6 +67,10 @@ import { FAIR, ZONES as FAIR_ZONES } from './fair/fairConfig.js';
 import { generateFair } from './fair/fairLevel.js';
 import { FairWorld } from './fair/FairWorld.js';
 import { FairAudio } from './fair/fairAudio.js';
+import { STATION as STATION_CFG, ZONES as STATION_ZONES } from './station/stationConfig.js';
+import { generateStation } from './station/stationLevel.js';
+import { StationWorld } from './station/StationWorld.js';
+import { StationAudio } from './station/stationAudio.js';
 import { HEROES, heroIndex } from './characters.js';
 import { heroDetail, HERO_FX } from './heroes/paint.js';
 import { Studio } from './heroes/studio.js';
@@ -178,13 +182,13 @@ if (settings.map === 'city' && !settings.cityV) { settings.world = 'neon'; setti
 // machinery of the long ways (src/trail).
 // The tenth, the Titan's gym (a tiny hero climbs four giant halls of a gym and
 // its roof, up a golden dumbbell), is realistic only: src/gym.
-const MAP = ['river', 'city', 'sky', 'house', 'volcano', 'jungle', 'town', 'peak', 'market', 'book', 'fair', 'gym'].includes(settings.map) ? settings.map : 'tower';
+const MAP = ['river', 'city', 'sky', 'house', 'volcano', 'jungle', 'town', 'peak', 'market', 'book', 'fair', 'station', 'gym'].includes(settings.map) ? settings.map : 'tower';
 const RIVER = MAP === 'river', CITY = MAP === 'city', SKY = MAP === 'sky', HOUSE = MAP === 'house', VOLCANO = MAP === 'volcano', JUNGLE = MAP === 'jungle', TOWN = MAP === 'town', PEAK_MAP = MAP === 'peak', SHOP = MAP === 'market', LIVRE = MAP === 'book', FUNFAIR = MAP === 'fair', STATION = MAP === 'station', GYM = MAP === 'gym';
 const LONG = LIVRE || FUNFAIR || STATION;     // the long ways (src/trail)
 const LK = LIVRE ? 'bk_' : FUNFAIR ? 'fa_' : 'st_';   // (what their achievements begin with)
 // the town runs on the jungle's machinery (a route, ropes, zip lines, things to find, a drop below)
 const JLIKE = JUNGLE || TOWN || PEAK_MAP || SHOP || LONG;
-const JCFG = TOWN ? TOWN_CFG : PEAK_MAP ? { ...PEAK, ZONES: PEAK_ZONES, S_END: PEAK_END } : SHOP ? { ...MARKET, ZONES: SHOP_ZONES } : LIVRE ? { ...BOOK, ZONES: BOOK_ZONES } : FUNFAIR ? { ...FAIR, ZONES: FAIR_ZONES } : JUNGLE_CFG;
+const JCFG = TOWN ? TOWN_CFG : PEAK_MAP ? { ...PEAK, ZONES: PEAK_ZONES, S_END: PEAK_END } : SHOP ? { ...MARKET, ZONES: SHOP_ZONES } : LIVRE ? { ...BOOK, ZONES: BOOK_ZONES } : FUNFAIR ? { ...FAIR, ZONES: FAIR_ZONES } : STATION ? { ...STATION_CFG, ZONES: STATION_ZONES } : JUNGLE_CFG;
 const jWay = TOWN ? townHeight : PEAK_MAP ? (s) => level.course.W(s) : SHOP || LONG ? (s) => level.course.way(s) : wayHeight;
 const INDOOR = HOUSE || GYM;            // the giant's buildings: climbed hall by hall
 const ROUTE = RIVER || CITY || JLIKE;     // maps where progress is the distance along a route
@@ -201,6 +205,7 @@ const ZONE_TEXT = RIVER ? ['#c9ecff', '#d9f5b0', '#a8e2ff', '#e2f2a6', '#d6f6ff'
     : SHOP ? ['#cfe6ff', '#c8f2b0', '#ffd9a0', '#c4e6ff', '#ffc0b0', '#ffc6d6', '#d8ccff', '#ffc4e0', '#c0f0fa', '#b8f4dc', '#ffdf9a', '#ffd0a8']
     : LIVRE ? ['#ffe0b0', '#c8f2a8', '#ffd890', '#b4f0ee', '#ffffff', '#ffe45a', '#ffd4d8', '#d4ccff', '#dfe8f2', '#ffe6a8']
     : FUNFAIR ? ['#ffdca0', '#ffc4e0', '#ffe2a8', '#b4ffe4', '#ffe88a', '#c8ffa0', '#f0c0ff', '#b0ecff', '#ffc8a0', '#ffe9b8']
+    : STATION ? ['#ffd8a8', '#ffe4c8', '#d4f8c0', '#c0f2ff', '#ffffff', '#ffd08a', '#ecc8ff', '#ffc09a', '#b8dcff', '#d4ccff']
     : HOUSE ? ['#ffe9c4', '#ffcf9a', '#cfe4ff', '#f0d8b0', '#dcefff'] : GYM ? ['#ffd8b0', '#c8f0ff', '#ffc890', '#ffb0a0', '#dceaff'] : VOLCANO ? ['#d8f4b0', '#ffc08a', '#dcd2f0', '#e8e0d8', '#ffb08a'] : ['#ffe1a8', '#ffc764', '#ffad52', '#eef5ff', '#d8f1ff'];
 // (the sky road counts only the zones built so far: the finish is at the end of the last)
 const NZONES = SKY ? SKY_CFG.BUILT_ZONES : HOUSE ? HOUSE_CFG.ZONES.length : GYM ? GYM_CFG.ZONES.length : VOLCANO ? VOLCANO_CFG.ZONES.length : JLIKE ? JCFG.ZONES.length : (RIVER ? RIVER_ZONES : CITY ? CITY_ZONES : ZONES).length;
@@ -309,7 +314,7 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 // ---------------------------------------------------------------- world
 // (the colours, the haze: before the first material is built)
 if (WORLD === 'real') installLook(MAP);
-const level = RIVER ? generateRiver() : CITY ? generateCity() : SKY ? generateSky() : HOUSE ? generateHouse() : GYM ? generateGym() : VOLCANO ? generateVolcano() : JUNGLE ? generateJungle() : TOWN ? generateTown() : PEAK_MAP ? generatePeak() : SHOP ? generateMarket() : LIVRE ? generateBook() : FUNFAIR ? generateFair() : generateLevel();
+const level = RIVER ? generateRiver() : CITY ? generateCity() : SKY ? generateSky() : HOUSE ? generateHouse() : GYM ? generateGym() : VOLCANO ? generateVolcano() : JUNGLE ? generateJungle() : TOWN ? generateTown() : PEAK_MAP ? generatePeak() : SHOP ? generateMarket() : LIVRE ? generateBook() : FUNFAIR ? generateFair() : STATION ? generateStation() : generateLevel();
 const cols = level.colliders;
 const course = level.course || null;           // the centre line of the route (river, city)
 if (course) setBounds((p) => course.clampPlayer(p));
@@ -344,6 +349,7 @@ const world = JUNGLE ? new JungleWorld(scene, level, renderer, { quality: worldQ
   : SHOP ? new MarketWorld(scene, level, renderer, { quality: worldQ })
   : LIVRE ? new BookWorld(scene, level, renderer, { quality: worldQ, lang: settings.lang })
   : FUNFAIR ? new FairWorld(scene, level, renderer, { quality: worldQ, lang: settings.lang })
+  : STATION ? new StationWorld(scene, level, renderer, { quality: worldQ, lang: settings.lang })
   : SKY ? new SkyWorld(scene, level, renderer, { quality: worldQ, signText })
   : HOUSE ? new HouseWorld(scene, level, renderer, { quality: worldQ })
   : GYM ? new GymWorld(scene, level, renderer, { quality: worldQ })
@@ -395,7 +401,7 @@ const skyAudio = SKY ? new SkyAudio(sound, level) : null;
 const houseAudio = HOUSE ? new HouseAudio(sound, level) : null;
 const gymAudio = GYM ? new GymAudio(sound, level) : null;
 const volcanoAudio = VOLCANO ? new VolcanoAudio(sound, level, world) : null;
-const jungleAudio = JUNGLE ? new JungleAudio(sound, level, world) : TOWN ? new TownAudio(sound, level, world) : PEAK_MAP ? new PeakAudio(sound, level, world) : SHOP ? new MarketAudio(sound, level) : LIVRE ? new BookAudio(sound, level) : FUNFAIR ? new FairAudio(sound, level) : null;
+const jungleAudio = JUNGLE ? new JungleAudio(sound, level, world) : TOWN ? new TownAudio(sound, level, world) : PEAK_MAP ? new PeakAudio(sound, level, world) : SHOP ? new MarketAudio(sound, level) : LIVRE ? new BookAudio(sound, level) : FUNFAIR ? new FairAudio(sound, level) : STATION ? new StationAudio(sound, level, world) : null;
 // the sky road's weather: gusts, lightning on the rods, the fans of the airship
 // bases, the wind bands above the storm (all from the hazard clock, so it repeats)
 const weather = SKY ? new SkyWeather(level) : null;
