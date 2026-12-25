@@ -10,7 +10,7 @@ import { EffectsView } from '../powerups.js';
 import { Pet } from '../looks/pets.js';
 import { Kit, M, flat, put, group, cyl, rock } from './kit.js';
 import { ORDER, STAND, buildIsland } from './islands.js';
-import { islandMaterial, makeSky, cloudMaterial, Clouds } from './air.js';
+import { islandMaterial, makeSky, cloudMaterial, Clouds, drawMenu } from './air.js';
 import { Steps, TOPS, TOP } from './steps.js';
 
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (t) => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
@@ -36,7 +36,7 @@ const SEEN = 5.4;        // farther round the ring than this nothing is drawn
 const _v = new THREE.Vector3(), _a = [0, 0, 0, 0], _b = [0, 0, 0, 0], _E = new THREE.Vector3(), _A = new THREE.Vector3(), _o = new THREE.Object3D(), _B = new THREE.Box3();
 
 /** a hero in the menu, on a group of its own size */
-class Member {
+export class Member {
   constructor(parent, id, look, shadows, lite) {
     this.id = id;
     this.space = new THREE.Group(); parent.add(this.space);
@@ -401,12 +401,5 @@ export class MenuWorld {
   /** its materials made ready for this renderer, in the background where the browser can */
   compile() { return this.drawn(() => this.r.compileAsync(this.scene, this.cam)); }
   render() { this.drawn(() => this.r.render(this.scene, this.cam)); }
-  /** (the game's own way of drawing is put back afterwards) */
-  drawn(run) {
-    const r = this.r, sm = r.shadowMap, was = [r.toneMapping, r.toneMappingExposure, sm.enabled, sm.autoUpdate, sm.type];
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.92 * (this.o.gain || 1); sm.enabled = this.shadows; sm.autoUpdate = true; sm.type = THREE.PCFShadowMap;
-    const x = run();
-    [r.toneMapping, r.toneMappingExposure, sm.enabled, sm.autoUpdate, sm.type] = was;
-    return x;
-  }
+  drawn(run) { return drawMenu(this.r, this.shadows, 0.92 * (this.o.gain || 1), run); }
 }

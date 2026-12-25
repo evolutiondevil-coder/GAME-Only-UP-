@@ -100,6 +100,7 @@ import { createAutoQ, deviceInfo, startQuality, Q_ORDER } from './autoQuality.js
 import { Pet } from './looks/pets.js';
 import { Daily } from './daily/Daily.js';
 import { bindDaily } from './daily/dailyUI.js';
+import { MountainView } from './daily/MountainView.js';
 import { MAPS, keyOf } from './maps.js';
 import { MenuWorld } from './menu/MenuWorld.js';
 import { bindTitle } from './menu/titleUI.js';
@@ -3578,6 +3579,7 @@ function boot() {
     openAdmin: () => adminUI.open(),
   });
   dayUI = bindDaily({
+    mountain: () => new MountainView({ quality: MINQ ? 'min' : settings.quality, gain: WORLD === 'real' ? 1 / LOOK.lift : 1 }),
     daily, profile, t, getLang, fmtPts, showScreen, sound, vibrate, toast, noteHost, toTitle, bagOn, useHelper,
     map: MAP, hero: () => settings.hero, look: () => profile.look,
     unlock: (id) => ach.unlock(id),

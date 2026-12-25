@@ -1,406 +1,360 @@
-// The Mountain of Days in 3D: a small mountain in the sea with a way of 28
-// steps winding up it, a gift over every step still to come, the player's own
-// hero on today's. Three of them, one after another: at dawn, in a starry
-// night, in the snow. It has a scene of its own; while it is open the world
-// behind the menu is not drawn at all (main.js), so it costs less than the menu.
+// The Mountain of Days in 3D: a mountain on an island of its own among the
+// clouds, like the islands of the maps (src/menu/): a beach, woods, stone and
+// snow, and a road of 28 steps winding up it. A gift waits over every step
+// still to come; the player's own hero stands on today's. Three of them, one
+// after another: at sunrise, in a starry night, in the snow. The camera keeps
+// its place and the mountain turns, so the light and the sky are always right.
+// It has a scene of its own; while it is open nothing else is drawn.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { PlayerView } from '../playerView.js';
-import { wearHat, keepHat, wearBack, wearOutfit, Sparkles, landing } from '../cosmetics.js';
+import { Kit, M, E, flat, put, group, mover, srand, rnd, cyl, cone, ball, tor, box, rock, disc, plate } from '../menu/kit.js';
+import { islandMaterial, makeSky, cloudMaterial, Clouds, drawMenu } from '../menu/air.js';
+import { Steps, TOP as STONE } from '../menu/steps.js';
+import { base, tree, fir, palm, flag, lamp } from '../menu/islands.js';
+import { Member } from '../menu/MenuWorld.js';
+import { Sparkles, landing } from '../cosmetics.js';
 import { Pet } from '../looks/pets.js';
 import { POWER } from '../powerups.js';
 import { STEPS, giftAt } from './days.js';
 
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), smooth = (t) => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
-// a soft random hill over the plane, 0..1
-const hill = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j), q = (a, b) => rand((i + a) * 57 + (j + b) * 131 + 5000); return mix(mix(q(0, 0), q(1, 0), u), mix(q(0, 1), q(1, 1), u), v); };
-const rand = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
 // ---------------------------------------------------------------- the way
-const RB = 9.4, RT = 2.5, RISE = 0.43, GAP = 2.3, HALF = 0.92, CAP = 1.45;   // the way's radius at the foot and at the top, the height and the length of a step, half its width; the top's own radius
-const N = STEPS * 12, PHI = new Float32Array(N + 1);
-const radius = (u) => mix(RB, RT, Math.pow(clamp(u / (STEPS - 1)), 0.92));
-const height = (u) => 0.35 + clamp(u, 0, STEPS - 1) * RISE;
-for (let i = 1; i <= N; i++) PHI[i] = PHI[i - 1] + (GAP / radius((i - 0.5) / 12)) / 12;
-const PHI_END = PHI[(STEPS - 1) * 12], TOP = height(STEPS - 1) + 0.35;
-const angleAt = (u) => { const x = clamp(u, 0, STEPS) * 12, i = Math.min(N - 1, Math.floor(x)); return mix(PHI[i], PHI[i + 1], x - i); };
-const stepAt = (phi) => { if (phi <= 0) return 0; if (phi >= PHI_END) return STEPS - 1; let a = 0, b = N; while (b - a > 1) { const m = (a + b) >> 1; if (PHI[m] <= phi) a = m; else b = m; } return (a + (phi - PHI[a]) / (PHI[b] - PHI[a])) / 12; };
-/** where step k (1..28) stands; also between two of them */
+const H = 13, R0 = 7.7, GAP = 2.75, IN = 1.05, OUT = 0.66, N = STEPS * 16;   // the mountain's height and its radius at the foot; from step to step; the road's edges, in and out of its line
+/** the mountain's radius at a height; the top is flat */
+const rad = (y) => R0 * Math.pow(clamp(1 - y / (H + 1.6)), 0.86) + 0.15;
+const LAST = STEPS - 1;
+const height = (u) => 0.42 + (H - 0.42) * Math.pow(clamp(u / LAST), 0.96);
+const PHI = new Float32Array(N + 1);
+for (let i = 1; i <= N; i++) PHI[i] = PHI[i - 1] + GAP / 16 / Math.max(2.3, rad(height((i - 0.5) / 16)));
+const angleAt = (u) => { const x = clamp(u, 0, STEPS) * 16, i = Math.min(N - 1, Math.floor(x)); return mix(PHI[i], PHI[i + 1], x - i); };
+/** the road's heights over an angle: where it passes there, turn by turn */
+const passes = (a) => { const out = []; let u = 0; for (let p = ((a % TAU) + TAU) % TAU - TAU; p < PHI[N]; p += TAU) { if (p < PHI[0] - 0.6) continue; while (u < N && PHI[u] < p) u++; out.push(height(u / 16)); } return out; };
+/** where step k (1..28) stands (the stone's top); also between two of them */
 export function placeOf(k, out = new THREE.Vector3()) {
-  const u = k - 1, a = angleAt(u), r = radius(u), q = clamp(u - (STEPS - 2));   // (the last one: in the middle of the top)
-  return out.set(Math.sin(a) * mix(r, 0, q), mix(height(u), TOP, q) + 0.24, Math.cos(a) * mix(r, 0, q));
+  const u = clamp(k, 1, STEPS) - 1, a = angleAt(u), y = height(u), q = clamp(u - (LAST - 1));   // (the last one: in the middle of the top)
+  const r = mix(rad(y), 0, smooth(q));
+  return out.set(Math.sin(a) * r, y + STONE * sizeAt(k) + 0.075, Math.cos(a) * r);
 }
+const sizeAt = (k) => (k === STEPS ? 1.7 : k % 7 === 0 ? 1.3 : 1);
 
 // ---------------------------------------------------------------- the three looks
 const THEMES = [
-  { top: '#3f7fd6', mid: '#ffc48a', low: '#ffe9c4', sea: '#1f86b8', deep: '#0f4f8c', foam: '#f4fbff', sun: '#fff0c8', sunAt: [0.55, 0.16, -0.8], rock: ['#a48b74', '#7d6a5b', '#c2a98c'], grass: ['#6fb04a', '#8cc653', '#5a9a41'], way: '#e6cf9f', sand: '#f0dcae', cloud: '#fff3e6', hemi: ['#cfe3ff', '#8a7a58', 1.55], light: ['#ffe2b8', 2.7], stars: 0, aurora: 0, leaf: ['#3f8a3c', '#5ba544', '#2f7436'], stone: '#cfc3b2', fog: '#ffdcb4' },
-  { top: '#060a26', mid: '#1b2a66', low: '#5a4a9c', sea: '#14285e', deep: '#0a1436', foam: '#9fb8ff', sun: '#eef2ff', sunAt: [-0.5, 0.42, -0.75], rock: ['#6b74b0', '#525a96', '#8a92cc'], grass: ['#3a9a92', '#4cb8a4', '#318a8c'], way: '#c4c0ee', sand: '#a9adde', cloud: '#6f7cc8', hemi: ['#a9b9ff', '#4a4a86', 2.1], light: ['#d6e0ff', 2.1], stars: 1, aurora: 0, leaf: ['#2a8f8a', '#6a5fd0', '#247a86'], stone: '#8f95c4', fog: '#33357c' },
-  { top: '#123a6e', mid: '#5fa8d8', low: '#dff2fb', sea: '#3f8fb4', deep: '#1c5a86', foam: '#ffffff', sun: '#ffffff', sunAt: [0.3, 0.3, -0.9], rock: ['#8fa6bf', '#71889f', '#b4c6d6'], grass: ['#f2f8fd', '#ffffff', '#dfecf6'], way: '#cfe2f0', sand: '#e9f3fa', cloud: '#ffffff', hemi: ['#e4f3ff', '#8fa6bd', 1.45], light: ['#fff4e4', 2.2], stars: 0.35, aurora: 1, leaf: ['#2f6f5f', '#3c8270', '#e8f3fa'], stone: '#b9cbdb', fog: '#cfe6f4' },
+  { // sunrise
+    sky: [[0, '#3a4fb8'], [0.4, '#c77bb0'], [0.7, '#ffab7a'], [1, '#ffe6ae']], glow: { sun: [0.93, 0.36], warm: '#fff0c0', wide: '#ffc08a' }, fog: '#ffb894', hemi: ['#d8caff', '#ffb98a', 1.9], light: ['#ffd9a8', 3.1],
+    sand: ['#f2d08e', '#ecc683'], grass: ['#5cb557', '#4fa650', '#68bf5f'], rock: ['#9a8f94', '#8a8088', '#a89da2'], snow: ['#ffffff', '#f1f1f8'], way: '#cb8c50', stone: '#ffffff', fir: '#2f7a55', leaf: '#66b552', sea: ['#2aa3cf', '#59c3de', '#f4fbff'], rim: '#f6e2bd', under: '#8a7b6c', cloud: ['#fff1e8', '#dba7b4'], bands: [0.95, 5.3, 9.5] },
+  { // a starry night
+    sky: [[0, '#080d33'], [0.42, '#26317c'], [0.72, '#5f4fa6'], [1, '#b184c4']], glow: { sun: [0.9, 0.86], warm: '#f4f1ff', wide: '#6f7fe0' }, fog: '#5d52a2', hemi: ['#a9baff', '#8a76c4', 1.75], light: ['#dbe1ff', 2.3], stars: true, lamps: true,
+    sand: ['#a79dc9', '#9c92c0'], grass: ['#2f9287', '#3aa594', '#287b77'], rock: ['#6d73ac', '#5d639b', '#7f86bf'], snow: ['#e6ebff', '#cfd8fb'], way: '#8a6a8f', stone: '#e9e4ff', fir: '#1f6466', leaf: '#3b9d8c', sea: ['#2b55b4', '#4a7fd6', '#dfe8ff'], rim: '#8d83b8', under: '#5a5488', cloud: ['#b3b9f2', '#4b4b93'], bands: [0.95, 5.3, 9.8] },
+  { // in the snow
+    sky: [[0, '#2478cc'], [0.42, '#6fbeed'], [0.76, '#cbeefc'], [1, '#ffffff']], glow: { sun: [0.92, 0.9], warm: '#fffbe8', wide: '#c4edff' }, fog: '#cbe9f8', hemi: ['#e2f2ff', '#d3e4f6', 1.9], light: ['#fff1d6', 2.4], flakes: true,
+    sand: ['#eef5fb', '#e2edf7'], grass: ['#ffffff', '#ebf4fc', '#dfebf7'], rock: ['#8fa6bf', '#7d95ae', '#a3b7ca'], snow: ['#ffffff', '#f0f6fd'], way: '#b98f66', stone: '#ffffff', fir: '#2c6f63', leaf: '#dcebf5', sea: ['#7cc9ea', '#a9e0f4', '#ffffff'], rim: '#ffffff', under: '#7b8ba0', cloud: ['#ffffff', '#b4cfe6'], bands: [0.95, 4.6, 8.2] },
 ];
-const C = new THREE.Color(), C2 = new THREE.Color();
+const GIFTS = ['#29b9f0', '#ff5fa2', '#8a63d8', '#3ddc84'], DONE = '#ff7a4a', GOLD = '#ffc531';
 
-/** triangles of one flat colour each, for a mesh with vertex colours */
-class Soup {
-  constructor() { this.p = []; this.c = []; }
-  tri(a, b, c, col) { this.p.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) this.c.push(col.r, col.g, col.b); }
-  quad(a, b, c, d, col) { this.tri(a, b, c, col); this.tri(a, c, d, col); }
-  mesh(mat) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.computeVertexNormals();
-    return new THREE.Mesh(g, mat);
-  }
+// ---------------------------------------------------------------- the mountain
+/** triangles gathered by their colour, each put on the kit as one shape of plain faces */
+class Faces {
+  constructor() { this.by = new Map(); }
+  tri(a, b, c, col) { let l = this.by.get(col); if (!l) this.by.set(col, l = []); l.push(...a, ...b, ...c); }
+  put(o) { for (const [c, p] of this.by) put(o, { p: Float32Array.from(p), n: null, i: null }, flat(c)); }
 }
-const tinted = (g, color) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); g.computeVertexNormals(); C.set(color); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([C.r, C.g, C.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
-const lit = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+function mountain(o, T) {
+  const F = new Faces(), n = 36, m = 27, P = [], pick = (l) => l[Math.floor(rnd(0, l.length - 0.001))];
+  for (let j = 0; j <= m; j++) {
+    const y = (H * j) / m, row = [];
+    for (let i = 0; i < n; i++) {
+      const a = ((i + (j % 2) * 0.5) / n) * TAU;
+      let r = rad(y) - 0.4 + (j === m ? 0.4 : rnd(-0.34, 0.3));
+      // (along the road the stone steps back: nothing sticks into the steps, or into who stands there)
+      for (const h of passes(a)) if (y > h - 0.55 && y < h + 2.3) r = Math.min(r, rad(h) - 0.7);
+      row.push([Math.sin(a) * r, y, Math.cos(a) * r]);
+    }
+    P.push(row);
+  }
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+    const at = (q, k) => P[q][((k % n) + n) % n], s = j % 2, A = at(j, i), B = at(j, i + 1), C = at(j + 1, i + s), D = at(j + 1, i + s + 1);
+    const face = (a, b, c) => { const y = (a[1] + b[1] + c[1]) / 3 + rnd(-0.45, 0.45), [y1, y2, y3] = T.bands; F.tri(a, b, c, pick(y < y1 ? T.sand : y < y2 ? T.grass : y < y3 ? T.rock : T.snow)); };
+    if (s) { face(A, B, C); face(B, D, C); } else { face(A, B, D); face(A, D, C); }
+  }
+  F.put(o);
+  put(o, disc(rad(H), 36), M(T.snow[0], 0.9), 0, H, 0);
+}
+function road(o, T) {
+  const p = [], nn = [], idx = [], K = LAST * 16 - 4;
+  for (let i = -8; i <= K; i++) {
+    const u = Math.max(0, i) / 16, a = i < 0 ? PHI[0] + (i * GAP) / 16 / R0 : PHI[i], h = i < 0 ? 0.42 + i * 0.03 : height(u), e = clamp((K - i) / 14), R = rad(Math.max(0, h)), s = Math.sin(a), c = Math.cos(a);
+    // (up on the top it runs out)
+    const y = h - 0.012 * (1 - e), out = R + OUT * mix(0.1, 1, smooth(e)), q = p.length / 3;
+    p.push(s * (R - IN), y, c * (R - IN), s * out, y, c * out, s * out, y, c * out, s * (out - 0.05), y - 0.3, c * (out - 0.05), s * (out - 0.05), y - 0.3, c * (out - 0.05), s * (R - IN), y - 0.3, c * (R - IN));
+    nn.push(0, 1, 0, 0, 1, 0, s, 0, c, s, 0, c, 0, -1, 0, 0, -1, 0);
+    if (i > -8) for (const k of [0, 2, 4]) { const x = q - 6 + k; idx.push(x, x + 1, x + 6, x + 1, x + 7, x + 6); }
+  }
+  put(o, { p, n: nn, i: idx }, M(T.way, 0.9));
+}
+function build(T) {
+  srand(5);
+  const kit = new Kit(30000), o = kit.top, S = group(o, 0, -0.22, 0);
+  // its own island: stones hanging under it, a rim, the water, the beach
+  base(group(o, 0, -0.12, 0, 0, 4.2), T.sea[0], T.rim, T.under);
+  put(S, cyl(12.4, 12.4, 0.3, 96), M(T.sea[0], 0.22), 0, 0.02, 0);
+  put(S, cyl(10.7, 10.7, 0.3, 80), M(T.sea[1], 0.3), 0.1, 0.05, 0.1); put(S, cyl(9.55, 9.55, 0.3, 72), M(T.sea[2], 0.8), 0, 0.08, 0);
+  put(S, cyl(9.05, 9.3, 0.34, 64), M(T.sand[0], 0.95), 0, 0.12, 0);
+  mountain(o, T); road(o, T);
+  // woods on the green part, and on the beach, away from the road
+  const free = (a, y, tall) => passes(a).every((h) => y > h + 0.85 || y + tall < h - 0.3);
+  let left = 62;
+  for (let i = 0; i < 260 && left > 0; i++) {
+    const y = rnd(0.9, T.bands[1] + 0.6), a = rnd(0, TAU), s = rnd(0.6, 1);
+    if (!free(a, y, 1.75 * s)) continue;
+    left--;
+    const t = group(o, Math.sin(a) * (rad(y) - 0.42), y - 0.22, Math.cos(a) * (rad(y) - 0.42));
+    if (i % 3) fir(t, 0, 0, s, T.fir, !!T.flakes); else tree(t, 0, 0, s * 0.95, T.leaf);
+  }
+  // (a few firs higher up, on the bare stone)
+  for (let i = 0, k = 0; i < 60 && k < 7; i++) { const y = rnd(T.bands[1] + 0.8, T.bands[2] + 0.4), a = rnd(0, TAU), s = rnd(0.45, 0.65); if (!free(a, y, 1.75 * s)) continue; k++; fir(group(o, Math.sin(a) * (rad(y) - 0.42), y - 0.2, Math.cos(a) * (rad(y) - 0.42)), 0, 0, s, T.fir, true); }
+  // (in front of the first steps nothing tall)
+  for (let i = 0; i < 9; i++) {
+    const a = 1.55 + i * 0.55, r = rnd(8.45, 8.75), t = group(o, Math.sin(a) * r, 0.05, Math.cos(a) * r);
+    if (T.flakes ? i % 2 : i % 3 === 1) put(t, rock(i % 5, 1, 0.16), flat(T.rock[i % 3]), 0, 0.12, 0, 0, i, 0, rnd(0.24, 0.42)); else if (T.flakes) fir(t, 0, 0, rnd(0.7, 0.95), T.fir, true); else palm(t, 0, 0, rnd(0.95, 1.3));
+  }
+  if (T.flakes) {   // (a snowman waits at the foot of the road)
+    const t = group(o, Math.sin(-0.42) * 8.4, 0.1, Math.cos(-0.42) * 8.4, -0.3, 1.1), w = M('#ffffff', 0.95), k = M('#26304a', 0.7);
+    put(t, ball(0.46, 18), w, 0, 0.36, 0); put(t, ball(0.33, 16), w, 0, 0.96, 0); put(t, ball(0.24, 16), w, 0, 1.42, 0); put(t, cone(0.05, 0.26, 8), M('#ff8a2b'), 0, 1.42, 0.33, Math.PI / 2);
+    for (const s of [-1, 1]) put(t, ball(0.03, 8), k, s * 0.085, 1.49, 0.21); put(t, cyl(0.17, 0.17, 0.2, 16), k, 0, 1.7, 0); put(t, cyl(0.27, 0.27, 0.035, 18), k, 0, 1.61, 0); put(t, tor(0.22, 0.055, 20, 7), M('#ff4d5e', 0.8), 0, 1.2, 0, Math.PI / 2);
+  }
+  // lamps along the road by night, one between every two steps
+  if (T.lamps) for (let k = 0; k < LAST - 1; k += 1.5) { const u = k + 0.5, a = angleAt(u), y = height(u), r = rad(y) + OUT - 0.14; lamp(group(o, Math.sin(a) * r, y - 0.02, Math.cos(a) * r), 0, 0, 0.62, '#ffd98a', '#3a3060'); }
+  // the flag at the top
+  { const t = angleAt(LAST) + 2.6; flag(o, Math.sin(t) * 1.05, H - 0.02, Math.cos(t) * 1.05, 2.05, '#ff4d3d'); }
+  // a little boat that goes round it
+  const b = mover(o, 0, 0, 0, (m, t) => { m.rotation.y = t * 0.05; m.position.y = 0.03 * Math.sin(t * 1.3); });
+  const q = group(b, Math.sin(2.2) * 11.5, 0.02, Math.cos(2.2) * 11.5, 2.2 + Math.PI / 2);
+  put(q, cyl(0.34, 0.2, 0.3, 14), M('#ff5a48', 0.6), 0, 0.08, 0, 0, 0, 0, [0.85, 1, 2]); put(q, cyl(0.355, 0.345, 0.07, 14), M('#fff8ea', 0.6), 0, 0.23, 0, 0, 0, 0, [0.85, 1, 2]); put(q, cyl(0.025, 0.03, 1.35, 7), M('#7a5236'), 0, 0.85, 0.1);
+  put(q, plate('sail', [[0, 0], [0.72, 0.06], [0, 1.08]], 0.03), M('#ffffff', 0.8), 0.015, 0.4, 0.06, 0, Math.PI / 2, 0); put(q, plate('jib', [[0, 0], [-0.4, 0.05], [0, 0.8]], 0.03), M('#ffc531', 0.8), 0.015, 0.4, 0.16, 0, Math.PI / 2, 0);
+  return kit;
+}
+/** the gifts: a gold coin with a star, a helper's ball in its ring, a box with a ribbon (white: takes the colour of each one) */
+const STAR = Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * TAU + Math.PI / 2, r = i % 2 ? 0.09 : 0.2; return [Math.cos(a) * r, Math.sin(a) * r]; });
+const GOODS = {
+  pts: (o) => { put(o, cyl(0.33, 0.33, 0.09, 26), M('#ffb81f', 0.35, { glow: 0.3 }), 0, 0, 0, Math.PI / 2); put(o, tor(0.33, 0.05, 28, 8), M('#ffd45a', 0.35, { glow: 0.35 })); put(o, plate('coinstar', STAR, 0.13), M('#fff6c8', 0.4, { glow: 0.45 }), 0, 0, -0.065); },
+  help: (o) => { put(o, ball(0.29, 20), M('#ffffff', 0.25, { tint: 1, glow: 0.3 })); put(o, tor(0.4, 0.04, 32, 7), M('#ffffff', 0.4, { glow: 0.25 }), 0, 0, 0, Math.PI / 2.4); },
+  look: (o) => {
+    const w = M('#ffffff', 0.45, { tint: 1, glow: 0.12 }), g = M('#ffe9a8', 0.4, { glow: 0.12 });
+    put(o, box(0.6, 0.48, 0.6, 0.05), w, 0, -0.03, 0); put(o, box(0.67, 0.14, 0.67, 0.03), M('#ffffff', 0.5), 0, 0.23, 0); put(o, box(0.13, 0.55, 0.69, 0.02), g, 0, 0.03, 0); put(o, box(0.69, 0.55, 0.13, 0.02), g, 0, 0.03, 0);
+    for (const s of [-1, 1]) put(o, tor(0.11, 0.035, 18, 7), g, s * 0.11, 0.4, 0, 0, 0, -s * 0.5);
+  },
+};
 
 export class MountainView {
-  constructor() {
-    this.scene = new THREE.Scene();
-    this.cam = new THREE.PerspectiveCamera(42, 1, 0.1, 600);
-    this.t = 0; this.focus = 1; this.at = 1; this.far = 1; this.queue = []; this.hop = null; this.view = null; this.theme = -1; this.eye = null;
-    this.fx = new Sparkles(this.scene, 700);
-    this.pet = new Pet(this.scene);
-    this.root = null;
-    this.hemi = new THREE.HemisphereLight(); this.sun = new THREE.DirectionalLight();
-    this.scene.add(this.hemi, this.sun);
+  /** o: { quality, gain: how bright the game's own light is } */
+  constructor(o = {}) {
+    this.o = o; const lite = this.lite = o.quality === 'low' || o.quality === 'min';
+    this.shadows = !lite;
+    this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#ffffff', 40, 130);
+    this.cam = new THREE.PerspectiveCamera(30, 1, 1, 260);
+    this.u = { uT: { value: 0 } }; this.mat = islandMaterial(this.u, lite); this.c = new THREE.Color();
+    this.t = 0; this.focus = 1; this.at = 1; this.near = 0; this.queue = []; this.hop = null; this.who = null; this.m = -1; this.held = false; this.turn = null;
+    this.root = new THREE.Group(); this.scene.add(this.root);   // (it turns; everything on it is in its own measure)
+    this.aura = new THREE.Group(); this.root.add(this.aura);     // (what is with the hero, in the hero's measure)
+    this.fx = new Sparkles(this.aura, 700); this.pet = new Pet(this.aura);
+    this.hemi = new THREE.HemisphereLight(); const l = this.sun = new THREE.DirectionalLight();
+    l.position.set(-15, 19, 21); this.scene.add(this.hemi, l, l.target);
+    if (this.shadows) {
+      l.castShadow = true; l.shadow.mapSize.setScalar(o.quality === 'high' ? 2048 : 1024);
+      Object.assign(l.shadow.camera, { left: -13, right: 13, top: 11, bottom: -10, near: 6, far: 52 });
+      l.shadow.bias = -0.0005; l.shadow.normalBias = 0.05; l.shadow.radius = 3; l.target.position.set(0, 5.5, 0);
+    }
     this.dummy = new THREE.Object3D();
   }
 
   // ------------------------------------------------------------ building one
   build(m) {
-    const T = THEMES[m % THEMES.length];
     if (this.m === m) return;
-    this.m = m; this.T = T;
     this.clear();
-    const R = this.root = new THREE.Group();
-    this.scene.add(R);
-    this.hemi.color.set(T.hemi[0]); this.hemi.groundColor.set(T.hemi[1]); this.hemi.intensity = T.hemi[2];
-    this.sun.color.set(T.light[0]); this.sun.intensity = T.light[1];
-    this.sun.position.set(6, 9, 7);
-    R.add(this.sky(T), this.sea(T), this.land(T), this.plants(T), this.clouds(T));
-    this.steps(T, R);
-    this.gifts(T, R);
+    const T = this.T = THEMES[m % THEMES.length], R = this.land = new THREE.Group();
+    this.m = m;
+    this.root.add(R); this.scene.fog.color.set(T.fog);
+    this.hemi.color.set(T.hemi[0]); this.hemi.groundColor.set(T.hemi[1]); this.hemi.intensity = T.hemi[2]; this.sun.color.set(T.light[0]); this.sun.intensity = T.light[1];
+    this.sky = makeSky(T.sky, T.glow); this.scene.add(this.sky);
+    const list = [], cr = (n) => { const s = Math.sin(n * 91.7 + 13.1) * 43758.5453; return s - Math.floor(s); };
+    for (let i = 0; i < 24; i++) list.push([-58 + cr(i) * 116, -11.5 + 4.5 * cr(i * 3 + 1), -58 + 36 * cr(i * 5 + 2), 2.6 + 2.6 * cr(i * 7 + 3), cr(i * 11) * TAU, 0.1 + 0.1 * cr(i)]);
+    list.push([17, 5.5, -14, 1.7, 1, 0.13], [-19, 9, -20, 2, 2, 0.16], [12, 11.5, -22, 1.6, 4, 0.12], [-14, 3.4, -15, 1.1, 3, 0.1], [15, 2.2, -16, 1.3, 5, 0.12], [30, 12, -34, 2.6, 0.4, 0.15]);
+    this.clouds = new Clouds(list, cloudMaterial([1.2, 0.9, 0.7], ...T.cloud), this.lite); this.scene.add(this.clouds.group);
+    if (T.stars) {
+      const p = []; for (let i = 0; i < 260; i++) p.push((cr(i * 3) - 0.5) * 190, -4 + 62 * cr(i * 5 + 1), -96);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      this.stars = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffffff', size: 2.1, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85, depthWrite: false })); this.stars.renderOrder = -9; this.stars.frustumCulled = false; this.scene.add(this.stars);
+    }
+    const kit = build(T);
+    this.movers = [];
+    const add = (k, cell, shade) => { const q = new THREE.Mesh(k.shade(cell, 7, shade).geometry(), this.mat); q.castShadow = q.receiveShadow = true; R.add(q); return q; };
+    add(kit, 0.26, 0.9);
+    for (const v of kit.movers) { const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(v.m); R.add(g); const q = add(v.kit, 0.13, 0.7); g.add(q); q.position.fromArray(v.at); this.movers.push([q, v]); }
+    this.steps(R); this.gifts(R);
   }
   clear() {
-    if (!this.root) return;
-    this.scene.remove(this.root);
-    this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { for (const k of ['map', 'emissiveMap']) if (o.material[k]) o.material[k].dispose(); o.material.dispose(); } if (o.isInstancedMesh) o.dispose(); });
-    this.root = null;
-  }
-  sky(T) {
-    const mat = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, depthTest: false,
-      uniforms: { a: { value: new THREE.Color(T.top) }, b: { value: new THREE.Color(T.mid) }, c: { value: new THREE.Color(T.low) }, s: { value: new THREE.Color(T.sun) }, d: { value: new THREE.Vector3(...T.sunAt).normalize() }, st: { value: T.stars }, au: { value: T.aurora }, t: { value: 0 } },
-      vertexShader: 'varying vec3 v; void main() { v = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
-      fragmentShader: `varying vec3 v; uniform vec3 a, b, c, s, d; uniform float st, au, t;
-        float h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-        void main() {
-          vec3 n = normalize(v); float y = n.y;
-          vec3 col = mix(c, b, smoothstep(-0.02, 0.22, y)); col = mix(col, a, smoothstep(0.12, 0.75, y));
-          float k = max(0.0, dot(n, d));
-          col += s * (smoothstep(0.9975, 0.9985, k) * 0.9 + pow(k, 60.0) * 0.35 + pow(k, 7.0) * 0.16);
-          if (st > 0.0) { vec3 q = floor(n * 90.0), f = fract(n * 90.0) - 0.5; float r = h(q); col += st * step(0.985, r) * smoothstep(0.3, 0.0, length(f)) * smoothstep(0.05, 0.3, y) * (0.6 + 0.4 * sin(t * 2.0 + r * 900.0)); }
-          if (au > 0.0) { float ang = atan(n.x, n.z), w = sin(ang * 5.0 + t * 0.12) * 0.09 + sin(ang * 11.0 - t * 0.09) * 0.035, e = y - 0.36 - w; col += au * vec3(0.15, 0.75, 0.5) * exp(-max(e, 0.0) * 9.0) * smoothstep(-0.02, 0.03, e) * (0.35 + 0.25 * sin(ang * 60.0 + t * 0.6)); }
-          gl_FragColor = vec4(col, 1.0);
-          #include <colorspace_fragment>
-        }`,
-    });
-    const o = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), mat);
-    o.frustumCulled = false; o.renderOrder = -10;
-    this.skyMat = mat;
-    return o;
-  }
-  sea(T) {
-    const mat = new THREE.ShaderMaterial({
-      uniforms: { a: { value: new THREE.Color(T.sea) }, b: { value: new THREE.Color(T.deep) }, f: { value: new THREE.Color(T.foam) }, h: { value: new THREE.Color(T.low) }, d: { value: new THREE.Vector3(...T.sunAt).normalize() }, s: { value: new THREE.Color(T.sun) }, t: { value: 0 } },
-      vertexShader: 'varying vec3 w; void main() { w = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
-      fragmentShader: `varying vec3 w; uniform vec3 a, b, f, h, d, s; uniform float t;
-        void main() {
-          float r = length(w.xz), g = atan(w.x, w.z);
-          float wob = sin(g * 7.0 + t * 0.5) * 0.12 + sin(g * 13.0 - t * 0.7) * 0.07;
-          vec3 col = mix(mix(f, a, 0.55), a, smoothstep(13.2, 16.2, r + wob)); col = mix(col, b, smoothstep(15.0, 46.0, r));
-          float wave = sin(w.x * 1.3 + t * 1.1 + sin(w.z * 0.9 + t * 0.6) * 1.6) * sin(w.z * 1.7 - t * 0.9 + sin(w.x * 0.7) * 1.3);
-          col += (0.05 + 0.03 * wave) * smoothstep(0.35, 0.9, wave) * f;
-          for (float i = 0.0; i < 2.0; i += 1.0) { float q = fract(t * 0.16 + i * 0.5), e = abs(r + wob - 14.4 + q * 1.5); col = mix(col, f, smoothstep(0.17, 0.02, e) * (1.0 - q) * q * 3.2); }
-          vec3 v = normalize(w - cameraPosition), rf = reflect(v, normalize(vec3(wave * 0.05, 1.0, wave * 0.04)));
-          col += s * pow(max(0.0, dot(rf, d)), 90.0) * 0.45;
-          col = mix(col, h, smoothstep(40.0, 260.0, length(w - cameraPosition)));
-          gl_FragColor = vec4(col, 1.0);
-          #include <colorspace_fragment>
-        }`,
-    });
-    const g = new THREE.RingGeometry(9, 420, 64, 10); g.rotateX(-Math.PI / 2);
-    const o = new THREE.Mesh(g, mat);
-    o.position.y = -0.28;
-    this.seaMat = mat;
-    return o;
-  }
-  land(T) {
-    const S = new Soup(), col = (list, n) => C2.set(list[Math.floor(rand(n) * list.length)]);
-    // the mountain is one ribbon wound round: the way, then the wall up to the way's next turn
-    // (past the 27th step it runs out against the top, over the angle EXT)
-    const W = 8, D = 0.1, EXT = 0.8, LEN = PHI_END + EXT + TAU, n = Math.ceil(LEN / D), rows = [];
-    const out = (p) => (p <= PHI_END ? radius(stepAt(p)) + HALF : mix(RT + HALF, CAP, smooth(clamp((p - PHI_END) / EXT)))), up = (p) => (p <= PHI_END ? height(stepAt(p)) : mix(height(STEPS - 1), TOP, smooth(clamp((p - PHI_END) / EXT))));
-    for (let i = 0; i <= n; i++) {
-      const phi = -TAU + (LEN * i) / n, sx = Math.sin(phi), cz = Math.cos(phi), row = [], last = phi + TAU >= PHI_END;
-      const add = (r, y) => row.push([sx * r, y, cz * r]);
-      const h0 = up(phi), r1 = out(phi + TAU), h1 = up(phi + TAU), a = phi <= PHI_END ? out(phi) - 2 * HALF : CAP, r0 = a + HALF, wob = 0.1 * Math.sin(phi * 9) + 0.06 * Math.sin(phi * 23);
-      add(out(phi) + (phi > PHI_END ? 0 : wob), h0 - 0.02); add(a + (phi > PHI_END ? 0 : 0.05 * Math.sin(phi * 14)), h0);
-      const hh = h1 - h0;
-      for (let k = 1; k <= W; k++) {
-        const t = k / W, e = Math.sin(t * Math.PI) * Math.min(1, hh / 2.5), z = rand(i * 31 + k * 7) - 0.5;
-        const y = mix(h0, h1 - 0.02, t), big = hill(phi * r0 * 0.55, y * 0.6);
-        add(k === W ? r1 + (last ? 0 : 0.1 * Math.sin((phi + TAU) * 9) + 0.06 * Math.sin((phi + TAU) * 23)) : mix(a, r1, Math.pow(t, 1.15)) + e * (0.22 * z + 1.1 * (big - 0.42)), y + e * 0.2 * z);
-      }
-      rows.push({ row, hh });
+    if (!this.land) return;
+    for (const o of [this.land, this.sky, this.stars, this.clouds.group]) {
+      if (!o) continue;
+      o.parent.remove(o);
+      o.traverse((q) => { if (q.geometry) q.geometry.dispose(); if (q.material && q.material !== this.mat) q.material.dispose(); if (q.isInstancedMesh) q.dispose(); });
     }
-    for (let i = 0; i < n; i++) {
-      const A = rows[i].row, B = rows[i + 1].row, hh = rows[i].hh;
-      for (let k = 0; k < A.length - 1; k++) {
-        let c;
-        if (k === 0) c = C.set(T.way).lerp(col(T.grass, i * 3), 0.12 + 0.1 * rand(i));
-        else {
-          const t = (k - 1) / W, y = A[k][1];
-          // (the stone in soft bands and patches, not in squares)
-          const ph = -TAU + (LEN * i) / n, w = hill(ph * 3.1, y * 0.8), band = 0.5 + 0.5 * Math.sin(y * 3.4 + w * 4);
-          c = C.set(T.rock[0]).lerp(C2.set(T.rock[1]), clamp(1.5 * w - 0.35)).lerp(C2.set(T.rock[2]), 0.45 * band * (0.4 + 0.6 * t)).multiplyScalar(0.94 + 0.1 * rand(i * 5 + k * 3) + 0.06 * t);
-          // grass (snow) hangs over the edge above and grows at the foot
-          const g = Math.max(1 - (hh * (1 - t)) / (0.75 + 0.5 * Math.sin(i * 0.9)), k === 1 ? 0.85 : 0) + clamp((hill(ph * 4.3 + 40, y * 1.1) - 0.72) * 5);
-          if (g > 0) c.lerp(col(T.grass, i * 11 + k), clamp(g));
-          if (hh < 0.4) c.copy(col(T.grass, i * 11 + k));
-          if (T !== THEMES[2] && y + 1.6 * hill(ph * 5, y) > 10.4) c.lerp(C2.set('#ffffff'), T === THEMES[0] ? 0.75 : 0.35);
-        }
-        if ((i + k) % 2) { S.tri(A[k], B[k], B[k + 1], c); S.tri(A[k], B[k + 1], A[k + 1], c.multiplyScalar(0.95)); } else { S.tri(A[k], B[k], A[k + 1], c); S.tri(B[k], B[k + 1], A[k + 1], c.multiplyScalar(0.95)); }
-      }
-      // the way's outer edge: a lip of grass hanging down over the wall below
-      const a = A[0], b = B[0], dn = (p, d, o) => { const r = Math.hypot(p[0], p[2]); return [p[0] * (1 + o / r), p[1] - d, p[2] * (1 + o / r)]; };
-      S.quad(dn(a, 0.22 + 0.2 * rand(i * 3.3), 0.05), dn(b, 0.22 + 0.2 * rand((i + 1) * 3.3), 0.05), b, a, C.copy(col(T.grass, i * 5)));
-    }
-    // the top
-    for (let i = 0; i < 26; i++) {
-      const at = (j, r) => { const a = (j / 26) * TAU; return [Math.sin(a) * r, TOP, Math.cos(a) * r]; }, R1 = CAP;
-      S.tri([0, TOP + 0.02, 0], at(i, R1 * 0.8), at(i + 1, R1 * 0.8), C.set(T.way)); S.quad(at(i, R1 * 0.8), at(i, R1), at(i + 1, R1), at(i + 1, R1 * 0.8), C.copy(col(T.grass, i + 400)));
-    }
-    // the island round its foot: grass, sand, under the water
-    const rings = [[RB - 1.4, 0.34], [RB + HALF + 0.15, 0.32], [11.5, 0.2], [12.6, 0.02], [13.9, -0.22], [15.6, -0.9]], K = 72;
-    for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < K; i++) {
-      const at = (q, k) => { const a = ((k % K) / K) * TAU, w = q > 1 ? 1 + 0.045 * Math.sin(a * 3 + 1) + 0.03 * Math.sin(a * 7) : 1; return [Math.sin(a) * rings[q][0] * w, rings[q][1] + (q > 1 && q < 4 ? 0.07 * (rand((k % K) * 3 + q) - 0.5) : 0), Math.cos(a) * rings[q][0] * w]; };
-      S.quad(at(j, i), at(j + 1, i), at(j + 1, i + 1), at(j, i + 1), j < 2 ? C.copy(col(T.grass, i * 7 + j)) : C.set(T.sand).multiplyScalar(0.94 + 0.1 * rand(i + j * 50)));
-    }
-    const mat = lit(); mat.side = THREE.DoubleSide;
-    return S.mesh(mat);
+    this.land = this.sky = this.stars = null;
   }
-  plants(T) {
-    const G = new THREE.Group(), d = this.dummy, pines = [], tufts = [];
-    // small pines that hold on to the walls, and round the foot
-    for (let i = 0; i < 74; i++) {
-      const phi = -TAU + 0.5 + (PHI_END + TAU - 2.4) * rand(i * 3 + 1), u = stepAt(phi), v = stepAt(phi + TAU), h0 = height(u), h1 = phi + TAU >= PHI_END ? TOP : height(v);
-      if (h1 - h0 < 2.4) continue;
-      const t = 0.3 + 0.5 * rand(i * 7 + 2), r = mix(radius(u) - HALF, phi + TAU >= PHI_END ? CAP : radius(v) + HALF, Math.pow(t, 1.15)) + Math.sin(t * Math.PI) * (1.1 * (hill(phi * radius(u) * 0.55, mix(h0, h1, t) * 0.6) - 0.42)) + 0.06;
-      pines.push([Math.sin(phi) * r, mix(h0, h1, t) - 0.08, Math.cos(phi) * r, 0.45 + 0.5 * rand(i * 5), i]);
-    }
-    for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU + rand(i) * 0.2, r = 10.8 + rand(i * 9) * 0.8; tufts.push([Math.sin(a) * r, 0.22, Math.cos(a) * r, 0.5 + rand(i * 4) * 0.7, i]); }
-    // tufts at the edge of the way, between the steps
-    for (let k = 1; k < STEPS - 1; k++) for (const o of [-0.8, 0.84]) { if (rand(k * 13 + o) < 0.3) continue; const u = k - 0.5 + (rand(k * 3 + o) - 0.5) * 0.3, a = angleAt(u), r = radius(u) + o; tufts.push([Math.sin(a) * r, height(u) - 0.02, Math.cos(a) * r, 0.3 + rand(k + o) * 0.3, k + 60]); }
-    const pine = mergeGeometries([tinted(new THREE.CylinderGeometry(0.05, 0.075, 0.3, 5).translate(0, 0.15, 0), '#6b4a34'), ...[[0.36, 0.55, 0.42], [0.28, 0.48, 0.72], [0.19, 0.42, 1.0]].map(([r, h, y]) => tinted(new THREE.ConeGeometry(r, h, 7).translate(0, y, 0), '#ffffff'))]);
-    const tuft = mergeGeometries([[0, 0.1, 0, 0.17], [0.13, 0.07, 0.05, 0.12], [-0.11, 0.07, -0.06, 0.13]].map(([x, y, z, r]) => tinted(new THREE.IcosahedronGeometry(r, 0).translate(x, y, z), '#ffffff')));
-    for (const [list, geo, cols] of [[pines, pine, T.leaf], [tufts, tuft, T === THEMES[2] ? T.grass : T.leaf]]) {
-      const m = new THREE.InstancedMesh(geo, lit(), list.length);
-      list.forEach(([x, y, z, s, k], i) => { d.position.set(x, y, z); d.rotation.set(0, rand(k) * 6, (rand(k * 2) - 0.5) * 0.12); d.scale.setScalar(s); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, C.set(cols[k % cols.length])); });
-      m.computeBoundingSphere();
-      G.add(m);
-    }
-    return G;
+  steps(R) {
+    const list = []; for (let k = 1; k <= STEPS; k++) list.push({ kind: k === STEPS ? 1 : (k * 2 + (k >> 2)) % 3, color: '#ffffff' });
+    this.stones = new Steps(list, this.mat, R);
+    const v = new THREE.Vector3();
+    for (let k = 1; k <= STEPS; k++) { placeOf(k, v); const s = sizeAt(k); this.stones.set(k - 1, v.x, v.y - STONE * s, v.z, angleAt(k - 1), s); }
+    this.stones.done();
+    for (const m of this.stones.sets) m.computeBoundingSphere();
   }
-  clouds(T) {
-    // soft puffs far round it
-    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
-    const g = cv.getContext('2d'), q = g.createRadialGradient(32, 32, 2, 32, 32, 31);
-    q.addColorStop(0, 'rgba(255,255,255,0.75)'); q.addColorStop(0.55, 'rgba(255,255,255,0.3)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
-    const pos = [];
-    for (let i = 0; i < 11; i++) { const a = (i / 11) * TAU + rand(i) * 0.3, r = 27 + rand(i * 3) * 16, y = 6 + rand(i * 7) * 9; for (let k = 0; k < 7; k++) pos.push(Math.sin(a + (k - 3) * 0.036) * r, y + Math.sin(k / 6 * Math.PI) * 1.1 + rand(i * 9 + k) * 0.5, Math.cos(a + (k - 3) * 0.036) * r); }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    const m = new THREE.Points(geo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(cv), size: 8.5, color: T.cloud, transparent: true, depthWrite: false, opacity: T === THEMES[1] ? 0.4 : 0.8, fog: false }));
-    m.renderOrder = -5;
-    this.cloudObj = m;
-    return m;
-  }
-  steps(T, R) {
-    const d = this.dummy, geo = new THREE.CylinderGeometry(0.64, 0.74, 0.3, 14, 1).toNonIndexed(); geo.computeVertexNormals();
-    this.stones = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.8 }), STEPS);
-    // the days' numbers, painted on the stones (one picture, one mesh)
-    const cv = document.createElement('canvas'), S = 96; cv.width = S * 7; cv.height = S * 4;
-    const g = cv.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
-    const pos = [], uv = [], v = new THREE.Vector3();
-    for (let k = 1; k <= STEPS; k++) {
-      placeOf(k, v);
-      const big = k % 7 === 0, s = k === STEPS ? 1.7 : big ? 1.24 : 1, c = (k - 1) % 7, r = Math.floor((k - 1) / 7), a = angleAt(k - 1);
-      d.position.set(v.x, v.y - 0.15, v.z); d.rotation.set(0, a, 0); d.scale.set(s, 1, s); d.updateMatrix(); this.stones.setMatrixAt(k - 1, d.matrix); this.stones.setColorAt(k - 1, C.set(T.stone));
-      g.save(); g.translate((c + 0.5) * S, (r + 0.5) * S);
-      g.strokeStyle = big ? '#ffcf3f' : 'rgba(255,255,255,0.75)'; g.lineWidth = big ? 7 : 3.5; g.beginPath(); g.arc(0, 0, S * 0.43, 0, TAU); g.stroke();
-      g.font = `900 ${S * 0.48}px "Rubik", system-ui, sans-serif`; g.lineWidth = 7; g.strokeStyle = 'rgba(30,24,40,0.55)'; g.strokeText(k, 0, 3); g.fillStyle = big ? '#ffe07a' : '#ffffff'; g.fillText(k, 0, 3); g.restore();
-      // (it reads from outside, where the camera is)
-      const h = 0.6 * s, sx = Math.sin(a), cz = Math.cos(a), at = (x, y) => [v.x + cz * x * h - sx * y * h, v.y + 0.006, v.z - sx * x * h - cz * y * h], q = [at(-1, 1), at(-1, -1), at(1, -1), at(1, 1)], U = [[c / 7, 1 - r / 4], [c / 7, 1 - (r + 1) / 4], [(c + 1) / 7, 1 - (r + 1) / 4], [(c + 1) / 7, 1 - r / 4]];
-      for (const j of [0, 1, 2, 0, 2, 3]) { pos.push(...q[j]); uv.push(...U[j]); }
-    }
-    this.stones.computeBoundingSphere();
-    const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ng.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    this.nums = new THREE.Mesh(ng, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
-    this.nums.renderOrder = 1;
-    // a ring of light round today's
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.9, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#5fe0ff', transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
-    this.ring.renderOrder = 2;
-    R.add(this.stones, this.nums, this.ring);
-  }
-  gifts(T, R) {
+  gifts(R) {
     const all = { pts: [], help: [], look: [] };
     this.goods = [];
     for (let k = 1; k <= STEPS; k++) {
-      const g = giftAt(this.m * STEPS + k), kind = g.kind === 'pts' && g.big ? 'look' : g.kind, o = { k, g, kind, i: all[kind].length, p: placeOf(k), s: k === STEPS ? 1.95 : k % 7 === 0 ? 1.45 : 1.3 };
+      const g = giftAt(this.m * STEPS + k), kind = g.kind === 'pts' && g.big ? 'look' : g.kind, o = { k, g, kind, i: all[kind].length, p: placeOf(k), s: k === STEPS ? 1.75 : k % 7 === 0 ? 1.35 : 1.12, pop: 0 };
       all[kind].push(o); this.goods.push(o);
     }
-    // a gold star coin; a capsule in the helper's colour; a box with a ribbon
-    const star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU + Math.PI / 2, r = i % 2 ? 0.055 : 0.125; star[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
-    const st = (z, y) => new THREE.ShapeGeometry(star).rotateY(y).translate(0, 0, z);
-    const coin = mergeGeometries([tinted(new THREE.CylinderGeometry(0.21, 0.21, 0.05, 22).rotateX(Math.PI / 2), '#f2ae1c'), tinted(new THREE.TorusGeometry(0.21, 0.028, 6, 22), '#ffd45a'), tinted(st(0.03, 0), '#fff3b0'), tinted(st(-0.03, Math.PI), '#fff3b0')]);
-    const cap = mergeGeometries([tinted(new THREE.SphereGeometry(0.2, 18, 12), '#ffffff'), tinted(new THREE.TorusGeometry(0.25, 0.022, 6, 26).rotateX(Math.PI / 2.3), '#ffffff')]);
-    const rib = '#ffd23f', box = mergeGeometries([
-      tinted(new THREE.BoxGeometry(0.42, 0.3, 0.42).translate(0, -0.03, 0), '#ffffff'), tinted(new THREE.BoxGeometry(0.47, 0.1, 0.47).translate(0, 0.16, 0), '#f4f4f4'),
-      tinted(new THREE.BoxGeometry(0.09, 0.41, 0.48).translate(0, 0.015, 0), rib), tinted(new THREE.BoxGeometry(0.48, 0.41, 0.09).translate(0, 0.015, 0), rib),
-      ...[1, -1].map((s) => tinted(new THREE.TorusGeometry(0.07, 0.026, 6, 12).scale(1.25, 0.8, 1).rotateZ(s * 0.55).translate(s * 0.08, 0.27, 0), rib)), tinted(new THREE.SphereGeometry(0.04, 8, 6).translate(0, 0.235, 0), rib),
-    ]);
-    const boxes = ['#ff5b8f', '#4f8dff', '#35c98a', '#9a5bff'];
-    this.sets = [['pts', coin, 0.35, 0.55, () => '#ffffff'], ['help', cap, 0.25, 0.35, (o) => POWER[o.g.help].color], ['look', box, 0.7, 0.18, (o) => boxes[(o.k / 7 - 1) % 4]]].map(([id, geo, rough, em, color]) => {
-      const list = all[id], mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: id === 'pts' ? 0.35 : 0, emissive: '#ffffff', emissiveIntensity: 0 });
-      // (a little light of their own, in their own colour)
-      mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += vColor.rgb * ${em.toFixed(2)};`); };
-      mat.customProgramCacheKey = () => 'gift' + id;
-      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
-      list.forEach((o, i) => { o.mesh = mesh; mesh.setColorAt(i, C.set(color(o))); });
-      mesh.frustumCulled = false;
-      R.add(mesh);
-      return mesh;
-    });
+    this.sets = [];
+    for (const id in GOODS) {
+      const list = all[id]; if (!list.length) continue;
+      const k = new Kit(900); GOODS[id](k.top);
+      const mesh = new THREE.InstancedMesh(k.shade(0.09, 4, 0.5).geometry(), this.mat, list.length);
+      list.forEach((o, i) => { o.mesh = mesh; mesh.setColorAt(i, this.c.set(id === 'help' ? POWER[o.g.help].color : id === 'look' ? GIFTS[(Math.ceil(o.k / 7) - 1) % 4] : '#ffffff')); });
+      mesh.frustumCulled = false; mesh.castShadow = true;
+      R.add(mesh); this.sets.push(mesh);
+    }
   }
+  /** its materials made ready, in the background where the browser can */
+  compile(r) { return this.drawn(r, () => r.compileAsync(this.scene, this.cam)); }
 
   // ------------------------------------------------------------ the hero
   /** hero, look: who stands there, in their own looks */
   dress(hero, look) {
-    const v = this.view;
-    if (!v) this.view = new PlayerView(this.scene, { lights: false, blob: true, hero });
-    else if (v.heroId !== hero) v.setHero(hero);
-    const w = this.view;
-    w.showGuide = false; w.guide.visible = w.targetRing.visible = false;
-    wearOutfit(w, look.outfit); wearHat(w, look.hat); wearBack(w, look.back);
+    if (this.who && this.who.id !== hero) { this.who.dispose(); this.who = null; }
+    if (!this.who) this.who = new Member(this.root, hero, look, this.shadows, this.lite); else this.who.dress(look);
+    this.who.cast(true);
     this.pet.set(look.pet);
-    this.tall = w.rig.quad ? 0.62 : 1.75;
+    this.size = this.who.quad ? 2.1 / this.who.high : 1.24;
+    this.aura.scale.setScalar(this.size);
   }
-  /** show mountain m with the hero on step `from`; it will go up to step `to` */
-  start(m, from, to, still = false) {
+  /** show mountain m with the hero on step `from`; it goes up to step `to` when it is told to (go) */
+  start(m, from, to) {
     this.build(m);
-    this.at = clamp(from, 0, STEPS); this.focus = Math.max(1, from); this.eye = null; this.far = still ? 0 : 1; this.wait = still ? 0 : 1.15;
+    this.at = clamp(from, 0, STEPS); this.focus = Math.max(1, from); this.turn = null; this.near = 0; this.rest = 9;
     this.queue = []; for (let k = from + 1; k <= to; k++) this.queue.push(k);
-    if (this.view.cheer >= 0) this.view.stopCheer();
-    this.hop = null; this.drag = 0; this.idle = 9; this.face = null;
+    this.held = this.queue.length > 0;
+    const v = this.who.view; if (v.cheer >= 0) v.stopCheer();
+    this.hop = null; this.idle = 9; this.face = null;
     this.goods.forEach((o) => { o.pop = o.k <= from ? 1 : 0; });
     this.paint();
   }
-  /** the stones: gone up, still to come */
+  /** up to today's step */
+  go() { this.held = false; this.idle = 9; }
+  /** the stones: gone up, still to come, a gift on every seventh */
   paint() {
-    for (let k = 1; k <= STEPS; k++) this.stones.setColorAt(k - 1, k === STEPS ? C.set('#ffc93f') : k <= this.at ? C.set('#ffd98a') : C.set(this.T.stone));
-    this.stones.instanceColor.needsUpdate = true;
+    const c = this.c;
+    for (let k = 1; k <= STEPS; k++) { const [m, j] = this.stones.at[k - 1]; m.setColorAt(j, c.set(k <= this.at ? DONE : k % 7 === 0 ? GOLD : this.T.stone)); m.instanceColor.needsUpdate = true; }
   }
   /** look along the way (steps, from a drag of the finger) */
-  look(d) { this.focus = clamp(this.focus + d, 1, STEPS); this.drag = 1; this.idle = 0; this.far = 0; this.wait = Math.min(this.wait, 0.1); }
+  look(d) { this.focus = clamp(this.focus + d, 1, STEPS); this.idle = 0; }
   /** nothing left to show: the hero is on today's step */
-  get arrived() { return !this.hop && !this.queue.length && !(this.wait > 0); }
+  get arrived() { return !this.hop && !this.queue.length; }
   get looking() { return this.idle < 5 ? Math.round(this.focus) : 0; }
+  /** a step on this side of the mountain now */
+  front(k) { return k === STEPS || Math.cos(angleAt(k - 1) + this.root.rotation.y) > 0.3; }
+  /** the step at (px, py) of the screen (0: none) */
+  hit(px, py, W, H) {
+    let best = 0, bd = 30;
+    for (const o of this.goods) { if (!this.front(o.k)) continue; const p = this.onScreen(o.p, W, H, o.k > this.at ? 0.5 : 0), d = Math.hypot(px - p.x, py - p.y); if (d < bd) { bd = d; best = o.k; } }
+    return best;
+  }
 
   /** free: the part of the screen the panel leaves free { cx, cy, w, h } (CSS px); on(k): the hero landed on step k */
   update(dt, W, H, free, on) {
-    this.t += dt;
-    const t = this.t, v = this.view, cam = this.cam, p = V, hold = this.wait > 0;
-    if (hold) this.wait -= dt;
-    // the hops, one after another
-    if (!this.hop && !hold && this.far < 0.09 && this.queue.length) {
+    this.t += dt; this.u.uT.value = this.t;
+    const t = this.t, who = this.who, v = who.view, cam = this.cam, p = V, size = this.size;
+    // the hops, one after another (the mountain comes nearer first)
+    if (!this.hop && !this.held && this.queue.length && this.near > 0.86) {
       const k = this.queue.shift();
       this.hop = { a: placeOf(Math.max(1, k - 1)), b: placeOf(k), t: 0, k };
-      if (k === 1) { this.hop.a.set(this.hop.b.x + Math.sin(-0.3) * 1.6, 0.32, this.hop.b.z + 1.9); }
+      if (k === 1) this.foot(this.hop.a);
       v.onJump();
     }
-    let gr = true, vy = 0, sp = 0;
-    const h = this.hop, T0 = 0.66;
+    const h = this.hop, T0 = 0.7, o = O; o.vx = o.vy = o.vz = 0; o.grounded = true; o.under = 0;
     if (h) {
       h.t += dt;
-      const q = clamp(h.t / T0), up = 0.95;
-      p.lerpVectors(h.a, h.b, q); p.y += up * 4 * q * (1 - q);
-      vy = (up * 4 * (1 - 2 * q) + h.b.y - h.a.y) / T0; sp = h.a.distanceTo(h.b) / T0; gr = false;
+      const q = clamp(h.t / T0), up = 1.35, l = 4 * up * q * (1 - q), d = h.a.distanceTo(h.b) / T0;
+      p.lerpVectors(h.a, h.b, q); p.y += l;
       this.face = Math.atan2(h.b.x - h.a.x, h.b.z - h.a.z);
+      o.vy = (up * 4 * (1 - 2 * q) + h.b.y - h.a.y) / T0; o.vx = Math.sin(this.face) * d; o.vz = Math.cos(this.face) * d; o.grounded = false; o.under = l;
       if (this.idle >= 5) this.focus = mix(Math.max(1, h.k - 1), h.k, smooth(q));
       if (q >= 1) {
-        this.hop = null; this.at = h.k; this.rest = 0; gr = true; vy = 0; sp = 0;
+        this.hop = null; this.at = h.k; this.rest = 0; o.vx = o.vy = o.vz = 0; o.grounded = true; o.under = 0;
         v.onLand(9); this.paint();
-        const o = this.goods[h.k - 1]; o.pop = 0.001;
-        landing(this.fx, h.k % 7 === 0 ? 'confetti' : 'gold', p.x, p.y + 0.1, p.z, h.k % 7 === 0 ? 1 : 0.6, this.tall);
+        this.goods[h.k - 1].pop = 0.001;
+        landing(this.fx, h.k % 7 === 0 ? 'confetti' : 'gold', p.x / size, p.y / size + 0.1, p.z / size, h.k % 7 === 0 ? 1 : 0.6, who.top);
         if (h.k === STEPS) v.startCheer('mega');
         on(h.k);
       }
     } else {
-      if (this.at < 1) { placeOf(1, p); p.set(p.x + Math.sin(-0.3) * 1.6, 0.32, p.z + 1.9); } else placeOf(this.at, p);
-      this.rest = (this.rest || 0) + dt;
+      if (this.at < 1) this.foot(p); else placeOf(this.at, p);
+      this.rest += dt;
       if (this.idle >= 5) this.focus += (Math.max(1, this.at) - this.focus) * (1 - Math.exp(-dt * 4));
     }
     this.idle += dt;
+
+    // the mountain turns: the step looked at comes to the front, the way on to the right of it
+    const a = angleAt(this.focus - 1) + 0.16, W0 = this.root.rotation;
+    if (this.turn == null) { this.turn = a + 0.55; this.near = 0; }
+    this.turn += (a - this.turn) * (1 - Math.exp(-dt * 5)); W0.y = -this.turn;
     // it turns to the player when it has arrived
-    const toCam = Math.atan2(cam.position.x - p.x, cam.position.z - p.z) + 0.35;
+    const toCam = this.turn + 0.3;
     if (this.face == null) this.face = toCam;
-    if (!h && !this.queue.length && this.rest > 0.35) this.face += Math.atan2(Math.sin(toCam - this.face), Math.cos(toCam - this.face)) * (1 - Math.exp(-dt * 5));
-    const s = S0; s.x = p.x; s.y = p.y; s.z = p.z; s.facing = this.face; s.vx = Math.sin(this.face) * sp; s.vz = Math.cos(this.face) * sp; s.vy = vy; s.grounded = gr;
-    v.update(dt, s, gr ? p.y : p.y - 0.5, t); keepHat(v, t);
-    this.pet.update(dt, s, this.tall, { glad: v.cheer >= 0 || (this.rest < 1.6 && this.at > 0 && !h && !hold), fx: this.fx, eye: cam.position });
-    this.ring.position.set(p.x, (h ? h.b.y : p.y) + 0.012, p.z); this.ring.visible = !h; this.ring.scale.setScalar((this.at === STEPS ? 1.6 : this.at % 7 === 0 ? 1.24 : 1) * (1 + 0.05 * Math.sin(t * 3)));
+    if (!h && (!this.queue.length || this.held) && this.rest > 0.35) this.face += Math.atan2(Math.sin(toCam - this.face), Math.cos(toCam - this.face)) * (1 - Math.exp(-dt * 5));
+    this.hero = (this.hero || new THREE.Vector3()).copy(p);
+    who.update(dt, p.x, p.y, p.z, this.face, size, o);
+
+    // the camera: the whole mountain in the free part of the screen; nearer while the hero climbs, or along the way
+    const busy = h || (this.queue.length && !this.held) || this.rest < 2.6, want = busy ? 1 : this.idle < 5 ? 0.62 : 0;
+    this.near += (want - this.near) * (1 - Math.exp(-dt * (busy ? 3.2 : 2.2)));
+    const q = clamp(this.near), foc = placeOf(this.focus, F), tan = Math.tan((cam.fov * Math.PI) / 360), tall = H > W, r = Math.hypot(foc.x, foc.z);
+    // (on the first steps, at the shore, a little lower)
+    const low = clamp(1 - (this.focus - 1) / 5), hh = mix(17.8 + 1.5 * low, 7.4, q), ww = mix(tall ? 17.4 : 19.4, 7.2, q), d = Math.max((hh * H) / (2 * tan * free.h), (ww * H) / (2 * tan * free.w));
+    const ax = 0, ay = mix(7.1 - 0.95 * low, foc.y + 1.15, q), az = mix(0, r * 0.9, q);
+    cam.position.set(ax, ay + d * mix(0.085, 0.2, q), az + d); cam.lookAt(ax, ay, az);
+    cam.aspect = W / H; cam.setViewOffset(W, H, W / 2 - free.cx, H / 2 - free.cy, W, H); cam.updateMatrixWorld();
+    this.root.updateMatrixWorld();
+
+    // what goes with the hero, in the hero's own measure
+    EYE.copy(cam.position); this.aura.worldToLocal(EYE);
+    this.pet.update(dt, who.s, who.top, { glad: v.cheer >= 0 || (this.rest < 1.6 && this.at > 0 && !h), fx: this.fx, eye: EYE });
+    // now and then a glint on the prize at the top; snow
+    if (this.at < STEPS && Math.random() < dt * 5) { const g = this.goods[LAST].p; this.fx.emit((g.x + (Math.random() - 0.5) * 1.2) / size, (g.y + 0.4 + Math.random()) / size, (g.z + (Math.random() - 0.5) * 1.2) / size, 0, 0.12, 0, 0.8, 0.16, '#fff3b0'); }
+    if (this.T.flakes && Math.random() < dt * 34) { const b = Math.random() * TAU, R = 3 + Math.random() * 8; this.fx.emit((Math.sin(b) * R) / size, (3 + Math.random() * 12) / size, (Math.cos(b) * R) / size, (Math.random() - 0.5) * 0.5, -0.9, (Math.random() - 0.5) * 0.5, 4, 0.1, '#ffffff'); }
 
     // the gifts float over their steps; the one taken jumps up and is gone
-    const d = this.dummy;
-    for (const o of this.goods) {
-      let k = o.s, y = 0.62 * (o.s > 1.5 ? 0.85 : 1);
-      if (o.pop > 0) { if (o.pop < 1) o.pop = Math.min(1, o.pop + dt * 1.15); const q = o.pop; k *= q < 0.45 ? 1 + q * 1.4 : Math.max(0, 1.63 * (1 - (q - 0.45) / 0.55)); y += this.tall * 0.9 * smooth(clamp(q * 2.2)) + q * 0.5; }
-      d.position.set(o.p.x, o.p.y + y + Math.sin(t * 2 + o.k) * 0.05, o.p.z); d.rotation.set(0, t * (o.pop > 0 ? 5 : 0.9) + o.k, 0); d.scale.setScalar(Math.max(1e-4, k)); d.updateMatrix();
-      o.mesh.setMatrixAt(o.i, d.matrix);
+    const x = this.dummy;
+    for (const g of this.goods) {
+      let k = g.s, y = g.kind === 'look' ? 0.52 * g.s : 0.72;
+      if (g.pop > 0) { if (g.pop < 1) g.pop = Math.min(1, g.pop + dt * 1.15); const w = g.pop; k *= w < 0.45 ? 1 + w * 1.4 : Math.max(0, 1.63 * (1 - (w - 0.45) / 0.55)); y += who.high * size * 0.95 * smooth(clamp(w * 2.2)) + w * 0.6; }
+      x.position.set(g.p.x, g.p.y + y + Math.sin(t * 2 + g.k) * 0.06, g.p.z); x.rotation.set(0, t * (g.pop > 0 ? 5 : 0.8) + g.k, 0); x.scale.setScalar(Math.max(1e-4, k)); x.updateMatrix();
+      g.mesh.setMatrixAt(g.i, x.matrix);
     }
     for (const m of this.sets) m.instanceMatrix.needsUpdate = true;
-    // now and then a glint on the prize at the top
-    if (this.at < STEPS && Math.random() < dt * 5) { const q = this.goods[STEPS - 1].p; this.fx.emit(q.x + (Math.random() - 0.5) * 0.9, q.y + 0.5 + Math.random() * 0.8, q.z + (Math.random() - 0.5) * 0.9, 0, 0.12, 0, 0.8, 0.14, '#fff2a8', 1); }
-
-    // the camera: from outside, a little behind the climb; at first the whole mountain
-    this.far += ((hold ? 1 : 0) - this.far) * (1 - Math.exp(-dt * 2.2));
-    const f = this.focus, a = angleAt(f - 1), R = radius(f - 1), foc = placeOf(f, F), tall = H > W, zoom = Math.max(1, (tall ? 1.42 : 1) * Math.min(1.7, 330 / Math.max(150, free.h)), 300 / Math.max(120, free.w)), low = clamp((this.tall < 1 ? 0.45 : 0));
-    const rr = R + 5.6 * zoom, an = a - 0.34 * clamp(1 - (f - 26) / 2);
-    E.set(Math.sin(an) * rr, foc.y + 2.1 * zoom - low * 0.6, Math.cos(an) * rr);
-    A.set(foc.x * 0.96, foc.y + 0.95 - low, foc.z * 0.96);
-    if (this.far > 0.001) { const q = smooth(clamp(this.far)), b = a - 0.9 - 0.12 * t, Z = 25 * Math.max(1, (tall ? 1.25 : 1) * 330 / Math.max(150, free.h), 380 / Math.max(120, free.w)); E.lerp(B.set(Math.sin(b) * Z, 9.5, Math.cos(b) * Z), q); A.lerp(B.set(0, 5.7, 0), q); }
-    if (!this.eye) { this.eye = E.clone(); this.aim = A.clone(); }
-    const kc = 1 - Math.exp(-dt * 7); this.eye.lerp(E, kc); this.aim.lerp(A, kc);
-    cam.position.copy(this.eye); cam.lookAt(this.aim);
-    if (cam.aspect !== W / H) cam.aspect = W / H;
-    cam.setViewOffset(W, H, W / 2 - free.cx, H / 2 - free.cy, W, H);
-    cam.updateMatrixWorld();
-    // (the light comes over the player's shoulder, wherever they look from)
-    const la = Math.atan2(this.eye.x - this.aim.x, this.eye.z - this.aim.z) - 0.75; this.sun.position.set(Math.sin(la) * 8, 8.5, Math.cos(la) * 8);
-    this.skyMat.uniforms.t.value = this.seaMat.uniforms.t.value = t;
-    this.cloudObj.rotation.y = t * 0.006;
+    for (const [m, k] of this.movers) k.run(m, t);
+    this.clouds.update(t, -this.turn * 3.2);
+    if (this.stars) this.stars.position.x = -(this.turn - 9) * 1.6;
   }
-  render(renderer) {
-    const tone = renderer.toneMapping, ex = renderer.toneMappingExposure, sh = renderer.shadowMap.enabled;
-    renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = false;
-    this.fx.setView(this.cam, renderer.domElement.height);
-    renderer.render(this.scene, this.cam);
-    renderer.toneMapping = tone; renderer.toneMappingExposure = ex; renderer.shadowMap.enabled = sh;
-  }
-  /** a point of the scene on the screen (CSS px) */
-  onScreen(v, W, H) { P.copy(v).project(this.cam); return { x: (P.x * 0.5 + 0.5) * W, y: (0.5 - P.y * 0.5) * H }; }
-  dispose() { this.clear(); this.m = -1; this.pet.dispose(); }
+  /** at the foot of the road, before the first step */
+  foot(p) { const a = PHI[0] - 0.36; return p.set(Math.sin(a) * 8.35, 0.07, Math.cos(a) * 8.35); }
+  render(r) { this.fx.setView(this.cam, r.domElement.height); this.drawn(r, () => r.render(this.scene, this.cam)); }
+  drawn(r, run) { return drawMenu(r, this.shadows, 0.92 * (this.o.gain || 1), run); }
+  /** how many CSS px one unit is at a point of it */
+  px(v, H) { P.copy(v).applyMatrix4(this.root.matrixWorld); return H / (2 * Math.tan((this.cam.fov * Math.PI) / 360) * Math.max(1, this.cam.position.distanceTo(P))); }
+  /** a point of the mountain (up: over it) on the screen (CSS px) */
+  onScreen(v, W, H, up = 0) { P.copy(v); P.y += up; P.applyMatrix4(this.root.matrixWorld).project(this.cam); return { x: (P.x * 0.5 + 0.5) * W, y: (0.5 - P.y * 0.5) * H }; }
+  dispose() { this.clear(); this.m = -1; this.pet.dispose(); if (this.who) { this.who.dispose(); this.who = null; } this.mat.dispose(); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
 }
-const V = new THREE.Vector3(), E = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), F = new THREE.Vector3(), P = new THREE.Vector3();
-const S0 = { x: 0, y: 0, z: 0, facing: 0, vx: 0, vy: 0, vz: 0, grounded: true, hang: null, hangK: 0, glide: false };
+const V = new THREE.Vector3(), F = new THREE.Vector3(), P = new THREE.Vector3(), EYE = new THREE.Vector3(), O = { vx: 0, vy: 0, vz: 0, grounded: true, under: 0, glide: false };

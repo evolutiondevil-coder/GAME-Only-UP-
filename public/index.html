@@ -306,23 +306,27 @@
     </div>
   </section>
 
-  <section id="scr-day" class="screen">
+  <section id="scr-day" class="screen sky">
     <div id="day-pad"></div>
-    <div class="day-head" id="day-head"><button class="icon-btn" id="btn-day-back" aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 5l-7 7 7 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2 data-i18n="dayT"></h2></div>
+    <div id="day-labs"></div>
     <div id="day-tip"></div>
     <div class="day-pop" id="day-pop"></div>
+    <button class="wb sq hero-x" id="btn-day-back"><svg class="ic"><use href="#i-prev"/></svg></button>
     <div class="day-side" id="day-side">
-      <div class="day-top"><b id="day-title"></b><small id="day-sub"></small></div>
-      <div class="day-tabs" id="day-tabs" role="tablist"><button data-t="a" role="tab"><i>🎁</i><span data-i18n="dayTabA"></span></button><button data-t="b" role="tab"><i>🎯</i><span data-i18n="dayTabB"></span><u id="day-tab-n"></u></button></div>
-      <div class="day-week ta" id="day-week"></div>
-      <div class="day-gift ta" id="day-gift"></div>
-      <div class="day-row ta" id="day-x2"></div>
-      <div class="day-row ta" id="day-bag"></div>
-      <p class="day-note ta" id="day-note"></p>
-      <div class="day-row tb" id="day-task"></div>
-      <div class="day-goals tb" id="day-goals"></div>
-      <div class="day-row tb" id="day-chest"></div>
-      <p class="day-note tb" data-i18n="dgNote"></p>
+      <div class="day-top"><div><b id="day-title"></b><small id="day-sub"></small></div>
+        <div class="day-tabs" id="day-tabs" role="tablist"><button data-t="b" role="tab"><i>🎯</i><u id="day-tab-n"></u></button><button data-t="a" role="tab"><i>🎁</i></button></div></div>
+      <div class="day-scroll" id="day-scroll">
+        <div class="day-goals tb" id="day-goals"></div>
+        <div class="day-row tb" id="day-chest"></div>
+        <div class="day-row tb" id="day-task"></div>
+        <p class="day-note tb" data-i18n="dgNote"></p>
+        <div class="day-week ta" id="day-week"></div>
+        <div class="day-row ta" id="day-gift"></div>
+        <div class="day-row ta" id="day-x2"></div>
+        <div class="day-row ta" id="day-bag"></div>
+        <p class="day-note ta" id="day-note"></p>
+      </div>
+      <button class="go day-take hidden" id="day-take"><span><b data-i18n="dayTake"></b><small id="day-take-s"></small></span></button>
     </div>
   </section>
 

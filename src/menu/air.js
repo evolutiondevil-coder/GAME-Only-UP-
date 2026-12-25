@@ -4,6 +4,15 @@
 // at the screen's full rate, also at 120.
 import * as THREE from 'three';
 
+/** draw (run) the menu's own way; the game's is put back afterwards */
+export function drawMenu(r, shadows, exposure, run) {
+  const sm = r.shadowMap, was = [r.toneMapping, r.toneMappingExposure, sm.enabled, sm.autoUpdate, sm.type];
+  r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = exposure; sm.enabled = shadows; sm.autoUpdate = true; sm.type = THREE.PCFShadowMap;
+  const x = run();
+  [r.toneMapping, r.toneMappingExposure, sm.enabled, sm.autoUpdate, sm.type] = was;
+  return x;
+}
+
 /** the islands' material; u: { uT: the time } */
 export function islandMaterial(u, lite = false) {
   const m = new THREE.MeshStandardMaterial();
@@ -35,19 +44,19 @@ export function islandMaterial(u, lite = false) {
   return m;
 }
 
-/** the sky: a few colours one over the other on the screen, a soft sun; stops: [share from the top, colour] × 4 */
-export function makeSky(stops) {
+/** the sky: a few colours one over the other on the screen, a soft sun; stops: [share from the top, colour] × 4; o: { sun: [x, y], warm, wide: the colours of its light near and far } */
+export function makeSky(stops, o = {}) {
   const mat = new THREE.ShaderMaterial({
     depthWrite: false, depthTest: false, fog: false, toneMapped: false,
-    uniforms: { c: { value: stops.map((s) => new THREE.Color(s[1])) }, s: { value: new THREE.Vector4(...stops.map((x) => x[0])) }, sun: { value: new THREE.Vector3(0.12, 0.98, 1) }, sc: { value: new THREE.Color('#fff6dc') } },
+    uniforms: { c: { value: stops.map((s) => new THREE.Color(s[1])) }, s: { value: new THREE.Vector4(...stops.map((x) => x[0])) }, sun: { value: new THREE.Vector3(...(o.sun || [0.12, 0.98]), 1) }, sc: { value: new THREE.Color(o.warm || '#fff6dc') }, sw: { value: new THREE.Color(o.wide || '#aee7ff') } },
     vertexShader: 'varying vec2 v; void main() { v = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }',
-    fragmentShader: `varying vec2 v; uniform vec3 c[4]; uniform vec4 s; uniform vec3 sun; uniform vec3 sc;
+    fragmentShader: `varying vec2 v; uniform vec3 c[4]; uniform vec4 s; uniform vec3 sun; uniform vec3 sc, sw;
       void main() {
         float y = 1.0 - v.y;
         vec3 q = mix(c[0], c[1], smoothstep(s.x, s.y, y)); q = mix(q, c[2], smoothstep(s.y, s.z, y)); q = mix(q, c[3], smoothstep(s.z, s.w, y));
         vec2 d = (v - sun.xy) * vec2(sun.z, 1.0); float r = length(d);
         // (the light of the sun: wide and still blue, warm only near it)
-        q = mix(q, vec3(0.42, 0.80, 1.0), 0.62 * exp(-r * 2.6)); q = mix(q, sc, 0.85 * exp(-r * 7.5));
+        q = mix(q, sw, 0.62 * exp(-r * 2.6)); q = mix(q, sc, 0.85 * exp(-r * 7.5));
         gl_FragColor = vec4(q, 1.0);
         #include <colorspace_fragment>
         gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
@@ -55,9 +64,9 @@ export function makeSky(stops) {
   });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-  const o = new THREE.Mesh(g, mat);
-  o.frustumCulled = false; o.renderOrder = -10;
-  return o;
+  const x = new THREE.Mesh(g, mat);
+  x.frustumCulled = false; x.renderOrder = -10;
+  return x;
 }
 
 // ------------------------------------------------------------ clouds

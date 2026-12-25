@@ -118,6 +118,9 @@ export class Daily {
   /** the mountain was shown: nothing new until the next step */
   markSeen() { this.p.seen = this.step; this.p.backSeen = this.s.backPaid; this.p.shown = this.today(); this.savePhone(); }
 
+  /** looked at, the new gift left for later: it does not come up by itself again today */
+  markShown() { this.p.shown = this.today(); this.savePhone(); }
+
   // ------------------------------------------------------------ the backpack
   put(id, n = 1) { this.s.got[id] = (this.s.got[id] || 0) + n; this.rev++; }
   have(id) { return Math.max(0, (this.s.got[id] || 0) - (this.s.used[id] || 0)); }
