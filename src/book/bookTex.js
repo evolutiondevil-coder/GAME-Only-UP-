@@ -28,10 +28,21 @@ const SERIF = (px, w = 400) => `${w} ${px}px Georgia, "Noto Serif", "Times New R
 const SANS = (px, w = 900) => `${w} ${px}px system-ui, Roboto, "Segoe UI", Arial, sans-serif`;
 // the tale the pages are printed with
 const TALE = 'Имало едно време една книга, която не искала да стои затворена. Щом някой я отворел, дърветата ѝ ставали прави, реките ѝ тръгвали, а мостовете се разгъвали сами. Героите ѝ поглеждали нагоре и питали: „Ти ли ще ни четеш тази нощ?“ И с всяка обърната страница светът започвал отначало – с нови цветове, с нови пътища и с едно малко човече, което не знаело, че историята е негова. То вървяло, скачало и събирало изгубени букви, защото без тях никой не помнел как свършва приказката. ';
+// what is printed in the book, for those who read it in English
+const EN = {
+  [TALE]: 'Once upon a time there was a book that would not stay closed. As soon as somebody opened it, its trees stood up, its rivers began to run and its bridges unfolded all by themselves. Its heroes looked up and asked: “Will you be reading us tonight?” And with every page that turned the world began anew – with new colours, with new paths and with one very small man who did not know that the story was his. He walked and jumped and gathered lost letters, for without them nobody remembered how the tale ends. ',
+  'ЖИВАТА КНИГА  ·  HB': 'THE LIVING BOOK  ·  HB', 'ТИХО! ТУК СЕ ЧЕТЕ  ·  2B': 'HUSH! READING HERE  ·  2B', 'ЗА СЪЧИНЕНИЯ  ·  B': 'FOR LONG STORIES  ·  B', 'ТРИЕ ВСИЧКО БЕЗ МЕЧТИ': 'RUBS OUT ALL BUT DREAMS',
+  'не забравяй:': 'do not forget:', 'скочи, после гледай': 'jump first, look later', 'буква №7 – под гъбата': 'letter 7 – by the mushroom', 'ламята обича ябълки': 'dragons love apples', 'край = ново начало': 'the end = a new start', 'купи мастило!': 'buy some ink!',
+  'ИГРИ И СЪНИЩА': 'GAMES AND DREAMS', 'ПЪТЯТ НАГОРЕ': 'THE WAY UP', 'ГОРСКИ ИСТОРИИ': 'FOREST TALES', 'СЛЪНЧЕВИ ДУМИ': 'SUNNY WORDS', 'НЕБЕТО ОТБЛИЗО': 'THE SKY UP CLOSE', 'КАК СЕ СГЪВА КРИЛО': 'HOW TO FOLD A WING', 'МОРЕ ОТ ХАРТИЯ': 'A SEA OF PAPER', 'ПОСЛЕДНА СТРАНИЦА': 'THE LAST PAGE',
+  'ВЕЧЕРНИ БУКВИ': 'EVENING LETTERS', 'ВАЛЯТ БУКВИ! ВЗЕМЕТЕ ЧАДЪР': 'RAINING LETTERS! TAKE COVER', 'АБВГДЖЗИКЛМПРСТЯ': 'ABCDEFGHKLMPRSTY',
+  'БУМ!': 'BOOM!', 'ПРАС!': 'CRASH!', 'ХОП!': 'HOP!', 'УАУ!': 'WOW!', 'ОПА…': 'OOPS…', 'ВЖУУУ': 'WHOOSH', 'УСПЯХ!': 'I DID IT!',
+  'ГЛАВА': 'CHAPTER', 'Бюрото': 'The Desk', 'Приказната гора': 'The Fairy-Tale Wood', 'Златната ябълка': 'The Golden Apple', 'Морето на пиратите': 'The Pirate Sea', 'Черно-бял град': 'The Town of Ink', 'Комиксът': 'The Comic', 'Оригами': 'Origami', 'Космосът': 'Outer Space', 'Недописаната глава': 'The Unfinished Chapter', 'Последната страница': 'The Last Page',
+};
 // (sixteen letters are enough for the secret in either language; the end uses them as well)
 export const GLYPHS = { bg: [...'ДОКАТНЯЙЧЕПРИЗЖВ'], en: [...'WHILESOMNRADTYV★'] };
 
-function painters(rnd) {
+function painters(rnd, en = false) {
+  const tr = (s) => (en && EN[s]) || s;
   const rr = (a, b) => a + (b - a) * rnd(), S = 512;
   const fill = (g, c) => { g.fillStyle = c; g.fillRect(0, 0, S, S); };
   const dot = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, Math.max(0, r), 0, TAU); g.fill(); };
@@ -58,7 +69,7 @@ function painters(rnd) {
     white: (g) => fill(g, '#ffffff'),
     paper: (g) => paper(g, '#fbf7ee'),
     text: (g) => {
-      paper(g, '#fbf6ea'); const words = TALE.split(' ').filter(Boolean); let i = 0, x = 26, y = 34;
+      paper(g, '#fbf6ea'); const words = tr(TALE).split(' ').filter(Boolean); let i = 0, x = 26, y = 34;
       g.font = SERIF(23); g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#4a3a2c';
       for (let k = 0; k < 400 && y < 500; k++) { const w = words[i++ % words.length], l = g.measureText(w + ' ').width; if (x + l > 494) { x = 26; y += 32; if (y > 500) break; } g.globalAlpha = 0.88; g.fillText(w, x, y); x += l; } g.globalAlpha = 1;
     },
@@ -77,11 +88,11 @@ function painters(rnd) {
     // ---- the desk
     wood: (g) => { const n = 4, w = S / n; for (let i = 0; i < n; i++) { const b = ['#a9713f', '#b57c46', '#9c6636', '#ad7540'][i]; g.fillStyle = b; g.fillRect(i * w, 0, w, S); g.save(); g.beginPath(); g.rect(i * w, 0, w, S); g.clip(); for (let k = 0; k < 42; k++) { const x = i * w + rnd() * w, a = rr(2, 9), p = rnd() * TAU; g.globalAlpha = rr(0.06, 0.24); line(g, Array.from({ length: 17 }, (_, j) => [x + a * Math.sin((j / 16) * TAU + p), j * 32]), rr(1, 3.4), k % 3 ? '#5f3512' : '#e0ac70'); } g.restore(); g.globalAlpha = 1; g.fillStyle = 'rgba(48,24,6,0.6)'; g.fillRect(i * w - 1.5, 0, 3, S); } },
     // strips round pencils and erasers: four of them
-    label: (g) => { [['#f2b01c', '#1c2a4a', 'ЖИВАТА КНИГА  ·  HB'], ['#d83a2c', '#ffe9b0', 'ТИХО! ТУК СЕ ЧЕТЕ  ·  2B'], ['#1f7a5a', '#f4e6b8', 'ЗА СЪЧИНЕНИЯ  ·  B'], ['#2a5fb8', '#ffffff', 'ТРИЕ ВСИЧКО БЕЗ МЕЧТИ']].forEach(([a, b, s], i) => { const y = i * 128; g.fillStyle = a; g.fillRect(0, y, S, 128); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(0, y + 14, S, 16); g.fillStyle = b; g.fillRect(0, y + 100, S, 5); text(g, s, 256, y + 66, SANS(34), b); }); },
+    label: (g) => { [['#f2b01c', '#1c2a4a', 'ЖИВАТА КНИГА  ·  HB'], ['#d83a2c', '#ffe9b0', 'ТИХО! ТУК СЕ ЧЕТЕ  ·  2B'], ['#1f7a5a', '#f4e6b8', 'ЗА СЪЧИНЕНИЯ  ·  B'], ['#2a5fb8', '#ffffff', 'ТРИЕ ВСИЧКО БЕЗ МЕЧТИ']].forEach(([a, b, s], i) => { const y = i * 128; g.fillStyle = a; g.fillRect(0, y, S, 128); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(0, y + 14, S, 16); g.fillStyle = b; g.fillRect(0, y + 100, S, 5); text(g, tr(s), 256, y + 66, SANS(34), b); }); },
     ruler: (g) => { fill(g, '#f3d47c'); const q = g.createLinearGradient(0, 0, S, 0); q.addColorStop(0, 'rgba(255,255,255,0.4)'); q.addColorStop(1, 'rgba(160,110,20,0.2)'); g.fillStyle = q; g.fillRect(0, 0, S, S); for (let k = 0; k < 40; k++) { const y = k * 12.8, l = k % 10 ? (k % 5 ? 70 : 110) : 160; g.fillStyle = '#33240a'; g.fillRect(0, y - 1.5, l, 3); g.fillRect(S - l * 0.7, y - 1.5, l * 0.7, 3); } for (let k = 0; k < 4; k++) text(g, String(k + 1), 230, k * 128 + 40, SANS(46), '#33240a'); },
-    notes: (g) => { paper(g, '#fdfbf2'); for (let y = 24; y < S; y += 32) { g.fillStyle = 'rgba(90,140,200,0.55)'; g.fillRect(0, y, S, 2); } g.fillStyle = 'rgba(220,70,70,0.6)'; g.fillRect(74, 0, 3, S); const T = ['не забравяй:', 'скочи, после гледай', 'буква №7 – под гъбата', 'ламята обича ябълки', 'край = ново начало', 'купи мастило!']; T.forEach((s, i) => { g.save(); g.translate(92, 40 + i * 64); g.rotate(rr(-0.015, 0.015)); text(g, s, 0, 0, `italic ${SERIF(29, 500)}`, ['#27408a', '#8a2740'][i % 2], { al: 'left' }); g.restore(); }); },
+    notes: (g) => { paper(g, '#fdfbf2'); for (let y = 24; y < S; y += 32) { g.fillStyle = 'rgba(90,140,200,0.55)'; g.fillRect(0, y, S, 2); } g.fillStyle = 'rgba(220,70,70,0.6)'; g.fillRect(74, 0, 3, S); const T = ['не забравяй:', 'скочи, после гледай', 'буква №7 – под гъбата', 'ламята обича ябълки', 'край = ново начало', 'купи мастило!']; T.forEach((s, i) => { g.save(); g.translate(92, 40 + i * 64); g.rotate(rr(-0.015, 0.015)); text(g, tr(s), 0, 0, `italic ${SERIF(29, 500)}`, ['#27408a', '#8a2740'][i % 2], { al: 'left' }); g.restore(); }); },
     // eight spines of books, one over the other
-    spines: (g) => { const B = [['#7a1f2b', '#e8c25a', 'ИГРИ И СЪНИЩА'], ['#1f3f5e', '#f0e2c0', 'ПЪТЯТ НАГОРЕ'], ['#2f5a3a', '#e8d08a', 'ГОРСКИ ИСТОРИИ'], ['#c98a2b', '#3a1f0a', 'СЛЪНЧЕВИ ДУМИ'], ['#46325e', '#e8d8f4', 'НЕБЕТО ОТБЛИЗО'], ['#a8452a', '#ffe6c0', 'КАК СЕ СГЪВА КРИЛО'], ['#20504e', '#cfeee4', 'МОРЕ ОТ ХАРТИЯ'], ['#3a3330', '#e8b84a', 'ПОСЛЕДНА СТРАНИЦА']]; B.forEach(([a, b, s], i) => { const y = i * 64; g.fillStyle = a; g.fillRect(0, y, S, 64); const q = g.createLinearGradient(0, y, 0, y + 64); q.addColorStop(0, 'rgba(255,255,255,0.25)'); q.addColorStop(0.3, 'rgba(255,255,255,0)'); q.addColorStop(1, 'rgba(0,0,0,0.4)'); g.fillStyle = q; g.fillRect(0, y, S, 64); g.fillStyle = b; g.fillRect(34, y, 5, 64); g.fillRect(46, y, 2, 64); g.fillRect(S - 39, y, 5, 64); g.fillRect(S - 48, y, 2, 64); text(g, s, 256, y + 33, SERIF(29, 700), b); }); },
+    spines: (g) => { const B = [['#7a1f2b', '#e8c25a', 'ИГРИ И СЪНИЩА'], ['#1f3f5e', '#f0e2c0', 'ПЪТЯТ НАГОРЕ'], ['#2f5a3a', '#e8d08a', 'ГОРСКИ ИСТОРИИ'], ['#c98a2b', '#3a1f0a', 'СЛЪНЧЕВИ ДУМИ'], ['#46325e', '#e8d8f4', 'НЕБЕТО ОТБЛИЗО'], ['#a8452a', '#ffe6c0', 'КАК СЕ СГЪВА КРИЛО'], ['#20504e', '#cfeee4', 'МОРЕ ОТ ХАРТИЯ'], ['#3a3330', '#e8b84a', 'ПОСЛЕДНА СТРАНИЦА']]; B.forEach(([a, b, s], i) => { const y = i * 64; g.fillStyle = a; g.fillRect(0, y, S, 64); const q = g.createLinearGradient(0, y, 0, y + 64); q.addColorStop(0, 'rgba(255,255,255,0.25)'); q.addColorStop(0.3, 'rgba(255,255,255,0)'); q.addColorStop(1, 'rgba(0,0,0,0.4)'); g.fillStyle = q; g.fillRect(0, y, S, 64); g.fillStyle = b; g.fillRect(34, y, 5, 64); g.fillRect(46, y, 2, 64); g.fillRect(S - 39, y, 5, 64); g.fillRect(S - 48, y, 2, 64); text(g, tr(s), 256, y + 33, SERIF(29, 700), b); }); },
     // a lit room, far out of focus
     bokeh: (g) => { const q = g.createLinearGradient(0, 0, 0, S); q.addColorStop(0, '#3a2a22'); q.addColorStop(0.55, '#8a5a36'); q.addColorStop(1, '#c89058'); g.fillStyle = q; g.fillRect(0, 0, S, S); for (let i = 0; i < 46; i++) { const x = rnd() * S, y = rr(60, 470), r = rr(12, 44), c = ['#ffd890', '#ffb060', '#ffe8c0', '#c8e0e8', '#ff9a5a'][i % 5]; const al = rr(0.16, 0.42); wrap(x, y, r, (p, w) => { if (Math.abs(w - y) > 1) return; const s = g.createRadialGradient(p, w, 0, p, w, r); s.addColorStop(0, c + '90'); s.addColorStop(0.72, c + 'b8'); s.addColorStop(0.86, c + 'e8'); s.addColorStop(1, c + '00'); g.globalAlpha = al; g.fillStyle = s; g.beginPath(); g.arc(p, w, r, 0, TAU); g.fill(); }); } g.globalAlpha = 1; },
 
@@ -120,17 +131,17 @@ function painters(rnd) {
     // ---- the black and white town
     town: (g) => { windows(g, '#e9e7e1', '#141414', ['#141414', '#141414', '#2a2a2a', '#f4f2ec', '#141414', '#141414', '#ffcf2e', '#141414'], 8, { sill: '#8a8882' }); },
     brick: (g) => { fill(g, '#1c1c1c'); for (let j = 0; j < 16; j++) for (let i = -1; i < 9; i++) { g.fillStyle = ['#f0eee8', '#dddbd4', '#c8c6be', '#eae8e0', '#9a9892'][Math.floor(rnd() * 5)]; g.fillRect(i * 64 + (j % 2 ? 32 : 0) + 3, j * 32 + 3, 58, 26); } },
-    news: (g) => { paper(g, '#efece2'); text(g, 'ВЕЧЕРНИ БУКВИ', 256, 48, SERIF(54, 900), '#111'); g.fillStyle = '#111'; g.fillRect(20, 82, 472, 4); g.fillRect(20, 90, 472, 2); text(g, 'ВАЛЯТ БУКВИ! ВЗЕМЕТЕ ЧАДЪР', 256, 118, SERIF(29, 700), '#111'); for (let c = 0; c < 3; c++) for (let k = 0; k < 24; k++) { if (c === 1 && k < 11) continue; g.fillStyle = '#3a3a3a'; g.globalAlpha = 0.75; g.fillRect(22 + c * 160, 146 + k * 15, (k % 6 === 5 ? rr(60, 110) : rr(136, 146)), 6); } g.globalAlpha = 1; g.fillStyle = '#cfccc2'; g.fillRect(182, 142, 146, 160); poly(g, [[196, 300], [214, 220], [240, 220], [240, 190], [262, 170], [284, 190], [284, 230], [314, 230], [314, 300]], '#161616'); dot(g, 296, 172, 14, '#ffffff'); },
-    abc: (g) => { fill(g, '#f2efe6'); const A = [...'АБВГДЖЗИКЛМПРСТЯ']; cells(g, 4, (k, w) => { text(g, A[k], w / 2, w / 2 + 4, SERIF(w * 0.86, 900), '#131313'); }); },
+    news: (g) => { paper(g, '#efece2'); text(g, tr('ВЕЧЕРНИ БУКВИ'), 256, 48, SERIF(en ? 46 : 54, 900), '#111'); g.fillStyle = '#111'; g.fillRect(20, 82, 472, 4); g.fillRect(20, 90, 472, 2); text(g, tr('ВАЛЯТ БУКВИ! ВЗЕМЕТЕ ЧАДЪР'), 256, 118, SERIF(29, 700), '#111'); for (let c = 0; c < 3; c++) for (let k = 0; k < 24; k++) { if (c === 1 && k < 11) continue; g.fillStyle = '#3a3a3a'; g.globalAlpha = 0.75; g.fillRect(22 + c * 160, 146 + k * 15, (k % 6 === 5 ? rr(60, 110) : rr(136, 146)), 6); } g.globalAlpha = 1; g.fillStyle = '#cfccc2'; g.fillRect(182, 142, 146, 160); poly(g, [[196, 300], [214, 220], [240, 220], [240, 190], [262, 170], [284, 190], [284, 230], [314, 230], [314, 300]], '#161616'); dot(g, 296, 172, 14, '#ffffff'); },
+    abc: (g) => { fill(g, '#f2efe6'); const A = [...tr('АБВГДЖЗИКЛМПРСТЯ')]; cells(g, 4, (k, w) => { text(g, A[k], w / 2, w / 2 + 4, SERIF(w * 0.86, 900), '#131313'); }); },
     lines: (g) => { fill(g, '#f6f4ee'); for (let i = 0; i < 90; i++) { const y = (i / 90) * S; g.globalAlpha = rr(0.1, 0.5); line(g, [[0, y + rr(-2, 2)], [170, y + rr(-2, 2)], [340, y + rr(-2, 2)], [512, y + rr(-2, 2)]], rr(0.8, 2.6), '#1a1a1a'); } g.globalAlpha = 1; },
 
     // ---- the comic
-    burst: (g) => { fill(g, '#ffd21f'); poly(g, star(256, 256, 14, 254, 176), '#ff4b2b'); poly(g, star(256, 256, 14, 214, 146, -Math.PI / 2 + 0.1), '#ffef9a'); text(g, 'БУМ!', 256, 266, SANS(134), '#ffffff', { line: '#17131f', lw: 30 }); text(g, 'БУМ!', 256, 266, SANS(134), '#ff2f56'); },
+    burst: (g) => { fill(g, '#ffd21f'); poly(g, star(256, 256, 14, 254, 176), '#ff4b2b'); poly(g, star(256, 256, 14, 214, 146, -Math.PI / 2 + 0.1), '#ffef9a'); text(g, tr('БУМ!'), 256, 266, SANS(en ? 104 : 134), '#ffffff', { line: '#17131f', lw: 30 }); text(g, tr('БУМ!'), 256, 266, SANS(en ? 104 : 134), '#ff2f56'); },
     // four pictures of a story
     strip: (g) => cells(g, 2, (k, w) => {
       g.fillStyle = ['#38b6ff', '#ffd21f', '#7a3cff', '#ff5a7a'][k]; g.fillRect(0, 0, w, w);
       for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; if (i % 2) poly(g, [[w / 2, w * 0.56], [w / 2 + Math.cos(a) * 300, w * 0.56 + Math.sin(a) * 300], [w / 2 + Math.cos(a + 0.26) * 300, w * 0.56 + Math.sin(a + 0.26) * 300]], 'rgba(255,255,255,0.28)'); }
-      g.fillStyle = '#17131f'; const T = [['ХОП!', 0], ['ОПА…', 1], ['ВЖУУУ', 2], ['УСПЯХ!', 3]][k][0];
+      g.fillStyle = '#17131f'; const T = [['ХОП!', 0], ['ОПА…', 1], ['ВЖУУУ', 2], ['УСПЯХ!', 3]].map(([s]) => tr(s))[k];
       if (k === 0) { poly(g, [[0, w], [0, w * 0.74], [w * 0.4, w * 0.74], [w * 0.4, w]], '#17131f'); dot(g, w * 0.56, w * 0.4, 21, '#ffcfa0'); line(g, [[w * 0.55, w * 0.48], [w * 0.52, w * 0.64], [w * 0.42, w * 0.72]], 15, '#ff2f56'); line(g, [[w * 0.52, w * 0.64], [w * 0.66, w * 0.74]], 15, '#1c3fa8'); line(g, [[w * 0.54, w * 0.52], [w * 0.7, w * 0.42]], 11, '#ffcfa0'); }
       if (k === 1) { poly(g, [[0, w], [0, w * 0.6], [w * 0.28, w * 0.6], [w * 0.36, w]], '#17131f'); poly(g, [[w, w], [w, w * 0.6], [w * 0.72, w * 0.6], [w * 0.64, w]], '#17131f'); oval(g, w * 0.4, w * 0.4, 11, 16, 0, '#ffffff'); oval(g, w * 0.55, w * 0.4, 11, 16, 0, '#ffffff'); dot(g, w * 0.41, w * 0.43, 6, '#17131f'); dot(g, w * 0.54, w * 0.43, 6, '#17131f'); }
       if (k === 2) { poly(g, [[w * 0.1, w * 0.66], [w * 0.9, w * 0.34], [w * 0.52, w * 0.78]], '#ffffff'); poly(g, [[w * 0.9, w * 0.34], [w * 0.52, w * 0.78], [w * 0.5, w * 0.56]], '#c8bcff'); for (let i = 0; i < 4; i++) line(g, [[w * 0.05, w * (0.74 + i * 0.05)], [w * 0.34, w * (0.64 + i * 0.05)]], 4, '#ffffff'); }
@@ -138,7 +149,7 @@ function painters(rnd) {
       g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(w * 0.5, w * 0.15, w * 0.34, w * 0.1, 0, 0, TAU); g.fill(); g.strokeStyle = '#17131f'; g.lineWidth = 5; g.stroke(); text(g, T, w * 0.5, w * 0.155, SANS(30), '#17131f');
       g.strokeStyle = '#17131f'; g.lineWidth = 16; g.strokeRect(0, 0, w, w);
     }),
-    words: (g) => cells(g, 2, (k, w) => { const [s, a, b] = [['БУМ!', '#ff2f56', '#ffd21f'], ['ПРАС!', '#1c8cff', '#ffffff'], ['ХОП!', '#ffd21f', '#ff2f56'], ['УАУ!', '#21c46b', '#fff6c0']][k]; g.fillStyle = b; g.fillRect(0, 0, w, w); g.save(); g.translate(w / 2, w / 2); g.rotate(-0.12); let px = 104; g.font = SANS(px); const m = g.measureText(s).width; if (m > w * 0.86) px *= (w * 0.86) / m; text(g, s, 5, 7, SANS(px), '#17131f', { line: '#17131f', lw: 24 }); text(g, s, 0, 0, SANS(px), a, { line: '#ffffff', lw: 9 }); g.restore(); }),
+    words: (g) => cells(g, 2, (k, w) => { const [s0, a, b] = [['БУМ!', '#ff2f56', '#ffd21f'], ['ПРАС!', '#1c8cff', '#ffffff'], ['ХОП!', '#ffd21f', '#ff2f56'], ['УАУ!', '#21c46b', '#fff6c0']][k], s = tr(s0); g.fillStyle = b; g.fillRect(0, 0, w, w); g.save(); g.translate(w / 2, w / 2); g.rotate(-0.12); let px = 104; g.font = SANS(px); const m = g.measureText(s).width; if (m > w * 0.86) px *= (w * 0.86) / m; text(g, s, 5, 7, SANS(px), '#17131f', { line: '#17131f', lw: 24 }); text(g, s, 0, 0, SANS(px), a, { line: '#ffffff', lw: 9 }); g.restore(); }),
     flats: (g) => { windows(g, '#ffffff', '#17131f', ['#ffe14a', '#8fe0ff', '#ffffff', '#ffe14a', '#5ac8ff'], 6); },
     panel: (g) => { fill(g, '#ffffff'); for (let j = 0; j < 20; j++) for (let i = 0; i < 20; i++) { const x = i * 25.6 + (j % 2 ? 12.8 : 0) + 6, y = j * 25.6 + 12; dot(g, x, y, 1.5 + 9 * (y / S), '#c0c0c0'); } g.strokeStyle = '#17131f'; g.lineWidth = 34; g.strokeRect(0, 0, S, S); g.strokeStyle = '#ffffff'; g.lineWidth = 10; g.strokeRect(0, 0, S, S); },
 
@@ -165,7 +176,7 @@ function painters(rnd) {
     // ---- the last page
     orna: (g) => { fill(g, '#f7ecd0'); const c = '#c8952a', d = '#8a5f14'; for (const [x, y] of [[128, 128], [384, 128], [128, 384], [384, 384]]) { g.strokeStyle = c; for (let k = 0; k < 4; k++) { const a = k * TAU / 4; g.save(); g.translate(x, y); g.rotate(a); g.lineWidth = 9; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(30, -70, 96, -70, 92, -20); g.bezierCurveTo(90, 12, 52, 8, 58, -18); g.stroke(); oval(g, 92, 48, 26, 10, 0.7, c); dot(g, 60, -20, 9, d); g.restore(); } poly(g, star(x, y, 8, 34, 14), d); dot(g, x, y, 9, '#ffe9a8'); } for (let k = 0; k < 5; k++) for (const h of [0, 1]) { const p = k * 128; const [x, y] = h ? [p, 256] : [256, p]; dot(g, x, y, 10, c); } g.fillStyle = c; g.fillRect(0, 0, S, 5); g.fillRect(0, S - 5, S, 5); g.fillRect(0, 0, 5, S); g.fillRect(S - 5, 0, 5, S); },
     // the headings of the chapters: ten of them, two in a row
-    folio: (g) => { paper(g, '#fbf5e4'); [['I', 'Бюрото'], ['II', 'Приказната гора'], ['III', 'Златната ябълка'], ['IV', 'Морето на пиратите'], ['V', 'Черно-бял град'], ['VI', 'Комиксът'], ['VII', 'Оригами'], ['VIII', 'Космосът'], ['IX', 'Недописаната глава'], ['X', 'Последната страница']].forEach(([n, s], k) => { const x = (k % 2) * 256 + 128, y = Math.floor(k / 2) * 102 + 51; text(g, 'ГЛАВА ' + n, x, y - 24, SERIF(20, 700), '#a8462a'); g.font = `italic ${SERIF(34, 700)}`; const m = g.measureText(s).width; text(g, s, x, y + 10, `italic ${SERIF(m > 236 ? 34 * 236 / m : 34, 700)}`, '#3a2a1c'); line(g, [[x - 46, y + 38], [x + 46, y + 38]], 2.5, '#c8952a'); dot(g, x, y + 38, 5, '#c8952a'); }); },
+    folio: (g) => { paper(g, '#fbf5e4'); [['I', 'Бюрото'], ['II', 'Приказната гора'], ['III', 'Златната ябълка'], ['IV', 'Морето на пиратите'], ['V', 'Черно-бял град'], ['VI', 'Комиксът'], ['VII', 'Оригами'], ['VIII', 'Космосът'], ['IX', 'Недописаната глава'], ['X', 'Последната страница']].forEach(([n, s0], k) => { const s = tr(s0), x = (k % 2) * 256 + 128, y = Math.floor(k / 2) * 102 + 51; text(g, tr('ГЛАВА') + ' ' + n, x, y - 24, SERIF(20, 700), '#a8462a'); g.font = `italic ${SERIF(34, 700)}`; const m = g.measureText(s).width; text(g, s, x, y + 10, `italic ${SERIF(m > 236 ? 34 * 236 / m : 34, 700)}`, '#3a2a1c'); line(g, [[x - 46, y + 38], [x + 46, y + 38]], 2.5, '#c8952a'); dot(g, x, y + 38, 5, '#c8952a'); }); },
     lostBg: (g) => glyphs(g, GLYPHS.bg, '#fff3cc', '#7a2a12', (px) => SERIF(px, 900)),
     lostEn: (g) => glyphs(g, GLYPHS.en, '#fff3cc', '#7a2a12', (px) => SERIF(px, 900)),
     // rays from below, for the skies
@@ -174,9 +185,9 @@ function painters(rnd) {
 }
 
 /** all of them as one texture of layers */
-export function bookTexture(renderer, size) {
+export function bookTexture(renderer, size, en = false) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size;
-  const g = cv.getContext('2d', { willReadFrequently: true }), data = new Uint8Array(size * size * 4 * LAYERS), P = painters(mulberry32(1861));
+  const g = cv.getContext('2d', { willReadFrequently: true }), data = new Uint8Array(size * size * 4 * LAYERS), P = painters(mulberry32(1861), en);
   NAMES.forEach((n, i) => {
     g.setTransform(size / 512, 0, 0, size / 512, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     g.save(); P[n](g); g.restore();
@@ -198,5 +209,5 @@ export function bookTexture(renderer, size) {
 /** the cell k (of n × n) of a layer, a little inside its edges */
 export const cell = (k, n = 4, m = 0.012) => { const i = k % n, j = Math.floor(k / n) % n; return [i / n + m / n, 1 - (j + 1) / n + m / n, (i + 1) / n - m / n, 1 - j / n - m / n]; };
 /** the painters alone (to look at them) */
-export const sheetOf = (g, n) => painters(mulberry32(1861))[n](g);
+export const sheetOf = (g, n, en) => painters(mulberry32(1861), en)[n](g);
 export { NAMES };

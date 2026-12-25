@@ -3156,7 +3156,7 @@ function bindUI() {
   document.querySelectorAll('#set-lang button').forEach((b) => b.addEventListener('click', () => {
     sound.click();
     settings.lang = b.dataset.v; saveSettings(); setLang(settings.lang); applyI18n(); syncSettingsUI(); refreshTitle(); fitUI();
-    if (world.refreshSigns) world.refreshSigns();
+    if (world.refreshSigns) world.refreshSigns(LIVRE ? settings.lang : undefined);
   }));
   $('set-sens').addEventListener('input', (e) => { settings.sens = +e.target.value; saveSettings(); showValues(); });
   $('set-dist').addEventListener('input', (e) => { settings.camDist = +e.target.value; saveSettings(); showValues(); });

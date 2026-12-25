@@ -54,7 +54,7 @@ export class BookWorld extends MarketWorld {
   drawDist() { return { low: 74, medium: 88, high: 104 }[this.quality] || 88; }
 
   buildSky() {
-    this.tex = { value: bookTexture(this.renderer, this.quality === 'low' ? 256 : this.quality === 'high' ? 512 : 384) };
+    this.texSize = this.quality === 'low' ? 256 : this.quality === 'high' ? 512 : 384; this.tex = { value: bookTexture(this.renderer, this.texSize, !LANG.bg) };
     this.dome = skyDome(this.tex);
     this.sky = this.dome.mesh; this.scene.add(this.sky);
     this.sunDir = new V3();
@@ -262,15 +262,27 @@ export class BookWorld extends MarketWorld {
     this.matNow = null;
   }
   placeHandle(H, t) { super.placeHandle(H, t); const a = H.last === undefined ? 0 : (t - H.last) * 60; H.last = t; H.g.rotation.z = Math.sin(this.time * 2.2) * 0.05 * (1 + Math.min(2, Math.abs(a) * 40)); }
-  buildIdols() {
+  /** another language: the book is printed anew, and other letters are lost */
+  refreshSigns(lang) {
+    if (LANG.bg === (lang !== 'en')) return;
+    LANG.bg = lang !== 'en';
+    const old = this.tex.value; this.tex.value = bookTexture(this.renderer, this.texSize, !LANG.bg); old.dispose();
+    const was = new Set(this.idols.map((d) => d.b.geometry)), tiles = this.idolTiles();
+    this.idols.forEach((d, i) => { d.b.geometry = tiles(i); }); for (const g of was) g.dispose();
+  }
+  idolTiles() {
     const S = secretLetters(LANG.bg ? 'bg' : 'en'), made = new Map();
     const tile = (ch) => { if (!made.has(ch)) made.set(ch, this.meshOf((B) => { const e = 0.5, g = glyphCell(ch); B.rim('#fff0b0', 0.35, 0.3).p(...GOLD).at(0, 0.55, 0).slab(e * 2 + 0.16, e * 2 + 0.16, 0.2, 0.06); for (const a of [0, Math.PI]) { B.p(g.L, '#ffffff', 0.6, 0, 0.3).at(0, 0.55, 0, a).quad([-e, -e, 0.106], [e, -e, 0.106], [e, e, 0.106], [-e, e, 0.106], g.f); } B.at(); }).geometry); return made.get(ch); };
+    return (i) => tile(S[i % S.length]);
+  }
+  buildIdols() {
+    const tiles = this.idolTiles();
     this.idols = this.level.idols.map((d, i) => {
       const g = new THREE.Group(); g.position.set(d.x, d.y - 0.35, d.z); g.scale.setScalar(1.2);
-      const b = new THREE.Mesh(tile(S[i % S.length]), this.matStep); b.castShadow = true; g.add(b);
+      const b = new THREE.Mesh(tiles(i), this.matStep); b.castShadow = true; g.add(b);
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: 0xffcc55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0.8 })); halo.position.y = 0.55; halo.scale.setScalar(2.3); g.add(halo);
       this.scene.add(g);
-      return { g, o: g, halo, y: d.y - 0.35, ph: i * 1.3, taken: false, s: d.s };
+      return { g, o: g, b, halo, y: d.y - 0.35, ph: i * 1.3, taken: false, s: d.s };
     });
   }
 
