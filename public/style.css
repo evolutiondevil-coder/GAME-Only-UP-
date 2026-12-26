@@ -828,7 +828,7 @@ body.big-text #sc-side { zoom: 1.22; }
 .give .confirm { margin: 4px 0 12px; }
 .give .confirm small { display: block; margin-top: 6px; font-size: 12.5px; opacity: 0.8; }
 .give .btn { white-space: nowrap; }
-.give .row2 + .row2 { margin-top: 10px; }
+.give .row2 + .btn { margin-top: 10px; }
 .give.fresh { pointer-events: none; }   /* (it has only just come: a tap meant for the menu does nothing) */
 .ab-heart .ic { color: #ff6a8a; fill: rgba(255, 106, 138, 0.3); }
 .ab-foot .creator em { font-style: normal; font-size: 10.5px; font-weight: 600; opacity: 0.6; }

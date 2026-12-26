@@ -1,5 +1,5 @@
 // The question whether one wants to support the game (src/support.js): asked only
-// back in the menu, after some play, seldom, and never again to one who says so.
+// back in the menu, after some play, and seldom.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ASK, askNow, SUPPORT, supportLinks } from '../src/support.js';
@@ -21,7 +21,7 @@ ok(!askNow(asked, 1 * H + 300, 300, NOW + 30 * DAY), 'not after weeks away, when
 ok(askNow(asked, 1 * H + ASK.more, 600, NOW + ASK.days * DAY), 'again after days and more play');
 ok(!askNow({ ...asked, gave: NOW }, 90 * H, 2 * H, NOW + 30 * DAY), 'one who went to a page is left alone for long');
 ok(askNow({ ...asked, gave: NOW }, 90 * H, 2 * H, NOW + (ASK.after + 1) * DAY), '…but not for ever');
-ok(!askNow({ ...asked, no: true }, 900 * H, 9 * H, NOW + 900 * DAY), 'never again once he says so');
+ok(askNow({ ...asked, no: true }, 90 * H, 2 * H, NOW + 30 * DAY), 'one who once pressed "never again" (1.2.114) is asked too');
 // a phone whose clock was wrong (a question "in the future") does not silence it for ever
 ok(askNow({ at: NOW + 900 * DAY, p: 0 }, 9 * H, 2 * H, NOW), 'a clock that was wrong');
 // a player's month: every day two hours of play, a way back to the menu every ten minutes
@@ -33,13 +33,14 @@ const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), h
 const open = [...main.matchAll(/openGive\(/g)].length, soon = [...main.matchAll(/giveSoon\(\)/g)].length;
 ok(open === 2 && soon === 3, 'asked from one place only: back in the menu (from a climb, from a room)');
 ok(/if \(G\.state === 'menu' && \$\('scr-title'\)\.classList\.contains\('on'\)[^\n]*openGive/.test(main), 'never over a climb or another window');
-for (const id of ['btn-give-no', 'btn-give-never', 'btn-give-ok']) ok(html.includes(`id="${id}"`) && main.includes(`'${id}'`), `${id}: in the window and does something`);
+for (const id of ['btn-give-no', 'btn-give-ok']) ok(html.includes(`id="${id}"`) && main.includes(`'${id}'`), `${id}: in the window and does something`);
+ok(!/giveNever|btn-give-never/.test(main + html), 'no "never again"');
 ok(/scr-give'\)\.classList\.contains\('on'\)\) \{ giveClose/.test(main), 'the back button closes it');
 
 // ---------------------------------------------------------------- what it says, in both languages
 for (const l of ['bg', 'en']) {
   setLang(l);
-  for (const k of ['giveT', 'giveD', 'giveS', 'giveNo', 'giveNever', 'giveOk', 'giveThT', 'giveThD']) ok(t(k) !== k && t(k).length > 2 && /[а-я]/i.test(t(k)) === (l === 'bg'), `${l}.${k}`);
+  for (const k of ['giveT', 'giveD', 'giveS', 'giveNo', 'giveOk', 'giveThT', 'giveThD']) ok(t(k) !== k && t(k).length > 2 && /[а-я]/i.test(t(k)) === (l === 'bg'), `${l}.${k}`);
   ok(t('giveD').includes('{t}') && t('giveD').length < 170, `${l}: short`);
 }
 console.log(`support: ok (${n})`);

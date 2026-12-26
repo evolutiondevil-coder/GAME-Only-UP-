@@ -350,7 +350,7 @@ const STR = {
     hit_gust: 'Събори те!', hit_ice: 'Пързаляш се',
     hit_heavy: 'Скачаш по-ниско', hit_fog: 'Почти не виждаш',
     // the screen about the game (a tap on the logo in the menu)
-    giveT: 'Харесва ли ти играта?', giveD: 'Вече {t} в The Climbway! Играта е безплатна. Ако искаш, почерпи автора едно кафе – помага за нови карти и герои.', giveS: 'Дарението е доброволно и не отключва нищо в играта.', giveNo: 'Не сега', giveNever: 'Не питай повече', giveOk: 'Към менюто', giveThT: 'Благодаря ти!', giveThD: 'Страницата се отвори в браузъра. Всяка подкрепа помага за нови карти и герои.',
+    giveT: 'Харесва ли ти играта?', giveD: 'Вече {t} в The Climbway! Играта е безплатна. Ако искаш, почерпи автора едно кафе – помага за нови карти и герои.', giveS: 'Дарението е доброволно и не отключва нищо в играта.', giveNo: 'Не сега', giveOk: 'Към менюто', giveThT: 'Благодаря ти!', giveThD: 'Страницата се отвори в браузъра. Всяка подкрепа помага за нови карти и герои.',
     supT: 'Подкрепи играта', supBtn: 'Подкрепи', supD: 'Ако играта ти харесва, можеш да почерпиш автора едно кафе. Всяка подкрепа помага за нови карти и герои. Дарението е доброволно и не отключва нищо в играта.',
     // the account (src/account/)
     nickT: 'Избери си име', nickGo: 'Продължи', nickHaveCode: 'Имам код за възстановяване',
@@ -745,7 +745,7 @@ const STR = {
     pw_fogged: 'Fog', pw_fogged_d: 'You can hardly see.',
     hit_gust: 'Knocked you down!', hit_ice: 'You slip',
     hit_heavy: 'You jump lower', hit_fog: 'You can hardly see',
-    giveT: 'Enjoying the game?', giveD: '{t} in The Climbway already! The game is free. If you like, buy the maker a coffee – it helps with new maps and heroes.', giveS: 'Donations are voluntary and unlock nothing in the game.', giveNo: 'Not now', giveNever: 'Don\'t ask again', giveOk: 'To the menu', giveThT: 'Thank you!', giveThD: 'The page has opened in your browser. Every bit of support helps with new maps and heroes.',
+    giveT: 'Enjoying the game?', giveD: '{t} in The Climbway already! The game is free. If you like, buy the maker a coffee – it helps with new maps and heroes.', giveS: 'Donations are voluntary and unlock nothing in the game.', giveNo: 'Not now', giveOk: 'To the menu', giveThT: 'Thank you!', giveThD: 'The page has opened in your browser. Every bit of support helps with new maps and heroes.',
     supT: 'Support the game', supBtn: 'Support', supD: 'If you enjoy the game, you can buy the maker a coffee. Every bit of support helps with new maps and heroes. Donations are voluntary and unlock nothing in the game.',
     // the account (src/account/)
     nickT: 'Choose your name', nickGo: 'Continue', nickHaveCode: 'I have a recovery code',

@@ -2862,14 +2862,14 @@ function openGive(all) {
   const time = h ? `${h} ${bg ? (h === 1 ? 'час' : 'часа') : h === 1 ? 'hour' : 'hours'}` : `${Math.floor(all / 60)} ${bg ? 'минути' : 'minutes'}`;
   giveSay('giveT', t('giveD').replace('{t}', time), t('giveS'));
   $('give-links').innerHTML = supportLinks().map((l) => `<button class="btn primary" data-url="${l.url}">${l.label}</button>`).join('');
-  for (const id of ['give-links', 'give-foot']) $(id).classList.remove('hidden'); $('btn-give-ok').classList.add('hidden');
+  for (const id of ['give-links', 'btn-give-no']) $(id).classList.remove('hidden'); $('btn-give-ok').classList.add('hidden');
   $('give').classList.add('fresh'); setTimeout(() => $('give').classList.remove('fresh'), 500);
   showScreen('scr-give');
 }
 function giveSay(head, text, small) { $('give-t').textContent = t(head); $('give-d').textContent = text; if (small) { const s = document.createElement('small'); s.textContent = small; $('give-d').append(s); } }
 function giveThanks() {
   giveKeep({ gave: Date.now() }); giveSay('giveThT', t('giveThD'));
-  for (const id of ['give-links', 'give-foot']) $(id).classList.add('hidden'); $('btn-give-ok').classList.remove('hidden'); showScreen('scr-give');
+  for (const id of ['give-links', 'btn-give-no']) $(id).classList.add('hidden'); $('btn-give-ok').classList.remove('hidden'); showScreen('scr-give');
 }
 function giveClose() { refreshTitle(); showScreen('scr-title'); }
 
@@ -3021,7 +3021,6 @@ function bindUI() {
   click('btn-fresh', () => askRestart('scr-title'));
   click('btn-yes', () => { if (confirmReturn === 'scr-title') play('new'); else { store.remove('run'); newGame(); } });
   click('btn-give-no', giveClose);
-  click('btn-give-never', () => { giveKeep({ no: true }); giveClose(); });
   click('btn-give-ok', giveClose);
   $('give-links').addEventListener('click', (e) => { const b = e.target.closest('[data-url]'); if (!b) return; sound.click(); openLink(b.dataset.url); giveThanks(); });
   click('btn-no', () => { if (confirmReturn === 'scr-title') refreshTitle(); showScreen(confirmReturn); });
