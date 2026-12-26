@@ -122,7 +122,7 @@ export class TownWorld extends JungleWorld {
     this.buildTerrain();
     this.buildRoad();
     this.buildGroundFog();
-    const { dyn, statics } = buildPlatforms(scene, level, lib, { parts: townParts(), extras: null, band: (c) => 't' + Math.floor((c.s || 0) / 120) });
+    const { dyn, statics } = buildPlatforms(scene, level, lib, { parts: townParts(), band: (c) => 't' + Math.floor((c.s || 0) / 120) });
     this.dyn = dyn;
     this.dives = [];
     this.cull = new DrawCull(dyn, statics);

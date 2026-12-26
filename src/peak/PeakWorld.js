@@ -96,8 +96,8 @@ export class PeakWorld extends JungleWorld {
     // the steps, and what stands beside the ones that move; the towers for themselves (one sees them from afar)
     const cols = [...level.colliders, ...standsFor(level)], parts = this.awash(peakParts()), band = (c) => 'p' + Math.floor((c.s || 0) / 110);
     const isTower = (c) => c.type === 'gallery' || c.type === 'winder';
-    const { dyn, statics } = buildPlatforms(scene, { colliders: cols }, lib, { parts, extras: null, band, skip: isTower });
-    const tw = buildPlatforms(scene, { colliders: cols }, lib, { parts, extras: null, band: (c) => 't' + Math.round((c.s || 0) / 60), skip: (c) => !isTower(c) });
+    const { dyn, statics } = buildPlatforms(scene, { colliders: cols }, lib, { parts, band, skip: isTower });
+    const tw = buildPlatforms(scene, { colliders: cols }, lib, { parts, band: (c) => 't' + Math.round((c.s || 0) / 60), skip: (c) => !isTower(c) });
     this.buildWaterline();
     this.dyn = dyn;
     this.dives = dyn.filter((d) => d.c.kind === 'dive');

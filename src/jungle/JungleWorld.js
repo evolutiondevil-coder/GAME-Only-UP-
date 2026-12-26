@@ -89,7 +89,7 @@ export class JungleWorld extends RealWorld {
     registerJungleMaterials(lib, this.uTime);
     this.buildTerrain();
     this.buildWater();
-    const { dyn, statics } = buildPlatforms(scene, level, lib, { parts: jungleParts(), extras: null, band: (c) => 'j' + Math.floor((c.s || 0) / 120) });
+    const { dyn, statics } = buildPlatforms(scene, level, lib, { parts: jungleParts(), band: (c) => 'j' + Math.floor((c.s || 0) / 120) });
     this.dyn = dyn;
     this.dives = dyn.filter((d) => d.c.kind === 'dive');
     this.cull = new DrawCull(dyn, statics);

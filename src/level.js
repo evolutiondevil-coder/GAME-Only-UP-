@@ -7,6 +7,7 @@
 
 import { mulberry32 } from './rng.js';
 import { CRUMBLE_DELAY, CRUMBLE_RESPAWN, PAT, TAU } from './config.js';
+import { CRANE, planCranes, turnJib } from './towerCranes.js';
 
 // The tower was first laid out 220 m tall; it is now 1000 m tall. The
 // heights of that first layout (zones, sky, clouds, the look of the spire)
@@ -22,7 +23,8 @@ export const ZONES = [
     types: [['pad', 5], ['disc', 4], ['beam', 1]] },
   { id: 1, key: 'z2', y0: TY(42), color: 0xff2bd6, gap: [1.45, 2.4], rise: [0.3, 0.95],
     types: [['beam', 6], ['pole', 3], ['pad', 1]] },
-  { id: 2, key: 'z3', y0: TY(86), color: 0xb4ff1f, gap: [1.45, 2.4], rise: [0.3, 0.8],
+  // (further out: the higher a turn is over the one below, the more room the cranes have)
+  { id: 2, key: 'z3', y0: TY(86), color: 0xb4ff1f, gap: [1.45, 2.4], rise: [0.3, 0.8], out: 21,
     types: [['mover', 4], ['elevator', 2], ['disc', 2], ['beam', 2]] },
   { id: 3, key: 'z4', y0: TY(130), color: 0xff8c1a, gap: [1.45, 2.35], rise: [0.3, 0.8],
     types: [['bar', 3], ['sweeper', 3], ['spin', 2], ['pole', 2], ['disc', 1]] },
@@ -193,11 +195,11 @@ function pickWeighted(list, rnd) {
   return list[list.length - 1][0];
 }
 
-function chooseDir(cur, attempt, rnd) {
+function chooseDir(cur, attempt, rnd, out) {
   const R = Math.hypot(cur.x, cur.z) || 1;
   const rx = cur.x / R, rz = cur.z / R;
   const tx = -rz, tz = rx;                       // counter-clockwise tangent
-  const target = 16 + 5 * Math.sin(cur.top / 17); // breathing radius
+  const target = out ? out + 2 * Math.sin(cur.top / 17) : 16 + 5 * Math.sin(cur.top / 17); // breathing radius
   const pull = Math.max(-0.7, Math.min(0.7, (target - R) * 0.15));
   let a = Math.atan2(tz + rz * pull, tx + rx * pull);
   a += (rnd() - 0.5) * 0.8;
@@ -346,14 +348,17 @@ function build(type, cur, dir, zone, rnd, ctx) {
   return { parts, cursor };
 }
 
+// Is a new step in the way of the ones there are? Over every step there is room
+// for the highest jump from it (CRANE.CLEAR): nobody hits his head on a higher turn.
 function conflicts(parts, cols, exclude) {
+  const MORE = CRANE.CLEAR - HEADROOM;   // (read here: towerCranes.js loads this file too)
   for (const p of parts) {
     const b = boundOf(p);
     if (Math.hypot(b.x, b.z) + b.r > MAX_PATH_R) return true;
     for (const c of cols) {
       if (c.kind === 'ground' || exclude.has(c.id)) continue;
       const o = c.bnd;
-      if (b.y0 >= o.y1 || o.y0 >= b.y1) continue;
+      if (b.y0 >= o.y1 + MORE || o.y0 >= b.y1 + MORE) continue;
       const dx = b.x - o.x, dz = b.z - o.z, rr = b.r + o.r + 0.5;
       if (dx * dx + dz * dz < rr * rr) return true;
     }
@@ -389,7 +394,7 @@ export function generateLevel(seed = LEVEL_SEED) {
     for (let attempt = 0; attempt < 16 && !res; attempt++) {
       let t = type;
       if (attempt >= 10 && t !== 'checkpoint' && t !== 'goal') t = 'disc';
-      const dir = chooseDir(cur, attempt, rnd);
+      const dir = chooseDir(cur, attempt, rnd, zone.out);
       const cand = build(t, cur, dir, zone, rnd, ctx);
       if (!conflicts(cand.parts, cols, curIds)) res = { ...cand, type: t };
     }
@@ -442,8 +447,10 @@ export function generateLevel(seed = LEVEL_SEED) {
     }
   }
 
+  const cranes = planCranes(cols, path, add);
+
   const dynamic = cols.filter((c) => c.dynamic);
-  return { colliders: cols, dynamic, checkpoints, path, goal, summitY: goal.y + goal.hy };
+  return { colliders: cols, dynamic, checkpoints, path, goal, cranes, summitY: goal.y + goal.hy };
 }
 
 // How far along its track a car is (m): track { L round, sA, sB where it waits,
@@ -474,6 +481,10 @@ export function updateDynamics(dyn, T, stable = 0) {
         c.z = c.az + (c.bz - c.az) * s;
         break;
       }
+      case 'jib':
+        // a crane on the tower: it turns with its container
+        turnJib(c, 0.5 - 0.5 * Math.cos(TAU * T / c.period + c.phase));
+        break;
       case 'orbit': {
         // a drone flying round a small circle (the neon city)
         const a = c.phase + c.omega * T;

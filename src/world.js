@@ -9,6 +9,7 @@
 // and the bloom on High turns the sparkle into flicker.
 import * as THREE from 'three';
 import { SPIRE_H, TY } from './level.js';
+import { ropesOf } from './towerCranes.js';
 import { GLSL_ENV, GLSL_ROOM, SKY_FS, neon, neonAir, neonSetup, planetDir, roofUnits } from './neon.js';
 
 // the platforms are drawn in chunks this tall (m), and only those within the
@@ -1083,7 +1084,7 @@ export class World {
 
   // ---------------------------------------------------------------- platforms
   buildPlatforms() {
-    const cols = this.level.colliders.filter((c) => c.render);
+    const cols = [...this.level.colliders.filter((c) => c.render), ...ropesOf(this.level.colliders)];
     const groups = {
       boxS: cols.filter((c) => c.shape === 'box' && !c.dynamic),
       cylS: cols.filter((c) => c.shape === 'cyl' && !c.dynamic),

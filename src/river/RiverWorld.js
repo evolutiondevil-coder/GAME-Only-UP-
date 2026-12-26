@@ -70,7 +70,7 @@ export class RiverWorld extends RealWorld {
     const treeById = new Map(level.trees.filter((t) => t.id !== undefined).map((t) => [t.id, t]));
     const ctx = { treeCores, treeOf: (id) => treeById.get(id), water: (c) => C.W(C.project(c.x, c.z).s) };
     const sOf = (c) => C.project(c.kind === 'mover' ? c.ax : c.x, c.kind === 'mover' ? c.az : c.z).s;
-    const { dyn, statics } = buildPlatforms(scene, level, lib, { parts: riverParts(ctx), extras: null, band: (c) => 'r' + Math.floor(sOf(c) / 150) });
+    const { dyn, statics } = buildPlatforms(scene, level, lib, { parts: riverParts(ctx), band: (c) => 'r' + Math.floor(sOf(c) / 150) });
     this.dyn = dyn.map((d) => ({ ...d, o: d.group }));
     this.meshLod = new MeshLod();
     for (const m of statics) this.meshLod.add(m);

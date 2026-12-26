@@ -454,7 +454,8 @@ export class RealWorld {
     const parts = new Map();
     const add = (mat, geo) => { if (!parts.has(mat)) parts.set(mat, []); parts.get(mat).push(geo); };
     const seg = (mat, y0, y1, r = R, s = 48) => {
-      const tile = lib.tile(mat);
+      // (the paint of a whole tower: its marks bigger and further apart, a whole number of them round it)
+      const own = lib.tile(mat), tile = mat.startsWith('painted') ? [2 * Math.PI * r / 3, own[1] * 2 * Math.PI * r / 3 / own[0]] : own;
       add(mat, place(cylinder(r, y1 - y0, 0.02, tile, s, 0, (y0 + y1) / 2 / tile[1]), 0, (y0 + y1) / 2, 0));
     };
     const B1 = TY(86), B2 = TY(175);   // facade, then red and white, then ice

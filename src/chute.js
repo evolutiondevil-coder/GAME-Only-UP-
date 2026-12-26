@@ -35,7 +35,7 @@ const soft = (T, x) => { let s = 0; for (let i = -3; i <= 3; i++) s += read(T, x
 const AIM = 150;   // (the leap goes for a place this far before the lane, along the way it goes there: a wide turn, no sharp one)
 const STEER = [[0, 0.6], [14, 2.4], [60, 9], [130, 15]], INDOORS = [[0, 0.6], [14, 2.4], [50, 8], [130, 8], [170, 15]];
 export const DIVES = Object.freeze({
-  tower: { cx: 0, cz: 0, r: [[0, 58], [60, 52], [1000, 52]], dir: 1, out: -1, run: 18, bend: 24, slope: [[0, 0.2], [6, 0.45], [30, 0.85], [170, 0.95], [260, 2.6]], open: 215, join: 190, vh: 13, up: 7, g: 17, wide: STEER, fall: 52, glide: 15 },
+  tower: { cx: 0, cz: 0, r: [[0, 58], [60, 52], [1000, 52]], dir: 1, out: -1, run: 18, bend: 24, slope: [[0, 0.2], [6, 0.45], [30, 0.85], [170, 0.95], [260, 2.2]], open: 215, join: 190, vh: 13, up: 7, g: 17, wide: STEER, fall: 52, glide: 15 },
   sky: { cx: 32, cz: 26, r: [[0, 112]], dir: 1, out: -0.5, run: 16, bend: 26, slope: [[0, 0.2], [6, 0.45], [30, 0.85], [170, 0.95], [260, 2.6]], open: 215, join: 290, vh: 16, up: 7, g: 17, wide: STEER, fall: 54, glide: 15 },
   volcano: { cx: 0, cz: 0, r: [[0, 214], [200, 172], [420, 142], [660, 118], [900, 104]], dir: 1, out: -1, run: 18, bend: 24, slope: [[0, 0.2], [6, 0.5], [30, 0.85], [170, 0.95], [260, 2.6]], open: 215, join: 270, vh: 21, up: 9, g: 17, wide: STEER, fall: 52, glide: 15 },
   house: { cx: 0, cz: 0, r: [[0, 165], [1000, 165]], dir: 1, to: [0, 84], run: 130, bend: 45, slope: [[0, 0.2], [6, 0.45], [24, 0.7], [170, 0.95], [260, 2.4]], open: 230, join: 310, vh: 17, up: 7, g: 17, wide: INDOORS, fall: 52, glide: 17 },

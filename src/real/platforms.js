@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { castAsOne } from './sunShadow.js';
 import { box, cylinder, iBeam, merge, mergeTinted, place } from './geometry.js';
+import { CRANE } from '../towerCranes.js';
 
 export const PAINT = {
   yellow: 'd29a00', red: '7a2414', blue: '2b5a86', white: 'd6d6d0', grey: '5e656c', dark: '2a2d31', orange: 'c4561a',
@@ -202,89 +203,6 @@ export function rod(a, b, r, seg = 6) {
   return g;
 }
 
-// Pick a height for a crane jib above a moving container that does not run
-// through any other platform.
-function jibHeight(c, cols) {
-  const top = c.ay + c.hy;
-  const dx = c.bx - c.ax, dz = c.bz - c.az, L = Math.hypot(dx, dz) || 1;
-  const ux = dx / L, uz = dz / L;
-  for (const dh of [7, 9, 5.5, 11, 13]) {
-    const y = top + dh;
-    let ok = true;
-    for (const o of cols) {
-      if (o === c || !o.render) continue;
-      if (Math.abs(o.y - y) > o.hy + 0.9) continue;
-      // distance from o to the jib segment (extended by 2.5 m each side)
-      const px = o.x - c.ax, pz = o.z - c.az;
-      const t = Math.max(-2.5, Math.min(L + 2.5, px * ux + pz * uz));
-      const qx = c.ax + ux * t - o.x, qz = c.az + uz * t - o.z;
-      if (Math.hypot(qx, qz) < o.br + 0.8) { ok = false; break; }
-    }
-    if (ok) return dh;
-  }
-  return 7;
-}
-
-// Static, world-space parts that belong to a moving platform: the crane jib
-// above a container, the mast beside a construction lift.
-export function staticExtras(c, cols) {
-  const parts = [];
-  const yellow = 'painted:' + PAINT.yellow, steel = 'painted:' + PAINT.grey;
-  if (c.kind === 'mover') {
-    c.jibH = jibHeight(c, cols);
-    const top = c.ay + c.hy, y = top + c.jibH;
-    const dx = c.bx - c.ax, dz = c.bz - c.az, L = Math.hypot(dx, dz) || 1;
-    const ux = dx / L, uz = dz / L;
-    const len = L + 5;
-    const mx = (c.ax + c.bx) / 2, mz = (c.az + c.bz) / 2;
-    const yaw = Math.atan2(ux, uz);
-    const rail = iBeam(0.42, 0.5, len, 0.05, [2, 2]);
-    parts.push({ geo: place(rail, mx, y + 0.1, mz, yaw), mat: yellow });
-    // triangular truss above the rail
-    const P = (s, h, side) => new THREE.Vector3(mx + ux * s + uz * side, y + 0.35 + h, mz + uz * s - ux * side);
-    const half = len / 2, n = Math.max(2, Math.round(len / 1.4));
-    for (const side of [-0.2, 0.2]) {
-      parts.push({ geo: rod(P(-half, 0, side), P(half, 0, side), 0.04), mat: yellow });
-    }
-    parts.push({ geo: rod(P(-half, 0.9, 0), P(half, 0.9, 0), 0.05), mat: yellow });
-    for (let i = 0; i <= n; i++) {
-      const s0 = -half + (i / n) * len;
-      for (const side of [-0.2, 0.2]) {
-        parts.push({ geo: rod(P(s0, 0, side), P(s0 + (i < n ? len / n / 2 : 0), 0.9, 0), 0.025), mat: yellow });
-        if (i < n) parts.push({ geo: rod(P(s0 + len / n / 2, 0.9, 0), P(s0 + len / n, 0, side), 0.025), mat: yellow });
-      }
-    }
-    // tie cables to the tower
-    for (const s of [-half, half]) {
-      const a = P(s, 0.9, 0);
-      const R = Math.hypot(a.x, a.z) || 1;
-      const b = new THREE.Vector3(a.x / R * 3.3, a.y + 9, a.z / R * 3.3);
-      parts.push({ geo: rod(a, b, 0.025), mat: steel });
-    }
-  } else if (c.kind === 'elevator') {
-    const y0 = Math.min(c.ay, c.by) - c.hy - 3, y1 = Math.max(c.ay, c.by) + c.hy + 2.6;
-    const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
-    const off = c.hx + 0.42;
-    const W = (lx, lz) => [c.x + cs * lx + sn * lz, c.z - sn * lx + cs * lz]; // local -> world
-    const corners = [[-off - 0.3, -0.3], [-off + 0.3, -0.3], [-off + 0.3, 0.3], [-off - 0.3, 0.3]];
-    for (const [lx, lz] of corners) {
-      const [x, z] = W(lx, lz);
-      parts.push({ geo: rod(new THREE.Vector3(x, y0, z), new THREE.Vector3(x, y1, z), 0.04), mat: steel });
-    }
-    for (let yy = y0, k = 0; yy < y1 - 0.6; yy += 1.2, k++) {
-      for (let i = 0; i < 4; i++) {
-        const [ax, az] = W(...corners[i]), [bx, bz] = W(...corners[(i + 1) % 4]);
-        const flip = (k + i) % 2;
-        parts.push({ geo: rod(new THREE.Vector3(ax, yy + (flip ? 1.2 : 0), az), new THREE.Vector3(bx, yy + (flip ? 0 : 1.2), bz), 0.02, 4), mat: steel });
-      }
-    }
-    // rack the lift climbs on
-    const [rx, rz] = W(-c.hx - 0.08, 0);
-    parts.push({ geo: place(box(0.12, y1 - y0, 0.12, 0.01, [1, 1]), rx, (y0 + y1) / 2, rz, c.yaw), mat: 'painted:' + PAINT.dark });
-  }
-  return parts;
-}
-
 const rnd = (id, k) => { const x = Math.sin(id * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 
 // Build the parts of one platform in its local frame (centre at origin, yaw 0).
@@ -357,23 +275,104 @@ export function platformParts(c, lib) {
       C(DARKSTONE, r, H - 0.12, 0.08, 0, -0.06, 0, 48); C('snow', r + 0.02, 0.14, 0.06, 0, top - 0.07, 0, 48); trimRing(r + 0.02, top + 0.005);
       break;
     case 'mover': {
-      const col = CONTAINERS[c.id % CONTAINERS.length];
+      const k = 'painted:' + PAINT.dark, steel = 'painted:' + PAINT.grey, yellow = 'painted:' + PAINT.yellow, col = CONTAINERS[c.id % CONTAINERS.length];
+      const corners = (s) => { for (const sx of [-1, 1]) for (const sz of [-1, 1]) B(k, 0.18, 0.14, 0.18, 0.02, sx * (c.hx - 0.08), s * (top - 0.06), sz * (c.hz - 0.08)); };
+      if (c.rig === 'rail') {
+        // a low wagon: a half container, crates, or slabs of concrete on battens
+        const load = Math.floor(rnd(c.id, 5) * 3), y0 = -top + 0.16;
+        B(k, w - 0.1, 0.16, d - 0.1, 0.02, 0, -top + 0.08, 0);
+        if (load === 0) { B('corrugated:' + col, w, H - 0.16, d, 0.03, 0, 0.08); corners(1); }
+        else if (load === 1) {
+          for (const sz of [-1, 1]) B('wood', w - 0.06, H - 0.28, d / 2 - 0.06, 0.02, 0, 0.02, sz * d / 4);
+          for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) B(k, 0.07, H - 0.3, 0.12, 0.01, sx * (c.hx - 0.045), 0.02, sz * (c.hz - 0.1));
+          B('wood', w, 0.12, d, 0.02, 0, top - 0.06); trimBox(w, d);
+        } else {
+          const n = 3, t = (H - 0.16 - 0.1 * (n - 1)) / n;
+          for (let i = 0; i < n; i++) {
+            const y = y0 + i * (t + 0.1);
+            B('concrete', w - (i === n - 1 ? 0 : 0.06), t, d - (i === n - 1 ? 0 : 0.06), 0.03, 0, y + t / 2);
+            if (i) for (const sz of [-0.62, 0.62]) B('wood', w - 0.12, 0.12, 0.14, 0.01, 0, y - 0.05, sz * c.hz);
+          }
+          trimBox(w, d);
+        }
+        // its wheels, and the plates that hold it on the rail
+        for (const sz of [-1, 1]) {
+          parts.push({ geo: place(cylinder(CRANE.RAIL / 2, 0.44, 0.01, lib.tile(steel), 16), 0, -top - CRANE.RAIL / 2, sz * (c.hz - 0.5), 0, 0, Math.PI / 2), mat: steel });
+          for (const sx of [-1, 1]) B(k, 0.06, 0.42, 0.34, 0.01, sx * 0.31, -top - 0.13, sz * (c.hz - 0.5));
+        }
+        break;
+      }
       B('corrugated:' + col, w, H, d, 0.03);
-      const k = 'painted:' + PAINT.dark;
-      for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
-        B(k, 0.18, 0.14, 0.18, 0.02, sx * (c.hx - 0.08), sy * (top - 0.06), sz * (c.hz - 0.08));
-      }
+      corners(1); corners(-1);
       for (const sx of [-0.7, -0.25, 0.25, 0.7]) C(k, 0.025, H * 0.88, 0.005, sx * c.hx, 0, c.hz + 0.02, 8);
-      // hook, slings and the hoist cable up to the trolley on the jib (static part in extras)
-      const jib = c.jibH || 7;
-      const hookY = top + 1.7;
-      const steel = 'painted:' + PAINT.grey;
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        parts.push({ geo: rod(new THREE.Vector3(sx * (c.hx - 0.1), top, sz * (c.hz - 0.1)), new THREE.Vector3(0, hookY, 0), 0.018), mat: steel });
+      // the ropes straight up from its corners to a frame over the highest jump;
+      // from there to the hook, and up to the trolley under the jib
+      const X = c.hx - 0.1, Z = c.hz - 0.1, f = top + CRANE.FRAME, hook = top + CRANE.HOOK, V = (x, y, z) => new THREE.Vector3(x, y, z);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          parts.push({ geo: rod(V(sx * X, top - 0.02, sz * Z), V(sx * X, f + 0.05, sz * Z), 0.016), mat: steel });
+          parts.push({ geo: rod(V(sx * X, f + 0.12, sz * Z), V(0, hook - 0.15, 0), 0.016), mat: steel });
+          B(k, 0.09, 0.16, 0.09, 0.01, sx * X, top + 0.08, sz * Z);
+        }
+        B(yellow, 0.14, 0.16, 2 * Z + 0.14, 0.02, sx * X, f + 0.08);
+        B(yellow, 2 * X - 0.12, 0.15, 0.13, 0.02, 0, f + 0.08, sx * Z);
       }
-      B('painted:' + PAINT.yellow, 0.3, 0.4, 0.22, 0.04, 0, hookY + 0.15, 0);
-      parts.push({ geo: rod(new THREE.Vector3(0, hookY + 0.3, 0), new THREE.Vector3(0, top + jib - 0.45, 0), 0.02), mat: steel });
-      B('painted:' + PAINT.yellow, 0.9, 0.35, 1.0, 0.04, 0, top + jib - 0.3, 0);
+      B(yellow, 0.34, 0.44, 0.24, 0.04, 0, hook);
+      parts.push({ geo: rod(V(0, hook + 0.2, 0), V(0, top + CRANE.JIB - 0.2, 0), 0.022), mat: steel });
+      C(k, 0.44, 0.26, 0.03, 0, top + CRANE.JIB - 0.12, 0, 20);
+      break;
+    }
+    case 'jib': {
+      // the jib of a crane, along z from the tower out; the tower's axis is at z = -rc
+      const yellow = 'painted:' + PAINT.yellow, white = 'painted:' + PAINT.white, grey = 'painted:' + PAINT.grey, k = 'painted:' + PAINT.dark, ax = -c.rc;
+      const X = 0.36, y0 = -c.hy + 0.05, y1 = c.hy - 0.06, z0 = -c.hz, z1 = c.hz - 0.1, n = Math.round((z1 - z0) / 1.45), dz = (z1 - z0) / n, V = (x, y, z) => new THREE.Vector3(x, y, z), R = (a, b, q) => parts.push({ geo: rod(a, b, q, 5), mat: yellow });
+      for (const sx of [-1, 1]) R(V(sx * X, y0, z0), V(sx * X, y0, z1), 0.055);
+      R(V(0, y1, z0), V(0, y1, z1), 0.06);
+      for (let i = 0; i <= n; i++) {
+        const z = z0 + i * dz;
+        R(V(-X, y0, z), V(X, y0, z), 0.03);
+        if (i < n) for (const sx of [-1, 1]) { R(V(sx * X, y0, z), V(0, y1, z + dz / 2), 0.03); R(V(0, y1, z + dz / 2), V(sx * X, y0, z + dz), 0.03); }
+      }
+      B(yellow, 0.86, c.hy * 2, 0.12, 0.02, 0, 0, z1 + 0.04);
+      B('painted:b8321c', 0.2, 0.16, 0.2, 0.03, 0, c.hy + 0.06, z1 + 0.02);
+      // the ring it turns on, the cab under its root, the weight on the other side
+      C(yellow, 3.72, 1.3, 0.05, 0, 0, ax, 40);
+      for (const s of [-1, 1]) C(grey, 3.8, 0.16, 0.03, 0, s * 0.5, ax, 40);
+      B(white, 1.1, 1.2, 1.3, 0.05, 0, -c.hy - 0.6, ax + 5);
+      B(k, 1.13, 0.55, 1.33, 0.03, 0, -c.hy - 0.5, ax + 5);
+      for (const sx of [-1, 1]) B(yellow, 0.14, 0.3, 3.4, 0.02, sx * 0.5, 0, ax - 5.1);
+      for (const q of [0, 1, 2]) B(grey, 1.3, 1.3, 0.5, 0.04, 0, -0.42, ax - 5 - q * 0.6);
+      break;
+    }
+    case 'rail': {
+      const y = 'painted:' + PAINT.yellow;
+      parts.push({ geo: iBeam(w, H, d, 0.06, lib.tile('painted')), mat: y });
+      for (const s of [-1, 1]) B('hazard', w + 0.02, 0.5, 0.12, 0.02, 0, top + 0.1, s * (c.hz - 0.07));
+      break;
+    }
+    case 'mast': {
+      const steel = 'painted:' + PAINT.grey, k = 'painted:' + PAINT.dark, q = c.hx - 0.04, V = (x, y, z) => new THREE.Vector3(x, y, z), P = [[-q, -q], [q, -q], [q, q], [-q, q]], n = Math.round(H / 1.2), dy = H / n;
+      for (const [x, zz] of P) parts.push({ geo: rod(V(x, -top, zz), V(x, top, zz), 0.04), mat: steel });
+      for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) {
+        const a = P[j], b = P[(j + 1) % 4], up = (i + j) % 2, y = -top + i * dy;
+        parts.push({ geo: rod(V(a[0], y + (up ? dy : 0), a[1]), V(b[0], y + (up ? 0 : dy), b[1]), 0.022, 4), mat: steel });
+      }
+      for (const s of [-1, 1]) B(k, w + 0.08, 0.1, d + 0.08, 0.02, 0, s * (top - 0.04));
+      // the rack the lift climbs on
+      B(k, 0.12, H - 0.1, 0.12, 0.01, c.side * 0.325, 0, 0);
+      break;
+    }
+    case 'tie': {
+      // a narrow gangway from the tower to a mast: it holds the mast
+      const steel = 'painted:' + PAINT.grey, X = c.hx - 0.04, n = Math.max(2, Math.round(d / 1.3)), dz = d / n, V = (x, y, zz) => new THREE.Vector3(x, y, zz);
+      for (const sx of [-1, 1]) {
+        parts.push({ geo: rod(V(sx * X, -top + 0.04, -c.hz), V(sx * X, -top + 0.04, c.hz), 0.035), mat: steel });
+        B(steel, 0.07, 0.07, d, 0.01, sx * X, top - 0.055);
+        for (let i = 0; i < n; i++) parts.push({ geo: rod(V(sx * X, i % 2 ? top - 0.06 : -top + 0.04, -c.hz + i * dz), V(sx * X, i % 2 ? -top + 0.04 : top - 0.06, -c.hz + (i + 1) * dz), 0.022, 4), mat: steel });
+      }
+      for (let i = 0; i <= n; i++) parts.push({ geo: rod(V(-X, -top + 0.04, -c.hz + i * dz), V(X, -top + 0.04, -c.hz + i * dz), 0.022, 4), mat: steel });
+      B('diamond', w - 0.16, 0.04, d, 0.005, 0, top - 0.02);
+      B('painted:' + PAINT.dark, 0.8, 0.8, 0.12, 0.02, 0, 0, -c.hz + 0.16);
       break;
     }
     case 'elevator': {
@@ -386,6 +385,8 @@ export function platformParts(c, lib) {
         B(y, 0.06, 0.06, d - 0.06, 0.01, sx * (c.hx - 0.06), top + 1.0, 0);
         B(y, 0.05, 0.05, d - 0.06, 0.01, sx * (c.hx - 0.06), top + 0.5, 0);
       }
+      // what it holds on to the mast's rack with
+      if (c.mast) for (const sz of [-1, 1]) B('painted:' + PAINT.dark, 0.12, 0.95, 0.12, 0.01, c.mast * (c.hx + 0.05), top + 0.1, sz * 0.14);
       break;
     }
     case 'bar':
@@ -427,12 +428,10 @@ export function platformParts(c, lib) {
 }
 
 // opts.parts(c, lib): the parts of one platform (the tower's by default),
-// opts.extras(c, cols): static parts that go with a moving platform,
 // opts.band(c): which merged batch a static platform goes into,
 // opts.skip(c): a platform the world draws itself
 export function buildPlatforms(scene, level, lib, opts = {}) {
   const partsOf = opts.parts || platformParts;
-  const extrasOf = opts.extras === undefined ? staticExtras : opts.extras;
   const bandOf = opts.band || ((c) => Math.floor(c.y / 18));
   const buckets = new Map();
   const dyn = [];
@@ -447,7 +446,6 @@ export function buildPlatforms(scene, level, lib, opts = {}) {
   };
   for (const c of level.colliders) {
     if (!c.render || (opts.skip && opts.skip(c))) continue;
-    if (extrasOf && (c.kind === 'mover' || c.kind === 'elevator')) for (const p of extrasOf(c, level.colliders)) addStatic(c, p);
     const parts = partsOf(c, lib);
     if (!c.dynamic) {
       for (const p of parts) {
@@ -531,6 +529,7 @@ export class DrawCull {
     for (const d of dyn) {
       const c = d.c;
       let x = c.x, y = c.y, z = c.z, r = c.br + 3 + (c.len || 0);
+      if (c.kind === 'jib') r = c.reach + 8;   // (it goes on behind the tower)
       if (c.kind === 'mover' || c.kind === 'elevator') {
         x = (c.ax + c.bx) / 2; y = (c.ay + c.by) / 2; z = (c.az + c.bz) / 2;
         r += Math.hypot(c.bx - c.ax, c.by - c.ay, c.bz - c.az) / 2;

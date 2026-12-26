@@ -19,7 +19,7 @@ const map = (len, v, end, name, o) => ({ len, v, end, name, two: false, way: tru
 // (river 4, city 2: half as long again; river 5: the tree, the falls and the pillar re-laid; river 6, city 3,
 // jungle 2: about 6 km each; river 7, city 4 and every other map one up: wider gaps between the steps)
 export const MAPS = {
-  tower: map(7633, TOWER, '', 'mapTower', { two: true, way: false }),
+  tower: map(7670, TOWER, '', 'mapTower', { two: true, way: false }),
   city: map(6068, 4, 'C', 'mapCity', { two: true }),
   river: map(5972, 7, 'R', 'mapRiver'),
   sky: map(6128, SKY.VERSION, 'S', 'mapSky', { way: false }),

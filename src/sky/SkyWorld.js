@@ -192,7 +192,7 @@ export class SkyWorld extends RealWorld {
     this.registerMaterials();
 
     // (товарът на финала е отделно: излита с балона)
-    const { dyn, statics } = buildPlatforms(scene, level, lib, { parts: skyParts(), extras: null, band: (c) => 's' + Math.floor((c.y + 40) / 30), skip: (c) => c.kind === 'goal' });
+    const { dyn, statics } = buildPlatforms(scene, level, lib, { parts: skyParts(), band: (c) => 's' + Math.floor((c.y + 40) / 30), skip: (c) => c.kind === 'goal' });
     this.dyn = dyn;
     this.cull = new DrawCull(dyn, statics);
     this.glow = moteTexture();

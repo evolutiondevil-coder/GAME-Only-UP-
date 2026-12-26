@@ -183,7 +183,6 @@ export class RealCityWorld extends RealWorld {
     this.buildPlaza();
     const { dyn, statics } = buildPlatforms(scene, level, lib, {
       parts: (c) => this.parts(c),
-      extras: null,
       skip: (c) => !!c.beat,
       band: (c) => (c.onTower ? 't' + Math.floor(c.y / 24) : 's' + Math.floor(level.course.project(c.x, c.z).s / 140)),
     });

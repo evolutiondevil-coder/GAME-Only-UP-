@@ -102,7 +102,7 @@ export class VolcanoWorld extends RealWorld {
     this.buildGround();
     this.buildMountain();
     this.buildCrater();
-    const { dyn, statics } = buildPlatforms(scene, level, lib, { parts: volcanoParts(), extras: null });
+    const { dyn, statics } = buildPlatforms(scene, level, lib, { parts: volcanoParts() });
     this.dyn = dyn;
     this.cull = new DrawCull(dyn, statics);
     const ropeMats = new Set([lib.get('liana', true), lib.get('chain', true)]);
