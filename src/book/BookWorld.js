@@ -16,6 +16,7 @@ import { MarketWorld, Stream, MOVERS } from '../market/MarketWorld.js';
 import { cableY, cableSlope } from '../jungle/jungleHolds.js';
 import { makeCloth, poleGeometry, poleMaterial } from '../real/flag.js';
 import { poleSolid } from '../flagPole.js';
+import { SHOUT, sideOf, shoutAt } from './bookShout.js';
 import { addSolid, extentAlong } from '../level.js';
 import { bookTexture, L } from './bookTex.js';
 import { bookMaterial, Paper, FOLD, shape, starShape } from './bookMesh.js';
@@ -310,16 +311,19 @@ void main() { vec2 q = gl_PointCoord - 0.5; float c = cos(vS.z * 0.7), s = sin(v
       return { m, k, s: this.C.project(l.x, l.z).s };
     });
   }
-  // ------------------------------------------------------------------ in the comic a jump is heard in letters
+  // ------------------------------------------------------------------ in the comic a checkpoint is heard in letters
   buildShouts() {
     this.shouts = Array.from({ length: 4 }, (_, k) => { const m = this.meshOf((B) => { B.rim('#17131f').p(0, '#17131f', 0.8).at(0, 0, -0.05).cut(starShape(11, 0.72), 0.78, 0.66, 0.04, { t: 1 }); B.p(0, ['#ffd21f', '#ffffff', '#ff2f56', '#fff6c8'][k], 0.8, 0, 0.2).at().cut(starShape(11, 0.72), 0.7, 0.58, 0.05, { t: 1 }); B.p(L.words, '#ffffff', 0.8, 0, 0.2).at(0, 0, 0.04).quad([-0.46, -0.25, 0], [0.46, -0.25, 0], [0.46, 0.25, 0], [-0.46, 0.25, 0], part(k, 2, 2, 0.02)); B.at(); }, this.matStep); m.visible = false; m.castShadow = false; this.scene.add(m); return { m, t: 9 }; });
-    this.shoutK = 0; this.fall = { y: 0, vy: 0, air: 0 };
+    this.shoutK = 0; this.shout = null;
   }
+  /** a checkpoint is taken: in the comic, one word beside the hero (see bookShout.js) */
+  setCheckpointState(active, flash = false) { super.setCheckpointState(active, flash); if (flash && this.shouts && this.level.checkpoints[active]) this.shout = { cp: this.level.checkpoints[active], t: 0 }; }
   updateShouts(dt, f, z, camera) {
-    const F = this.fall, vy = dt > 0 ? (f.y - F.y) / dt : 0; F.y = f.y;
-    if (z === COMIC && F.vy < -3.4 && vy > -1 && vy < 3 && Math.abs(f.y - F.y) < 1) { const S = this.shouts[this.shoutK++ % 4], a = Math.random() * 6.28; S.t = 0; S.m.position.set(f.x + Math.cos(a) * 1.0, f.y + 1.5 + Math.random() * 0.5, f.z + Math.sin(a) * 1.0); }
-    F.vy = F.vy * 0.5 + vy * 0.5;
-    for (const S of this.shouts) { if (S.t > 0.9) { S.m.visible = false; continue; } S.t += dt; S.m.visible = true; S.m.quaternion.copy(camera.quaternion); S.m.scale.setScalar(Math.max(0.001, 1.15 * (1 - Math.cos(Math.min(1, S.t * 5) * 7) * Math.exp(-S.t * 14)) * (1 - smooth(0.6, 0.9, S.t)))); S.m.position.y += dt * 0.5; }
+    const S = this.shout; if (!S) return;
+    if (!S.m) { for (const q of this.shouts) q.m.visible = false; if (z !== COMIC) { this.shout = null; return; } S.m = this.shouts[this.shoutK++ % 4].m; S.side = sideOf(camera, f, { x: S.cp.nx, z: S.cp.nz }); }
+    S.t += dt; if (S.t > SHOUT.TIME) { S.m.visible = false; this.shout = null; return; }
+    const k = (1 - Math.cos(Math.min(1, S.t * 5) * 7) * Math.exp(-S.t * 14)) * (1 - smooth(SHOUT.TIME - 0.3, SHOUT.TIME, S.t));
+    S.m.visible = true; S.m.quaternion.copy(camera.quaternion); S.m.scale.setScalar(Math.max(0.001, shoutAt(camera, f, S.side, Math.min(1.08, k), S.m.position)));
   }
 
   // ------------------------------------------------------------------ the light: from a small model of a room of paper

@@ -15,6 +15,7 @@ import { GLSL_ENV, GLSL_ROOM, SKY_FS, neon, neonAir, neonSetup, planetDir, roofU
 // draw distance (m) of the camera's height
 const PLATFORM_CHUNK = 60;
 const PLATFORM_DRAW = 260;
+import { neonCheckpoints, setNeonCheckpoints, updateNeonCheckpoints } from './real/cpFlag.js';
 import { radialDisc } from './disc.js';
 
 // ------------------------------------------------------------------ GLSL helpers
@@ -1163,40 +1164,9 @@ export class World {
   }
 
   // ---------------------------------------------------------------- checkpoints
-  buildCheckpoints() {
-    this.cpVisuals = [];
-    // (a halo lying over the head, not a hoop to walk through: a light, but out of the way)
-    const ringGeo = new THREE.TorusGeometry(1.0, 0.07, 8, 48).rotateX(Math.PI / 2);
-    const beamGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 24, 1, true);
-    beamGeo.translate(0, 0.5, 0);
-    for (const cp of this.level.checkpoints) {
-      if (cp.goal) continue;
-      const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, fog: true });
-      const beamMat = new THREE.MeshBasicMaterial({
-        color: 0xffffff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: true,
-      });
-      const g = new THREE.Group();
-      g.position.set(cp.x, cp.y, cp.z);
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.position.y = 2.45;
-      const beam = new THREE.Mesh(beamGeo, beamMat);
-      beam.scale.set(1.2, 9, 1.2);
-      g.add(ring, beam);
-      this.scene.add(g);
-      this.cpVisuals.push({ g, ring, ringMat, beamMat, active: false, flash: 0 });
-    }
-    this.setCheckpointState(0);
-  }
+  buildCheckpoints() { this.cps = neonCheckpoints(this.scene, this.level); this.setCheckpointState(0); }
 
-  setCheckpointState(activeIndex, flash = false) {
-    this.cpVisuals.forEach((v, i) => {
-      const on = i <= activeIndex;
-      v.active = on;
-      v.ringMat.color.setHex(on ? 0x39ffb0 : 0xbfc4ff);
-      v.beamMat.color.setHex(on ? 0x39ffb0 : 0x8a8fff);
-      if (flash && i === activeIndex) v.flash = 1;
-    });
-  }
+  setCheckpointState(activeIndex, flash = false) { setNeonCheckpoints(this.cps, activeIndex, flash); }
 
   // ---------------------------------------------------------------- goal
   buildGoal() {
@@ -1326,21 +1296,7 @@ export class World {
       stateAttr.needsUpdate = true;
     }
 
-    const cam = camera.position;
-    for (const v of this.cpVisuals) {
-      v.ring.rotation.y += dt * (v.active ? 1.6 : 0.6);
-      if (v.flash > 0) {
-        v.flash = Math.max(0, v.flash - dt * 1.5);
-        v.ring.scale.setScalar(1 + v.flash * 1.2);
-      }
-      // fade the beam and ring out when the camera is close so they never block the view
-      const dx = cam.x - v.g.position.x, dz = cam.z - v.g.position.z, dy = cam.y - v.g.position.y;
-      const near = Math.hypot(dx, dz) < 9 && dy > -3 && dy < 10;
-      const k = near ? Math.min(1, Math.max(0, (Math.hypot(dx, dz) - (this.heroStage ? 9 : 4)) / 5)) : 1;
-      v.beamMat.opacity = (0.12 + v.flash * 0.5) * k;
-      v.ringMat.opacity = 0.9 * Math.max(k, v.flash);
-      v.g.visible = k > 0.01 || v.flash > 0;
-    }
+    updateNeonCheckpoints(this.cps, t, dt, camera.position, this.heroStage ? 9 : 4);
     this.goalRings.forEach((r, i) => {
       r.rotation.x = Math.sin(t * 0.7 + i) * 0.22 + Math.PI / 2;
       r.rotation.y = t * (0.5 + i * 0.3);

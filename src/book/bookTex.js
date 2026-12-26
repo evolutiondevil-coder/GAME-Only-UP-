@@ -22,7 +22,7 @@ export const L = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 export const LAYERS = NAMES.length;
 // how strong the relief of a layer is (0..1)
 const BUMP = { paper: 0.22, text: 0.06, edges: 0.7, card: 0.5, wash: 0.12, crayon: 0.35, ribbon: 0.4, gold: 0.35, leather: 0.6, wood: 0.35, spines: 0.4, leaves: 0.3, bark: 0.6, rings: 0.4, ginger: 0.5, shevitsa: 0.4, rug: 0.5, apple: 0.15, bread: 0.8, stone: 0.5, scales: 0.8,
-  planks: 0.45, shell: 0.6, brick: 0.5, folds: 0.5, star6: 0.15, cherry: 0.12, arcs: 0.12, crater: 0.8, solar: 0.4, scrib: 0.15, orna: 0.6, folk: 0.2 };
+  planks: 0.45, shell: 0.6, brick: 0.5, star6: 0.15, cherry: 0.12, arcs: 0.12, crater: 0.8, solar: 0.4, scrib: 0.15, orna: 0.6, folk: 0.2 };
 
 const SERIF = (px, w = 400) => `${w} ${px}px Georgia, "Noto Serif", "Times New Roman", serif`;
 const SANS = (px, w = 900) => `${w} ${px}px system-ui, Roboto, "Segoe UI", Arial, sans-serif`;
@@ -159,7 +159,8 @@ function painters(rnd, en = false) {
     star6: (g) => { fill(g, '#ffffff'); const u = 128, h = u * 0.866, C = '#b8b8b8'; void h; for (let j = -1; j < 9; j++) for (let i = -1; i < 5; i++) { const x = i * u + (j % 2 ? u / 2 : 0), y = j * 64; for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + TAU / 12, b = a + TAU / 6; const p = [x + Math.cos(a) * 74, y + Math.sin(a) * 74 * 0.866], q = [x + Math.cos(b) * 74, y + Math.sin(b) * 74 * 0.866], m = [x + (Math.cos(a) + Math.cos(b)) * 25, y + (Math.sin(a) + Math.sin(b)) * 25 * 0.866]; line(g, [[x, y], p], 5, C); line(g, [[x, y], m], 4, C); line(g, [m, p], 4, C); line(g, [m, q], 4, C); } } },
     cherry: (g) => { fill(g, '#ffffff'); soft(g, 14, 50, 120, ['#e4e4e4'], 0.5); for (let i = 0; i < 26; i++) { const x = rnd() * S, y = rnd() * S, r = rr(18, 38), a0 = rnd() * TAU; wrap(x, y, r * 1.5, (p, q) => { for (let k = 0; k < 5; k++) { const a = a0 + k * TAU / 5; oval(g, p + Math.cos(a) * r * 0.62, q + Math.sin(a) * r * 0.62, r * 0.52, r * 0.36, a, i % 3 ? '#c2c2c2' : '#a2a2a2'); } dot(g, p, q, r * 0.2, '#ffffff'); }); } },
     arcs: (g) => { fill(g, '#ffffff'); const u = 64; for (let j = 0; j < 19; j++) for (let i = -1; i < 10; i++) { const x = i * u + (j % 2 ? u / 2 : 0), y = j * 32; for (const [r, c] of [[34, '#ffffff'], [32, '#b0b0b0'], [26, '#ffffff'], [21, '#c4c4c4'], [15, '#ffffff'], [10, '#b0b0b0']]) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, Math.PI, TAU); g.fill(); } } },
-    folds: (g) => { fill(g, '#f4f4f4'); poly(g, [[0, 0], [256, 256], [0, 512]], '#e2e2e2'); poly(g, [[512, 0], [256, 256], [512, 512]], '#ffffff'); poly(g, [[0, 512], [256, 256], [512, 512]], '#d2d2d2'); for (const p of [[[0, 0], [512, 512]], [[512, 0], [0, 512]], [[256, 0], [256, 512]], [[0, 256], [512, 256]]]) { line(g, p, 5, '#bcbcbc'); g.translate(3, 3); line(g, p, 2, '#ffffff'); g.translate(-3, -3); } },
+    // folded paper: every field its own light, and along the folds a soft valley (a thin sharp line would look like a seam between two parts)
+    folds: (g) => { fill(g, '#f2f2f2'); poly(g, [[0, 0], [256, 256], [0, 512]], '#e6e6e6'); poly(g, [[512, 0], [256, 256], [512, 512]], '#fbfbfb'); poly(g, [[0, 512], [256, 256], [512, 512]], '#dcdcdc'); g.filter = 'none'; for (const p of [[[0, 0], [512, 512]], [[512, 0], [0, 512]]]) for (let k = 7; k > 0; k--) { g.globalAlpha = 0.05; line(g, p, k * 5, '#8e8e98'); } g.globalAlpha = 1; },
 
     // ---- space
     stars: (g) => { fill(g, '#141a44'); soft(g, 18, 60, 150, ['#2a2f7a', '#3a2468', '#0e1234'], 0.45); fibre(g, 200, ['#5a62b0', '#0a0c28'], 0.16); for (let i = 0; i < 150; i++) dot(g, rnd() * S, rnd() * S, rr(0.8, 2.6), ['#ffffff', '#ffe9a8', '#a8d0ff'][i % 3]); for (let i = 0; i < 12; i++) { const x = rnd() * S, y = rnd() * S; wrap(x, y, 14, (p, q) => poly(g, star(p, q, 4, rr(8, 14), 2.4), '#fff4c8')); } },

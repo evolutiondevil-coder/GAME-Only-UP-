@@ -2,7 +2,7 @@
 // from the page. The same frame as bookParts.js: the middle of the collider at
 // 0, its top at hy, the page at F; +z is the way on.
 import { L, cell, GLYPHS } from './bookTex.js';
-import { PAL, RIMC, GOLD, pick, seg, part, post, spring, strings, bar, pile, SCALLOP, CLOUDR } from './bookParts.js';
+import { PAL, RIMC, GOLD, pick, seg, part, shell, post, spring, strings, bar, pile, SCALLOP, CLOUDR } from './bookParts.js';
 import { starShape, flowerShape, gearShape, roundShape, shape } from './bookMesh.js';
 import { DESK, FOREST, APPLE, SEA, INK, COMIC, ORIGAMI, SPACE, SKETCH, LAST, ZONES, BOOK } from './bookConfig.js';
 
@@ -37,10 +37,8 @@ export function pieceFor(B, c, D, yw = 0) {
       B.p(0, '#d8402c', 0.6).disc(r * 0.92, hy + 0.005, S, 1, { ri: r * 0.85 }); compass(B, r * 0.74, hy + 0.01, yw, '#e8a82c', '#c87a1c');
       return true;
     }
-    case 'checkpoint': { // the same rosette in every chapter, in its colour
-      B.p(L.paper, '#fff8e6', 0.85).drum(r, r, H, 0.06, S, { nu: 5, v1: 0.1, t: 3 }); B.p(0, z === INK ? '#1c1c1c' : P[0], 0.6).disc(r * 0.93, hy + 0.005, S, 1, { ri: r * 0.8 });
-      compass(B, r * 0.7, hy + 0.01, yw, '#f0b42c', '#c8841c');
-      B.p(0, GLOW, 0.4, 0, 2.2).rings([[r + 0.012, -0.05, 1, 0], [r + 0.012, 0.06, 1, 0]], S);
+    case 'checkpoint': { // the same round stage in every chapter, in its colour (its badge and rim: src/real/cpFlag.js)
+      B.p(L.paper, '#fff8e6', 0.85).drum(r, r, H, 0.06, S, { nu: 5, v1: 0.1, t: 3 }); B.p(0, z === INK ? '#1c1c1c' : P[0], 0.6).disc(r * 0.8, hy + 0.005, S, 1, { ri: r * 0.7 });
       post(B, z, D, F, -hy, 0.5);
       return true;
     }
@@ -152,7 +150,7 @@ function gallery(B, c, D, V) {
     const n = Math.max(3, Math.round(H / 2.6)), h = (H - 0.5) / n; for (let k = 0; k < n; k++) B.p(L.crayon, k % 2 ? '#ffffff' : '#e8402c', 0.7).rings([[r * 0.98, y0 + k * h, 1, 0], [r * 0.98, y0 + (k + 1) * h, 1, 0]], S, { nu: 4 }); if (D) for (let k = 0; k < 7; k++) { const a = k * 2.4 + 1, y = y0 + 2.4 + k * (H - 4) / 7; B.p(0, '#ffe08a', 0.4, 0, 1.1).at(Math.cos(a) * r * 0.985, y, Math.sin(a) * r * 0.985, -a + U).slab(0.8, 1.1, 0.05, 0.05); } B.at();
     B.rim('#ffffff').p(L.planks, '#f0c890', 0.8).drum(r, r, 0.5, 0.08, S, { y: hy - 0.25, nu: 8, v1: 0.1, t: 2.6 });
   } else { // drawn: a tower of blocks
-    const n = Math.max(3, Math.round(H / 3)), h = H / n; for (let k = 0; k < n; k++) { const e = k === n - 1; B.rim('#4a4a58').p(L.crayon, pick(PAL[SKETCH], k), 0.9).drum(r * (e ? 1 : 0.97 - (k % 2) * 0.03), r * (e ? 1 : 0.97 - (k % 2) * 0.03), h, 0.09, S, { y: y0 + (k + 0.5) * h, nu: 5, v1: 1, t: 2.6, noB: 1 }); }
+    const n = Math.max(3, Math.round(H / 3)), h = H / n; for (let k = 0; k < n; k++) { const e = k === n - 1; B.rim('#4a4a58').p(L.crayon, pick(PAL[SKETCH], k), 0.9).drum(r * (e ? 1 : 0.97 - (k % 2) * 0.03), r * (e ? 1 : 0.97 - (k % 2) * 0.03), h, 0.09, S, { y: y0 + (k + 0.5) * h, nu: 5, v1: 1, t: 2.6 }); }
   }
   B.at();
 }
@@ -196,20 +194,17 @@ export function moverFor(B, c, D, yw = 0) {
         B.p(L.folk, '#ffffff', 0.8).at(0, y - 0.34, 0).slab(w * 1.02, 0.66, d * 0.98, 0.05, { t: 2.2 }); for (const a of [-1, 1]) for (const b of [-1, 1]) { B.p(L.planks, '#c8703a', 0.8).at(a * (hx + 0.16), y - 0.72, b * hz * 0.66, U).cut(WHEEL, 0.0078, 0.0078, 0.13, { t: 1.6 }); } B.p(L.planks, '#c8703a', 0.8); for (const s of [-1, 1]) B.at(s * 0.5, y - 0.5, hz + 0.7).slab(0.12, 0.12, 1.5, 0.02);
       } else if (z === SEA) { // a small ship: its hull, a pennant at the stern
         const A = hx * 1.02, Q = hz * 1.0, Y = y - 1.0; B.p(L.planks, '#d88a4a', 0.8); for (const s of [-1, 1]) { const m = [[s * A, y, -Q], [s * A, y, Q], [s * A * 0.6, Y, Q * 0.86], [s * A * 0.6, Y, -Q * 0.9]]; B.at().face(s > 0 ? m : m.reverse(), null, 2.4); const e = [[s * A, y, Q], [0, y + 0.1, Q + 1.25], [s * A * 0.6, Y, Q * 0.86]]; B.face(s > 0 ? e : e.reverse(), null, 2.4); } B.face([[A * 0.6, Y, Q * 0.86], [0, y + 0.1, Q + 1.25], [-A * 0.6, Y, Q * 0.86]].reverse(), null, 2.4); B.face([[-A, y, -Q], [A, y, -Q], [A * 0.6, Y, -Q * 0.9], [-A * 0.6, Y, -Q * 0.9]], null, 2.4); B.p(L.planks, '#a8683a', 0.85).face([[-A * 0.6, Y, -Q * 0.9], [A * 0.6, Y, -Q * 0.9], [A * 0.6, Y, Q * 0.86], [-A * 0.6, Y, Q * 0.86]], null, 2.4); B.p(L.planks, '#f0c890', 0.8).face([[-A, y + 0.12, Q], [0, y + 0.1, Q + 1.25], [A, y + 0.12, Q]], null, 2); B.p(0, '#e8503c', 0.7); for (const s of [-1, 1]) B.at(s * (hx + 0.02), y - 0.12, 0).slab(0.07, 0.16, d, 0.02);
-      } else if (z === ORIGAMI) { // a crane: its back is flat
-        B.p(L.folds, C, 0.9).at().face([[hx, y, -hz], [hx, y, hz], [0, y - 1.0, 0]], null, 2); B.face([[-hx, y, hz], [-hx, y, -hz], [0, y - 1.0, 0]], null, 2); B.face([[hx, y, hz], [-hx, y, hz], [0, y - 1.0, 0]], null, 2); B.face([[-hx, y, -hz], [hx, y, -hz], [0, y - 1.0, 0]], null, 2);
-        for (const s of [-1, 1]) for (const f of [1, -1]) { B.p(f > 0 ? L.cherry : L.paper, f > 0 ? C : '#ffffff', 0.9); const g = [[s * hx, y + 0.05, -hz * 0.9], [s * hx, y + 0.05, hz * 0.8], [s * (hx + 2.7), y + 0.9, -hz * 0.4]]; B.face((s > 0) === (f > 0) ? g.slice().reverse().map(([a, b, e]) => [a, b, e]) : g, null, 2.6); }
-        for (const f of [1, -1]) { B.p(L.paper, f > 0 ? C : '#ffffff', 0.9); const n = [[0, y - 0.3, hz * 0.9], [0, y + 1.5, hz + 1.5], [0, y - 0.1, hz * 1.5]], b = [[0, y + 1.5, hz + 1.5], [0, y + 1.0, hz + 2.2], [0, y + 1.15, hz + 1.36]], q = [[0, y - 0.3, -hz * 0.9], [0, y + 1.3, -hz - 1.7], [0, y - 0.1, -hz * 1.45]]; for (const T3 of [n, b, q]) B.face(f > 0 ? T3 : T3.slice().reverse(), null, 2); }
-      } else if (z === SPACE) { // a flying saucer
+      } else if (z === ORIGAMI) bird(B, C, hx, hy, hz); // a crane: its back is flat
+      else if (z === SPACE) { // a flying saucer
         B.p(0, '#d8deea', 0.25, 0.7).slab(w, H, d, 0.05); B.p(L.stars, '#c8d0ff', 0.7).at(0, hy + 0.004, 0).slab(w * 0.86, 0.008, d * 0.88, 0, { t: 3 }); B.at().p(0, '#c8d0e0', 0.25, 0.7).lathe([[0.6, y - 0.9], [1.9, y - 0.36], [2.3, y - 0.14], [1.9, y - 0.02], [1.1, y]], D ? 26 : 14); for (let k = 0; k < 10; k++) { const a = k * TAU / 10; B.p(0, pick(PAL[SPACE], k), 0.4, 0, 2.2).at(Math.cos(a) * 2.2, y - 0.16, Math.sin(a) * 2.2).ball(0.13, 0.1, 0.13, 7, 5); } B.p(0, '#8fffd8', 0.4, 0, 1.6).at().disc(0.6, y - 0.9, 14, -1);
       } else { // an open book that flies
-        for (const s of [-1, 1]) { B.p(L.leather, '#a81e2c', 0.55).at(s * (hx + 0.5), y - 0.12, 0, 0, 0, s * 0.22).slab(2.6, 0.12, d * 1.3, 0.03, { t: 2.4 }); B.p(L.edges, '#fff0cc', 0.9).at(s * (hx + 0.42), y + 0.04, 0, 0, 0, s * 0.22).slab(2.3, 0.2, d * 1.2, 0, { t: 2, top: [L.text, '#ffffff', 0.9], tf: [0, 0, 1, 1] }); } B.p(0, '#a81e2c', 0.6).at(0, y - 0.3, 0).slab(0.5, 0.2, d * 1.3, 0.05);
+        for (const s of [-1, 1]) { B.p(L.leather, '#a81e2c', 0.55).at(s * (hx + 0.5), y - 0.12, 0, 0, 0, s * 0.22).slab(2.6, 0.12, d * 1.3, 0.03, { t: 2.4 }); B.p(L.edges, '#fff0cc', 0.9).at(s * (hx + 0.42), y + 0.04, 0, 0, 0, s * 0.22).slab(2.3, 0.2, d * 1.2, 0, { t: 2, top: [L.text, '#ffffff', 0.9], tf: [0, 0, 1, 1] }); } B.p(0, '#a81e2c', 0.6).at(0, y - 0.4, 0).slab(w - 1.36, 0.2, d * 1.3, 0.05);
       }
       B.at(); return true;
     }
     case 'elev': {
       B.p(...deck(z)).slab(w, H, d, 0.05, { t: DECK[z][4] });
-      if (z === APPLE) { B.p(L.planks, '#c88a50', 0.8).at().lathe([[hx * 0.8, y - 1.2], [hx * 0.98, y]], S); B.p(0, '#4a4a54', 0.4, 0.7).rings([[hx * 0.87, y - 0.9, 1, 0], [hx * 0.9, y - 0.72, 1, 0]], S); B.p(L.planks, '#a8703a', 0.8).disc(hx * 0.8, y - 1.2, S, -1, { t: 2 }); } else if (z === SPACE) { B.p(0, '#ffffff', 0.4).at().lathe([[hx * 0.5, y - 2.6], [hx * 0.9, y - 1.6], [hx * 0.96, y - 0.6], [hx * 0.9, y]], S); B.p(0, '#ff5a4a', 0.5); for (let k = 0; k < 4; k++) { const a = k * U + 0.78; B.at(Math.cos(a) * hx * 0.7, y - 2.4, Math.sin(a) * hx * 0.7, -a).cut(shape('M0 160 C40 120 100 60 100 -20 L60 0 L0 20 Z'), 0.008, 0.008, 0.1); } B.p(0, '#ff9a3a', 0.5, 0, 2.2).at().lathe([[0.04, y - 4.2], [0.5, y - 3.1], [0.4, y - 2.6]], 9); } else if (z === LAST) { for (let k = 0; k < 6; k++) { const a = k * TAU / 6; B.p(...GOLD).at(Math.cos(a) * 0.8, y - 0.4 - (k % 2) * 0.4, Math.sin(a) * 0.8, a).cut(starShape(5, 0.45), 0.34, 0.34, 0.08); } B.p(L.leather, '#1f4a5e', 0.55).at(0, y - 0.1, 0).slab(w * 1.08, 0.12, d * 1.08, 0.02); } else { B.p(0, z === INK ? '#141414' : '#4a4a58', 0.6).at(0, y - 0.12, 0).slab(w * 0.8, 0.24, d * 0.8, 0.03); }
+      if (z === APPLE) { B.p(L.planks, '#c88a50', 0.8).at().lathe([[hx * 0.8, y - 1.2], [hx * 0.98, y]], S); B.p(0, '#4a4a54', 0.4, 0.7).rings([[hx * 0.87, y - 0.9, 1, 0], [hx * 0.9, y - 0.72, 1, 0]], S); B.p(L.planks, '#a8703a', 0.8).disc(hx * 0.8, y - 1.2, S, -1, { t: 2 }); } else if (z === SPACE) { B.p(0, '#ffffff', 0.4).at().lathe([[hx * 0.5, y - 2.6], [hx * 0.9, y - 1.6], [hx * 0.96, y - 0.6], [hx * 0.9, y]], S).disc(hx * 0.5, y - 2.6, S, -1); B.p(0, '#ff5a4a', 0.5); for (let k = 0; k < 4; k++) { const a = k * U + 0.78; B.at(Math.cos(a) * hx * 0.7, y - 2.4, Math.sin(a) * hx * 0.7, -a).cut(shape('M0 160 C40 120 100 60 100 -20 L60 0 L0 20 Z'), 0.008, 0.008, 0.1); } B.p(0, '#ff9a3a', 0.5, 0, 2.2).at().lathe([[0.04, y - 4.2], [0.5, y - 3.1], [0.4, y - 2.6]], 9); } else if (z === LAST) { for (let k = 0; k < 6; k++) { const a = k * TAU / 6; B.p(...GOLD).at(Math.cos(a) * 0.8, y - 0.4 - (k % 2) * 0.4, Math.sin(a) * 0.8, a).cut(starShape(5, 0.45), 0.34, 0.34, 0.08); B.at().tube([[Math.cos(a) * 0.8, y - 0.1, Math.sin(a) * 0.8], [Math.cos(a) * 0.8, y - 0.14 - (k % 2) * 0.4, Math.sin(a) * 0.8]], 0.018, 4, { open: true }); } B.p(L.leather, '#1f4a5e', 0.55).at(0, y - 0.1, 0).slab(w * 1.08, 0.12, d * 1.08, 0.02); } else { B.p(0, z === INK ? '#141414' : '#4a4a58', 0.6).at(0, y - 0.12, 0).slab(w * 0.8, 0.24, d * 0.8, 0.03); }
       B.at(); return true;
     }
     case 'wheel': {
@@ -423,13 +418,38 @@ const CLIP = [[-0.3, 0, 0.5], [-0.3, 0, -0.6], [-0.2, 0, -0.78], [0.1, 0, -0.78]
 const SHEEP = shape('M-60 34 L-60 0 L-48 0 L-46 30 C-20 24 20 24 40 30 L42 0 L54 0 L56 40 C78 50 80 84 58 92 C46 114 14 116 2 102 C-16 116 -48 108 -52 92 C-80 88 -82 50 -60 34 Z', 4), SHEEPH = shape('M58 70 C58 56 88 50 92 66 C94 84 82 98 70 96 C62 92 58 84 58 70 Z', 4), PALM = shape('M0 0 C30 34 70 30 100 -16 L84 -6 L80 -22 L66 -4 L58 -20 L46 0 L36 -14 L26 4 L16 -10 Z', 4), WAVE = shape('M-100 0 L-100 60 C-86 90 -56 96 -44 70 C-30 96 -4 98 8 72 C20 98 46 100 58 74 C70 96 92 92 100 66 L100 0 Z', 4);
 const INKTREE = shape('M-7 0 L-5 44 L-34 74 L-52 78 L-34 82 L-46 108 L-24 84 L-8 66 L-10 98 L-26 126 L-6 108 L2 134 L6 102 L28 124 L12 92 L10 66 L30 80 L36 102 L42 80 L56 76 L34 68 L7 44 L8 0 Z'), STICK = shape('M-6 24 L-28 0 L-40 0 L-8 40 L-8 60 L-40 62 L-40 72 L-6 72 C-26 80 -26 114 0 114 C26 114 26 80 6 72 L40 72 L40 62 L8 60 L8 40 L40 0 L28 0 L6 24 L0 32 Z', 5), QUILL = shape('M0 -110 L6 -60 C50 -30 60 40 40 110 C10 100 -44 60 -40 -10 C-36 -36 -14 -54 -4 -60 Z', 6);
 export { SHEEP, SHEEPH, PALM, WAVE, INKTREE, STICK, QUILL };
-/** a folded crane, k: its size; at (x, y, z), turned by yaw */
+/** a crane folded round a board hx, hy, hz (its flat back): the hull, the wings, the neck and the tail are one closed body that
+ *  begins at the edges of the board; the head stays lower than a jump, so nobody goes through it */
+function bird(B, C, hx, hy, hz) {
+  const y = -hy, K = [[0, y - 0.85, hz * 0.62], [0, y - 0.85, -hz * 0.62]], bow = [0, y - 0.02, hz + 0.95], stern = [0, y - 0.02, -hz - 0.85], a = [hx, y, hz], b = [-hx, y, hz], c = [-hx, y, -hz], d = [hx, y, -hz];
+  const paper = [L.paper, C, 0.9], both = (l) => [1, -1].flatMap((s) => l.map((f) => f.map(([p, q, r]) => [p * s, q, r])));
+  B.at().p(L.folds, C, 0.9); shell(B, [0, y - 0.3, 0], both([[a, d, K[1], K[0]], [a, K[0], bow], [d, stern, K[1]]]), 2);
+  B.p(L.cherry, C, 0.9); shell(B, [0, y - 0.4, 0], [[a, b, bow], [c, d, stern]], 2.2); // (the bow and the stern, closed above)
+  // the wings: a wedge over the whole side of the board, folded once
+  const t = hy - 0.03, u = y - 0.04, m = hx + 1.3, F = [m, t + 0.42, hz * 0.42], G = [m, t + 0.42, -hz * 0.92], F1 = [m, t + 0.3, hz * 0.42], G1 = [m, t + 0.3, -hz * 0.92], tip = [hx + 2.7, t + 0.62, -hz * 1.02], f = [hx, t, hz * 0.94], g = [hx, t, -hz * 0.96], f1 = [hx, u, hz * 0.94], g1 = [hx, u, -hz * 0.96];
+  for (const s of [1, -1]) {
+    const M = (l) => l.map((e) => e.map(([p, q, r]) => [p * s, q, r])), o = [s * (hx + 0.6), t + 0.02, -hz * 0.2], o2 = [s * (m + 0.3), t + 0.42, -hz * 0.6];
+    B.p(L.cherry, C, 0.9); shell(B, o, M([[f, g, G, F]]), 2.2); shell(B, o2, M([[F, G, tip]]), 2.2);
+    B.p(L.paper, '#ffffff', 0.9); shell(B, o, M([[f1, g1, G1, F1], [f, F, F1, f1], [g, G, G1, g1]]), 2.2); shell(B, o2, M([[F1, G1, tip], [F, F1, tip], [G, G1, tip]]), 2.2);
+  }
+  // the neck out of the bow, the head, the tail out of the stern
+  const N = [0, hy + 0.62, hz + 1.55], n = (x, dy, dz) => [x, N[1] + dy, N[2] + dz], base = [[0.3, y - 0.03, hz + 0.3], [-0.3, y - 0.03, hz + 0.3], [0, y - 0.2, hz + 0.86]], top = [n(0.09, 0, -0.12), n(-0.09, 0, -0.12), n(0, -0.06, 0.1)];
+  B.p(...paper); shell(B, [0, (y + N[1]) / 2, hz + 1.0], [[base[0], base[1], top[1], top[0]], [base[1], base[2], top[2], top[1]], [base[2], base[0], top[0], top[2]]], 1.6);
+  B.p(L.paper, '#ffffff', 0.9); const e = n(0, 0.12, 0.02), beak = n(0, -0.26, 0.72); shell(B, n(0, -0.02, 0.1), [[top[0], top[1], e], [top[0], e, beak], [top[1], e, beak], [top[0], top[2], beak], [top[1], top[2], beak]], 1.4);
+  const T = [0, hy + 0.34, -hz - 1.95], w = [[0.34, y - 0.03, -hz - 0.24], [-0.34, y - 0.03, -hz - 0.24], [0, y - 0.24, -hz - 0.5]]; B.p(...paper); shell(B, [0, y + 0.1, -hz - 0.9], [[w[0], w[1], T], [w[1], w[2], T], [w[2], w[0], T]], 1.6);
+  B.at();
+}
+/** a folded crane, k: its size; at (x, y, z), turned by yaw: a closed body, the wings, the neck and the tail begin in it */
 export function crane(B, C, k, x, y, z, yaw, code) {
-  const Q = (a, b, c) => [a * k, b * k, c * k]; B.at(x, y, z, yaw);
-  for (const f of [1, -1]) { const T = (l, a, b, c, m) => { B.p(l, m, 0.9); B.face(f > 0 ? [a, b, c] : [a, c, b], null, 1.8); }; const w = f > 0 ? C : '#ffffff';
-    T(L.folds, Q(0, 0.5, 0.9), Q(3.2, 1.9, -0.3), Q(0, 0.6, -0.9), w); T(L.folds, Q(0, 0.5, 0.9), Q(0, 0.6, -0.9), Q(-3.2, 1.9, -0.3), w);
-    T(L.paper, Q(0, 0.2, 0.8), Q(0, 2.0, 2.4), Q(0, 0.5, 0.3), C); T(L.paper, Q(0, 2.0, 2.4), Q(0, 1.7, 3.1), Q(0, 1.6, 2.2), C); T(L.paper, Q(0, 0.2, -0.8), Q(0, 1.9, -2.7), Q(0, 0.5, -0.3), C); }
-  B.p(L.folds, C, 0.9); for (const s of [-1, 1]) { const g = [Q(0, 0.5, 0.9), Q(0, 0.6, -0.9), Q(s * 0.6, -0.4, 0)], b = [Q(0, 0.5, 0.9), Q(s * 0.6, -0.4, 0), Q(0, -0.9, 0.0)], e = [Q(0, 0.6, -0.9), Q(0, -0.9, 0), Q(s * 0.6, -0.4, 0)]; for (const T3 of [g, b, e]) { B.face(T3, null, 1.8); B.face([T3[0], T3[2], T3[1]], null, 1.8); } }
+  const Q = (a, b, c) => [a * k, b * k, c * k], f = Q(0, 0.42, 1.0), g = Q(0, 0.42, -1.0), l = Q(0, -0.8, 0); B.at(x, y, z, yaw);
+  for (const s of [-1, 1]) {
+    const e = Q(s * 0.62, 0.5, 0.42), h = Q(s * 0.62, 0.5, -0.5), tip = Q(s * 3.2, 1.7, -0.5), r = Q(0, 0.72, 0), i = Q(s * 0.62, 0.3, -0.04);
+    B.p(L.folds, C, 0.9); shell(B, Q(0, 0.2, 0), [[f, e, l], [e, h, l], [h, g, l], [f, r, e], [r, h, e], [r, g, h]], 1.8);
+    shell(B, Q(s * 1.2, 0.7, -0.15), [[e, h, tip]], 1.8); B.p(L.paper, '#ffffff', 0.9); shell(B, Q(s * 1.2, 0.78, -0.15), [[e, i, tip], [i, h, tip]], 1.8);
+  }
+  B.p(L.paper, C, 0.9); const n = Q(0, 1.95, 2.3), T = Q(0, 1.75, -2.7);
+  for (const [p, d] of [[n, 1], [T, -1]]) { const a = Q(0.26, 0.42, 0.5 * d), b = Q(-0.26, 0.42, 0.5 * d), c = Q(0, 0.05, 0.72 * d); shell(B, Q(0, 0.7, 0.95 * d), [[a, b, p], [b, c, p], [c, a, p]], 1.8); }
+  const a = Q(0.1, 1.74, 2.12), b = Q(-0.1, 1.74, 2.12); shell(B, Q(0, 1.84, 2.4), [[a, b, n], [a, n, Q(0, 1.55, 3.0)], [b, n, Q(0, 1.55, 3.0)], [a, b, Q(0, 1.55, 3.0)]], 1.8);
   void code; B.at();
 }
 void strings; void ZONES; void cell;

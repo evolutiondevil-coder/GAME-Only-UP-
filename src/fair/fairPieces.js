@@ -35,7 +35,6 @@ export function pieceFor(B, c, D, yw = 0) {
     }
     case 'checkpoint': { // the same bandstand in every place, in its colours
       B.p(EDGE[z][0], EDGE[z][1], 0.5).drum(r, r, H, 0.05, S, { nu: 5, v1: 0.14, t: 3, top: [L.planks, z === GHOST ? '#b8a8b0' : '#ffffff', 0.7] }); B.p(0, P[0], 0.5).disc(r * 0.95, hy + 0.005, S, 1, { ri: r * 0.8 }); B.p(...GOLD).disc(r * 0.8, hy + 0.006, S, 1, { ri: r * 0.765 });
-      compass(B, r * 0.66, hy + 0.01, yw, '#ffc83a', '#c8841c'); neonRing(B, D, r + 0.012, 0, GLOW, 0.1, S); for (let k = 0; k < (D ? 8 : 4); k++) { const a = (k / (D ? 8 : 4)) * TAU; B.lamp(Math.cos(a) * r, 0, Math.sin(a) * r, GLOW, 1.1); }
       post(B, z, D, F, -hy, 0.5); return true;
     }
     case 'launch': launch(B, c, D, F, yw); return true;
@@ -177,7 +176,7 @@ function disc(B, c, D) { // a turning floor, a column in its middle and figures 
   B.rim('#ffe08a').p(...(z === SWEET ? [L.wafer, '#ffffff', 0.7] : z === FUN ? [L.stripC, '#ffffff', 0.4] : GOLD)).drum(r, r, hy * 2, 0.07, S, { nu: 12, v1: 0.16, t: 3.2, top: z === SWEET ? [L.swirl, '#ffffff', 0.35] : z === FUN ? [L.spiral, '#ffffff', 0.4] : z === WHEEL ? [L.stars, '#ffffff', 0.4, 0, 0.45] : [L.starT, '#ffffff', 0.4], ...(z === SWEET || z === FUN ? { f: [0, 0, 1, 1], t: 0 } : {}) });
   bulbRing(B, D, r + 0.012, 0, { S, h: 0.22 }); const h = col.y1 - hy, y = hy;
   B.p(z === SWEET ? L.candy : z === FUN ? L.harl : z === WHEEL ? L.stars : L.funm, '#ffffff', z === CAROUSEL ? 0.1 : 0.4, z === CAROUSEL ? 0.5 : 0, z === CAROUSEL ? 0.4 : 0).at(0, y + h / 2, 0).cyl(col.r, col.r, h, 0, D ? 18 : 10, { nu: 2, v1: 1, noB: 1 }); B.p(...GOLD); for (const e of [0.12, h - 0.1]) B.at(0, y + e, 0).cyl(col.r * 1.1, col.r * 1.1, 0.24, 0.05, D ? 18 : 10); B.at(); bulbRing(B, D, col.r * 1.12, y + h - 0.1, { h: 0.16, e: 0.26, dim: 1, S: 18 });
-  if (z === FUN) { B.p(L.stripC, '#ffffff', 0.4).at(0, y + h + 0.5, 0).ball(0.95, 0.8, 0.95, D ? 16 : 9, 8); B.p(0, '#e8142c', 0.2).at(0, y + h + 1.4, 0).ball(0.26, 0.26, 0.26, 9, 6); } else { B.p([L.strR, L.strR, L.velvet, 0, 0, 0, 0, 0, 0, L.strY][z], z === CAROUSEL ? '#c81e3c' : '#ffffff', 0.6).at(0, y + h, 0).lathe([[1.75, 0], [1.8, 0.12], [0.8, 0.62], [0.08, 1.1]], D ? 20 : 11, { nu: 3 }); B.p(...GOLD).at(0, y + h + 1.2, 0).ball(0.16, 0.22, 0.16, 8, 6); B.lamp(0, 0, 0, '#ffd890', 2); }
+  if (z === FUN) { B.p(L.stripC, '#ffffff', 0.4).at(0, y + h + 0.5, 0).ball(0.95, 0.8, 0.95, D ? 16 : 9, 8); B.p(0, '#e8142c', 0.2).at(0, y + h + 1.4, 0).ball(0.26, 0.26, 0.26, 9, 6); } else { B.p([L.strR, L.strR, L.velvet, 0, 0, 0, 0, 0, 0, L.strY][z], z === CAROUSEL ? '#c81e3c' : '#ffffff', 0.6).at(0, y + h, 0).lathe([[1.75, 0], [1.8, 0.12], [0.8, 0.62], [0.08, 1.1]], D ? 20 : 11, { nu: 3 }).disc(1.75, 0, D ? 20 : 11, -1); B.p(...GOLD).at(0, y + h + 1.2, 0).ball(0.16, 0.22, 0.16, 8, 6); B.lamp(0, 0, 0, '#ffd890', 2); }
   fig.forEach((q, k) => { const H = q.y1 - q.y0, a = Math.atan2(q.x, q.z), C = pick(P, k); B.at(q.x, y, q.z, a + U);
     const put = (dx, dy, dz, ...e) => { const cs = Math.cos(a + U), sn = Math.sin(a + U); return B.at(q.x + cs * dx + sn * dz, y + dy, q.z - sn * dx + cs * dz, a + U, ...e); };
     if (z === SWEET) { B.p(0, '#ffffff', 0.5); put(0, H * 0.3, 0).cyl(0.07, 0.07, H * 0.6, 0, 7); B.rim(C).p(L.swirl, '#ffffff', 0.2, 0, 0.2); put(0, H * 0.74, 0, U).drum(0.38, 0.38, 0.2, 0.05, D ? 18 : 10, { nu: 2, top: [L.swirl, '#ffffff', 0.2, 0, 0.2] }); B.p(0, C, 0.4); put(0, 0.1, 0).cyl(0.3, 0.26, 0.2, 0.04, 12); }
@@ -195,11 +194,11 @@ function horseOn(B, put, D, H, k) {
 
 // one of a line that goes by: a cake, a duck, a tyre, a face, a ring
 function plate(B, c, D, yw) {
-  const { r, hy } = c, z = c.zone, t = c.tint || 0, S = seg(D, r), y = -hy, H = hy * 2; B.p(...IRON).at(0, y - 0.6, 0).cyl(0.1, 0.1, 0.6, 0, 7);
+  const { r, hy } = c, z = c.zone, t = c.tint || 0, S = seg(D, r), y = -hy, H = hy * 2; B.p(...IRON).at(0, y - 0.45, 0).cyl(0.1, 0.1, 0.9, 0, 7);
   B.at(); switch (z) {
     case SWEET: B.rim('#ffffff').p(0, ['#ff8ac0', '#8ad8f8', '#ffd86a'][t % 3], 0.35).drum(r, r, H, 0.05, S, { top: [L.sprink, ['#ffb8d8', '#fff0c8', '#7a4a2a'][t % 3], 0.4], t: 1.8 }); B.p(L.wafer, '#ffffff', 0.7).at().lathe([[r * 0.62, y - 0.5], [r * 0.9, y]], S, { nu: 4, v1: 0.4 }); break;
     case GAMES: B.p(L.planks, '#ffd8a0', 0.7).drum(r, r, H, 0.04, S, { top: [L.target, '#ffffff', 0.6] }); B.p(0, '#ffd01c', 0.3).at(Math.sin(yw + U) * 0.0, y - 0.35, 0).ball(0.6, 0.34, 0.6, D ? 12 : 8, 6); for (const s of [-1, 1]) B.p(0, '#ff7a1c', 0.4).at(Math.sin(yw) * s * 0.72, y - 0.34, Math.cos(yw) * s * 0.72).ball(0.16, 0.08, 0.16, 7, 4); break;
-    case BUMPER: B.p(L.rubber, t % 2 ? '#ffffff' : '#e8505a', 0.8).lathe([[r * 0.8, y - 0.3], [r, y - 0.18], [r, hy - 0.06], [r * 0.92, hy]], S, { nu: 6, v1: 0.3 }); B.p(L.hazard, '#ffffff', 0.5).disc(r * 0.92, hy, S, 1, { t: 1.6 }); neonRing(B, D, r + 0.012, -0.06, ['#3ae0ff', '#ffd23a', '#ff4a8a'][t % 3], 0.07, S); break;
+    case BUMPER: B.p(L.rubber, t % 2 ? '#ffffff' : '#e8505a', 0.8).lathe([[r * 0.8, y - 0.3], [r, y - 0.18], [r, hy - 0.06], [r * 0.92, hy]], S, { nu: 6, v1: 0.3 }).disc(r * 0.8, y - 0.3, S, -1); B.p(L.hazard, '#ffffff', 0.5).disc(r * 0.92, hy, S, 1, { t: 1.6 }); neonRing(B, D, r + 0.012, -0.06, ['#3ae0ff', '#ffd23a', '#ff4a8a'][t % 3], 0.07, S); break;
     case FUN: B.p(L.stripC, '#ffffff', 0.4).drum(r, r, H, 0.05, S, { nu: 2, top: [L.faces, '#ffffff', 0.4, 0, 0.12], f: part(t % 4, 2, 2, 0.012) }); B.p(0, pick(PAL[FUN], t), 0.4).at().lathe([[0.3, y - 0.5], [r * 0.8, y]], S); break;
     default: B.p(0, '#ffffff', 0.3).at(0, hy - 0.16, 0).ring(r - 0.16, 0.16, S, 7); B.p(0, ['#ff5a4a', '#ffd23a', '#2a9ad0'][t % 3], 0.3).at(); for (let k = 0; k < 4; k++) { const a = k * U; B.tube(Array.from({ length: 5 }, (_, i) => [Math.cos(a + i * 0.16) * (r - 0.16), hy - 0.16, Math.sin(a + i * 0.16) * (r - 0.16)]), 0.17, 7, { open: true }); } B.p(L.tilesB, '#ffffff', 0.3).at().disc(r - 0.18, hy - 0.03, S, 1, { t: 1.8 }); B.p(0, '#2a7ab0', 0.4).disc(r - 0.18, y - 0.05, S, -1);
   }

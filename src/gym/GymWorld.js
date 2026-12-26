@@ -19,7 +19,8 @@ import { DrawCull, RIM } from '../real/platforms.js';
 import { SunShadow, castAsOne } from '../real/sunShadow.js';
 import { cylinder, box } from '../real/geometry.js';
 import { glowTexture } from '../real/RealWorld.js';
-import { poleSpot, poleSolid } from '../flagPole.js';
+import { poleSolid } from '../flagPole.js';
+import { makeCheckpoint, setCheckpoints, updateCheckpoints } from '../real/cpFlag.js';
 import { makeCloth, poleGeometry, poleMaterial } from '../real/flag.js';
 import { HouseMats } from '../house/houseMats.js';
 import { buildSkyDome } from '../house/houseShell.js';
@@ -308,37 +309,13 @@ export class GymWorld {
       const c = level.colliders[cp.id];
       const ex = cp.nx - c.x, ez = cp.nz - c.z, l = Math.hypot(ex, ez) || 1;
       const dx = -ez / l, dz = ex / l;
-      // (just outside the edge, beside the way on; solid; the cloth streams out)
-      const at = poleSpot(c, dx, dz);
-      poleSolid(level, at.x, cp.y, at.z, 3.45);
-      const g = new THREE.Group();
-      g.position.set(at.x, cp.y, at.z);
-      const pole = new THREE.Mesh(poleGeometry(dx, dz, { h: 3.35, paint: '#b9bec8', trim: '#e0b030' }), poleMaterial());
-      pole.castShadow = true;
-      g.add(pole);
-      const { mesh: cloth, mat: clothMat, t } = makeCloth({ wind: 0.6 }), shader = { t };
-      cloth.position.set(0.05, 1.2, 0);
-      cloth.rotation.y = Math.atan2(-dz, dx);
-      g.add(cloth);
-      const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xffd23f, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 }));
-      lamp.position.y = 3.6;
-      lamp.scale.setScalar(1.6);
-      g.add(lamp);
-      this.scene.add(g);
-      this.flags.push({ i, g, cloth, clothMat, shader, lamp, lift: 0, target: 0, flash: 0, phase: i * 1.7 });
+      // (just outside the edge, beside the way on)
+      const f = makeCheckpoint(level, i, { out: { x: dx, z: dz }, glow, wind: 0.6, paint: '#b9bec8', trim: '#e0b030' });
+      this.scene.add(f.g); this.flags.push(f);
     });
     this.activeCp = -1;
   }
-  setCheckpointState(active, flash = false) {
-    this.activeCp = active;
-    for (const f of this.flags) {
-      const on = active >= 0 && f.i <= active;
-      f.target = on ? 1 : 0;
-      f.current = f.i === active;
-      if (flash && f.i === active) f.flash = 1;
-      if (!flash) f.lift = f.target;
-    }
-  }
+  setCheckpointState(active, flash = false) { this.activeCp = active; setCheckpoints(this.flags, active, flash); }
   setContrast(on) { RIM.strength.value = on ? 1.25 : 0.45; }
 
   // ------------------------------------------------------------------ the golden dumbbell
@@ -502,17 +479,7 @@ export class GymWorld {
     this.cullUpdate(cp, GYM.DRAW[this.quality] || GYM.DRAW.medium);
     this.updateDyn(dt, t);
 
-    for (const fl of this.flags) {
-      if (!fl.g.visible) continue;
-      fl.shader.t.value = t + fl.phase;
-      fl.lift += (fl.target - fl.lift) * Math.min(1, dt * 2.2);
-      fl.cloth.position.y = 1.05 + fl.lift * 2.15;
-      fl.clothMat.color.setHex(fl.target ? 0xf2c414 : 0xd8d8dc);
-      fl.flash = Math.max(0, fl.flash - dt * 1.5);
-      fl.lamp.material.opacity = fl.current ? 0.75 + 0.25 * Math.sin(t * 3) : 0;
-      fl.lamp.visible = !!fl.current;
-      fl.lamp.scale.setScalar(1.0 + fl.flash * 4);
-    }
+    updateCheckpoints(this.flags, t, dt);
     this.goal.sh.t.value = t;
     this.goal.beacon.material.opacity = 0.6 + 0.4 * Math.sin(t * 2.5);
     for (const fv of this.fanViews) if (fv.g.visible) fv.blades.rotation.z = t * 14;

@@ -89,9 +89,9 @@ export function coil(B, D, y0, y1, r, col = '#c8ccd4', o = {}) {
 }
 /** what a tall step stands on, as wide as it is, from the ground to y1; o: a box hx, hz or a round one r */
 export function ped(B, z, D, o, y0, y1, v = 0, t = 0) {
-  const h = y1 - y0; if (h < 0.02) return; const y = (y0 + y1) / 2, V = Math.floor(v * 97) + t, P = PAL[z];
+  const h = y1 - y0; if (h < 0.02) return; const y = (y0 + y1) / 2, V = Math.floor(v * 97) + t, P = PAL[z], round = o.shape ? o.shape === 'cyl' : !!o.r;
   const box = (a, k, c) => B.p(...a).at(0, y, 0).slab(o.hx * 2, h, o.hz * 2, 0.05, { t: k, top: c, noB: 1 }), cyl = (a, k, c) => B.p(...a).at(0, y, 0).drum(o.r, o.r, h, 0.05, seg(D, o.r), { nu: Math.max(1, Math.round((o.r * TAU) / k)), v1: h / k, top: c, t: k, noB: 1 });
-  const put = (a, k, c) => { if (o.r) cyl(a, k, c); else box(a, k, c); B.at(); };
+  const put = (a, k, c) => { if (round) cyl(a, k, c); else box(a, k, c); B.at(); };
   switch (z) {
     case GATE: put([pick([L.strR, L.strB, L.strY], V), '#ffffff', 0.75], 3); break;
     case SWEET: put([pick([L.swtile, L.wafer, L.candy], V), pick(['#ffffff', '#ffe8f0'], V), 0.6], 2.6); break;
@@ -105,7 +105,7 @@ export function ped(B, z, D, o, y0, y1, v = 0, t = 0) {
     default: put([L.stars, pick(['#8a9aff', '#b88aff', '#7ab8e8'], V), 0.55, 0.1], 4);
   }
   // (a tall one has a lit band round it)
-  if (h > 3) { if (o.r) bulbRing(B, D, o.r + 0.01, y1 - 0.4, { dim: 1 }); else bulbBox(B, D, o.hx, o.hz, y1 - 0.4, { dim: 1 }); B.at(); }
+  if (h > 3) { if (round) bulbRing(B, D, o.r + 0.01, y1 - 0.4, { dim: 1 }); else bulbBox(B, D, o.hx, o.hz, y1 - 0.4, { dim: 1 }); B.at(); }
 }
 
 // ---------------------------------------------------------------- what things hang from: balloons on a bar
@@ -131,6 +131,6 @@ export function hang(B, D, z, w, y, v = 0) {
 // ---------------------------------------------------------------- outlines (100 is one)
 const norm = (p) => { const f = (q) => q.forEach((e) => { e[0] /= 100; e[1] /= 100; }); f(p); (p.holes || []).forEach(f); return p; };
 export const SHELL = norm(shape('M-22 -100 L22 -100 L28 -78 C60 -62 92 -30 100 10 C96 40 86 56 74 62 C70 80 54 88 44 86 C36 100 14 104 0 98 C-14 104 -36 100 -44 86 C-54 88 -70 80 -74 62 C-86 56 -96 40 -100 10 C-92 -30 -60 -62 -28 -78 Z', 4));
-export const COFFIN = norm(shape('M-52 -100 L52 -100 L100 46 L62 100 L-62 100 L-100 46 Z')), GRIN = norm(shape('M-100 40 C-60 10 60 10 100 40 C80 -60 40 -90 0 -90 C-40 -90 -80 -60 -100 40 Z')), HEART = norm(shape('M0 -90 C-30 -60 -100 -20 -100 36 C-100 80 -40 100 0 50 C40 100 100 80 100 36 C100 -20 30 -60 0 -90 Z'));
+export const COFFIN = norm(shape('M-68 -100 L68 -100 L100 36 L74 100 L-74 100 L-100 36 Z')), GRIN = norm(shape('M-100 40 C-60 10 60 10 100 40 C80 -60 40 -90 0 -90 C-40 -90 -80 -60 -100 40 Z')), HEART = norm(shape('M0 -90 C-30 -60 -100 -20 -100 36 C-100 80 -40 100 0 50 C40 100 100 80 100 36 C100 -20 30 -60 0 -90 Z'));
 export const FISHTAIL = norm(shape('M0 -30 C20 0 80 20 100 80 C60 60 20 60 0 40 C-20 60 -60 60 -100 80 C-80 20 -20 0 0 -30 Z')), WING2 = norm(shape('M0 0 C20 70 70 100 100 96 C96 76 88 66 78 58 C84 50 78 34 66 28 C64 12 40 -4 0 0 Z'));
 export const STAR5 = starShape(5, 0.5), STAR8 = starShape(8, 0.62);

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { RIM } from '../real/platforms.js';
 import { Mesher, hexOf } from '../market/marketMesh.js';
 import { Paper } from '../book/bookMesh.js';
+import { RELIEF } from '../real/relief.js';
 
 export { shape, starShape, flowerShape, gearShape, roundShape, once } from '../book/bookMesh.js';
 
@@ -51,15 +52,7 @@ varying vec2 vTuv; varying vec4 vCol; flat varying vec4 vMat; varying float vWak
     reflectedLight.indirectSpecular *= ao * ao;
   #endif`);
     // the relief of a picture: its light parts stand out (only near: further off it would only flicker)
-    if (!o.lite) fs = fs.replace('#include <normal_fragment_maps>', `{
-    float hh = dot(tx.rgb, vec3(0.3, 0.55, 0.15)) * tx.a, far = 1.0 - smoothstep(9.0, 26.0, vViewPosition.z);
-    if (far > 0.0 && tx.a > 0.0) {
-      vec2 dh = vec2(dFdx(hh), dFdy(hh)) * 0.055 * far;
-      vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
-      float det = dot(sx, r1);
-      normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
-    }
-  }`);
+    if (!o.lite) fs = fs.replace('#include <normal_fragment_maps>', RELIEF);
     if (o.rim) {
       sh.uniforms.uRimColor = RIM.color; sh.uniforms.uRim = RIM.strength;
       fs = 'uniform vec3 uRimColor; uniform float uRim;\n' + fs.replace('#include <opaque_fragment>', `{

@@ -10,7 +10,8 @@ import { MaterialLib, PAINT, RIM, ROOMS, buildPlatforms, updatePlatforms, rod, D
 import { Forest, foliageMaterial } from './vegetation.js';
 import { annulus, box, cylinder, merge, place } from './geometry.js';
 import { addSolid, collider, extentAlong, SPIRE_H, TY } from '../level.js';
-import { poleSpot, poleSolid, POLE_OUT } from '../flagPole.js';
+import { poleSolid, POLE_OUT } from '../flagPole.js';
+import { makeCheckpoint, setCheckpoints, updateCheckpoints } from './cpFlag.js';
 import { makeCloth, poleGeometry, poleMaterial } from './flag.js';
 import { radialDisc } from '../disc.js';
 import { SunShadow } from './sunShadow.js';
@@ -525,8 +526,7 @@ export class RealWorld {
   // ------------------------------------------------------------------ checkpoints
   buildCheckpoints() {
     this.flags = [];
-    const glow = glowTexture();
-    const level = this.level;
+    const glow = glowTexture(), level = this.level, land = typeof this.groundAt === 'function';
     level.checkpoints.forEach((cp, i) => {
       if (cp.goal) return;
       const c = level.colliders[cp.id];
@@ -534,38 +534,13 @@ export class RealWorld {
       let { x: dx, z: dz } = this.flagOut(c);
       const nx = cp.nx - c.x, nz = cp.nz - c.z, nl = Math.hypot(nx, nz);
       if (nl > 0.1 && (dx * nx + dz * nz) / nl > 0.6) { dx = -nz / nl; dz = nx / nl; }
-      // (not into a bank or a rock wall: the pole on the ground's side turned until the cloth is clear)
-      if (typeof this.groundAt === 'function') {
-        const fits = (ux, uz) => {
-          const o = (c.shape === 'cyl' ? c.r : extentAlong(c, ux, uz)) + POLE_OUT;
-          for (const k of [0, 0.7, 1.45]) if (this.groundAt(c.x + ux * o + ux * k, c.z + uz * o + uz * k) > cp.y + 0.25) return false;
-          return true;
-        };
-        if (!fits(dx, dz)) {
-          for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI, Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4]) {
-            const ux = dx * Math.cos(a) - dz * Math.sin(a), uz = dx * Math.sin(a) + dz * Math.cos(a);
-            if (fits(ux, uz)) { dx = ux; dz = uz; break; }
-          }
-        }
+      // (not into a bank or a rock wall: the pole on the ground's side turned until it is clear)
+      if (land) {
+        const free = (ux, uz) => { const o = (c.shape === 'cyl' ? c.r : extentAlong(c, ux, uz)) + POLE_OUT; for (const k of [0, 0.7, 1.45]) if (this.groundAt(c.x + ux * o + ux * k, c.z + uz * o + uz * k) > cp.y + 0.25) return false; return true; };
+        if (!free(dx, dz)) for (const a of [Math.PI / 2, -Math.PI / 2, Math.PI, Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4]) { const ux = dx * Math.cos(a) - dz * Math.sin(a), uz = dx * Math.sin(a) + dz * Math.cos(a); if (free(ux, uz)) { dx = ux; dz = uz; break; } }
       }
-      // (just outside the edge, held by a bracket; solid; the cloth streams out)
-      const at = poleSpot(c, dx, dz);
-      poleSolid(level, at.x, cp.y, at.z, 3.5);
-      const g = new THREE.Group();
-      g.position.set(at.x, cp.y, at.z);
-      const pole = new THREE.Mesh(poleGeometry(dx, dz), poleMaterial());
-      pole.castShadow = true;
-      g.add(pole);
-      const { mesh: cloth, mat: clothMat, t } = makeCloth(), shader = { t };
-      cloth.position.set(0.05, 1.2, 0);
-      cloth.rotation.y = Math.atan2(-dz, dx); // streams away from the tower
-      g.add(cloth);
-      const lamp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0x55ff77, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 }));
-      lamp.position.y = 3.62;
-      lamp.scale.setScalar(1.6);
-      g.add(lamp);
-      this.scene.add(g);
-      this.flags.push({ i, g, cloth, clothMat, shader, lamp, lift: 0, target: 0, flash: 0, phase: i * 1.7 });
+      const f = makeCheckpoint(level, i, { out: { x: dx, z: dz }, glow, fits: land ? (x, z, y) => this.groundAt(x, z) < y : null });
+      this.scene.add(f.g); this.flags.push(f);
     });
     this.activeCp = -1;
   }
@@ -650,16 +625,7 @@ export class RealWorld {
     }
   }
 
-  setCheckpointState(active, flash = false) {
-    this.activeCp = active;
-    for (const f of this.flags) {
-      const on = active >= 0 && f.i <= active;
-      f.target = on ? 1 : 0;
-      f.current = f.i === active;
-      if (flash && f.i === active) f.flash = 1;
-      if (!flash) f.lift = f.target;
-    }
-  }
+  setCheckpointState(active, flash = false) { this.activeCp = active; setCheckpoints(this.flags, active, flash); }
 
   buildGoal() {
     const g = this.level.goal;
@@ -965,16 +931,7 @@ export class RealWorld {
     updatePlatforms(this.dyn, dt, this.time);
 
     // flags
-    for (const fl of this.flags) {
-      fl.shader.t.value = this.time + fl.phase;
-      fl.lift += (fl.target - fl.lift) * Math.min(1, dt * 2.2);
-      fl.cloth.position.y = 1.05 + fl.lift * 2.25;
-      fl.clothMat.color.setHex(fl.target ? 0xd6402a : 0xdedad2);
-      fl.flash = Math.max(0, fl.flash - dt * 1.5);
-      fl.lamp.material.opacity = fl.current ? 0.75 + 0.25 * Math.sin(this.time * 3) : 0;
-      fl.lamp.visible = !!fl.current;   // (a lamp that is out is not drawn at all)
-      fl.lamp.scale.setScalar(1.0 + fl.flash * 4);
-    }
+    updateCheckpoints(this.flags, this.time, dt);
     this.goal.sh.t.value = this.time;
     this.goal.beacon.material.opacity = 0.6 + 0.4 * Math.sin(this.time * 2.5);
     this.cullCam = camera.position;

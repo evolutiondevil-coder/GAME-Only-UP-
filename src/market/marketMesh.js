@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { RIM } from '../real/platforms.js';
 import { L } from './marketTex.js';
+import { RELIEF } from '../real/relief.js';
 
 const TAU = Math.PI * 2;
 
@@ -34,15 +35,7 @@ varying vec2 vTuv; varying vec4 vCol; flat varying vec4 vMat;
     reflectedLight.indirectSpecular *= ao * ao;
   #endif`);
     // the relief of a picture: its light parts stand out (only near: further off it would only flicker)
-    if (!o.lite) fs = fs.replace('#include <normal_fragment_maps>', `{
-    float hh = dot(tx.rgb, vec3(0.3, 0.55, 0.15)) * tx.a, far = 1.0 - smoothstep(9.0, 26.0, vViewPosition.z);
-    if (far > 0.0 && tx.a > 0.0) {
-      vec2 dh = vec2(dFdx(hh), dFdy(hh)) * 0.055 * far;
-      vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
-      float det = dot(sx, r1);
-      normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
-    }
-  }`);
+    if (!o.lite) fs = fs.replace('#include <normal_fragment_maps>', RELIEF);
     if (o.rim) {
       sh.uniforms.uRimColor = RIM.color; sh.uniforms.uRim = RIM.strength;
       fs = 'uniform vec3 uRimColor; uniform float uRim;\n' + fs.replace('#include <opaque_fragment>', `{
@@ -185,7 +178,7 @@ export class Mesher {
   }
   /** a tin: r0 at the bottom, r1 at the top, soft rims b. o.cap: what its lids are made of (with .t or .f for their picture); o.noB */
   cyl(r0, r1, h, b = 0.04, seg = 16, o = {}) {
-    const bb = Math.max(0, Math.min(b, r0 * 0.5, r1 * 0.5, h * 0.4)), H = h / 2, l = Math.hypot(h, r0 - r1) || 1, nr = h / l, ny = (r0 - r1) / l, st = this.state();
+    const bb = o.ri ? 0 : Math.max(0, Math.min(b, r0 * 0.5, r1 * 0.5, h * 0.4)), H = h / 2, l = Math.hypot(h, r0 - r1) || 1, nr = h / l, ny = (r0 - r1) / l, st = this.state();
     const n0 = this.n, R = ringOf(seg), y = o.y || 0;
     this.rings([[r0, y - H + bb, nr, ny], [r1, y + H - bb, nr, ny]], seg, o);
     const cap = o.cap;

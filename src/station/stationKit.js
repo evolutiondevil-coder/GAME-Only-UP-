@@ -80,8 +80,8 @@ export function coil(B, D, y0, y1, r, col = '#c8ccd4', o = {}) {
 /** what a tall step stands on, as wide as it is, from the floor to y1; o: a box hx, hz or a round one r */
 export function ped(B, z, D, o, y0, y1, v = 0, t = 0) {
   if (OUT.has(z)) { post(B, z, D, y0, y1, 0.6); return; }
-  const h = y1 - y0; if (h < 0.02) return; const y = (y0 + y1) / 2, V = Math.floor(v * 97) + t, P = PAL[z];
-  const put = (a, k) => { if (o.r) B.p(...a).at(0, y, 0).drum(o.r, o.r, h, 0.05, seg(D, o.r), { nu: Math.max(1, Math.round((o.r * TAU) / k)), v1: h / k, t: k, noB: 1 }); else B.p(...a).at(0, y, 0).slab(o.hx * 2, h, o.hz * 2, 0.05, { t: k, noB: 1 }); B.at(); };
+  const h = y1 - y0; if (h < 0.02) return; const y = (y0 + y1) / 2, V = Math.floor(v * 97) + t, P = PAL[z], round = o.shape ? o.shape === 'cyl' : !!o.r;
+  const put = (a, k) => { if (round) B.p(...a).at(0, y, 0).drum(o.r, o.r, h, 0.05, seg(D, o.r), { nu: Math.max(1, Math.round((o.r * TAU) / k)), v1: h / k, t: k, noB: 1 }); else B.p(...a).at(0, y, 0).slab(o.hx * 2, h, o.hz * 2, 0.05, { t: k, noB: 1 }); B.at(); };
   switch (z) {
     case HANGAR: put([pick([L.cargo, L.panel, L.greeb], V), pick(['#ffffff', '#f0a070', '#9ab4d0', '#d8dce4'], V), 0.55, 0.2], 3); break;
     case LIVING: put([pick([L.panelW, L.tiles, L.quilt], V), pick(['#ffffff', '#ffe8d8', '#d8f0ec'], V), 0.6], 2.6); break;
@@ -93,7 +93,7 @@ export function ped(B, z, D, o, y0, y1, v = 0, t = 0) {
     default: put([pick([L.greeb, L.panel, L.vent], V), pick(['#6a86b8', '#8ab0e8', '#5a6a98'], V), 0.5, 0.3], 2.8);
   }
   // (a tall one has a lit band round it)
-  if (h > 2.4) { if (o.r) neonRing(B, D, o.r + 0.012, y1 - 0.36, LIGHT[z], 0.12); else neonBox(B, o.hx, o.hz, y1 - 0.36, LIGHT[z], 0.12); B.at(); }
+  if (h > 2.4) { if (round) neonRing(B, D, o.r + 0.012, y1 - 0.36, LIGHT[z], 0.12); else neonBox(B, o.hx, o.hz, y1 - 0.36, LIGHT[z], 0.12); B.at(); }
 }
 
 // ---------------------------------------------------------------- what things hang from: a drone with four fans
@@ -116,5 +116,5 @@ const norm = (p) => { const f = (q) => q.forEach((e) => { e[0] /= 100; e[1] /= 1
 export const GLOVE = norm(shape('M-46 -100 L40 -100 L48 -20 C70 -30 96 -8 88 8 C84 18 66 14 56 30 L54 60 C54 74 38 74 36 60 L34 34 L28 84 C26 98 10 98 8 84 L4 36 L-4 88 C-8 100 -24 98 -24 84 L-22 34 L-34 70 C-40 82 -56 76 -54 62 L-52 -10 Z'));
 export const LEAF = norm(shape('M0 -100 C70 -70 92 0 62 54 C44 84 16 92 0 100 C-16 92 -44 84 -62 54 C-92 0 -70 -70 0 -100 Z')), BOLT = norm(shape('M24 -100 L-52 14 L-6 14 L-26 100 L56 -26 L8 -26 Z'));
 export const HEX6 = roundShape('hex', 6, () => 1), OCT8 = Array.from({ length: 8 }, (_, k) => [Math.cos((k + 0.5) * TAU / 8), Math.sin((k + 0.5) * TAU / 8)]);
-export const STAR5 = starShape(5, 0.5), STAR4 = starShape(4, 0.34), STAR8 = starShape(8, 0.62), GEAR10 = gearShape(10, 0.18), GEAR14 = gearShape(14, 0.13), FLOWER = flowerShape(8, 0.16);
+export const STAR5 = starShape(5, 0.5), STAR4 = starShape(4, 0.34), STAR8 = starShape(8, 0.62), STARW = starShape(8, 0.82), GEAR10 = gearShape(10, 0.18), GEAR14 = gearShape(14, 0.13), FLOWER = flowerShape(8, 0.16);
 void [SPACE, CONTROL];
