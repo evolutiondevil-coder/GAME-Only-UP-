@@ -48,7 +48,7 @@ export const ISLES = {
     if (neon) { for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.3; put(o, box(0.03, 0.025, 2.0, 0.01), E(i % 2 ? '#29f6ff' : '#ff2bd6', 0.9), sin(a) * 1.9, 0.015, cos(a) * 1.9, 0, a); } put(o, tor(2.86, 0.035, 60, 5), E('#29f6ff', 1.2), 0, 0.06, 0, PI / 2); for (const [x, z, h] of [[-2.0, -1.3, 1.5], [2.1, -1.2, 1.1], [-2.2, 0.5, 0.7]]) { put(o, box(0.5, h, 0.5, 0.03), M('#241a4c', 0.5), x, h / 2, z); put(o, box(0.52, 0.05, 0.52, 0.02), E(rnd() > 0.5 ? '#ff2bd6' : '#29f6ff', 1.2), x, h, z); } }
     else { for (const [x, z, s] of [[-2.2, 0.2, 0.95], [-1.9, 1.25, 0.7], [2.25, -0.6, 0.95], [2.35, 0.55, 0.7], [-1.2, -2.3, 0.8]]) tree(o, x, z, s); for (const [x, z] of [[-1.2, 1.7], [1.75, 1.5], [-0.4, 2.3]]) { put(o, rock(x > 0 ? 1 : 3, 1), flat('#c9c2b4'), x, 0.08, z, 0, 1, 0, [0.22, 0.17, 0.2]); } }
   },
-  // the City: towers with the way over their roofs
+  // the City: a park by the street, a crane at work, towers with the way over their roofs
   city(o, neon) {
     base(o, neon ? '#241c48' : '#9aa3ae', neon ? '#3a2a78' : '#7c8794', neon ? '#443a7a' : '#7e8696');
     const street = neon ? '#0f0c20' : '#5c6470'; put(o, box(6 - 0.55, 0.03, 0.9, 0.01), M(street, 0.9), 0, 0.012, 1.0); for (let i = -4; i <= 4; i++) put(o, box(0.3, 0.012, 0.06, 0.004), neon ? E('#ff2bd6', 1) : M('#ffffff'), i * 0.58, 0.035, 1.0);
@@ -67,7 +67,10 @@ export const ISLES = {
     [['#ffc531', -1.5, 2.25, -0.1], ['#3ddc84', -0.25, 3.05, -0.25], ['#ff5fa2', 1.15, 3.5, -0.2]].forEach(([c, x, y, z]) => { put(o, cyl(0.3, 0.26, 0.12, 18), M(neon ? '#241a4c' : '#fff8ea', 0.6), x, y, z); put(o, cyl(0.24, 0.24, 0.05, 18), neon ? E(c, 1.2) : M(c, 0.5), x, y + 0.07, z); });
     const car = (c, x, z, d) => { const g = mover(o, x, 0.05, z, (m, t) => { m.position.x = d * ((((t * 0.5 + x) % 4.6) + 4.6) % 4.6 - 2.3); const e = 2.3 - Math.abs(m.position.x); m.scale.setScalar(Math.min(1, Math.max(0.001, e * 3))); }); put(g, box(0.52, 0.16, 0.25, 0.05), M(c, 0.35), 0, 0.13, 0); put(g, box(0.28, 0.13, 0.22, 0.05), M('#33445c', 0.2), -0.02, 0.26, 0); for (const u of [-0.16, 0.16]) for (const v of [-0.12, 0.12]) put(g, cyl(0.055, 0.055, 0.05, 10), M('#22252b'), u, 0.05, v, PI / 2); };
     car('#ffc531', -1.5, 0.78, 1); car('#ff4d5e', 0.7, 1.24, -1);
-    if (!neon) for (const [x, z, s] of [[-2.4, 1.6, 0.5], [2.35, 1.6, 0.5], [-1.1, 2.4, 0.5]]) tree(o, x, z, s, '#58b356'); else { put(o, tor(2.86, 0.035, 60, 5), E('#ff2bd6', 1.2), 0, 0.06, 0, PI / 2); put(o, box(0.9, 0.42, 0.06, 0.03), E('#ff2bd6', 0.9), -2.05, 1.1, 0.16); }
+    put(o, cyl(1, 1, 0.05, 40), M(neon ? '#1f5a48' : '#6cc05a', 0.9), -0.1, 0.02, 2.1, 0, 0, 0, [1.7, 1, 0.6]); put(o, cyl(1, 1, 0.05, 32), neon ? E('#29b9f0', 0.8) : M('#4fb8e8', 0.15), 0.62, 0.045, 2.16, 0, 0, 0, [0.5, 1, 0.27]);
+    for (const [x, z, s] of [[-2.35, 1.62, 0.5], [2.35, 1.6, 0.5], [-1.35, 2.1, 0.62], [-0.75, 2.45, 0.44], [-0.55, 1.8, 0.5], [1.32, 2.2, 0.46]]) tree(o, x, z, s, neon ? '#2f8a6a' : '#58b356');
+    { const g = group(o, -2.45, 0, -1.2, 0.5), Y = M('#ffb81c', 0.5); put(g, box(0.16, 3.5, 0.16, 0.02), Y, 0, 1.75, 0); put(g, box(2.3, 0.12, 0.14, 0.02), Y, 0.6, 3.4, 0); put(g, box(0.34, 0.3, 0.26, 0.03), M('#5a6470', 0.7), -0.42, 3.22, 0); put(g, box(0.26, 0.28, 0.26, 0.04), M('#ffffff', 0.4), 0.16, 3.2, 0.06); put(g, cyl(0.012, 0.012, 1.0, 4), M('#2a2e36', 0.6), 1.4, 2.88, 0); put(g, box(0.5, 0.14, 0.24, 0.02), neon ? E('#ffd23f', 0.9) : M('#e0533f', 0.6), 1.4, 2.36, 0); }
+    if (neon) { put(o, tor(2.86, 0.035, 60, 5), E('#ff2bd6', 1.2), 0, 0.06, 0, PI / 2); put(o, box(0.9, 0.42, 0.06, 0.03), E('#ff2bd6', 0.9), -2.05, 1.1, 0.16); }
   },
   // the River: a cliff with a waterfall, the river over the stones and off the edge
   river(o) {

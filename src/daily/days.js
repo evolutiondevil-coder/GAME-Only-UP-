@@ -133,7 +133,7 @@ export function acceptDays(s, days, today) {
 // ------------------------------------------------------------ the task of the day (the same for everyone)
 const MAPS = ['peak', 'jungle', 'tower', 'river', 'sky', 'city', 'house', 'volcano', 'town', 'gym'];
 // (the supermarket, the book, the fair and the station join them from these blocks of ten days on: the days before keep the task they had)
-const WITH_MARKET = 2082, WITH_BOOK = 2083, WITH_FAIR = 2084, WITH_STATION = 2085;
+const WITH_MARKET = 2082, WITH_BOOK = 2083, WITH_FAIR = 2084, WITH_STATION = 2085, CITY_KEYS = 2082;   // (CITY_KEYS: from here on there are keys to find in the new city)
 export const FIND_MAPS = ['peak', 'jungle', 'town', 'volcano', 'sky', 'market', 'book', 'fair', 'station'];
 const SWING_MAPS = ['peak', 'jungle', 'town', 'market', 'book', 'fair', 'station'];
 const GOALS = {
@@ -152,8 +152,9 @@ export function taskOf(day) {
   if (now[0] === order(block - 1)[9]) [now[0], now[1]] = [now[1], now[0]];
   const map = now[i], h = hash(day * 7 + 3);
   const kinds = ['dist', 'clean', 'trick', 'flag', 'series', 'nofall'];
-  if (FIND_MAPS.includes(map)) kinds.push('find', 'find');
-  if (SWING_MAPS.includes(map)) kinds.push('swing');
+  const keys = map === 'city' && block >= CITY_KEYS;
+  if (FIND_MAPS.includes(map) || keys) kinds.push('find', 'find');
+  if (SWING_MAPS.includes(map) || keys) kinds.push('swing');
   const kind = kinds[h % kinds.length], goals = GOALS[kind];
   return { day, map, kind, goal: goals[(h >>> 8) % goals.length] };
 }

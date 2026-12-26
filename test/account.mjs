@@ -2,7 +2,8 @@
 // merging of progress (src/account/merge.js): nothing a player has is lost.
 import { DatabaseSync } from 'node:sqlite';
 import { AccountsCore } from '../server/accounts.mjs';
-import { mergeProgress } from '../src/account/merge.js';
+import { mergeProgress, MAP_PREFIX } from '../src/account/merge.js';
+import { MAPS, keyOf } from '../src/maps.js';
 import { nickProblem } from '../src/account/nick.js';
 import { fakeGoogle } from './googleFake.mjs';
 
@@ -73,6 +74,7 @@ for (let i = 0; i < 10; i++) last = (await call('/acc/new', { ip: '9.9.9.9', bod
 ok(last === 429, 'too many new accounts from one address');
 
 // the merge on its own
+ok(Object.keys(MAPS).every((k) => MAP_PREFIX[k] === keyOf(k, '')) && Object.keys(MAP_PREFIX).length === Object.keys(MAPS).length, 'the account keeps the progress of every map there is');
 const m = mergeProgress({ maps: { tower: { records: { v: 6, dist: 1, height: { normal: 10, hardcore: 0 }, time: { normal: 0, hardcore: 0 } } } } },
   { maps: { tower: { records: { v: 5, dist: 1, height: { normal: 50, hardcore: 0 }, time: { normal: 900, hardcore: 0 } } } } });
 ok(m.maps.tower.records.v === 6 && m.maps.tower.records.height.normal === 50 && m.maps.tower.records.time.normal === 0, 'a best time from an older laying of the map does not count, the height does');

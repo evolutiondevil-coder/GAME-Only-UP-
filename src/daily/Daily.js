@@ -3,11 +3,11 @@
 // its gift is given. Without a connection the hero has made its step and the
 // gift waits. The points of the day's task and of its first climb wait the
 // same way while the day itself is not confirmed.
-import { dayOf, acceptDays, mergeDaily, giftAt, taskOf, otherTask, HELPERS, FIND_MAPS, TASK_PTS, DOUBLE_MAX, BACK_PTS, DAY_GOALS, GOAL_PTS, CHEST_PTS, GOALS_MAX, chestOf } from './days.js';
+import { dayOf, acceptDays, mergeDaily, giftAt, taskOf, otherTask, HELPERS, TASK_PTS, DOUBLE_MAX, BACK_PTS, DAY_GOALS, GOAL_PTS, CHEST_PTS, GOALS_MAX, chestOf } from './days.js';
 
 const KEY = 'daily', PHONE = 'dailyPhone';   // (the second stays on this phone)
 /** how much there is to find on the maps, and where it is kept (checked by test/daily.mjs) */
-export const FINDS = { peak: ['peak.idols', 40], market: ['market.idols', 40], book: ['book.idols', 30], fair: ['fair.idols', 30], station: ['station.idols', 30], jungle: ['jungle.idols', 32], town: ['town.idols', 30], volcano: ['volcano.crystals', 12], sky: ['sky.probes', 17] };
+export const FINDS = { peak: ['peak.idols', 40], market: ['market.idols', 40], book: ['book.idols', 30], fair: ['fair.idols', 30], station: ['station.idols', 30], city: ['city.idols', 30], jungle: ['jungle.idols', 32], town: ['town.idols', 30], volcano: ['volcano.crystals', 12], sky: ['sky.probes', 17] };
 
 export class Daily {
   /**
@@ -147,7 +147,7 @@ export class Daily {
     return { ...(k.alt ? otherTask(base) : base), v: k.v, done: k.done };
   }
   left(map) {
-    if (!FIND_MAPS.includes(map)) return 0;
+    if (!FINDS[map]) return 0;
     const l = this.o.store.load(FINDS[map][0], null);
     return FINDS[map][1] - (Array.isArray(l) ? l.length : 0);
   }

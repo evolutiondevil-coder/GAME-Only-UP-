@@ -6,6 +6,7 @@
 //   the view goes round softly (no jerks, never faster than an easy turn), he
 //     is always seen, the camera is never in the tower, and the way the player
 //     has turned it stays as it is.
+//   where the way goes lowest nothing pushes the camera up (it would look at him from right above);
 //   and the camera knows of every such place: a way that turns more than once
 //     round itself as it climbs is one (windsOf in src/cameraRig.js).
 //   node --no-warnings test/camera.mjs [map ...]   (SHOW=1: the figures)
@@ -13,7 +14,7 @@ import { raycast, createPlayer, placePlayer, stepPlayer, defaultMods, footprintH
 import { updateDynamics, generateLevel } from '../src/level.js';
 import { Near } from '../src/near.js';
 import { MAPS as ALL } from '../src/maps.js';
-import { CameraRig, windsOf, steerCamera } from '../src/cameraRig.js';
+import { CameraRig, windsOf, lowestOf, steerCamera } from '../src/cameraRig.js';
 const MAPS = Object.keys(ALL), only = process.argv.slice(2);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), LOOK = 1.45, DT = 1 / 120;
 const SLOW = { run: 0.88, acc: 0.75, turn: 0.7 }; let bad = 0;
@@ -65,6 +66,9 @@ for (const map of MAPS) {
     run('held', {}); run('held, slower hero', { mods: SLOW, seed: 7 }); run('up', { stick: 'up', seed: 3 }); run('up, slower hero', { stick: 'up', mods: SLOW, seed: 11 });
     run('turned back', { turn: 1.4 * t.turn, seed: 5 }); run('turned ahead', { turn: -1.4 * t.turn, seed: 9 });
   });
+  // under the ground too the camera stands behind him, as anywhere else
+  { const c = L.path.flatMap((q) => q.ids.map((id) => C[id])).reduce((a, b) => (b.y + b.hy < a.y + a.hy ? b : a)), y = c.y + c.hy, up = [lowestOf(L), -1e9].map((minY) => { const cam = { position: { set(x, h) { this.y = h; } }, lookAt() {} }, R = new CameraRig(cam); R.lookH = LOOK; R.dist = 4.2; R.minY = minY; R.snap(c.x, y, c.z, 0); for (let k = 0; k < 120; k++) R.update(DT, c.x, y, c.z, 0, []); return cam.position.y - y; });
+    if (Math.abs(up[0] - up[1]) > 0.05) { bad++; console.log(`FAIL ${map}: at ${Math.round(c.s ?? y)}, ${y.toFixed(1)} high, the camera is pushed ${(up[0] - up[1]).toFixed(1)} m up`); } }
   // is there a way that winds up of which the camera knows nothing
   { const P = L.path.map((p) => C[p.ids[0]]), known = new Set(towers.flatMap((t) => [...t.next.keys()])), dir = (a, b) => Math.atan2(b.x - a.x, b.z - a.z); let i = 1;
     while (i < P.length - 1) { let j = i, sum = 0; for (; j < P.length - 1; j++) { const w = wrap(dir(P[j], P[j + 1]) - dir(P[j - 1], P[j])); if (Math.abs(w) < 0.2 || Math.abs(w) > 2.3 || (sum && Math.sign(w) !== Math.sign(sum))) break; sum += w; }

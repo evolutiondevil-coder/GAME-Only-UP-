@@ -42,8 +42,8 @@ const NIGHTK = prepareKeys(NIGHT.flatMap(([z, sun, sunI, env, fog, fogD, exp]) =
 /** how strongly what shines shines by day: hardly at noon, all of it under the ground and at dusk */
 const wakeDay = (s, lit) => { const z = cityZoneAt(s); return z === METRO ? 1 : z === MUSEUM ? 0.85 : z === GARAGE ? 0.5 : clamp(0.16 + lit * 1.6, 0.16, 1); };
 
-// what whirls where one is lifted: [picture, so many cells a side, colour, how bright, a bubble]
-const WHIRL = { [PARK]: [L.leaves, 3, '#d8ffb0', 1, 0], [HARBOR]: [0, 1, '#c8f0ff', 1, 1], [ZENITH]: [0, 1, '#ffe0a0', 1.3, 1] };
+// what whirls where one is lifted: [picture, so many cells a side, colour, how bright, a bubble, how big]
+const WHIRL = { [PARK]: [L.leaves, 3, '#d8ffb0', 1, 0, 0.8], [HARBOR]: [0, 1, '#c8f0ff', 1, 1, 0.6], [ZENITH]: [0, 1, '#ffe0a0', 1.3, 1, 0.6] };
 const box = (s, w, h, d, x, y, z, c, e = 1, side = THREE.FrontSide) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(e), side })); m.position.set(x, y, z); s.add(m); };
 // the surroundings by day: [over one, round one, under one, what shines, how much, its place]
 const ROOM = { noon: ['#7ab8f0', '#dcecf4', '#a8a498', '#ffffff', 12, [-8, 17, 9]], park: ['#7ab8ee', '#cfe6da', '#7a9a58', '#fff6dc', 11, [-9, 16, 8]], sea: ['#88c0e8', '#e4ece0', '#7ab0b8', '#fff0cc', 11, [-10, 13, 9]], gold: ['#8aa8d0', '#f0d8ac', '#a89070', '#ffd890', 11, [-11, 10, 11]], sunset: ['#5a6aa8', '#e8a088', '#8a6a6a', '#ff9a50', 14, [-9, 3, 16]], dusk: ['#2c3870', '#8a6a90', '#4a3a58', '#ff8060', 6, [-9, 1, 16]] };
@@ -55,7 +55,7 @@ const KIT = {
   partsFor: (B, c, ...o) => (evening(c.zone), partsFor(B, c, ...o)), pieceFor: (B, c, ...o) => (evening(c.zone), pieceFor(B, c, ...o)), moverFor: (B, c, ...o) => (evening(c.zone), moverFor(B, c, ...o)), padFor: (B, c, ...o) => (evening(c.zone), padFor(B, c, ...o)), ghostFor: (B, c, ...o) => (evening(c.zone), ghostFor(B, c, ...o)),
   armFor: (B, t, c, ...o) => (evening(c.zone), armFor(B, t, c, ...o)), bogieFor: (B, c, ...o) => (evening(c.zone), bogieFor(B, c, ...o)), rimFor: (B, w, ...o) => (evening(w.zone === undefined ? PARK : w.zone), rimFor(B, w, ...o)), ropeFor: (B, z, ...o) => (evening(z), ropeFor(B, z, ...o)), cableFor: (B, z, ...o) => (evening(z.zone), cableFor(B, z, ...o)), handleFor: (B, z, ...o) => (evening(z.zone), handleFor(B, z, ...o)),
   idolFor, decorFor: (B, o, ...q) => (evening(cityZoneAt(o.s)), decorFor(B, o, ...q)), extras: (B, level, C, D, s0, s1, w) => { evening(cityZoneAt(s1 > 1e8 ? s0 : (Math.max(0, s0) + s1) / 2)); extras(B, level, C, D, s0, s1, w); },
-  WHIRL: (z) => WHIRL[z] || [L.posters, 2, '#ffffff', 1, 0],
+  WHIRL: (z) => WHIRL[z] || [L.posters, 2, '#ffffff', 1, 0, 0.55],
   envKey: (z) => (z === METRO || z === MUSEUM || LOOKS.neon ? z : KIND[z]),
   envScene(k) {
     const s = new THREE.Scene(); if (ROOM[k]) { const [top, mid, low, sun, e, at] = ROOM[k]; box(s, 60, 40, 60, 0, 8, 0, mid, 0.8, THREE.BackSide); box(s, 60, 0.2, 60, 0, 27, 0, top, 1.1); box(s, 60, 0.2, 60, 0, -8, 0, low, 0.62); for (let j = 0; j < 9; j++) { const a = j * 0.71 + 0.3; box(s, 6, 9 + (j * 7) % 12, 6, Math.cos(a) * 25, -3, Math.sin(a) * 25, low, 0.8); } box(s, 5, 5, 5, ...at, sun, e); return s; }

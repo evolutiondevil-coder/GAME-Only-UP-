@@ -27,6 +27,10 @@ export function floorAt(s) { return GROUND[groundIndex(s)][1]; }
 // the places under a roof: how far out the walls stand, how high they are, how high the roof is in its middle
 export const HALLS = { [METRO]: { w: 21.5, wall: 11, top: 25 }, [GARAGE]: { w: 24, wall: 30, top: 30 }, [MUSEUM]: { w: 22, wall: 17, top: 26 } };
 
+// the car park, 65 m at a time, left and right of the way: 0 decks of cars, 1 ramps that wind up, 2 round towers of cars, 3 a yard with painted walls
+const BAY = [[0, 0], [0, 1], [2, 0], [0, 3], [1, 0], [0, 2], [3, 0], [0, 1], [2, 0], [0, 3]];
+export const bayAt = (s, e) => { const g = BAY[Math.floor((s - 2620) / 65)]; return g ? g[e > 0 ? 1 : 0] : 0; };
+
 // the height the steps keep to: [s, height], softly from one to the next
 const WAY = [
   [0, 2], [90, 3], [200, 7], [300, 4.4], [400, 9], [490, 5.5], [580, 8], [636, 5.4], [690, 5.4],

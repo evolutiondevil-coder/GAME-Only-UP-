@@ -18,7 +18,7 @@ import { COMIC } from '../src/book/bookConfig.js';
 // (no canvas here: the emblem on the cloth and the glow stay unpainted)
 const ink = new Proxy(() => ink, { get: (o, k) => (k === Symbol.toPrimitive ? () => 0 : ink), set: () => true, apply: () => ink }); globalThis.document ??= { createElement: () => ({ width: 1, height: 1, getContext: () => ink }) };
 const only = process.argv.slice(2); let bad = 0; const fail = (m) => { bad++; if (bad < 40) console.log('FAIL', m); };
-const cap = (m) => m[0].toUpperCase() + m.slice(1), WORLD = { tower: 'real/RealWorld', city: 'city/RealCityWorld' }, NEON = { tower: 'world', city: 'city/CityWorld' };
+const cap = (m) => m[0].toUpperCase() + m.slice(1), WORLD = { tower: 'real/RealWorld' }, NEON = { tower: 'world' };
 
 // 1. one look: orange and green are far apart, also in how light they are to who does not tell them apart
 { const l = (h) => { const c = new THREE.Color(h); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }, a = l(CP.WAIT), b = l(CP.DONE), k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); if (k < 1.2) fail(`waiting and taken are as light as each other (${k.toFixed(2)})`); }

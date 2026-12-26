@@ -78,7 +78,6 @@ export class Music {
     this.pieceId = null;
     this.wanted = 'menu';
     this.level = 0; this.target = 0;
-    this.lockT0 = null;             // audio time of the beat-0 of the city's tiles (see Sound.beatLock)
     this.key = 0;                   // the major key the music is in, in semitones from C (-5..6): the jingles follow it
   }
 
@@ -185,14 +184,6 @@ export class Music {
     // another piece: at the next beat, the old one fading under the new
     else if (this.wanted !== this.pieceId && this.step % 4 === 0 && this.ready(this.wanted)) this.open(this.wanted);
     const p = this.piece, s16 = 60 / p.bpm / 4;
-    // locked to the city's beat: snap the next step onto the nearest sixteenth of
-    // the tiles' grid (a shift of at most half of one) and to its place in the bar
-    if (p.lock && this.lockT0 != null && !late) {
-      const pos = (this.next - this.lockT0) / s16, k = Math.round(pos), err = (pos - k) * s16;
-      if (Math.abs(err) > 0.015 && this.next - err > this.ctx.currentTime + 0.01) this.next -= err;
-      const want = ((k % 16) + 16) % 16;
-      if (this.step !== want) { if (want < this.step && this.step !== 0) this.nextBar(); this.step = want; }
-    }
     if (!late) { try { this.play(this.step, this.next + (this.step % 2 ? (p.swing || 0) * s16 : 0), s16); } catch (e) { /* skip the step */ } }
     this.next += s16;
     if (++this.step >= p.steps) { this.step = 0; this.nextBar(); }
@@ -324,7 +315,7 @@ export class Music {
       [this.ch, this.chN] = this.under(c.chord, c.at, c.at + c.len);
       this.chord(t, (c.at + c.len - s) * s16, lv);
     }
-    const rest = this.rest, hum = p.lock ? 0 : 0.006;
+    const rest = this.rest, hum = 0.006;
 
     // chords on the keys, and the figure over them
     const kp = patOf(p.keys.p, lv), kc = kp && kp[s];

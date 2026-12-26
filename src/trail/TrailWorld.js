@@ -236,10 +236,10 @@ export class TrailWorld extends MarketWorld {
   // ------------------------------------------------------------------ what whirls up where one is lifted
   buildAir() {
     const px = this.u.px; this.air = { px };
-    const vs = `attribute vec4 seed; uniform float uT, uH, uR, uPx; varying float vA; varying vec4 vS;
+    const vs = `attribute vec4 seed; uniform float uT, uH, uR, uPx, uK; varying float vA; varying vec4 vS;
 void main() { float k = fract(seed.x + uT * 7.0 * (0.6 + 0.7 * seed.w) / uH), a = seed.y * 6.2832 + k * 6.0 + uT * 0.8, r = uR * (0.2 + 0.85 * sqrt(seed.z)); vS = vec4(seed.y, seed.z, uT * (1.5 + 2.5 * seed.w) + seed.x * 9.0, seed.w);
   vec3 p = position + vec3(cos(a) * r, k * uH, sin(a) * r); vA = smoothstep(0.0, 0.06, k) * (1.0 - smoothstep(0.8, 1.0, k));
-  vec4 mv = viewMatrix * modelMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = 0.42 * vA * (0.6 + seed.w) * uPx / max(0.5, -mv.z); }`;
+  vec4 mv = viewMatrix * modelMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = 0.42 * uK * vA * (0.6 + seed.w) * uPx / max(0.5, -mv.z); }`;
     const fs = `precision highp sampler2DArray; uniform sampler2DArray uTex; uniform vec3 uC; uniform vec4 uPic; varying float vA; varying vec4 vS;
 void main() { vec2 q = gl_PointCoord - 0.5; float c = cos(vS.z * 0.7), s = sin(vS.z * 0.7); q = vec2(c * q.x - s * q.y, s * q.x + c * q.y) * 1.5; float w = 0.18 + 0.82 * abs(cos(vS.z)); if (uPic.w < 0.5) q.x /= w; if (uPic.w > 0.5 ? length(q) > 0.5 : max(abs(q.x), abs(q.y)) > 0.5) discard;
   vec2 cell = floor(vec2(vS.x, vS.y) * uPic.y); vec3 t = texture(uTex, vec3((cell + clamp(vec2(q.x, -q.y) + 0.5, 0.06, 0.94)) / uPic.y, uPic.x)).rgb * uC * (0.72 + 0.28 * w); if (uPic.w > 0.5) { float r = length(q) * 2.0; t = uC * (0.25 + 1.2 * smoothstep(0.6, 0.95, r) + 1.6 * (1.0 - smoothstep(0.0, 0.25, length(q - vec2(-0.16, 0.16))))); }
@@ -247,9 +247,9 @@ void main() { vec2 q = gl_PointCoord - 0.5; float c = cos(vS.z * 0.7), s = sin(v
   #include <colorspace_fragment>
 }`;
     this.lifts = this.level.features.lifts.map((l) => {
-      const n = this.low ? 40 : 84, H = l.y1 - l.y0 + 4, g = new THREE.BufferGeometry(), s = new Float32Array(n * 4), [pic, cells, col, bright, round] = this.K.WHIRL(l.zone); for (let i = 0; i < n * 4; i++) s[i] = Math.abs(Math.sin(i * 12.9898 + l.id) * 43758.5453) % 1;
+      const n = this.low ? 40 : 84, H = l.y1 - l.y0 + 4, g = new THREE.BufferGeometry(), s = new Float32Array(n * 4), [pic, cells, col, bright, round, big] = this.K.WHIRL(l.zone); for (let i = 0; i < n * 4; i++) s[i] = Math.abs(Math.sin(i * 12.9898 + l.id) * 43758.5453) % 1;
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('seed', new THREE.BufferAttribute(s, 4)); g.boundingSphere = new THREE.Sphere(new V3(0, H / 2, 0), H / 2 + l.r + 1);
-      const m = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { uTex: this.tex, uT: this.uTime, uH: { value: H }, uR: { value: l.r }, uPx: px, uC: { value: new THREE.Color(col) }, uPic: { value: new THREE.Vector4(pic, cells, bright, round || 0) } } }));
+      const m = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs, uniforms: { uTex: this.tex, uT: this.uTime, uH: { value: H }, uR: { value: l.r }, uPx: px, uK: { value: big || 1 }, uC: { value: new THREE.Color(col) }, uPic: { value: new THREE.Vector4(pic, cells, bright, round || 0) } } }));
       m.position.set(l.x, l.y0, l.z); this.freeze([m]); this.scene.add(m);
       return { m, s: this.C.project(l.x, l.z).s };
     });

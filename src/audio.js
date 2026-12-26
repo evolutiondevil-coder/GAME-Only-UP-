@@ -179,18 +179,6 @@ export class Sound {
   setPiece(id) { this.piece = id; if (this.mus) this.mus.setPiece(id); }
   /** how far up the climb the hero is (0..1): the music builds with it */
   setLevel(x) { this.level = x; if (this.mus) this.mus.setLevel(x); }
-  // Keep the music on the beat of the city's tiles: T is the clock of the
-  // moving platforms (null: let the music run free). The time the platforms'
-  // beat 0 was heard is smoothed, so frame jitter does not nudge the music.
-  beatLock(T) {
-    const m = this.mus, ctx = this.ctx;
-    if (!m || !ctx) return;
-    if (T == null) { m.lockT0 = null; return; }
-    const lat = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
-    const t0 = ctx.currentTime - T - lat;
-    if (m.lockT0 == null || Math.abs(t0 - m.lockT0) > 0.12) m.lockT0 = t0;
-    else m.lockT0 += (t0 - m.lockT0) * 0.05;
-  }
   startMusic() {
     if (!this.ctx || !this.musicOn) return;
     if (!this.mus) { this.mus = new Music(this.ctx, this.music); this.mus.setLevel(this.level || 0); this.mus.setPiece(this.piece || 'menu'); if (this.nextPiece) this.mus.need(this.nextPiece); }

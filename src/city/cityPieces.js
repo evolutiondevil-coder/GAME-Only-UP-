@@ -52,7 +52,7 @@ export function pieceFor(B, c, D, yw = 0) {
       switch (z) {
         case STREET: B.p(L.planks, '#ffffff', 0.8).slab(w, H, d, 0.04, { t: 1.5, top: [L.flowers, '#ffffff', 0.9] }); B.p(...IRON); for (const s of [-1, 1]) B.at(s * hx * 0.7, 0, 0).slab(0.07, H + 0.01, d + 0.02, 0.005); break;
         case METRO: B.p(L.hazard, '#ffffff', 0.5).slab(w, H, d, 0.05, { t: 1.6 }); B.p(...CHROME); for (const s of [-1, 1]) B.at(s * hx * 0.86, 0, 0).slab(0.12, H + 0.02, d + 0.02, 0.03); break;
-        case GARAGE: for (let k = 0; k < 3; k++) { B.p(...RUBB).at((k - 1) * w * 0.32, 0, 0, 0, 0, U).cyl(H * 0.5, H * 0.5, w * 0.3, 0.05, D ? 14 : 9); B.p(0, pick(P, k + V), 0.4).at((k - 1) * w * 0.32, 0, 0, 0, 0, U).cyl(H * 0.26, H * 0.26, w * 0.31, 0.02, 10); } B.p(L.planks, '#d8b080', 0.8).at(0, 0, 0).slab(w, H * 0.96, d * 0.6, 0.03, { t: 1.6 }); break;
+        case GARAGE: for (let k = 0; k < 3; k++) { B.p(...RUBB).at((k - 1) * w * 0.32, 0, 0, 0, 0, U).cyl(H * 0.5, H * 0.5, w * 0.3, 0.05, D ? 14 : 9); B.p(0, pick(P, k + V), 0.4).at((k - 1) * w * 0.32, 0, 0, 0, 0, U).cyl(H * 0.26, H * 0.26, w * 0.31, 0.02, 10); } B.p(L.planks, '#d8b080', 0.8).at(0, 0, 0).slab(w, H * 0.96, H * 0.7, 0.03, { t: 1.6 }); break;
         default: B.p(V % 2 ? L.strR : L.strB, '#ffffff', 0.6).slab(w, H, d, 0.05, { t: 1.6 }); B.p(...CHROME); for (const s of [-1, 1]) B.at(s * (hx - 0.08), 0, 0).slab(0.12, H + 0.02, d + 0.03, 0.02);
       }
       return done();

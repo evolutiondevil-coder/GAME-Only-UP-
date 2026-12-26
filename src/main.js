@@ -76,7 +76,7 @@ import { heroDetail, HERO_FX } from './heroes/paint.js';
 import { HeroZoom } from './heroes/zoom.js';
 import { PlayerView } from './playerView.js';
 import { Fireworks } from './fireworks.js';
-import { CameraRig, windsOf, steerCamera } from './cameraRig.js';
+import { CameraRig, windsOf, lowestOf, steerCamera } from './cameraRig.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { t, setLang, getLang, applyI18n, setVariant } from './i18n.js';
@@ -403,6 +403,7 @@ if (RIVER) {
 rig.towers = windsOf(level);
 // the house: the camera stays on the hero's side of the roof
 if (JLIKE) { rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t); rig.seeFeet = true; }
+rig.minY = lowestOf(level);
 if (HOUSE || VOLCANO) rig.block = (ox, oy, oz, dx, dy, dz, t) => world.camSolid.sweep(ox, oy, oz, dx, dy, dz, t);
 const sound = new Sound();
 const skyAudio = SKY ? new SkyAudio(sound, level) : null;
@@ -1137,7 +1138,6 @@ function toMenu() {
   openMenuWorld();
   sound.setPiece('menu');
   if (!RIVER && !SKY && !INDOOR && !VOLCANO && !JLIKE) sound.setAmbience(0);
-  sound.beatLock(null);
   input.enabled = false;
   input.releaseAll();
   if (document.pointerLockElement) document.exitPointerLock();
@@ -1376,7 +1376,6 @@ function leaveMpRun() {
   syncFlag();
   sound.setPiece('menu');
   if (!RIVER && !SKY && !INDOOR && !VOLCANO && !JLIKE) sound.setAmbience(0);
-  sound.beatLock(null);
   sound.setWind(0);
   input.enabled = false;
   input.releaseAll();
@@ -2783,6 +2782,7 @@ function openHelp(from = 'scr-title') {
     ...(on === 'book' ? [['jump', 'hBookT', 'hBookD']] : []),
     ...(on === 'fair' ? [['jump', 'hFairT', 'hFairD']] : []),
     ...(on === 'station' ? [['jump', 'hStationT', 'hStationD']] : []),
+    ...(on === 'city' ? [['jump', 'hCityT', 'hCityD']] : []),
     ['goal', 'hGoalT', 'hGoalD'],
     ['trophy', 'helpPtsT', 'helpPts'],
     ['pin', 'hPracT', 'hPracD'],

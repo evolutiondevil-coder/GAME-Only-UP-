@@ -5,6 +5,8 @@ import { raycast } from './physics.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** how low the camera may go: just over the ground, or lower where the way does (under the streets of the city) */
+export const lowestOf = (level) => Math.min(0.4, ...level.path.flatMap((q) => q.ids.map((id) => level.colliders[id].y + level.colliders[id].hy + 0.4)));
 /** What the way of a map winds up round, as the camera wants it: the towers with stairs (features.towers), the rocks (features.winds), thin masts (lines).
     turn: which way behind him is (1: against the angle atan2(x, z)); next: from each step on it to the one that comes after it; calm: nothing there hides the hero and he turns sharply: the camera stands still. */
 export function windsOf(level) {
@@ -60,6 +62,7 @@ export class CameraRig {
     // also lift while something between the camera and the hero hides the
     // hero's legs (the edge of a high platform just stepped down from)
     this.seeFeet = false;
+    this.minY = 0.4;                // (never under the ground; where a map goes below it, its own land holds the camera up)
     this.liftV = 0; this.need = 0; this.needT = 0;
     // what the way winds up round (windsOf): { x, z, r, reach, y0, y1, turn, next, calm }
     this.towers = null;
@@ -115,7 +118,7 @@ export class CameraRig {
       // after him, with a soft start and a soft stop: a jump is no jerk of the view
       const om = 8, q = om * dt, e = 1 / (1 + q + 0.48 * q * q + 0.235 * q * q * q), off = wrap(this.outS - out), tmp = (this.outV + om * off) * dt;
       this.outV = (this.outV - om * tmp) * e; this.outS = out + (off + tmp) * e;
-      const v = !this.own && sp > 0.8 ? Math.max(-0.9, Math.min(0.9, (0.35 - this.rel) * 1.8)) : 0;
+      const v = !this.own && sp > 0.8 ? Math.max(-0.9, Math.min(0.9, ((t.r > 8 ? 0.27 : 0.35) - this.rel) * 1.8)) : 0;
       this.relV += (v - this.relV) * (1 - Math.exp(-dt * (v ? 3 : 12))); this.rel += this.relV * dt;
       // (never so far that the wall is between them)
       const lim = Math.PI - Math.asin(Math.min(0.98, (t.r + 0.5) / Math.max(l, 0.1))) - 0.05, a = wrap(this.outS + this.rel * t.turn - out) * t.turn;
@@ -232,7 +235,7 @@ export class CameraRig {
     if (land < maxT) this.curDist = Math.min(this.curDist, Math.max(0.5, land - 0.35));
 
     let cx = this.tx + dx * this.curDist, cy = this.ty + dy * this.curDist, cz = this.tz + dz * this.curDist;
-    if (cy < 0.4) cy = 0.4;
+    if (cy < this.minY) cy = this.minY;
     this.cam.position.set(cx, cy, cz);
     this.cam.lookAt(this.tx, this.ty, this.tz);
   }

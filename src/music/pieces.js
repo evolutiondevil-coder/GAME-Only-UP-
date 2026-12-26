@@ -74,9 +74,9 @@ export const PIECES = {
       ['brush', 0.42, [[0.32, '....6.......6...']]], ['snare', 0.26, [[0.62, '....6.......6..2']]], ['tamb', 0.16, [[0.74, '..3...4...3...4.']]]],
   },
 
-  // ---- the city at night: on the beat of its tiles (112), warm and deep
+  // ---- the city at night: warm and deep
   'city:neon': {
-    bpm: 112, lock: true, tonic: 7, fin: -7, lift: 0,
+    bpm: 112, tonic: 7, fin: -7, lift: 0,
     A: { ch: 'Em9 | Em9 | C^7 | C^7 | G | G | D6 | D6',
       mel: '-:4 B4:3 E5:3 F#5:6 | G5:4 F#5:2 E5:10 | -:4 B4:3 E5:3 G5:6 | E5:4 D5:2 B4:10 | -:4 D5:3 G5:3 A5:6 | B5:4 A5:2 G5:10 | F#5:6 E5:2 D5:8 | A4:4 D5:4 E5:4 F#5:4' },
     B: { ch: 'Am9 | Am9 | Bm7 | Bm7 | C^7 | C^7 | D | D',
@@ -93,7 +93,7 @@ export const PIECES = {
 
   // ---- the city by day: a stroll with an electric piano, a double bass and brushes
   'city:real': {
-    bpm: 112, lock: true, swing: 0.16, tonic: 10, fin: -4, lift: 0,
+    bpm: 112, swing: 0.16, tonic: 10, fin: -4, lift: 0,
     A: { ch: 'Eb^9 | Dm7 | Cm9 | F9 | Eb^9 | Dm7 | Gm9 | Gm9',
       mel: 'G4:3 Bb4:3 D5:6 F5:4 | F5:3 D5:3 C5:2 A4:8 | Eb5:3 D5:3 C5:2 G4:8 | A4:3 C5:3 Eb5:2 G5:8 | G5:3 F5:3 D5:2 Bb4:8 | A4:4 C5:4 F5:8 | D5:3 F5:3 A5:6 F5:4 | G5:10 -:6' },
     B: { ch: 'Eb^7 | F6 | Gm7 | Bb/D | Eb^7 | F6 | Bb | Bb',
