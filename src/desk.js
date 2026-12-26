@@ -67,6 +67,6 @@ export function deskFocus(id) {
   const a = document.activeElement;
   if (a && a !== document.body && a.blur) a.blur();
   if (!id || /title|heroes|day|nick/.test(id)) return;
-  const s = document.getElementById(id), b = s && (id === 'scr-confirm' ? s.querySelector('.btn:not(.primary)') : s.querySelector('.btn.primary:not(.hidden)'));
+  const s = document.getElementById(id), b = s && (id === 'scr-confirm' || id === 'scr-give' ? s.querySelector('.btn:not(.primary):not(.hidden)') : s.querySelector('.btn.primary:not(.hidden)'));
   if (b && b.offsetParent !== null) b.focus({ preventScroll: true });
 }

@@ -622,9 +622,24 @@
       </div>
     </div>
   </section>
+
+  <!-- back in the menu after some play: would one like to support the game (src/support.js) -->
+  <section id="scr-give" class="screen">
+    <div class="panel fit give" id="give">
+      <svg class="give-ic ic"><use href="#i-heart"/></svg>
+      <h2 id="give-t"></h2>
+      <p class="confirm" id="give-d"></p>
+      <div class="row2" id="give-links"></div>
+      <div class="row2" id="give-foot">
+        <button class="btn ghost" id="btn-give-no" data-i18n="giveNo"></button>
+        <button class="btn ghost" id="btn-give-never" data-i18n="giveNever"></button>
+      </div>
+      <button class="btn primary hidden" id="btn-give-ok" data-i18n="giveOk"></button>
+    </div>
+  </section>
 </div>
 
-<!-- new version from GitHub (only in the Android app): the game asks before downloading -->
+<!-- a new version (only in the Android app): the game asks before downloading -->
 <div id="upd" role="dialog" aria-modal="true" aria-labelledby="upd-title">
   <div class="panel">
     <h2 id="upd-title"></h2>

@@ -1,0 +1,10 @@
+# The files of the game for the phone: the last APK, latest.json (what the app
+# reads to know of a new version: android/.../Feed.java) and the privacy page.
+# Only files, no code. tools/files.mjs puts them in files/, release.yml uploads
+# them with every release; they do not depend on who may see the repository.
+name = "climbway-files"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[assets]
+directory = "../files"

@@ -154,7 +154,7 @@ body:not(.touch) #joy-base, body:not(.touch) #joy-knob { display: none; }
 #screens.on { display: block; }
 .screen { position: absolute; inset: 0; display: none; padding: calc(16px + var(--sat)) calc(20px + var(--sar)) calc(16px + var(--sab)) calc(20px + var(--sal)); }
 .screen.on { display: flex; }
-#scr-pause, #scr-settings, #scr-win, #scr-confirm, #scr-slots, #scr-ach, #scr-help { align-items: center; justify-content: center; background: rgba(6, 2, 14, 0.55); }
+#scr-pause, #scr-settings, #scr-win, #scr-confirm, #scr-give, #scr-slots, #scr-ach, #scr-help { align-items: center; justify-content: center; background: rgba(6, 2, 14, 0.55); }
 
 .emblem { display: block; width: 128px; height: 128px; flex: none; border-radius: 26px; object-fit: cover;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 26px rgba(41, 246, 255, 0.45), 0 0 46px rgba(255, 150, 60, 0.3), 0 8px 24px rgba(0, 0, 0, 0.5); }
@@ -821,6 +821,15 @@ body.big-text #sc-side { zoom: 1.22; }
 .ab-support span { display: block; font-size: 12.5px; line-height: 1.45; opacity: 0.85; }
 .ab-sup-btns { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
 .ab-sup-btns .btn { flex: 1 1 140px; min-height: 44px; }
+/* the question whether one wants to support the game (src/support.js) */
+.give { width: min(470px, 94vw); text-align: center; }
+.give-ic { display: block; width: 46px; height: 46px; margin: 0 auto 4px; color: #ff6a8a; fill: rgba(255, 106, 138, 0.25); }
+.give h2 { margin: 0 0 4px; }
+.give .confirm { margin: 4px 0 12px; }
+.give .confirm small { display: block; margin-top: 6px; font-size: 12.5px; opacity: 0.8; }
+.give .btn { white-space: nowrap; }
+.give .row2 + .row2 { margin-top: 10px; }
+.give.fresh { pointer-events: none; }   /* (it has only just come: a tap meant for the menu does nothing) */
 .ab-heart .ic { color: #ff6a8a; fill: rgba(255, 106, 138, 0.3); }
 .ab-foot .creator em { font-style: normal; font-size: 10.5px; font-weight: 600; opacity: 0.6; }
 .ab-foot .creator em:empty { display: none; }
@@ -1135,7 +1144,7 @@ body { --cyan: var(--acc); --pink: var(--acc2); }   /* (after the map has set it
 .screen { font-family: var(--ui); color: var(--ink); }
 
 /* what stands behind a window: the world, darker, never blurred */
-#scr-pause, #scr-settings, #scr-win, #scr-confirm, #scr-slots, #scr-ach, #scr-help, #scr-about, #scr-lv, #scr-nick, #scr-acc, #scr-priv, #scr-mp, #scr-mpres, #scr-top, #scr-admin, #upd {
+#scr-pause, #scr-settings, #scr-win, #scr-confirm, #scr-give, #scr-slots, #scr-ach, #scr-help, #scr-about, #scr-lv, #scr-nick, #scr-acc, #scr-priv, #scr-mp, #scr-mpres, #scr-top, #scr-admin, #upd {
   background: radial-gradient(ellipse 90% 90% at 50% 50%, rgba(8, 10, 26, 0.5), rgba(8, 10, 26, 0.84)); }
 .panel { position: relative; border-radius: 22px; border: 1px solid var(--edge); color: var(--ink);
   background: radial-gradient(120% 90px at 50% 0, rgba(var(--acc-rgb), 0.13), rgba(var(--acc-rgb), 0) 100%), linear-gradient(180deg, rgba(31, 37, 71, 0.97), rgba(15, 18, 39, 0.98) 55%);
@@ -1477,7 +1486,7 @@ i.dn { border: calc(3.5 * var(--u)) solid transparent; border-top-color: current
 
 /* the other windows from the menu: the same navy and orange over the same sky */
 :root body:not(.playing):not(.paused) { --acc: #ff8a3d; --acc-rgb: 255, 138, 61; --acc2: #ffc531; --acc2-rgb: 255, 197, 49; --acc-ink: #241000; }
-body:not(.playing):not(.paused) :is(#scr-settings, #scr-confirm, #scr-slots, #scr-ach, #scr-help, #scr-about, #scr-lv, #scr-nick, #scr-acc, #scr-priv, #scr-mp, #scr-mpres, #scr-top, #scr-admin, #upd) {
+body:not(.playing):not(.paused) :is(#scr-settings, #scr-confirm, #scr-give, #scr-slots, #scr-ach, #scr-help, #scr-about, #scr-lv, #scr-nick, #scr-acc, #scr-priv, #scr-mp, #scr-mpres, #scr-top, #scr-admin, #upd) {
   background: radial-gradient(ellipse 90% 90% at 50% 50%, rgba(10, 40, 84, 0.34), rgba(10, 34, 72, 0.72)); }
 body:not(.playing):not(.paused) .panel { background: linear-gradient(180deg, #1d4379, #12305c 55%, #10294f); border-color: rgba(255, 255, 255, 0.2); }
 

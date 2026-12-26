@@ -82,7 +82,7 @@ import { Sound } from './audio.js';
 import { t, setLang, getLang, applyI18n, setVariant } from './i18n.js';
 import * as baseStore from './storage.js';
 import { canUpdate, initUpdater, checkForUpdate, appVersion, updaterOpen, updaterBack } from './updater.js';
-import { supportLinks, openLink } from './support.js';
+import { supportLinks, openLink, askNow } from './support.js';
 import { defaultLayout, sanitizeLayout, applyLayout, LayoutEditor } from './layout.js';
 import { GhostRecorder, GhostView, encode, HZ as GHOST_HZ } from './ghost.js';
 import { Achievements, ACH } from './achievements.js';
@@ -522,6 +522,7 @@ function goalFrame(ft, mv) {
     if (ev && dayUI) dayUI.goalsDone(ev);
   }
 }
+let playedNow = 0;   // (seconds played since the game was opened)
 function statFlush() {
   pst.T = 0;
   if (pst.d >= 1) { const m = Math.floor(pst.d); pst.d -= m; ach.add('dist', m); }
@@ -529,7 +530,7 @@ function statFlush() {
   if (pst.t >= 1) {
     const s = Math.floor(pst.t);
     pst.t -= s;
-    ach.add('ptime', s); ach.add('tm_' + MAP, s); ach.add('th_' + settings.hero, s);
+    ach.add('ptime', s); playedNow += s; ach.add('tm_' + MAP, s); ach.add('th_' + settings.hero, s);
   }
   if (scoreOn()) ach.best('series', score.best);
 }
@@ -1149,6 +1150,7 @@ function toMenu() {
   sound.setWind(0);
   refreshTitle();
   showScreen('scr-title');
+  giveSoon();
 }
 
 // the player's own point: the practice point or a pocket flag
@@ -2847,6 +2849,30 @@ function closeAbout() {
   showScreen('scr-title');
 }
 
+// back in the menu after some play: whether he would like to support the game (askNow in support.js says when)
+let giveT = 0;
+function giveSoon() {
+  clearTimeout(giveT); const all = ach.stats.ptime || 0; if (!askNow(baseStore.load('support', null), all, playedNow)) return;
+  // (only once the menu stands still, and only if he has not gone on to something else)
+  giveT = setTimeout(() => { if (G.state === 'menu' && $('scr-title').classList.contains('on') && !updaterOpen() && !daily.news) openGive(all); }, 900);
+}
+const giveKeep = (o) => baseStore.save('support', { ...(baseStore.load('support', null) || {}), ...o });
+function openGive(all) {
+  giveKeep({ at: Date.now(), p: all }); const h = Math.floor(all / 3600), bg = getLang() === 'bg';
+  const time = h ? `${h} ${bg ? (h === 1 ? 'час' : 'часа') : h === 1 ? 'hour' : 'hours'}` : `${Math.floor(all / 60)} ${bg ? 'минути' : 'minutes'}`;
+  giveSay('giveT', t('giveD').replace('{t}', time), t('giveS'));
+  $('give-links').innerHTML = supportLinks().map((l) => `<button class="btn primary" data-url="${l.url}">${l.label}</button>`).join('');
+  for (const id of ['give-links', 'give-foot']) $(id).classList.remove('hidden'); $('btn-give-ok').classList.add('hidden');
+  $('give').classList.add('fresh'); setTimeout(() => $('give').classList.remove('fresh'), 500);
+  showScreen('scr-give');
+}
+function giveSay(head, text, small) { $('give-t').textContent = t(head); $('give-d').textContent = text; if (small) { const s = document.createElement('small'); s.textContent = small; $('give-d').append(s); } }
+function giveThanks() {
+  giveKeep({ gave: Date.now() }); giveSay('giveThT', t('giveThD'));
+  for (const id of ['give-links', 'give-foot']) $(id).classList.add('hidden'); $('btn-give-ok').classList.remove('hidden'); showScreen('scr-give');
+}
+function giveClose() { refreshTitle(); showScreen('scr-title'); }
+
 // confirmation before throwing a climb away
 let confirmReturn = 'scr-title';
 function askRestart(from) {
@@ -2977,7 +3003,7 @@ function syncSettingsUI() {
 }
 
 function bindUI() {
-  // new versions from GitHub: only in the Android app; asked in a menu, never mid-climb
+  // new versions: only in the Android app; asked in a menu, never mid-climb
   document.querySelectorAll('.upd-only').forEach((el) => el.classList.toggle('hidden', !canUpdate));
   initUpdater({
     canAsk: () => $('boot').classList.contains('gone') && !$('scr-layout').classList.contains('on')
@@ -2994,6 +3020,10 @@ function bindUI() {
   click('btn-new', () => play('new'));
   click('btn-fresh', () => askRestart('scr-title'));
   click('btn-yes', () => { if (confirmReturn === 'scr-title') play('new'); else { store.remove('run'); newGame(); } });
+  click('btn-give-no', giveClose);
+  click('btn-give-never', () => { giveKeep({ no: true }); giveClose(); });
+  click('btn-give-ok', giveClose);
+  $('give-links').addEventListener('click', (e) => { const b = e.target.closest('[data-url]'); if (!b) return; sound.click(); openLink(b.dataset.url); giveThanks(); });
   click('btn-no', () => { if (confirmReturn === 'scr-title') refreshTitle(); showScreen(confirmReturn); });
   click('btn-help', () => openHelp('scr-title'));
   click('btn-about', openAbout); click('btn-about2', openAbout);
@@ -3504,6 +3534,7 @@ window.__androidBack = () => {
   }
   if (G.state === 'win' && G.mp && G.cele && !G.cele.done) { endCele(true); return 'handled'; }
   if (mp.back()) return 'handled';
+  if ($('scr-give').classList.contains('on')) { giveClose(); return 'handled'; }
   if ($('scr-title').classList.contains('on') && title.back()) return 'handled';
   if ($('scr-heroes').classList.contains('on') && facesOn) { heroFaces(false); return 'handled'; }
   if ($('scr-heroes').classList.contains('on') && looksOpen) { openLooks(false); return 'handled'; }
@@ -3538,7 +3569,7 @@ const mp = new MP({
   finishScore: () => { if (scoreOn()) score.finish(G.falls, false); },
   respawnNow: (water) => respawn(water, { force: true, noCount: true }),
   place: (x, y, z, f) => { placePlayer(player, x, y, z, f); },
-  toTitle: () => { refreshTitle(); showScreen('scr-title'); },
+  toTitle: () => { refreshTitle(); showScreen('scr-title'); giveSoon(); },
   // the room plays another map: load it (back in the room after the reload)
   loadMap: (map, look) => {
     settings.map = map;
@@ -3669,7 +3700,7 @@ function boot() {
       }
       fitUI(); $('boot').classList.add('gone'); bootGone = true; aqNote();
     }, hold);
-    // the Android app: a new version on GitHub? (asked in a menu, never mid-climb)
+    // the Android app: is there a new version? (asked in a menu, never mid-climb)
     if (canUpdate && settings.autoUpdate !== false) setTimeout(() => checkForUpdate(false), hold + 2500);
   });
   // a font that comes in later still gets the menu fitted to the screen again

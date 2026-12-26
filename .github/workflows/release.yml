@@ -1,5 +1,5 @@
-# Всяко качване в main прави ново издание в GitHub с готов APK.
-# Играта (Android) проверява последното издание при пускане и пита играча
+# Всяко качване в main прави ново издание в GitHub с готов APK и слага същия APK
+# на сървъра на играта. Играта (Android) гледа там при пускане и пита играча
 # дали да изтегли новата версия.
 #
 # Версия: <major.minor от package.json>.<номер на изпълнението>, например 1.1.7.
@@ -7,9 +7,10 @@
 #
 # Нужна е една тайна (Settings → Secrets and variables → Actions):
 #   KEYSTORE_B64       ключът за подписване (keystore), кодиран в base64
-# За онлайн игра (по желание):
+# За онлайн игра и за обновленията на приложението:
 #   CLOUDFLARE_API_TOKEN   токен от Cloudflare (шаблон „Edit Cloudflare Workers“);
-#                          с него сървърът на стаите се качва при всяко издание
+#                          с него сървърът на стаите и файловете за телефона
+#                          се качват при всяко издание
 # По желание, ако ключът не е стандартният (пароли „android“, име „androiddebugkey“):
 #   KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
 # Ключът трябва да е същият, с който е подписано инсталираното приложение,
@@ -184,6 +185,33 @@ jobs:
           else
             gh release create "v$V" "TheClimbway-$V.apk" "TheClimbway-$V.html" --title "The Climbway $V" --notes-file notes.txt --target "$GITHUB_SHA"
           fi
+
+      # Обновленията на приложението: последният APK и latest.json отиват на
+      # сървъра на играта (server/files.toml), откъдето ги чете телефонът
+      # (android/.../Feed.java). Така хранилището може да е и частно. Ако това
+      # не стане, изпълнението е грешно: телефоните не биха видели новата версия.
+      - name: The files for the app (Cloudflare)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          V: ${{ steps.ver.outputs.name }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::No CLOUDFLARE_API_TOKEN: the app cannot see this version."; exit 1; fi
+          if [ -z "$ACCOUNT" ]; then ACCOUNT=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id // empty'); fi
+          node --no-warnings tools/files.mjs "$V" "TheClimbway-$V.apk" notes.txt
+          for i in 1 2 3; do
+            if WRANGLER_SEND_METRICS=false CLOUDFLARE_ACCOUNT_ID="$ACCOUNT" npx --yes wrangler@4 deploy -c server/files.toml; then break; fi
+            [ "$i" = 3 ] && { echo "::error::The files for the app were not uploaded."; exit 1; }
+            sleep $((i * 20))
+          done
+          # is the new version really at the address the app reads
+          base=$(sed -n 's/.*BASE = "\([^"]*\)".*/\1/p' android/app/src/main/java/com/neonspire/game/Feed.java)
+          for i in $(seq 1 18); do
+            if [ "$(curl -fsS "${base}latest.json" | jq -r .version)" = "$V" ] && curl -fsS -o got.apk "${base}TheClimbway.apk" && cmp got.apk "TheClimbway-$V.apk"; then echo "The app sees $V"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::${base} does not have version $V."
+          exit 1
 
       - name: Remove the key
         if: always()

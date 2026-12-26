@@ -16,19 +16,15 @@ import android.webkit.WebView;
 
 import androidx.core.content.FileProvider;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.Set;
@@ -36,21 +32,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Обновления от GitHub. Проверява последното издание (release) на играта в
- * хранилището ѝ, сваля APK файла му и го подава на инсталатора на Android.
+ * Обновления. Проверява последната версия на сървъра на играта (Feed.java),
+ * сваля APK файла ѝ и го подава на инсталатора на Android.
  * Играчът винаги е питан: прозорецът е в самата игра (src/updater.js), тук е
  * само работата. Събитията отиват към страницата като window.__upd({...}).
  *
- * Сигурност: сваля само файлове от изданията на това хранилище, а преди
+ * Сигурност: сваля само от сървъра на играта, а преди
  * инсталиране проверява, че файлът е същото приложение, по-нова версия и е
  * подписан със същия ключ. (Android и сам отказва обновление с друг подпис.)
  */
 final class Updater {
-    /** Хранилището в GitHub, от което идват обновленията. */
-    static final String REPO = "evolutiondevil-coder/GAME-Only-UP-";
-    private static final String API = "https://api.github.com/repos/" + REPO + "/releases/latest";
-    private static final String FROM = "https://github.com/" + REPO + "/releases/download/";
-
     private final Activity act;
     private final WebView web;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -121,32 +112,12 @@ final class Updater {
 
     private void doCheck(boolean manual) {
         try {
-            HttpURLConnection c = open(API);
-            c.setRequestProperty("Accept", "application/vnd.github+json");
-            int st = c.getResponseCode();
-            if (st == 404) { emit(event("none").put("manual", manual)); return; }   // още няма издания
-            if (st != 200) { error("check", "http", manual); return; }
-            JSONObject j = new JSONObject(readAll(c.getInputStream()));
-            c.disconnect();
-            String ver = j.optString("tag_name", "").replaceFirst("^[vV]", "");
-            if (compare(ver, myName()) <= 0) { emit(event("none").put("manual", manual)); return; }
-            String url = null;
-            long size = 0;
-            JSONArray as = j.optJSONArray("assets");
-            for (int i = 0; as != null && i < as.length(); i++) {
-                JSONObject a = as.getJSONObject(i);
-                String u = a.optString("browser_download_url", "");
-                if (a.optString("name", "").endsWith(".apk") && u.startsWith(FROM)) {
-                    url = u;
-                    size = a.optLong("size", 0);
-                    break;
-                }
-            }
-            if (url == null) { error("check", "nofile", manual); return; }
-            String notes = j.optString("body", "").trim();
-            if (notes.length() > 1200) notes = notes.substring(0, 1200) + "…";
-            emit(event("found").put("manual", manual).put("version", ver).put("current", myName())
-                    .put("url", url).put("size", size).put("notes", notes));
+            JSONObject j = Feed.latest(Feed.BASE);
+            // (няма качена версия, или не е по-нова от тази)
+            if (j == null || Feed.compare(j.getString("version"), myName()) <= 0) { emit(event("none").put("manual", manual)); return; }
+            emit(j.put("t", "found").put("manual", manual).put("current", myName()));
+        } catch (Feed.Bad e) {
+            error("check", e.getMessage(), manual);
         } catch (IOException e) {
             error("check", "net", manual);
         } catch (Exception e) {
@@ -157,7 +128,7 @@ final class Updater {
     // ------------------------------------------------------------------ сваляне
 
     private void doDownload(String url) {
-        if (url == null || !url.startsWith(FROM)) { error("download", "bad", true); return; }
+        if (url == null || !url.startsWith(Feed.BASE)) { error("download", "bad", true); return; }
         File dir = new File(act.getCacheDir(), "updates");
         if (!dir.isDirectory() && !dir.mkdirs()) { error("download", "space", true); return; }
         File[] old = dir.listFiles();
@@ -165,7 +136,7 @@ final class Updater {
         File part = new File(dir, "update.part"), out = new File(dir, "update.apk");
         ready = null;
         try {
-            HttpURLConnection c = open(url);   // GitHub пренасочва към сървъра с файловете (пак https)
+            HttpURLConnection c = Feed.open(url);
             if (c.getResponseCode() != 200) { error("download", "http", true); return; }
             long total = c.getContentLengthLong(), done = 0, last = 0;
             try (InputStream in = new BufferedInputStream(c.getInputStream());
@@ -244,36 +215,6 @@ final class Updater {
     }
 
     // ------------------------------------------------------------------ помощни
-
-    private static HttpURLConnection open(String url) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(12000);
-        c.setReadTimeout(20000);
-        c.setInstanceFollowRedirects(true);
-        c.setRequestProperty("User-Agent", "TheClimbway-Updater");
-        return c;
-    }
-
-    private static String readAll(InputStream in) throws IOException {
-        try (InputStream s = in) {
-            ByteArrayOutputStream b = new ByteArrayOutputStream();
-            byte[] buf = new byte[16 * 1024];
-            int n;
-            while ((n = s.read(buf)) > 0) b.write(buf, 0, n);
-            return b.toString(StandardCharsets.UTF_8.name());
-        }
-    }
-
-    /** Сравнява версии като „1.1.12“ и „1.1.9“ число по число. */
-    static int compare(String a, String b) {
-        String[] x = a.split("[^0-9]+"), y = b.split("[^0-9]+");
-        for (int i = 0; i < Math.max(x.length, y.length); i++) {
-            long p = i < x.length && !x[i].isEmpty() ? Long.parseLong(x[i]) : 0;
-            long q = i < y.length && !y[i].isEmpty() ? Long.parseLong(y[i]) : 0;
-            if (p != q) return p < q ? -1 : 1;
-        }
-        return 0;
-    }
 
     private String myName() {
         try {

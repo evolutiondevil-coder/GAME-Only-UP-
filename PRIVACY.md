@@ -2,7 +2,7 @@
 
 ## Български
 
-Последна промяна: 24 декември 2026 г.
+Последна промяна: 26 декември 2026 г.
 
 ### Какво пазим
 
@@ -31,11 +31,11 @@
 
 ### Права
 
-Можеш по всяко време да видиш, смениш или изтриеш данните си от екрана „Акаунт“, както и да откачиш Google. Въпроси – чрез страницата на играта в GitHub.
+Можеш по всяко време да видиш, смениш или изтриеш данните си от екрана „Акаунт“, както и да откачиш Google. Въпроси – чрез страницата на автора в Ko-fi.
 
 ## English
 
-Last updated: 24 December 2026.
+Last updated: 26 December 2026.
 
 ### What we keep
 
@@ -64,8 +64,8 @@ As long as the account exists. "Delete account" removes everything from the serv
 
 ### Your rights
 
-You can see, change or delete your data at any time from the Account screen, and unlink Google. Questions – through the game's page on GitHub.
+You can see, change or delete your data at any time from the Account screen, and unlink Google. Questions – through the maker's page on Ko-fi.
 
 ---
 
-The Climbway: https://github.com/evolutiondevil-coder/GAME-Only-UP- · Въпроси / Questions: https://github.com/evolutiondevil-coder/GAME-Only-UP-/issues
+Въпроси / Questions: https://ko-fi.com/borislavvartigorov

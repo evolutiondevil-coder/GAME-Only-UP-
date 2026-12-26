@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
 
         // (only the game's own pages are ever loaded: see shouldOverrideUrlLoading)
         web.addJavascriptInterface(new NativeStore(getSharedPreferences("game", MODE_PRIVATE)), "NativeStore");
-        // new versions from the game's GitHub releases (the game asks the player first)
+        // new versions from the game's own server (the game asks the player first)
         updater = new Updater(this, web);
         web.addJavascriptInterface(updater, "AndroidUpdater");
         // multiplayer over Wi-Fi: one phone hosts the room, the others join it

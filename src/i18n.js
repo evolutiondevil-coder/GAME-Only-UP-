@@ -281,7 +281,7 @@ const STR = {
     hWeatherT: 'Вятър, буря и перки',
     hWeatherD: 'В бурята мокрият метал се хлъзга, а поривите бутат встрани: секунда преди порив вятърът завива, а дъждът и ръкавите се обръщат натам. Мълнията удря гръмоотводите – щом по върха им запращят искри, отдалечи се. Перките на дирижаблите блъскат: мини, когато лопатката е встрани. Над бурята ледените греди са хлъзгави, а постоянният вятър носи натам, накъдето сочат ръкавите.',
     probes: 'Сонди', probeFound: 'Намери метеорологична сонда!', camShake: 'Разклащане на камерата',
-    // updates from GitHub (Android app)
+    // updates (Android app)
     autoUpdate: 'Търси нова версия при пускане', checkNow: 'Провери за нова версия', version: 'Версия',
     updChecking: 'Проверявам…', updTitle: 'Нова версия', updNew: 'Какво ново:',
     updText: 'Излезе версия {v} (сега имаш {c}). Да я изтегля ли?',
@@ -291,7 +291,7 @@ const STR = {
     updInstalling: 'Отваря се инсталаторът на Android: натисни „Актуализиране“. Рекордите и записаните игри остават.',
     updLatest: 'Имаш най-новата версия ({v}).', updFoundLater: 'Има нова версия – ще те попитам в менюто.',
     updFailT: 'Обновлението не стана', updFail: 'Причина: {e}.',
-    updErr_net: 'няма връзка с GitHub', updErr_http: 'GitHub не отговори както трябва', updErr_nofile: 'в новата версия няма файл за Android',
+    updErr_net: 'няма връзка със сървъра', updErr_http: 'сървърът не отговори както трябва', updErr_nofile: 'в новата версия няма файл за Android',
     updErr_bad: 'файлът не е от тази игра', updErr_old: 'файлът не е по-нова версия', updErr_sign: 'файлът е подписан с друг ключ',
     updErr_space: 'няма място в телефона', updErr_install: 'инсталаторът не се отвори',
     // multiplayer
@@ -350,6 +350,7 @@ const STR = {
     hit_gust: 'Събори те!', hit_ice: 'Пързаляш се',
     hit_heavy: 'Скачаш по-ниско', hit_fog: 'Почти не виждаш',
     // the screen about the game (a tap on the logo in the menu)
+    giveT: 'Харесва ли ти играта?', giveD: 'Вече {t} в The Climbway! Играта е безплатна. Ако искаш, почерпи автора едно кафе – помага за нови карти и герои.', giveS: 'Дарението е доброволно и не отключва нищо в играта.', giveNo: 'Не сега', giveNever: 'Не питай повече', giveOk: 'Към менюто', giveThT: 'Благодаря ти!', giveThD: 'Страницата се отвори в браузъра. Всяка подкрепа помага за нови карти и герои.',
     supT: 'Подкрепи играта', supBtn: 'Подкрепи', supD: 'Ако играта ти харесва, можеш да почерпиш автора едно кафе. Всяка подкрепа помага за нови карти и герои. Дарението е доброволно и не отключва нищо в играта.',
     // the account (src/account/)
     nickT: 'Избери си име', nickGo: 'Продължи', nickHaveCode: 'Имам код за възстановяване',
@@ -380,13 +381,13 @@ const STR = {
     gOther: 'Този Google профил вече е свързан с акаунта „{n}“.',
     accNewCode: 'Нов код', accCodeNew: 'Новият код е готов – запиши го. Старият вече не работи.',
     accNoCode: 'Кодът се вижда само на телефона, където е създаден акаунтът. Можеш да направиш нов – старият спира да работи.',
-    privHtml: '<p>Последна промяна: 24 декември 2026 г.</p>'
+    privHtml: '<p>Последна промяна: 26 декември 2026 г.</p>'
       + '<h4>Какво пазим</h4><ul><li>Името (nickname), което си избрал.</li><li>Прогреса ти в играта: ниво и точки, постижения, рекорди и времена по картите, намерените кристали, идоли и сонди, избраните украси.</li><li>За „Планината на дните“: колко дни си отварял играта, кой е последният от тях, задачата и целите за деня (път, време, стъпала, летене, трикове, знамена) и помощниците в раницата. (Кога започва денят при теб, сървърът научава само за момента и не го пази.)</li><li>Ключа за достъп на телефона ти и кода за възстановяване – само като криптографски отпечатък (hash), не самите тях.</li><li>Ако свържеш акаунта с Google: само отпечатък (hash) на номера на Google профила, за да те познаем при „Влез с Google“. Имейлът и името от Google не се записват.</li><li>Докато играта е отворена: на коя карта и в какъв режим си, с кой герой, в менюто ли си или се катериш (и кодът на онлайн стаята). Вижда се само от администраторите на играта и се забравя до няколко минути след като спреш.</li></ul>'
       + '<h4>Класацията</h4><p>Ако изкачиш карта до върха, най-доброто ти време се показва на всички в световната класация на картата, заедно с името (nickname) и нивото ти.</p>'
       + '<h4>Какво НЕ пазим</h4><p>Имейл, истинско име, телефон, местоположение, контакти, снимки. Няма реклами и няма проследяване. Затова не използвай истинското си име за nickname.</p>'
       + '<h4>Къде и защо</h4><p>Данните са на сървър на Cloudflare (Cloudflare Workers), само за да пазим прогреса ти и да можеш да го върнеш на друг телефон. IP адресът се ползва само за кратко (до час, в паметта) срещу злоупотреби и не се записва при нас.</p>'
       + '<h4>Колко дълго</h4><p>Докато акаунтът съществува. „Изтрий акаунта“ трие веднага всичко от сървъра, а името става свободно. Ако акаунтът е бил блокиран за нарушение, остава само записът за блокирането (с отпечатъка на Google профила, ако е бил свързан), за да не може да се заобиколи. Прогресът на самия телефон остава.</p>'
-      + '<h4>Права</h4><p>Можеш по всяко време да видиш, смениш или изтриеш данните си от екрана „Акаунт“, както и да откачиш Google. Въпроси – чрез страницата на играта в GitHub.</p>',
+      + '<h4>Права</h4><p>Можеш по всяко време да видиш, смениш или изтриеш данните си от екрана „Акаунт“, както и да откачиш Google. Въпроси – чрез страницата на автора в Ko-fi (бутонът „Ko-fi“ в „За играта“).</p>',
     aboutT: 'За играта', abTag: '3D игра за катерене и скачане',
     abLead: 'В The Climbway посоката е само една – нагоре. Скачаш от площадка на площадка, катериш се по кули, покриви, скали и клони, минаваш над реки, облаци и лава. Всяка карта е път от 6 до 10 km, а някои те изкачват на повече от 1000 метра височина. Трябват ти точни скокове, малко търпение и желание да видиш какво има на върха.',
     abMaps: 'карти', abHeroes: 'героя', abAch: 'постижения', abPlayers: 'играчи заедно',
@@ -686,7 +687,7 @@ const STR = {
     updInstalling: 'The Android installer is opening: tap “Update”. Your records and saved climbs stay.',
     updLatest: 'You have the latest version ({v}).', updFoundLater: 'A new version is out – I will ask you in the menu.',
     updFailT: 'The update did not work', updFail: 'Reason: {e}.',
-    updErr_net: 'no connection to GitHub', updErr_http: 'GitHub did not answer properly', updErr_nofile: 'the new version has no Android file',
+    updErr_net: 'no connection to the server', updErr_http: 'the server did not answer properly', updErr_nofile: 'the new version has no Android file',
     updErr_bad: 'the file is not from this game', updErr_old: 'the file is not a newer version', updErr_sign: 'the file is signed with another key',
     updErr_space: 'no room on the phone', updErr_install: 'the installer did not open',
     // multiplayer
@@ -744,6 +745,7 @@ const STR = {
     pw_fogged: 'Fog', pw_fogged_d: 'You can hardly see.',
     hit_gust: 'Knocked you down!', hit_ice: 'You slip',
     hit_heavy: 'You jump lower', hit_fog: 'You can hardly see',
+    giveT: 'Enjoying the game?', giveD: '{t} in The Climbway already! The game is free. If you like, buy the maker a coffee – it helps with new maps and heroes.', giveS: 'Donations are voluntary and unlock nothing in the game.', giveNo: 'Not now', giveNever: 'Don\'t ask again', giveOk: 'To the menu', giveThT: 'Thank you!', giveThD: 'The page has opened in your browser. Every bit of support helps with new maps and heroes.',
     supT: 'Support the game', supBtn: 'Support', supD: 'If you enjoy the game, you can buy the maker a coffee. Every bit of support helps with new maps and heroes. Donations are voluntary and unlock nothing in the game.',
     // the account (src/account/)
     nickT: 'Choose your name', nickGo: 'Continue', nickHaveCode: 'I have a recovery code',
@@ -774,13 +776,13 @@ const STR = {
     gOther: 'This Google account is already linked with "{n}".',
     accNewCode: 'New code', accCodeNew: 'The new code is ready – write it down. The old one no longer works.',
     accNoCode: 'The code shows only on the phone where the account was made. You can make a new one – the old one stops working.',
-    privHtml: '<p>Last updated: 24 December 2026.</p>'
+    privHtml: '<p>Last updated: 26 December 2026.</p>'
       + '<h4>What we keep</h4><ul><li>The name (nickname) you chose.</li><li>Your progress in the game: level and points, achievements, records and times on the maps, the crystals, idols and probes found, the looks you picked.</li><li>For the Mountain of Days: how many days you opened the game, which was the last of them, the task and the goals of the day (distance, time, steps, flying, tricks, flags) and the helpers in the backpack. (When the day starts where you are, the server learns only for the moment and does not keep.)</li><li>Your phone\'s access key and the recovery code – only as a cryptographic fingerprint (hash), never the keys themselves.</li><li>If you link the account with Google: only a fingerprint (hash) of the Google account\'s number, to know you at "Sign in with Google". The e-mail and name from Google are not stored.</li><li>While the game is open: which map and mode you are on, with which hero, whether you are in the menu or climbing (and the online room code). Only the game\'s administrators see it, and it is forgotten a few minutes after you stop.</li></ul>'
       + '<h4>The leaderboard</h4><p>If you climb a map to the top, your best time is shown to everyone on the map\'s world leaderboard, with your nickname and level.</p>'
       + '<h4>What we do NOT keep</h4><p>E-mail, real name, phone number, location, contacts, photos. No ads and no tracking. So please don\'t use your real name as a nickname.</p>'
       + '<h4>Where and why</h4><p>The data is on a Cloudflare server (Cloudflare Workers), only to keep your progress and let you bring it to another phone. Your IP address is used briefly (up to an hour, in memory) against abuse and is not stored by us.</p>'
       + '<h4>How long</h4><p>As long as the account exists. "Delete account" removes everything from the server at once and frees the name. If the account was banned for abuse, only the record of the ban stays (with the Google fingerprint, if one was linked), so that it cannot be got around. The progress on the phone itself stays.</p>'
-      + '<h4>Your rights</h4><p>You can see, change or delete your data at any time from the Account screen, and unlink Google. Questions – through the game\'s page on GitHub.</p>',
+      + '<h4>Your rights</h4><p>You can see, change or delete your data at any time from the Account screen, and unlink Google. Questions – through the maker\'s page on Ko-fi (the “Ko-fi” button in “About the game”).</p>',
     aboutT: 'About the game', abTag: 'A 3D climbing and jumping game',
     abLead: 'In The Climbway there is only one way to go: up. Jump from ledge to ledge, climb towers, roofs, cliffs and branches, cross rivers, clouds and lava. Every map is a path of 6 to 10 km, and some take you more than 1000 metres high. All it takes is a sure jump, a little patience and the wish to see what waits at the top.',
     abMaps: 'maps', abHeroes: 'heroes', abAch: 'trophies', abPlayers: 'players together',

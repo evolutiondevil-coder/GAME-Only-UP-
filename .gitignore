@@ -4,6 +4,8 @@ dist/
 # the one-file game for the browser (npm run single): made for each release
 TheClimbway*.html
 *.zip
+# the files for the app's updates (tools/files.mjs): made for each release
+/files/
 # работни снимки и прегледи
 shots/
 screens/
