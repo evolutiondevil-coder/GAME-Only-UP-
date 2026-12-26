@@ -17,7 +17,7 @@ export async function stage({ map = 'tower', world = 'real', w = 640, h = 360, q
   await page.addInitScript((s) => {
     if (localStorage.getItem('neonspire.settings')) return;
     localStorage.setItem('neonspire.account', JSON.stringify({ nick: 'Hero' }));
-    localStorage.setItem('neonspire.settings', JSON.stringify({ cfgV: 4, seenHelp: true, sfx: false, music: false, mode: 'practice', ghost: false, guide: false, powerups: false, ...s }));
+    localStorage.setItem('neonspire.settings', JSON.stringify({ cfgV: 4, cityV: 1, seenHelp: true, sfx: false, music: false, mode: 'practice', ghost: false, guide: false, powerups: false, ...s }));
     const day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
     localStorage.setItem('neonspire.daily', JSON.stringify({ n: 6, last: day, paid: 6, back: 0, backPaid: 0 })); localStorage.setItem('neonspire.dailyPhone', JSON.stringify({ seen: 6, shown: day }));
   }, { map, world, quality, lang });

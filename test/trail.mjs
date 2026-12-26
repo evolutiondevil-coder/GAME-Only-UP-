@@ -1,7 +1,7 @@
 // The maps laid by trail/trailLevel.js on their own (the Night Fair, the Space
-// Station): what moves is ridden with the game's physics, and what was promised
+// Station, the City): what moves is ridden with the game's physics, and what was promised
 // of the steps holds.
-//   node test/trail.mjs [fair|station]
+//   node test/trail.mjs [fair|station|city]
 import { updateDynamics, resetDynamics } from '../src/level.js';
 import { createPlayer, placePlayer, stepPlayer, footprintHit, setBounds, setFields, setHolds } from '../src/physics.js';
 import { PHYS } from '../src/config.js';
@@ -10,8 +10,10 @@ import { generateFair, FAIR_ZONES, GREAT } from '../src/fair/fairLevel.js';
 import { T as FAIR_T } from '../src/fair/fairSteps.js';
 import { generateStation, STATION_ZONES } from '../src/station/stationLevel.js';
 import { T as STATION_T } from '../src/station/stationSteps.js';
+import { generateCity, CITY_ZONES } from '../src/city/cityLevel.js';
+import { T as CITY_T } from '../src/city/citySteps.js';
 
-const MAPS = { fair: { gen: generateFair, zones: FAIR_ZONES, T: FAIR_T, kinds: 130 }, station: { gen: generateStation, zones: STATION_ZONES, T: STATION_T, kinds: 135 } };
+const MAPS = { fair: { gen: generateFair, zones: FAIR_ZONES, T: FAIR_T, kinds: 130 }, station: { gen: generateStation, zones: STATION_ZONES, T: STATION_T, kinds: 135 }, city: { gen: generateCity, zones: CITY_ZONES, T: CITY_T, kinds: 170 } };
 const only = process.argv.slice(2);
 let bad = 0;
 
@@ -131,7 +133,7 @@ for (const [name, M] of Object.entries(MAPS)) {
   check(!twice, `${twice} times the same step twice in a row`);
 
   // 5. what holds them up, and what there is to find
-  for (const c of cols) if (T[c.type] && T[c.type].t && T[c.type].sup !== 'none' && T[c.type].sup !== 'hang' && !['mover', 'orbit'].includes(c.kind) && c.foot === undefined) check(false, `${c.type} ${c.id} hangs in the air`);
+  for (const c of cols) if (T[c.type] && T[c.type].t && T[c.type].sup !== 'none' && T[c.type].sup !== 'hang' && !['mover', 'orbit'].includes(c.kind) && c.foot === undefined && !c.wall) check(false, `${c.type} ${c.id} hangs in the air`);
   check(L.idols.length === 30, `${L.idols.length} things to find`);
   setBounds(null); setFields([]); setHolds(null);
   console.log(`${name}: ${kinds.size} kinds of steps, ${L.path.length} steps, ${L.routeLen.toFixed(0)} m, summit ${L.summitY.toFixed(0)} m; tracks ${F.tracks.length}, boats ${F.turns.filter((f) => f.under).length}, arms ${F.turns.filter((f) => !f.under).length}, wheels ${F.wheels.length}, discs ${F.discs.length}, ferries ${F.ferries.length}, lifts ${F.elevs.length}, strips ${F.topples.length}; slowest (s): ${Object.entries(slow).map(([k, t]) => k + ' ' + t.toFixed(0)).join(', ')}; failures ${bad - was}`);

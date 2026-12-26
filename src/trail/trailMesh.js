@@ -5,7 +5,9 @@
 //   The material knows where the hero is: what shines wakes up as he comes
 //   near and goes dim again behind him. Some pictures move by themselves
 //   (belts, bulbs that run round, words that go by) and of some only the light
-//   parts shine (windows, screens, signs).
+//   parts shine (windows, screens, signs). Walls with windows (fx.win) are
+//   painted in greys and blue: what is blue is glass, and behind it a light
+//   goes on here and there, the more the darker it is (u.lit).
 import * as THREE from 'three';
 import { RIM } from '../real/platforms.js';
 import { Mesher, hexOf } from '../market/marketMesh.js';
@@ -16,13 +18,14 @@ export { shape, starShape, flowerShape, gearShape, roundShape, once } from '../b
 
 // ---------------------------------------------------------------- the material
 /** u: { tex, time, hero, wake } (each { value }); wake: (from here on it goes dim, is dim, how dim)
- *  o.fx: { belt: [layers], chase: [layers], run: [layers], mask: [layers] }; o.lite: without relief; o.rim; o.double */
+ *  o.fx: { belt: [layers], chase: [layers], run: [layers], mask: [layers], win: [layers] }; o.lite: without relief; o.rim; o.double */
 export function trailMaterial(u, o = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }), fx = o.fx || {};
   if (o.double) m.side = THREE.DoubleSide;
-  const is = (list) => (list && list.length ? list.map((k) => `q == ${k}`).join(' || ') : 'false');
+  const win = !!(fx.win && fx.win.length), is = (list) => (list && list.length ? list.map((k) => `q == ${k}`).join(' || ') : 'false');
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTex: u.tex, uT: u.time, uHero: u.hero, uWake: u.wake });
+    if (win) sh.uniforms.uLit = u.lit;
     sh.vertexShader = `uniform float uT; uniform vec3 uHero, uWake; attribute vec2 aUv; attribute vec4 aCol, aMat;
 varying vec2 vTuv; varying vec4 vCol; flat varying vec4 vMat; varying float vWake; flat varying float vKind;
 ` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -30,22 +33,26 @@ varying vec2 vTuv; varying vec4 vCol; flat varying vec4 vMat; varying float vWak
   int q = int(aMat.x + 0.5); vKind = 0.0;
   if (${is(fx.belt)}) vTuv.y -= fract(uT * 0.8);
   if (${is(fx.run)}) vTuv.x += fract(uT * 0.11);
-  if (${is(fx.chase)}) vKind = 2.0; else if (${is(fx.mask)}) vKind = 1.0;
+  if (${is(fx.chase)}) vKind = 2.0; else if (${is(fx.mask)}) vKind = 1.0;${win ? ` else if (${is(fx.win)}) vKind = 3.0;` : ''}
   vec4 wpB = vec4(transformed, 1.0);
   #ifdef USE_INSTANCING
     wpB = instanceMatrix * wpB;
   #endif
   vWake = mix(1.0, uWake.z, smoothstep(uWake.x, uWake.y, distance((modelMatrix * wpB).xyz, uHero)));`);
-    let fs = `uniform mediump sampler2DArray uTex; uniform float uT;
+    let fs = `uniform mediump sampler2DArray uTex; uniform float uT${win ? ', uLit' : ''};
 varying vec2 vTuv; varying vec4 vCol; flat varying vec4 vMat; varying float vWake; flat varying float vKind;
 ` + sh.fragmentShader
       .replace('#include <map_fragment>', `vec4 tx = texture(uTex, vec3(vTuv, floor(vMat.x)), -0.5);
-  diffuseColor.rgb = vCol.rgb * tx.rgb;`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vMat.y, 0.06, 1.0);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.z;')
+  diffuseColor.rgb = vCol.rgb * tx.rgb;${win ? `
+  float pane = vKind > 2.5 ? smoothstep(0.05, 0.2, tx.b - tx.r) : 0.0; diffuseColor.rgb = mix(diffuseColor.rgb, tx.rgb * 0.42, pane);` : ''}`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(vMat.y, 0.06, 1.0);${win ? ' roughnessFactor = mix(roughnessFactor, 0.1, pane);' : ''}`)
+      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = vMat.z;${win ? ' metalnessFactor = mix(metalnessFactor, 0.55, pane);' : ''}`)
       .replace('#include <emissivemap_fragment>', `float shine = vMat.w * vWake;
-  if (vKind > 0.5) { float lit = max(tx.r, max(tx.g, tx.b)); shine *= smoothstep(0.42, 0.9, lit); if (vKind > 1.5) shine *= 0.35 + 0.95 * step(0.34, fract((floor(vTuv.x * 8.0) - floor(uT * 7.0)) / 3.0)); }
-  totalEmissiveRadiance = diffuseColor.rgb * shine;`)
+  if (vKind > 0.5${win ? ' && vKind < 2.5' : ''}) { float lit = max(tx.r, max(tx.g, tx.b)); shine *= smoothstep(0.42, 0.9, lit); if (vKind > 1.5) shine *= 0.35 + 0.95 * step(0.34, fract((floor(vTuv.x * 8.0) - floor(uT * 7.0)) / 3.0)); }
+  totalEmissiveRadiance = diffuseColor.rgb * shine;${win ? `
+  if (pane > 0.0) { vec2 cell = floor(vTuv * 4.0), fw = fwidth(vTuv * 4.0); float h1 = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(h1 * 57.31), far = smoothstep(0.35, 0.9, max(fw.x, fw.y));
+    float fl = fract(sin(dot(vec2(floor(cell.x / 16.0), cell.y), vec2(39.346, 11.135))) * 43758.5453), on = mix(step(h1, uLit * (0.3 + 1.1 * fl)), uLit * 0.8, far) * (0.3 + 0.7 * fract(h1 * 91.7)); vec3 lamp = h2 < 0.78 ? mix(vec3(1.0, 0.5, 0.17), vec3(1.0, 0.74, 0.4), fract(h2 * 7.0)) : vec3(0.42, 0.72, 1.0);
+    totalEmissiveRadiance += mix(lamp, vec3(0.9, 0.6, 0.34), far) * on * pane * (0.3 + 0.75 * smoothstep(0.02, 0.4, tx.b)); }` : ''}`)
       .replace('#include <aomap_fragment>', `float ao = vCol.a;
   reflectedLight.indirectDiffuse *= ao; reflectedLight.directDiffuse *= 0.35 + 0.65 * ao;
   #ifdef STANDARD
@@ -63,7 +70,7 @@ varying vec2 vTuv; varying vec4 vCol; flat varying vec4 vMat; varying float vWak
     }
     sh.fragmentShader = fs;
   };
-  m.customProgramCacheKey = () => 'trail' + (o.key || '') + (o.lite ? 'L' : 'S') + (o.rim ? 'R' : '') + (o.double ? 'D' : '');
+  m.customProgramCacheKey = () => 'trail' + (o.key || '') + (win ? 'W' : '') + (o.lite ? 'L' : 'S') + (o.rim ? 'R' : '') + (o.double ? 'D' : '');
   return m;
 }
 

@@ -24,8 +24,9 @@ import { Holds, cableY } from '../jungle/jungleHolds.js';
 const smoothK = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const HEADROOM = 2.4, D2R = Math.PI / 180;
 
-function planPieces({ ZONES, S_END, PIECES, turn, plan = {} }) {
+function planPieces({ ZONES, S_END, PIECES, turn, gates = [], plan = {} }) {
   const out = [], LAST = ZONES.length - 1, { from = 40, first = 34, till = 34, end = 96, step = 66 } = plan;
+  for (const g of gates) out.push({ ...g });
   for (let z = 0; z < ZONES.length; z++) {
     const last = z === LAST, s0 = ZONES[z].s0 + (z ? from : first), s1 = last ? S_END - end : ZONES[z + 1].s0 - till;
     const list = PIECES[z], n = Math.min(list.length, Math.floor((s1 - s0) / step));
@@ -262,7 +263,7 @@ function buildTrail(def, seed, opts) {
     const base = { shape: round ? 'cyl' : 'box', zone: zi, yaw, tint: Math.floor(rnd() * 8), v: rnd() };
     if (round) base.r = r; else { base.hx = hx; base.hz = hz; }
     const hy = K.t ? K.t / 2 : (top - foot) / 2, y = top - hy, hang = K.sup === 'hang' || K.sup === 'none';
-    if (!hang) base.foot = foot;
+    if (o.wall) base.wall = o.wall; else if (!hang) base.foot = foot;      // (held by a wall beside it, not from below)
     let c, cursor = null;
     switch (K.as) {
       case 'float': {
@@ -467,8 +468,8 @@ function buildTrail(def, seed, opts) {
   }
 
   // ------------------------------------------------------------ something that carries you on: along a slit in the page, or through the air (a crane, a saucer)
-  function ferryPiece(zi) {
-    const A = lastCol(), long = 13, u = aimAhead(long + 5);
+  function ferryPiece(zi, long = 13) {
+    const A = lastCol(), u = aimAhead(long + 5);
     const ea = extentAlong(A, u.x, u.z), hx = 1.2, hz = 1.6, hy = 0.15, gap = 1.3;
     const ax = A.x + u.x * (ea + gap + hz), az = A.z + u.z * (ea + gap + hz), bx = ax + u.x * long, bz = az + u.z * long;
     const sB = sOf(bx, bz), t0 = A.y + A.hy + 0.15, t1 = Math.max(t0 - 1.4, Math.min(t0 + 3.2, course.way(sB + 3) + 0.3));
@@ -608,22 +609,22 @@ function buildTrail(def, seed, opts) {
   }
 
   // ------------------------------------------------------------ a line of things that go by all day: they come up at one end and go under at the other
-  function linePiece(zi, len) {
+  function linePiece(zi, len, rise = 0) {
     const A = lastCol(), u = aimAhead(len + 4), ea = extentAlong(A, u.x, u.z), r = 1.15, t = A.y + A.hy + 0.05, gap = 1.2;
     const N = Math.round(len / 3.7), dip = 1.7, x0 = A.x + u.x * (ea + gap + r - 1.6), z0 = A.z + u.z * (ea + gap + r - 1.6), L = len + 3.2, x1 = x0 + u.x * L, z1 = z0 + u.z * L;
     if (!inside(x1, z1, 2) || !overWater(x1, z1, 1.6, t - 2.4) || !overWater(x0, z0, 1.6, t - 2.4)) return null;
     const parts = [];
     for (let k = 0; k < N; k++) {
-      const c = collider({ shape: 'cyl', r, hy: 0.12, x: x0, y: t - 0.12, z: z0, zone: zi, type: 'plate', kind: 'stair', dynamic: true, ax: x0, ay: t - 0.12, az: z0, bx: x1, by: t - 0.12, bz: z1, period: L / 1.9, phase: k / N, dip, flat: 0, uA: 1.6 / L + 0.01, uB: 1 - 1.6 / L - 0.01, tint: k % 8, v: rnd() });
-      c.bnd = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: L / 2 + r, y0: footAt((x0 + x1) / 2, (z0 + z1) / 2), y1: t + HEADROOM };
+      const c = collider({ shape: 'cyl', r, hy: 0.12, x: x0, y: t - 0.12, z: z0, zone: zi, type: 'plate', kind: 'stair', dynamic: true, ax: x0, ay: t - 0.12, az: z0, bx: x1, by: t + rise - 0.12, bz: z1, period: L / 1.9, phase: k / N, dip, flat: 0, uA: 1.6 / L + 0.01, uB: 1 - 1.6 / L - 0.01, tint: k % 8, v: rnd() });
+      c.bnd = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: L / 2 + r, y0: footAt((x0 + x1) / 2, (z0 + z1) / 2), y1: t + rise + HEADROOM };
       parts.push(c);
     }
     if (conflicts([parts[0]])) return null;
     const st = snap(), ex = x1 - u.x * 1.6, ez = z1 - u.z * 1.6;
-    commit(parts, 'plate', { x: ex, z: ez, top: t, shape: 'cyl', r, hx: r, hz: r, yaw: 0 }, parts[0], parts[0]);
+    commit(parts, 'plate', { x: ex, z: ez, top: t + rise * 0.94, shape: 'cyl', r, hx: r, hz: r, yaw: 0 }, parts[0], parts[0]);
     prevLoose = true;
-    feat.lines.push({ ids: parts.map((p) => p.id), x0, z0, x1, z1, top: t, L, ux: u.x, uz: u.z, zone: zi, r });
-    try { place('launch', () => u, zoneOpts(zi, { free: true, wantTop: t + 0.1, fixedGap: 0.75 })); return true; } catch (e) { if (!/stuck/.test(e.message)) throw e; restore(st); return null; }
+    feat.lines.push({ ids: parts.map((p) => p.id), x0, z0, x1, z1, top: t, rise, L, ux: u.x, uz: u.z, zone: zi, r });
+    try { place('launch', () => u, zoneOpts(zi, { free: true, wantTop: t + rise * 0.94 + 0.1, fixedGap: 0.75 })); return true; } catch (e) { if (!/stuck/.test(e.message)) throw e; restore(st); return null; }
   }
 
   // ------------------------------------------------------------ a page that turns: it lies on this side for a while, goes over, lies on that side, comes back
@@ -856,19 +857,22 @@ function buildTrail(def, seed, opts) {
           const l2 = pc.len - k * 2, sB = sOf(A.x, A.z) + l2 + 2, top = A.y + A.hy;
           ok = zipPiece(zi, l2, Math.max(0.9, Math.min(pc.drop, top - course.W(sB) - 1.4)));
         } else if (pc.k === 'bridge') { launchDeck(zi); ok = bridgePiece(zi, pc.len); }
-        else if (pc.k === 'ferry') { launchDeck(zi); ok = ferryPiece(zi); }
+        else if (pc.k === 'ferry') { launchDeck(zi); ok = ferryPiece(zi, pc.long); }
         else if (pc.k === 'elev') { launchDeck(zi); ok = elevPiece(zi, pc.H); }
         else if (pc.k === 'lift') ok = liftPiece(zi, pc.H);
         else if (pc.k === 'throw') { launchDeck(zi); ok = throwPiece(zi); }
         else if (pc.k === 'springs') { launchDeck(zi); ok = springsPiece(zi, pc.n); }
         else if (pc.k === 'tower') { launchDeck(zi); ok = towerPiece(zi, pc.H, pc.lim); }
         else if (pc.k === 'wheel') { launchDeck(zi); ok = wheelPiece(zi); }
-        else if (pc.k === 'line') { launchDeck(zi); ok = linePiece(zi, pc.len); }
+        else if (pc.k === 'line') { launchDeck(zi); ok = linePiece(zi, pc.len, pc.rise); }
         else if (pc.k === 'run') { launchDeck(zi); ok = runPiece(zi, pc.n); }
         else if (pc.k === 'fold') { launchDeck(zi); ok = foldPiece(zi); }
         else if (pc.k === 'page') { launchDeck(zi); ok = pagePiece(zi); }
         else if (pc.k === 'chain') { launchDeck(zi); ok = chainPiece(zi, pc); }
-        else if (pc.k === 'balloon') { launchDeck(zi); ok = zipPiece(zi, pc.len - k * 2, -pc.up, 0); }
+        else if (pc.k === 'gate') { // (over the border to the next place: far down, or far up)
+          launchDeck(zi); const A = lastCol(), top = A.y + A.hy, sA = sOf(A.x, A.z), l2 = pc.len - (k % 5) * 3, sB = sA + l2 + 4;
+          ok = zipPiece(zi, l2, top - Math.max(course.W(sB) + 1.2, course.way(sB)), pc.sag || 0); if (!ok && k > 4) throw new Error(`${name}: no way over the gate at ${pc.s}`);
+        } else if (pc.k === 'balloon') { launchDeck(zi); ok = zipPiece(zi, pc.len - k * 2, -pc.up, 0); }
         else if (pc.k === 'ship') { launchDeck(zi, { wantTop: Math.max(cur.top - 0.4, Math.min(cur.top + 0.9, W + 5.2)) }); ok = shipPiece(zi, pc); }
         else if (pc.k === 'disc') { launchDeck(zi); ok = discPiece(zi, pc); }
         else if (pc.k === 'bigwheel') { launchDeck(zi); ok = bigwheelPiece(zi, pc); }
@@ -894,7 +898,7 @@ function buildTrail(def, seed, opts) {
     checkpoints.push({ id: goal.id, x: goal.x, y: goal.y + goal.hy, z: goal.z, zone: LAST, nx: 0, nz: 0, goal: true });
     return goal;
   };
-  def.finish({ course, rr, rnd, feat, cols, path, LAST, place, commit, conflicts, flowTo, snap, restore, zoneOpts, sOf, footAt, markCheckpoint, launchDeck, aimAhead, pieces, finishGoal, add, bound,
+  def.finish({ course, rr, rnd, feat, cols, path, checkpoints, LAST, place, commit, conflicts, flowTo, snap, restore, zoneOpts, sOf, footAt, markCheckpoint, launchDeck, aimAhead, pieces, finishGoal, add, bound,
     get cur() { return cur; }, steer(q) { steer = q; } });
 
   // ------------------------------------------------------------ afterwards

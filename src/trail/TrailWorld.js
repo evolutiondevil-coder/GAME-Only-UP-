@@ -49,7 +49,7 @@ export class TrailWorld extends MarketWorld {
     this.low = this.quality === 'low';
     this.glow = glowTexture();
     this.farList = []; this.holdState = null; this.trunks = []; this.monkeys = []; this.deco = []; this.dyn = [];
-    this.u = { tex: this.tex, time: this.uTime, hero: { value: new V3() }, wake: { value: new V3(...K.WAKE) }, px: { value: 400 }, far: { value: K.HALO_FAR || 0.004 } };
+    this.u = { lit: { value: K.LIT || 0 }, tex: this.tex, time: this.uTime, hero: { value: new V3() }, wake: { value: new V3(...K.WAKE) }, px: { value: 400 }, far: { value: K.HALO_FAR || 0.004 } };
     this.matStep = trailMaterial(this.u, { rim: true, lite: this.low, fx: K.fx, key: K.map });
     this.matSide = trailMaterial(this.u, { lite: this.low, fx: K.fx, key: K.map });
     this.halo = haloMaterial(this.u, { most: this.low ? 120 : 200 });
