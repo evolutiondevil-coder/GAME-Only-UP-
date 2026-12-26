@@ -91,6 +91,8 @@ export function buildHalls(level, mats, groups) {
   const bat = groups.map(() => batcher(mats));
   const outside = batcher(mats);
   const winOn = (zi, wall) => level.windows.filter((w) => w.zone === zi && w.wall === wall);
+  // the lower part of the window over the start: a sash that slides up for who comes back by parachute (GymWorld.openWay)
+  const sash = { bat: batcher(mats), group: new THREE.Group(), up: 0 };
   const holeOf = (w) => rectPath(w.a0, w.a1, w.y0, w.y1);
   const holes = (zi) => vents.filter((v) => v.zone === zi).map((v) => rectPath(v.x - v.half, v.x + v.half, v.z - v.half, v.z + v.half));
   const sq = [[-H, -H], [H, -H], [H, H], [-H, H]];
@@ -129,7 +131,7 @@ export function buildHalls(level, mats, groups) {
       if (vertOf(k)) g.rotateY(Math.PI / 2);
       const [x, , z] = w.map(0, 0, -0.4);
       bat[zi].add('rubber:#141518', at(g, x, F + 1.5, z));
-      for (const win of wins) buildWindow(bat[zi], outside, win, k);
+      for (const win of wins) buildWindow(bat[zi], outside, win, k, zi === 0 && k === 's' ? sash : null);
     }
   }
   // the parapet round the roof (inside face) and its cap
@@ -172,11 +174,12 @@ export function buildHalls(level, mats, groups) {
     for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push(new THREE.Vector3(px1 + 1.5 - Math.sin(t * Math.PI) * 1.4, ROOF + 0.2 + Math.sin(t * Math.PI * 0.5) * 3, z)); }
     bat[4].add('metal:#d8dadf', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.12, 6));
   }
-  return { bat, outside };
+  return { bat, outside, sash };
 }
 
-// a window: the sides of the hole, the glass, a black steel grid
-function buildWindow(bat, outside, win, k) {
+// a window: the sides of the hole, the glass, a black steel grid (sash: the
+// three panes in the middle of its two lowest rows are one that slides up)
+function buildWindow(bat, outside, win, k, sash = null) {
   const w = WALLS[k], vert = vertOf(k);
   const { a0, a1, y0, y1 } = win;
   const P = (u, y, d) => w.map(u, y, d);
@@ -185,18 +188,27 @@ function buildWindow(bat, outside, win, k) {
   bat.add('gs:frame', quad(P(a0, y0, 0), P(a0, y1, 0), P(a0, y1, W), P(a0, y0, W)));
   bat.add('gs:frame', quad(P(a1, y0, 0), P(a1, y1, 0), P(a1, y1, W), P(a1, y0, W)));
   const L = a1 - a0, Hh = y1 - y0;
-  const [gx, gy, gz] = P((a0 + a1) / 2, (y0 + y1) / 2, W / 2);
-  const glass = new THREE.PlaneGeometry(L, Hh);
-  if (vert) glass.rotateY(Math.PI / 2);
-  bat.add('gs:glass', at(glass, gx, gy, gz));
-  const bar = (u, y, du, dy) => {
-    const g = box(du, dy, 0.8, 0.1, [1, 1]);
+  const nu = Math.max(1, Math.round(L / 12)), nv = Math.max(1, Math.round(Hh / 14)), pw = L / nu, ph = Hh / nv;
+  const S = sash && nu >= 5 && nv >= 3 ? { u0: a0 + pw, u1: a0 + 4 * pw, y1: y0 + 2 * ph } : null;
+  bat.add('gs:glass', sheet(S ? [[a0, y0], [S.u0, y0], [S.u0, S.y1], [S.u1, S.y1], [S.u1, y0], [a1, y0], [a1, y1], [a0, y1]] : [[a0, y0], [a1, y0], [a1, y1], [a0, y1]], [], (u, y) => P(u, y, W / 2), w.n));
+  const bar = (u, y, du, dy, to = bat, dep = 0.8) => {
+    const g = box(du, dy, dep, 0.1, [1, 1]);
     if (vert) g.rotateY(Math.PI / 2);
-    bat.add('gs:frame', at(g, ...P(u, y, W / 2)));
+    to.add('gs:frame', at(g, ...P(u, y, W / 2)));
   };
-  const nu = Math.max(1, Math.round(L / 12)), nv = Math.max(1, Math.round(Hh / 14));
-  for (let i = 1; i < nu; i++) bar(a0 + (L * i) / nu, (y0 + y1) / 2, 0.8, Hh);
-  for (let i = 1; i < nv; i++) bar((a0 + a1) / 2, y0 + (Hh * i) / nv, L, 0.8);
+  const cross = (y) => S && y > y0 && y < S.y1 - 0.1;
+  for (let i = 1; i < nu; i++) { const u = a0 + pw * i, lo = S && u > S.u0 + 0.1 && u < S.u1 - 0.1 ? S.y1 : y0; bar(u, (lo + y1) / 2, 0.8, y1 - lo); }
+  for (let i = 1; i < nv; i++) { const y = y0 + ph * i; if (cross(y)) { bar((a0 + S.u0) / 2, y, S.u0 - a0, 0.8); bar((S.u1 + a1) / 2, y, a1 - S.u1, 0.8); } else bar((a0 + a1) / 2, y, L, 0.8); }
+  if (!S) return;
+  // (the sash itself: its own frame, inside the bars round it)
+  const u0 = S.u0 + 0.5, u1 = S.u1 - 0.5, b0 = y0 + 0.1, b1 = S.y1 - 0.5, um = (u0 + u1) / 2, bm = (b0 + b1) / 2, T = sash.bat;
+  T.add('gs:glass', sheet([[u0, b0], [u1, b0], [u1, b1], [u0, b1]], [], (u, y) => P(u, y, W / 2), w.n));
+  for (const y of [b0 + 0.6, b1 - 0.6]) bar(um, y, u1 - u0, 1.2, T, 0.9);
+  bar(um, y0 + ph, u1 - u0, 0.8, T);
+  for (const u of [u0 + 0.6, u1 - 0.6]) bar(u, bm, 1.2, b1 - b0, T, 0.9);
+  for (const u of [S.u0 + pw, S.u0 + 2 * pw]) bar(u, bm, 0.8, b1 - b0, T);
+  T.build(sash.group);
+  sash.up = 2 * ph;
 }
 
 // ------------------------------------------------------------------ the giant machines

@@ -346,10 +346,10 @@ const mPick = new THREE.Matrix4(), vPick = new THREE.Vector3(), sPick = new THRE
 
 // ---- effect visuals ------------------------------------------------------------------
 export class EffectsView {
-  constructor(scene) {
+  constructor(scene, { tone = 1 } = {}) {
     this.scene = scene;
     // glide: a little striped paraglider (its colours: the player's look, cosmetics.js)
-    this.glider = makeGlider();
+    this.glider = makeGlider(undefined, undefined, tone);
     this.glider.visible = false;
     this.gliderK = 0;
     scene.add(this.glider);
@@ -405,7 +405,7 @@ export class EffectsView {
     this.gliderK += ((gliding ? 1 : 0) - this.gliderK) * Math.min(1, dt * (gliding ? 10 : 7));
     this.glider.visible = this.gliderK > 0.02;
     // (hung from where the hero holds it: this.hero, the player's PlayerView)
-    if (this.glider.visible) placeGlider(this.glider, this.hero, this.gliderK, time);
+    if (this.glider.visible) placeGlider(this.glider, this.hero, this.gliderK, time, 0, this.big || 1);
     this.bubble.visible = !!bubble;
     if (bubble) {
       const sc = Math.max(0.7, heroH / 1.75) * (1.05 + Math.sin(time * 7) * 0.03) * Math.min(1, bubble.t * 6);

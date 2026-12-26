@@ -158,6 +158,13 @@ export class GymWorld {
     const o = this._s || (this._s = { sunC: new THREE.Color(), skyC: new THREE.Color(), groundC: new THREE.Color(), fogC: new THREE.Color(), rimC: new THREE.Color(), winC: new THREE.Color() });
     for (const key of ['sunI', 'hemiI', 'env', 'fogD', 'exp', 'winI', 'fill']) o[key] = lerp(a[key], b[key], k);
     for (const key of ['sunC', 'skyC', 'groundC', 'fogC', 'rimC', 'winC']) o[key].copy(a[key]).lerp(b[key], k);
+    // (outside the walls, coming down by parachute: the open air, as over the roof)
+    const w = this.outK || 0;
+    if (w) {
+      const c = KEYS[KEYS.length - 1];
+      for (const key of ['sunI', 'hemiI', 'env', 'fogD', 'exp', 'winI', 'fill']) o[key] = lerp(o[key], c[key], w);
+      for (const key of ['sunC', 'skyC', 'groundC', 'fogC', 'rimC', 'winC']) o[key].lerp(c[key], w);
+    }
     return o;
   }
   apply(s) {
@@ -181,7 +188,9 @@ export class GymWorld {
     this.rooms = GYM.ZONES.map(() => { const g = new THREE.Group(); scene.add(g); return g; });
     this.shell = new THREE.Group();
     scene.add(this.shell);
-    const { bat, outside } = buildHalls(level, mats, this.rooms);
+    const { bat, outside, sash } = buildHalls(level, mats, this.rooms);
+    this.sash = sash; this.sashK = this.sashTo = 0;
+    scene.add(sash.group);
     buildFurniture(level, mats, bat);
     buildPosters(level, bat, this.rooms);
     bat.forEach((b, i) => b.build(this.rooms[i]));
@@ -343,8 +352,11 @@ export class GymWorld {
     const gold = () => GOLD;
     // two plates, the outer one a little smaller, and the collar
     for (const p of model('plate', [g.r, g.hy * 0.55, g.r], [g.x, g.y - g.hy * 0.45, g.z], { key: gold })) b.add(p.mat, p.geo);
-    for (const p of model('plate', [g.r * 0.96, g.hy * 0.45, g.r * 0.96], [g.x, g.y + g.hy * 0.55, g.z], { key: gold })) b.add(p.mat, p.geo);
-    b.add('paint:#c8302a', new THREE.RingGeometry(g.r * 0.45, g.r * 0.6, 40).rotateX(-Math.PI / 2).translate(g.x, top + 0.02, g.z));
+    // (one stands on the upper one, right in the middle: it is whole, with the end of the handle in it, no hub and no grips to look through)
+    b.add(GOLD, cylinder(g.r * 0.97, g.hy * 0.9, 0.35, [1, 1], 72).translate(g.x, top - g.hy * 0.45, g.z));
+    b.add('metal:#d8dadf', new THREE.CircleGeometry(g.r * 0.13, 40).rotateX(-Math.PI / 2).translate(g.x, top + 0.02, g.z));
+    for (const [r0, r1] of [[0.13, 0.17], [0.8, 0.83]]) b.add('paint:#8a6414', new THREE.RingGeometry(g.r * r0, g.r * r1, 72).rotateX(-Math.PI / 2).translate(g.x, top + 0.02, g.z));
+    b.add('paint:#c8302a', new THREE.RingGeometry(g.r * 0.45, g.r * 0.6, 72).rotateX(-Math.PI / 2).translate(g.x, top + 0.02, g.z));
     b.build(this.scene, { cast: true });
     const group = new THREE.Group();
     group.position.set(g.x + g.r * 0.6, top, g.z);
@@ -452,12 +464,18 @@ export class GymWorld {
     }
   }
 
+  /** the window over the start: open for who comes back by parachute (first out of its frame, then up before the panes over it) */
+  openWay(on, now = false) { this.sashTo = on ? 1 : 0; if (now) { this.sashK = this.sashTo; this.placeSash(); } }
+  placeSash() { const k = this.sashK, u = Math.max(0, (k - 0.15) / 0.85); this.sash.group.position.set(0, this.sash.up * u * u * (3 - 2 * u), Math.min(1, k / 0.15) * 1.3); }
+
   update(dt, camera, pixelRatio, focus) {
     this.time += dt;
+    if (this.sashK !== this.sashTo) { this.sashK += Math.sign(this.sashTo - this.sashK) * Math.min(Math.abs(this.sashTo - this.sashK), dt / 2.4); this.placeSash(); }
     const t = this.time;
     const f = focus || camera.position;
     this.hs += (f.y - this.hs) * Math.min(1, dt * 1.5);
     if (Math.abs(f.y - this.hs) > 60) this.hs = f.y;
+    { const e = Math.max(Math.abs(f.x), Math.abs(f.z)) - GYM.HALF, to = smooth(0, 36, e); this.outK = (this.outK || 0) + (to - (this.outK || 0)) * Math.min(1, dt * 4); if (this.outK < 0.002) this.outK = 0; }
     this.apply(this.sample(this.hs));
     this.sky.position.copy(camera.position);
     this.sky.material.uniforms.uT.value = t;
@@ -475,6 +493,7 @@ export class GymWorld {
     }
     const out = Math.abs(cp.x) > H || Math.abs(cp.z) > H;
     this.shell.visible = cp.y > ROOF_Y - 40 || out;
+    this.sash.group.visible = this.rooms[0].visible || out;
 
     this.cullUpdate(cp, GYM.DRAW[this.quality] || GYM.DRAW.medium);
     this.updateDyn(dt, t);

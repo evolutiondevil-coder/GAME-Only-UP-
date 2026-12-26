@@ -55,6 +55,8 @@ const KEYS = [
   { y: 870, sun: '#fff4e2', sunI: 2.9, sky: '#bcd8ff', ground: '#6a8a4a', hemiI: 0.7, env: 0.6, fog: '#c6dcf2', fogD: 0.0011, exp: 0.72, rim: '#dceaff', win: '#fff4e2', winI: 6, fill: 1 },
 ].map((k) => ({ ...k, sunC: new THREE.Color(k.sun), skyC: new THREE.Color(k.sky), groundC: new THREE.Color(k.ground), fogC: new THREE.Color(k.fog), rimC: new THREE.Color(k.rim), winC: new THREE.Color(k.win) }));
 
+const DOOR_OPEN = 2.3;   // how far the kitchen door swings out (well out of the way of a parachute)
+
 // particles that stream along a direction (warm air over a vent, the wind of a fan)
 const STREAM_VS = `
   attribute vec3 seed;
@@ -158,6 +160,13 @@ export class HouseWorld {
     const o = this._s || (this._s = { sunC: new THREE.Color(), skyC: new THREE.Color(), groundC: new THREE.Color(), fogC: new THREE.Color(), rimC: new THREE.Color(), winC: new THREE.Color() });
     for (const key of ['sunI', 'hemiI', 'env', 'fogD', 'exp', 'winI', 'fill']) o[key] = lerp(a[key], b[key], k);
     for (const key of ['sunC', 'skyC', 'groundC', 'fogC', 'rimC', 'winC']) o[key].copy(a[key]).lerp(b[key], k);
+    // (outside the walls, coming down by parachute: the open air, as over the roof)
+    const w = this.outK || 0;
+    if (w) {
+      const c = KEYS[KEYS.length - 1];
+      for (const key of ['sunI', 'hemiI', 'env', 'fogD', 'exp', 'winI', 'fill']) o[key] = lerp(o[key], c[key], w);
+      for (const key of ['sunC', 'skyC', 'groundC', 'fogC', 'rimC', 'winC']) o[key].lerp(c[key], w);
+    }
     return o;
   }
   apply(s) {
@@ -183,7 +192,9 @@ export class HouseWorld {
     this.shell = new THREE.Group();
     scene.add(this.shell);
     const anim = {};
-    const { bat, outside } = buildRooms(level, mats, this.rooms);
+    const { bat, outside, door } = buildRooms(level, mats, this.rooms);
+    this.door = door; this.doorK = this.doorTo = 0;
+    scene.add(door);
     buildFurniture(level, mats, bat, anim);
     buildPictures(level, bat, this.rooms);
     bat.forEach((b, i) => b.build(this.rooms[i]));
@@ -536,12 +547,20 @@ export class HouseWorld {
     }
   }
 
+  /** the kitchen door: open for who comes home by parachute (at once: no waiting for it) */
+  openWay(on, now = false) { this.doorTo = on ? 1 : 0; if (now) { this.doorK = this.doorTo; this.door.rotation.y = -DOOR_OPEN * this.doorK; } }
+
   update(dt, camera, pixelRatio, focus) {
     this.time += dt;
+    if (this.doorK !== this.doorTo) {
+      this.doorK += Math.sign(this.doorTo - this.doorK) * Math.min(Math.abs(this.doorTo - this.doorK), dt / 2.4);
+      this.door.rotation.y = -DOOR_OPEN * this.doorK * this.doorK * (3 - 2 * this.doorK);
+    }
     const t = this.time;
     const f = focus || camera.position;
     this.hs += (f.y - this.hs) * Math.min(1, dt * 1.5);
     if (Math.abs(f.y - this.hs) > 60) this.hs = f.y;
+    { const e = Math.max(Math.abs(f.x), Math.abs(f.z)) - HOUSE.HALF, to = smooth(0, 36, e); this.outK = (this.outK || 0) + (to - (this.outK || 0)) * Math.min(1, dt * 4); if (this.outK < 0.002) this.outK = 0; }
     this.apply(this.sample(this.hs));
     this.sky.position.copy(camera.position);
     this.sky.material.uniforms.uT.value = t;
@@ -557,7 +576,8 @@ export class HouseWorld {
       this.camZone = cz;
       this.rooms.forEach((g, i) => { g.visible = Math.abs(i - cz) <= 1; });
     }
-    this.shell.visible = cp.y > HOUSE.KNEE - 40 || Math.abs(cp.x) > H || Math.abs(cp.z) > H;
+    this.shell.visible = cp.y > HOUSE.KNEE - 40 || Math.abs(cp.x) > H || Math.abs(cp.z) > H || this.doorK > 0;
+    this.door.visible = this.rooms[0].visible || this.shell.visible;
 
     this.cullUpdate(cp, HOUSE.DRAW[this.quality] || HOUSE.DRAW.medium);
     this.updateDyn(dt, t);

@@ -336,7 +336,7 @@ export function animateQuad(r, v, dt, s, time) {
     T.RHl = 0.45;
     T.neck = 0.45; T.head = 0.3; T.ears = -0.5; T.tailUp = -0.7;
     wag = Math.sin(time * 4) * 0.2;
-  } else if (s.glide) {
+  } else if (s.glide || s.dive > 0.5) {
     // gliding like a flying squirrel: legs spread, ears back, tail out
     const sw = Math.sin(time * 2.4) * 0.08;
     T.LFu = -1.25 + sw; T.RFu = -1.25 - sw; T.LFl = 0.2; T.RFl = 0.2;
@@ -389,9 +389,12 @@ export function animateQuad(r, v, dt, s, time) {
   }
   r.body.position.y = by;
   r.body.rotation.x = pitch;
+  // (a long fall: all four legs out to the sides, held by the wind)
+  const sp = v.splay || 0; v.splay = sp + ((s.dive > 0.5 && !onGround ? 1 : 0) - sp) * a; if (v.splay < 0.01) { v.splay = 0; if (sp) for (const L of LEGS) r.legs[L].u.rotation.z = 0; }
   for (const L of LEGS) {
     const lg = r.legs[L];
     lg.u.rotation.x = P[L + 'u'];
+    if (v.splay) lg.u.rotation.z = Math.sign(lg.u.position.x) * v.splay * (L[1] === 'F' ? 0.95 : 0.7);
     lg.l.rotation.x = P[L + 'l'];
     lg.p.rotation.x = onGround ? -(P[L + 'u'] + P[L + 'l']) - pitch : 0.5;   // paws flat on the ground, curled in the air
   }

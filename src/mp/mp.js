@@ -108,7 +108,7 @@ export class MP {
     this.rooms = [];
     this.offRooms = null;
     this.feedEls = [];
-    this.remotes = new Remotes(api.scene, api.cols, { shadows: api.realShadows, tags: $('mp-tags'), fx: api.sparkles });
+    this.remotes = new Remotes(api.scene, api.cols, { shadows: api.realShadows, tags: $('mp-tags'), fx: api.sparkles, tone: api.tone });
     this.saves = 0;            // friends I brought back in this run (Together)
     this.lookTo = new Set();   // who has my looks already
     this.atkView = null; this.atkSpots = null;

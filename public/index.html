@@ -20,6 +20,7 @@
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></symbol>
   <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-next2" viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M13 5l7 7-7 7"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4.5h11l-2.2 4 2.2 4h-11"/></symbol>
   <symbol id="i-skull" viewBox="0 0 24 24"><path d="M12 3a8 8 0 0 0-8 8c0 2.5 1.2 4.3 3 5.4V20h10v-3.6c1.8-1.1 3-2.9 3-5.4a8 8 0 0 0-8-8z"/><circle cx="9" cy="11.5" r="1.7"/><circle cx="15" cy="11.5" r="1.7"/><path d="M10.5 20v-2.2M13.5 20v-2.2"/></symbol>
@@ -48,6 +49,7 @@
   <symbol id="i-joy" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.2"/><path d="M12 5v1.5M12 17.5V19M5 12h1.5M17.5 12H19"/></symbol>
   <symbol id="i-swipe" viewBox="0 0 24 24"><path d="M3.5 12h17M7 8.5L3.5 12 7 15.5M17 8.5l3.5 3.5-3.5 3.5"/></symbol>
   <symbol id="i-jump" viewBox="0 0 24 24"><path d="M12 3.5l6.5 7.5h-4v9h-5v-9h-4z"/></symbol>
+ <symbol id="i-chute" viewBox="0 0 24 24"><path d="M3 11.5a9 8.5 0 0 1 18 0c-1.5-1.3-3-1.3-4.5 0-1.5-1.3-3-1.3-4.5 0-1.5-1.3-3-1.3-4.5 0-1.5-1.3-3-1.3-4.5 0zM3.2 11.7l7.6 7M20.8 11.7l-7.6 7M12 11.7v6"/><circle cx="12" cy="20" r="1.7"/></symbol>
   <symbol id="i-spring" viewBox="0 0 24 24"><path d="M4 21h16M7 18h10M9 18l6-2-6-2 6-2-6-2M12 7V2.5M9.5 5L12 2.5 14.5 5"/></symbol>
   <symbol id="i-goal" viewBox="0 0 24 24"><path d="M2.5 20.5l7-11.5 4 6.5 2.5-3.5 5.5 8.5zM9.5 9V3.5l4.5 1.6-4.5 1.6"/></symbol>
   <symbol id="i-ghost" viewBox="0 0 24 24"><path d="M5 21V11a7 7 0 0 1 14 0v10l-2.4-1.8-2.3 1.8-2.3-1.8-2.3 1.8-2.3-1.8z"/><circle cx="9.5" cy="11" r="1"/><circle cx="14.5" cy="11" r="1"/></symbol>
@@ -94,13 +96,16 @@
   <span id="mp-spec-nav"><button class="icon-btn" id="mp-spec-prev" aria-label="Previous">‹</button><button class="icon-btn" id="mp-spec-next" aria-label="Next">›</button></span>
   <button class="icon-btn" id="mp-spec-close" aria-label="Close">✕</button></div>
 
+<!-- the way down by parachute: how high still, a word on how to steer, straight to the start -->
+<div id="dive"><div class="hud-alt"><div class="height"><span id="dv-m">0</span><small>m</small></div></div><div id="dv-hint"></div></div>
+<button id="dive-skip" class="icon-btn ctl hidden"><svg class="ic"><use href="#i-next2"/></svg><span data-i18n="diveSkip"></span></button>
 <div id="cele"><b data-i18n="celeTitle"></b><small data-i18n="celeSkip"></small></div>
 <div id="ach-toast"><i>🏆</i><div><small></small><b></b></div></div>
 <div id="lvl-toast"><span class="lv-badge"><small data-i18n="lvShort"></small><b class="lv-n">2</b></span><div><small data-i18n="lvUp"></small><b class="lv-title"></b><span class="lv-new"></span></div></div>
 <div id="joy-base"></div>
 <div id="joy-knob"></div>
 <button id="jump-btn" class="hidden" aria-label="Jump">
-  <svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 4l7 8h-4.5v7h-5v-7H5z"/></svg>
+  <svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 4l7 8h-4.5v7h-5v-7H5z"/></svg><svg class="ch"><use href="#i-chute"/></svg>
   <span class="pips"><i id="pip1"></i><i id="pip2"></i><i id="pip3" class="hidden"></i></span>
 </button>
 <button id="btn-pause" class="icon-btn ctl hidden" aria-label="Pause">
@@ -260,6 +265,7 @@
         </div>
       </div>
       <div class="row2"><button class="btn primary" id="btn-again"><svg class="ic"><use href="#i-restart"/></svg><span data-i18n="again"></span></button>
+      <button class="btn hidden" id="btn-dive"><svg class="ic"><use href="#i-chute"/></svg><span data-i18n="diveGo"></span></button>
       <button class="btn ghost" id="btn-wmenu"><svg class="ic"><use href="#i-home"/></svg><span data-i18n="menu"></span></button></div>
     </div>
   </section>

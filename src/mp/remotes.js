@@ -94,7 +94,7 @@ export class Remotes {
     this.shadows = !!o.shadows;
     this.tags = o.tags;
     this.map = new Map();
-    this.fx = o.fx || null;
+    this.fx = o.fx || null; this.tone = o.tone || 1;
     this.looks = new Map();   // id -> { look, lv } (also before their hero is here)
     this.frame = 0;
   }
@@ -415,7 +415,7 @@ export class Remotes {
   glide(e, s, dt, time, hh) {
     const on = s.glide && !e.ghost;
     if (!on && !e.glider) return;
-    if (!e.glider) { e.glider = makeGlider((e.look && e.look.chute) || 'classic', (e.look && e.look.wing) || 'para'); e.glider.visible = false; this.scene.add(e.glider); }
+    if (!e.glider) { e.glider = makeGlider((e.look && e.look.chute) || 'classic', (e.look && e.look.wing) || 'para', this.tone); e.glider.visible = false; this.scene.add(e.glider); }
     e.gliderK += ((on ? 1 : 0) - e.gliderK) * Math.min(1, dt * (on ? 10 : 7));
     const g = e.glider;
     g.visible = e.gliderK > 0.02 && e.visible;

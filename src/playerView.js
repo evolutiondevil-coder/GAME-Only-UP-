@@ -291,6 +291,12 @@ export class PlayerView {
       Object.assign(T, { shLx: -2.55, shRx: -2.55, shLz: 0.1, shRz: -0.1, elL: -0.75, elR: -0.75,
         thL: -0.62 + sw, knL: 1.05, anL: 0.35, thR: -0.48 - sw, knR: 0.9, anR: 0.35, lean: -0.1, neck: -0.12 });
       return T;
+    } else if (s.dive > 0.5) {
+      // falling a long way: arms and legs spread to the wind, the back arched, looking ahead
+      const wb = Math.sin(time * 9) * 0.05, wc = Math.sin(time * 7.3 + 1) * 0.05;
+      Object.assign(T, { shLx: -0.35 + wb, shRx: -0.35 + wc, shLz: 1.5 + wc, shRz: -1.5 - wb, elL: -1.05 + wb, elR: -1.05 - wc,
+        thL: 0.32 + wc, knL: 0.95 + wb, anL: 0.5, thR: 0.26 - wb, knR: 1.05 + wc, anR: 0.5, lean: -0.22, neck: -0.62 });
+      return T;
     } else if (s.glide) {
       // paraglider: hands up on the lines, legs dangling and swinging a little
       const sw = Math.sin(time * 2.4) * 0.1;
@@ -346,6 +352,8 @@ export class PlayerView {
       const q = this.cheerPhase();
       hop = q.hop; spin = q.spin; flip = q.flip || 0;
     }
+    flip += s.pitch || 0;   // (falling from the top of a map: belly to the ground, see chuteRun.js)
+    this.holder.rotation.z = s.roll || 0;
     this.holder.position.set(s.x, s.y + hop, s.z);
     this.holder.rotation.y = (this.turntable ? this.turnYaw : s.facing) + spin;
     // (a backflip turns the hero over about the middle of the body)

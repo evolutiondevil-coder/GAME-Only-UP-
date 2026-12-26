@@ -140,6 +140,8 @@ export class Sound {
   grab() { this.noiseHit(700, 1.4, 0.07, 0.3); this.tone('triangle', 200, 150, 0.08, 0.1); }
   climb() { this.noiseHit(900, 1.1, 0.12, 0.18); this.tone('triangle', 260, 420, 0.16, 0.08, 0.05); }
   bubble() { this.tone('sine', 300, 900, 0.35, 0.12); this.tone('sine', 600, 1400, 0.3, 0.05, 0.06); }
+  /** the parachute opens: a rustle, the clap of the cloth, the pull */
+  chuteOpen() { this.noiseHit(2600, 0.6, 0.28, 0.16); this.noiseHit(420, 0.9, 0.42, 0.5, 0.16); this.noiseHit(1200, 0.7, 0.5, 0.14, 0.2); this.tone('sine', 150, 62, 0.4, 0.3, 0.16); }
   pop() { this.noiseHit(3200, 2, 0.08, 0.25); this.tone('sine', 1200, 500, 0.1, 0.08); }
   click() { this.tone('sine', 1200, 900, 0.05, 0.07); }
   // points: the series' multiplier up, the series over, a comeback, a new level

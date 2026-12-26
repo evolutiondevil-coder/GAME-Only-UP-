@@ -133,7 +133,8 @@ export function buildRooms(level, mats, groups) {
     const F = Z[zi], top = zi <= 2 ? ceilingOf(zi) : KNEE;
     for (const [k, w] of Object.entries(WALLS)) {
       const gable = zi === 3 && (k === 'e' || k === 'w');
-      const outline = gable ? [[-H, F], [H, F], [H, KNEE], [0, RIDGE], [-H, KNEE]] : [[-H, F], [H, F], [H, top], [-H, top]];
+      const way = winOn(zi, k).find((q) => q.door);
+      const outline = way ? [[-H, F], [way.a0, F], [way.a0, way.y1], [way.a1, way.y1], [way.a1, F], [H, F], [H, top], [-H, top]] : gable ? [[-H, F], [H, F], [H, KNEE], [0, RIDGE], [-H, KNEE]] : [[-H, F], [H, F], [H, top], [-H, top]];
       const wins = winOn(zi, k);
       const holes = wins.filter((q) => !q.door).map(holeOf);
       bat[zi].add('sh:wall' + zi, sheet(outline, holes, (u, y) => w.map(u, y, 0), w.n));
@@ -217,14 +218,18 @@ export function buildRooms(level, mats, groups) {
   for (const [k, w] of Object.entries(WALLS)) {
     const E = H + W;
     const gable = k === 'e' || k === 'w';
-    const outline = gable ? [[-E, 0], [E, 0], [E, eave], [0, roofOut(0) - 0.2], [-E, eave]] : [[-E, 0], [E, 0], [E, eave], [-E, eave]];
+    const way = level.windows.find((q) => q.wall === k && q.door);
+    const outline = way ? [[-E, 0], [way.a0, 0], [way.a0, way.y1], [way.a1, way.y1], [way.a1, 0], [E, 0], [E, eave], [-E, eave]] : gable ? [[-E, 0], [E, 0], [E, eave], [0, roofOut(0) - 0.2], [-E, eave]] : [[-E, 0], [E, 0], [E, eave], [-E, eave]];
     const wins = level.windows.filter((q) => q.wall === k && !q.door);
     outside.add('sh:outer', sheet(outline, wins.map(holeOf), (u, y) => w.map(u, y, W), w.n.map((c) => -c)));
-    // a stone plinth along the ground
-    const g = box(2 * E + 2, 14, 1.4, 0.3, [1, 1]);
-    if (gable) g.rotateY(Math.PI / 2);
+    // a stone plinth along the ground (not across the door)
     const [x, , z] = w.map(0, 0, W + 0.5);
-    outside.add('stone', at(g, x, 7, z));
+    for (const [a0, a1] of way ? [[-E - 1, way.a0 - 2.4], [way.a1 + 2.4, E + 1]] : [[-E - 1, E + 1]]) {
+      const g = box(a1 - a0, 14, 1.4, 0.3, [1, 1]);
+      if (gable) g.rotateY(Math.PI / 2);
+      const [px, , pz] = w.map((a0 + a1) / 2, 0, W + 0.5);
+      outside.add('stone', at(g, px, 7, pz));
+    }
     // the line of each floor outside
     for (let zi = 1; zi <= 3; zi++) {
       const b = box(2 * E + 1.2, 3, 1.0, 0.3, [1, 1]);
@@ -232,25 +237,38 @@ export function buildRooms(level, mats, groups) {
       outside.add('paint:#e2d2b0', at(b, x, Z[zi] - 2, z));
     }
   }
-  // the kitchen door, inside and out
+  // the kitchen door: a leaf of its own, on hinges (it stands open for who comes home by parachute, HouseWorld.openWay)
+  const door = new THREE.Group();
   for (const d of level.windows.filter((q) => q.door)) {
-    const w = WALLS[d.wall], mid = (d.a0 + d.a1) / 2, L = d.a1 - d.a0;
-    for (const [dd, grp] of [[-0.5, bat[d.zone]], [W + 0.5, outside]]) {
-      const [x, , z] = w.map(mid, 0, dd);
-      const g = box(L, d.y1 - d.y0, 1.0, 0.3, [1, 1]);
-      if (d.wall === 'e' || d.wall === 'w') g.rotateY(Math.PI / 2);
-      grp.add('woodDark', at(g, x, (d.y0 + d.y1) / 2, z));
-      for (const [u, y0, y1] of [[-L / 4, d.y0 + 12, d.y0 + 62], [L / 4, d.y0 + 12, d.y0 + 62], [-L / 4, d.y0 + 76, d.y1 - 12], [L / 4, d.y0 + 76, d.y1 - 12]]) {
-        const [px, , pz] = w.map(mid + u, 0, dd + (dd < 0 ? -0.7 : 0.7));
-        const p = box(L / 2 - 8, y1 - y0, 0.5, 0.2, [1, 1]);
-        if (d.wall === 'e' || d.wall === 'w') p.rotateY(Math.PI / 2);
-        grp.add('wood', at(p, px, (y0 + y1) / 2, pz));
-      }
-      const [kx, , kz] = w.map(d.a1 - 6, 0, dd + (dd < 0 ? -1.6 : 1.6));
-      grp.add('brass', at(new THREE.SphereGeometry(1.6, 14, 10), kx, d.y0 + 70, kz));
+    const w = WALLS[d.wall], y0 = d.y0 + 0.93, hinge = w.map(d.a0, 0, W + 1.2), leaf = B(), turned = d.wall === 'e' || d.wall === 'w';
+    const piece = (mat, u, y, dd, du, dy, dep, r) => {
+      const g = box(du, dy, dep, r, [1, 1]); if (turned) g.rotateY(Math.PI / 2);
+      const [x, yy, z] = w.map(u, y, dd); leaf.add(mat, at(g, x - hinge[0], yy, z - hinge[2]));
+    };
+    const L = d.a1 - d.a0 - 0.6, mid = d.a0 + 0.1 + L / 2;
+    piece('woodDark', mid, (y0 + d.y1 - 0.2) / 2, W / 2, L, d.y1 - 0.2 - y0, W + 1.8, 0.3);
+    for (const dd of [-1.1, W + 1.1]) for (const [u, a, b] of [[-L / 4, d.y0 + 12, d.y0 + 62], [L / 4, d.y0 + 12, d.y0 + 62], [-L / 4, d.y0 + 76, d.y1 - 12], [L / 4, d.y0 + 76, d.y1 - 12]]) piece('wood', mid + u, (a + b) / 2, dd, L / 2 - 8, b - a, 0.6, 0.2);
+    for (const dd of [-2.1, W + 2.1]) { const [kx, , kz] = w.map(d.a1 - 6, 0, dd); leaf.add('brass', at(new THREE.SphereGeometry(1.6, 14, 10), kx - hinge[0], d.y0 + 70, kz - hinge[2])); }
+    leaf.build(door);
+    door.position.set(hinge[0], 0, hinge[2]);
+    // the opening in the wall: its sides, the sill, a frame round it inside and out
+    const P = (u, y, dd) => w.map(u, y, dd), { a0, a1, y1 } = d, F = d.y0;
+    outside.add('sh:frame', quad(P(a0, F, 0), P(a0, y1, 0), P(a0, y1, W), P(a0, F, W)));
+    outside.add('sh:frame', quad(P(a1, F, 0), P(a1, y1, 0), P(a1, y1, W), P(a1, F, W)));
+    outside.add('sh:frame', quad(P(a0, y1, 0), P(a1, y1, 0), P(a1, y1, W), P(a0, y1, W)));
+    for (const [dd, dep, grp] of [[-0.45, 1.1, bat[d.zone]], [W + 0.35, 0.9, outside]]) for (const [u, y, du, dy] of [[a0 - 1.2, (F + y1) / 2 + 1.2, 2.4, y1 - F + 2.4], [a1 + 1.2, (F + y1) / 2 + 1.2, 2.4, y1 - F + 2.4], [(a0 + a1) / 2, y1 + 1.2, a1 - a0, 2.4]]) {
+      const g = box(du, dy, dep, 0.2, [1, 1]); if (turned) g.rotateY(Math.PI / 2);
+      grp.add('sh:frame', at(g, ...w.map(u, y, dd)));
     }
+    // (what the leaf closes against, in the room: no light round its edges)
+    for (const [u, y, du, dy] of [[a0, (F + y1) / 2 + 0.4, 2.2, y1 - F + 0.6], [a1, (F + y1) / 2 + 0.4, 2.2, y1 - F + 0.6], [(a0 + a1) / 2, y1, a1 - a0, 2]]) {
+      const g = box(du, dy, 0.5, 0.15, [1, 1]); if (turned) g.rotateY(Math.PI / 2);
+      bat[d.zone].add('sh:frame', at(g, ...w.map(u, y, -1.17)));
+    }
+    const sill = box(a1 - a0, 1, W + 1, 0.2, [1, 1]); if (turned) sill.rotateY(Math.PI / 2);
+    bat[d.zone].add('stone', at(sill, ...w.map((a0 + a1) / 2, F + 0.4, W / 2)));
   }
-  return { bat, outside };
+  return { bat, outside, door };
 }
 
 // a window: the sides of the hole, the glass, the frame inside and out

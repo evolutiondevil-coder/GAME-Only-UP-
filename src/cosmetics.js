@@ -647,9 +647,9 @@ export function gliderAnchor(view, out) {
   return out.addVectors(_ga, _gb).multiplyScalar(0.5);
 }
 /** place a paraglider over a hero (PlayerView): the ends of its lines where
- *  the hero holds them, turned with the hero; k: how far it has opened */
-export function placeGlider(g, view, k, time, seed = 0) {
-  const sc = view.rig.quad ? 0.55 : 1;
+ *  the hero holds them, turned with the hero; k: how far it has opened; big: a parachute's size */
+export function placeGlider(g, view, k, time, seed = 0, big = 1) {
+  const sc = (view.rig.quad ? 0.55 : 1) * big;
   gliderAnchor(view, _ga);
   g.rotation.set(Math.sin(time * 2.3 + seed) * 0.05, view.holder.rotation.y, Math.sin(time * 1.7 + seed) * 0.07);
   g.scale.set(sc * (0.3 + 0.7 * k), sc * k, sc * (0.3 + 0.7 * k));
@@ -672,7 +672,8 @@ function angleTexture(cols) {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-export function makeGlider(chute = 'classic', wing = 'para') {
+// (tone: how light the cloth is; in the neon look it would shine like a lamp)
+export function makeGlider(chute = 'classic', wing = 'para', tone = 1) {
   const g = new THREE.Group();
   let can = null, round = false;
   const tex = (id) => (round ? angleTexture : canopyTexture)(CHUTES[id] || CHUTES.classic);
@@ -698,6 +699,7 @@ export function makeGlider(chute = 'classic', wing = 'para') {
         }
         q.geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
         can = new THREE.Mesh(q.geo, studioMaterial(new THREE.MeshStandardMaterial({ map: tex(g.chuteId), roughness: 0.7, emissive: 0x18344a, emissiveIntensity: 0.35, side: round || w === 'kite' ? THREE.DoubleSide : THREE.FrontSide })));
+        can.material.color.setScalar(tone);
         g.add(can);
       } else {
         const m = lookMat(q.mat), r = new THREE.BufferGeometry();

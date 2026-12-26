@@ -95,6 +95,7 @@ import { nickProblem } from './account/nick.js';
 import { MAX_PLAYERS } from './mp/net/room.js';
 import { Score, SCORE } from './score.js';
 import { bindLevelInfo } from './levelInfo.js';
+import { bindDive } from './chuteRun.js';
 import { createMenuRes } from './menuRes.js';
 import { createAutoQ, deviceInfo, startQuality, Q_ORDER } from './autoQuality.js';
 import { Pet } from './looks/pets.js';
@@ -385,7 +386,7 @@ if (realShadows) view.holder.traverse((o) => { if (o.isMesh) { o.castShadow = tr
 // power-up capsules along the climb and the effect visuals
 const pkSpots = placePickups(level);
 const pickups = new PickupView(scene, pkSpots);
-const fxView = new EffectsView(scene);
+const fxView = new EffectsView(scene, { tone: WORLD === 'neon' ? 0.42 : 1 });
 fxView.hero = view;   // (the paraglider hangs from the player's hero)
 // the finish: fireworks over the goal (glowing at night, bright colours by day)
 const fireworks = new Fireworks(scene, { additive: WORLD === 'neon' });
@@ -444,7 +445,7 @@ function useGhost() {
 }
 // keep the current recording across app restarts (written when the game pauses)
 function persistRecording() {
-  if (!G.hasRun || !recorder.ok || !isRecMode(G.mode) || G.state === 'win') return;
+  if (!G.hasRun || !recorder.ok || !isRecMode(G.mode) || G.state === 'win' || G.state === 'dive') return;
   store.save('ghostRec', { runId: G.runId, mode: G.mode, data: encode(recorder.d) });
 }
 // a run ends (finished or abandoned): does it make a better ghost?
@@ -468,7 +469,7 @@ function addWinAch(a) {
   box.classList.add('on');
 }
 function showAch(a) {
-  if (G.state === 'win') { addWinAch(a); return; }
+  if (G.state === 'win' || G.state === 'dive') { addWinAch(a); return; }
   achQueue.push(a);
   if (achBusy) return;
   const next = () => {
@@ -938,7 +939,7 @@ function snapshot() {
   };
 }
 function saveRun() {
-  if (!G.hasRun || G.state === 'win') return;
+  if (!G.hasRun || G.state === 'win' || G.state === 'dive') return;
   store.save('run', snapshot());
 }
 function loadRun() {
@@ -1331,6 +1332,7 @@ function win() {
   sound.setWind(0);
   vibrate([30, 60, 30, 60, 80]);
   $('cele').querySelector('b').textContent = t('celeTitle');
+  dive.offer();
   startCele();
 }
 
@@ -1532,10 +1534,17 @@ function stopCele() {
   G.cele = null;
   if (SKY) world.setFinale(0);
   if (VOLCANO) world.eruptAt(null);
+  if (world.openWay) world.openWay(false);   // (the way in of who came home by parachute)
   view.stopCheer();
   fireworks.clear();
   if (world.goalGroup) world.goalGroup.visible = true;
 }
+// home by parachute: from the top of a high map down to its start, if the player wants to (chuteRun.js)
+const dive = bindDive({
+  map: MAP, G, $, t, player, level, rig, view, fxView, input, settings, sound, vibrate, world, fireworks, copyPrev, showScreen, endCele, touch: () => isTouch || input.usedTouch,
+  ground: PEAK_MAP ? (x, z) => level.course.height(x, z) : null,
+  burst: (p) => landing(sparkles, 'confetti', p.x, p.y, p.z, 1, heroTop()),
+});
 function skipCele() {
   if (G.state === 'win' && G.cele && !G.cele.done && G.cele.t > 0.5) endCele(true);
 }
@@ -2457,6 +2466,8 @@ function frame(now) {
   if (G.state === 'menu' && !warming && menuW) { menuFrame(dt, frameMs); return; }
   if (menuRes.on) menuRes.frame(false, 0);
   if (G.state === 'paused' || (G.state === 'win' && !(G.cele && !G.cele.done))) prepMenuWorld();
+  // (the way down: what moves goes on moving)
+  if (dive.on) { G.T += dt; nearby.frame((list) => moveDyn(list, G.T, 0)); }
   // practice can run the world slower
   if (G.mode === 'practice' && G.state === 'playing') dt *= settings.practiceSpeed;
 
@@ -2515,6 +2526,8 @@ function frame(now) {
     if (G.hintT > 0) { G.hintT -= realDt; if (G.hintT <= 0) $('hint').classList.remove('show'); }
   }
 
+  if (dive.on) dive.frame(dt);
+
   const a = G.state === 'playing' ? Math.min(1, G.acc / PHYS.DT) : 1;
   const rx = prev.x + (player.x - prev.x) * a;
   const ry = prev.y + (player.y - prev.y) * a + (G.cele && G.cele.lift ? G.cele.lift : 0);
@@ -2535,7 +2548,7 @@ function frame(now) {
     if (G.cele) celeCamera(dt);
     if (RIVER) world.camSolid.hint = camHint;
     rig.wire = !!player.hold && player.hold.kind === 'zip';
-    rig.update(dt, rx, ry, rz, player.vy, nearby.at(rx, ry, rz));
+    if (!dive.on) rig.update(dt, rx, ry, rz, player.vy, nearby.at(rx, ry, rz));
     // a light shake (hard landings on the sky road): the camera only moves, it does not turn
     if (shakeK > 0.001) {
       const w = world.time;
@@ -2559,7 +2572,8 @@ function frame(now) {
     if (cp.y < floor) { cp.y = floor; camera.lookAt(rig.tx, rig.ty, rig.tz); }
   }
   // the jungle: keep the camera out of the water and the forest floor
-  if (JLIKE) {
+  if (dive.on) dive.keepOut(camera);   // (far off the route)
+  else if (JLIKE) {
     const cp = camera.position;
     const g = (SHOP || LONG ? world.floorAt(cp.x, cp.y, cp.z, camHint) : world.groundAt(cp.x, cp.z, camHint)) + 0.45;
     camHint = world.gh;
@@ -2598,13 +2612,14 @@ function frame(now) {
   const near = Math.min(0.3, Math.max(0.1, rig.curDist * 0.055));
   if (Math.abs(near - camera.near) > 0.004) { camera.near = near; camera.updateProjectionMatrix(); }
 
-  view.showGuide = settings.guide;
+  view.showGuide = settings.guide && !dive.on;
   const vs = {
     x: rx, y: ry, z: rz, facing: G.cele ? G.cele.face : player.facing, vx: player.vx, vy: player.vy, vz: player.vz, grounded: player.grounded,
     hang: player.hang ? player.hang.phase : null, hangK: player.hang ? player.hang.k : 0, glide: player.gliding || !!player.hold,
   };
   // a liana or a zip line in the hands: where the hands hold (from where the hero is drawn)
   if (JLIKE && player.hold) heldPose(vs, player.hold);
+  if (dive.on) dive.pose(vs);
   nearby.at(rx, ry, rz);
   let gb = groundBelow(nearby.under, rx, ry + 0.05, rz);
   if (RIVER) gb = Math.max(gb, course.W(course.project(rx, rz, course.hint).s));
@@ -2619,7 +2634,7 @@ function frame(now) {
   const inRun = G.state === 'playing' || G.state === 'paused';
   if (G.state !== 'menu' && !G.spec) pet.update(dt, vs, heroTop(), { glad: view.cheer >= 0, show: false, fx: sparkles, eye: camera.position });
   else pet.hide();
-  fxView.update(dt, world.time, vs, inRun && player.gliding, heroTop(), inRun ? G.rescue : null, false);
+  fxView.update(dt, world.time, vs, (inRun && player.gliding) || (dive.on && dive.now.open), heroTop(), inRun ? G.rescue : null, false);
   const noGrabPk = innateGrab();
   const sf = G.spec && mp.specTarget();   // (watching a friend: the world around them)
   focus.x = sf ? sf.x : rx; focus.y = sf ? sf.y : ry; focus.z = sf ? sf.z : rz;
@@ -2636,7 +2651,7 @@ function frame(now) {
   // the jungle: the liana or the zip line's handle follows the hero's hands
   if (JLIKE) { world.holdState = player.hold; world.heroPos = jungleHero; jungleHero.x = rx; jungleHero.y = ry; jungleHero.z = rz; }
   world.update(dt, camera, renderer.getPixelRatio(), focus);
-  if (!warming) worldSound(dt, focus, G.state === 'playing' ? 1 : G.state === 'win' ? 0.6 : 0.3);
+  if (!warming) worldSound(dt, focus, G.state === 'playing' ? 1 : G.state === 'win' || dive.on ? 0.6 : 0.3);
   if ((G.state === 'playing' || G.state === 'paused') && settings.ghost && isRecMode(G.mode)) ghost.update(G.state === 'playing' ? dt : 0, G.time, world.time, rx, ry, rz);
   else ghost.hide();
 
@@ -3050,6 +3065,8 @@ function bindUI() {
   const boardMode = () => (isRecMode(G.mode) ? G.mode : settings.mode === 'hardcore' ? 'hardcore' : 'normal');
   click('btn-top', () => board.open({ map: settings.map, mode: boardMode(), from: 'scr-title' }));
   click('win-rank', () => board.open({ map: MAP, mode: boardMode(), from: 'scr-win' }));
+  click('btn-dive', () => dive.start());
+  click('dive-skip', () => dive.skip());
   click('btn-again', () => { store.remove('run'); newGame(); });
   click('btn-wmenu', () => toMenu());
   click('btn-load', () => openSlots('load'));
@@ -3124,6 +3141,7 @@ function bindUI() {
 
   input.onPause = () => {
     if (G.state === 'playing') pause();
+    else if (dive.on) dive.skip();
     else if (G.state === 'paused') {
       if ($('scr-layout').classList.contains('on')) closeLayout(true);
       else if (onPauseSubScreen()) showScreen('scr-pause'); else resume();
@@ -3506,6 +3524,7 @@ window.__androidBack = () => {
   if (board && board.back()) return 'handled';
   if ($('scr-layout').classList.contains('on')) { closeLayout(true); return 'handled'; }
   if (G.state === 'playing') { pause(); return 'handled'; }
+  if (dive.on) { dive.skip(); return 'handled'; }
   if (G.state === 'paused') {
     if (onPauseSubScreen()) showScreen('scr-pause'); else resume();
     return 'handled';
@@ -3529,7 +3548,7 @@ window.__androidBack = () => {
 // ---------------------------------------------------------------- multiplayer
 const mp = new MP({
   MAP, WORLD, chosen: () => ({ map: settings.map, world: lookOf(settings.map) }),   // (a new room opens on the picked map)
-  level, cols, scene, player, G, settings, saveSettings, store, sound, ach, recorder, pkSpots, realShadows,
+  level, cols, scene, player, G, settings, saveSettings, store, sound, ach, recorder, pkSpots, realShadows, tone: WORLD === 'neon' ? 0.42 : 1,
   SUMMIT, levelVersion: LEVEL_VERSION, t, getLang, toast, vibrate, fmtTime, showScreen, fitUI, progNow, updatePwHud,
   worldTime: () => world.time,
   zoneBanner: () => zoneBanner(0),
